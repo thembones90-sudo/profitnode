@@ -34,8 +34,9 @@
     ${W}>*{flex:none;width:100%;max-width:1600px;margin:0 auto!important;box-sizing:border-box}
     ${W}>.panel,${W}>.pn-treasury-strip,${W}>section,${W}>details,${W}>div{margin:0 auto!important}
     ${W}>.pn-wc-drawer-shell,${W}>.pn-tribute-modal-shell{width:auto;max-width:none;margin:0!important}
-    ${W} *{font-family:${SANS}!important;letter-spacing:0!important;word-spacing:normal!important;text-transform:none!important;text-shadow:none!important;animation:none!important}
-    ${W} *::before,${W} *::after{content:none!important;display:none!important}
+    ${W} *{font-family:${SANS}!important;letter-spacing:0!important;word-spacing:normal!important;text-transform:none!important;text-shadow:none!important}
+    ${W} *:not(.pn-wc-gauge-pulse-v6){animation:none!important}
+    ${W} *::before,${W} *:not(.pn-wc-allocation-bar)::after{content:none!important;display:none!important}
 
     /* ---------- header ---------- */
     ${TOP}{display:flex!important;align-items:center;justify-content:space-between;gap:12px 20px;min-height:0!important;padding:14px clamp(16px,2.2vw,32px)!important;
@@ -76,7 +77,14 @@
     ${W} .pn-wc-gauge-segment.blood{background-color:#e5484d!important}
     ${W} .pn-wc-gauge-segment.yellow{background-color:#f2c94c!important}
     ${W} .pn-wc-gauge-segment.green{background-color:#3ecf7e!important}
-    ${W} .pn-wc-gauge-gloss,${W} .pn-wc-gauge-pulse-v6,${W} .pn-wc-gauge-fill{display:none!important}
+    ${W} .pn-wc-gauge-gloss,${W} .pn-wc-gauge-fill{display:none!important}
+    /* the travelling light on the fortress bar stays: faster as the reserve gets weaker */
+    ${W} .pn-wc-gauge-pulse-v6{display:block!important;position:absolute!important;z-index:5;top:0!important;bottom:0!important;left:-20%;width:16%!important;pointer-events:none;opacity:0;transform:skewX(-17deg)!important;border:0!important;
+      background:linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.12) 24%,rgba(255,255,255,.95) 50%,rgba(255,255,255,.17) 75%,rgba(255,255,255,0) 100%)!important}
+    ${W} .pn-wc-hero[data-wc-band="GREEN"] .pn-wc-gauge-pulse-v6{animation:pnWsGaugePulse 2.7s linear infinite!important;box-shadow:0 0 9px rgba(131,255,129,.55),0 0 17px rgba(131,255,129,.24)!important}
+    ${W} .pn-wc-hero[data-wc-band="YELLOW"] .pn-wc-gauge-pulse-v6{animation:pnWsGaugePulse 2.2s linear infinite!important;box-shadow:0 0 9px rgba(255,216,99,.62),0 0 17px rgba(255,216,99,.27)!important}
+    ${W} .pn-wc-hero[data-wc-band="BLOOD"] .pn-wc-gauge-pulse-v6{animation:pnWsGaugePulse 1.8s linear infinite!important;box-shadow:0 0 10px rgba(255,83,106,.68),0 0 18px rgba(255,83,106,.30)!important}
+    @keyframes pnWsGaugePulse{0%{left:-20%;opacity:0}7%{opacity:1}48%{opacity:1}88%{left:106%;opacity:0}100%{left:106%;opacity:0}}
     ${W} .pn-wc-gauge-floor,${W} .pn-wc-gauge-target{position:absolute!important;top:-5px!important;bottom:auto!important;width:2px!important;height:22px!important;margin:0!important;padding:0!important;transform:translateX(-1px)!important;
       border:0!important;border-radius:1px!important;box-shadow:none!important;filter:none!important;background:rgba(242,201,76,.85)!important}
     ${W} .pn-wc-gauge-target{background:rgba(62,207,126,.85)!important}
@@ -378,7 +386,7 @@
       ${W} .pn-wc-chronicle-entry em{justify-self:start}
       ${W} .pn-tribute-modal-body.pn-tribute-add-grid{grid-template-columns:minmax(0,1fr)}
     }
-    @media (prefers-reduced-motion:reduce){${W} *{transition:none!important}}
+    @media (prefers-reduced-motion:reduce){${W} *{transition:none!important}${W} .pn-wc-gauge-pulse-v6{animation:none!important;opacity:0}${W} .pn-wc-allocation-bar::after{animation:none!important;opacity:0!important}}
   `;
   try {
     const old = document.getElementById(style.id);
