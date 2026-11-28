@@ -67,6 +67,7 @@ window.__PN_SCRIPTS = [
   "bloodworks_sold_archive_v1.js?v=bloodworks-sold-archive-v1-20261108",
   "bloodworks_workspace_v1.js?v=bloodworks-workspace-v1-20261128",
   "bloodworks_workspace_lists_v1.js?v=bloodworks-workspace-lists-v1-20261128",
+  "parts_vault_workspace_v1.js?v=parts-vault-workspace-v1-20261128",
   "scroll_preserve_extension.js?v=scroll-preserve-v1-20261003",
   "audit_integrity_extension.js?v=audit-correctness-v1",
   "cloud_sync_extension.js?v=one-authoritative-database-20261104",
