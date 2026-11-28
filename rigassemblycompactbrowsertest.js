@@ -117,6 +117,18 @@ async function main(){
     check("financial summary compacts to one eight-tile row", initial.columns === 8, JSON.stringify(initial));
     check("default workflow fits close to one desktop viewport", initial.scrollHeight <= 1300, JSON.stringify(initial));
     await evaluate(`(()=>{const gate=document.getElementById('pn-cloud-gate');if(gate)gate.remove();return true})()`);
+    const source = 'select[data-rig-slot-mode="COOLER"]';
+    const sourcePoint = await evaluate(`(()=>{const s=document.querySelector('${source}');s.scrollIntoView({block:'center'});const r=s.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+    const clickPoint = async point => {
+      await cdp.send("Input.dispatchMouseEvent", {...point,type:"mousePressed",button:"left",clickCount:1});
+      await cdp.send("Input.dispatchMouseEvent", {...point,type:"mouseReleased",button:"left",clickCount:1});
+    };
+    await clickPoint(sourcePoint);
+    const picker = await evaluate(`(()=>{const s=document.querySelector('${source}'),option=s.querySelector('[value="PLANNED"]'),rect=option.getBoundingClientRect(),style=getComputedStyle(s,'::picker(select)');return{open:s.matches(':open'),appearance:style.appearance,background:style.backgroundColor,text:getComputedStyle(option).color,point:{x:rect.x+rect.width/2,y:rect.y+rect.height/2}}})()`);
+    check("Cooler Source opens a dark browser-rendered picker with readable options", picker.open && picker.appearance === "base-select" && picker.background === "rgb(27, 22, 35)" && picker.text === "rgb(244, 239, 247)", JSON.stringify(picker));
+    if (picker.open) await clickPoint(picker.point);
+    check("Choosing Planned still updates the Cooler slot", await evaluate(`document.querySelector('${source}').value === 'PLANNED' && state.rigDraft.slots.COOLER.kind === 'PLANNED'`));
+    await evaluate(`document.querySelector('.content').scrollTop=0`);
     const shot = await cdp.send("Page.captureScreenshot", {format:"png", captureBeyondViewport:false});
     fs.writeFileSync(process.env.PN_RIG_SCREENSHOT || path.join(os.tmpdir(), "profitnode-rig-compact-1920.png"), Buffer.from(shot.data, "base64"));
     check("compact editor renders a valid 1920x1080 frame", !!shot.data && shot.data.length > 10000);

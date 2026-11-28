@@ -84,6 +84,19 @@
     ${E} .rig-slot-label:before{content:"";flex:0 0 auto;width:6px;height:6px;background:var(--rc);box-shadow:0 0 6px color-mix(in srgb,var(--rc) 55%,transparent);clip-path:polygon(0 0,100% 0,100% 60%,60% 100%,0 100%)}
     ${E} .rig-slot-control{display:contents!important}
     ${E} .rig-slot-control>select{grid-area:source;width:100%;min-width:0;height:34px;color:#b8afbf!important;font-size:12px!important;letter-spacing:.01em!important;border-color:rgba(255,255,255,.08)!important;background:rgba(5,4,8,.55)!important}
+    ${E} select[data-rig-slot-mode]{color-scheme:dark}
+    ${E} select[data-rig-slot-mode] option{background-color:#1b1623;color:#f4eff7}
+    @supports (appearance:base-select) and selector(::picker(select)){
+      ${E} select[data-rig-slot-mode],${E} select[data-rig-slot-mode]::picker(select){appearance:base-select}
+      ${E} select[data-rig-slot-mode]::picker(select){
+        border:1px solid color-mix(in srgb,var(--rc) 45%,#30283a);border-radius:3px;
+        margin-block:4px;padding:3px;background:#1b1623;color:#f4eff7;
+        box-shadow:0 8px 24px rgba(0,0,0,.5)}
+      ${E} select[data-rig-slot-mode] option{min-height:28px;padding:4px 8px;gap:6px}
+      ${E} select[data-rig-slot-mode] option:checked{background:color-mix(in srgb,var(--rc) 14%,#1b1623)}
+      ${E} select[data-rig-slot-mode] option:hover,${E} select[data-rig-slot-mode] option:focus-visible{
+        background:color-mix(in srgb,var(--rc) 26%,#1b1623);outline:1px solid var(--rc);outline-offset:-1px}
+    }
     ${E} .rig-slot-detail{grid-area:part;min-width:0}
     ${E} .rig-slot-detail .rig-catalog-fields{max-width:none!important}
     ${E} .rig-slot-detail input[type=text],${E} .rig-slot-detail>select,${E} .rig-slot-detail .rig-catalog-fields select{width:100%;max-width:none!important}
