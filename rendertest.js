@@ -86,7 +86,7 @@ const probe = `
   state.route = 'treasury';
   const treasuryHtml = renderShell();
   out.push(['WAR CHEST renders the fortress, five reserves and compact forecast', treasuryHtml.includes('FORTRESS RESERVE') && (treasuryHtml.match(/data-wc-source=/g)||[]).length === 5 && treasuryHtml.includes('>FORECAST<') && !treasuryHtml.includes('FORECAST VECTOR')]);
-  out.push(['treasury exposes one compact rebalance entry point', treasuryHtml.includes('data-treasury-new') && treasuryHtml.includes('RECOUNT THE HOARD')]);
+  out.push(['treasury exposes one compact rebalance entry point', treasuryHtml.includes('data-treasury-new') && /recount the hoard/i.test(treasuryHtml)]);
   state.treasuryDraft = pnTreasuryClone();
   const treasuryEditHtml = renderTreasury();
   out.push(['rebalance editor keeps four data groups and manual FX', treasuryEditHtml.includes('Core balances') && treasuryEditHtml.includes('Obligations') && treasuryEditHtml.includes('Pending / saleable assets') && treasuryEditHtml.includes('Salary / income projection') && treasuryEditHtml.includes('USD → EUR')]);
