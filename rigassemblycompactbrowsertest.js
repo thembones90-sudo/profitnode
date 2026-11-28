@@ -116,8 +116,12 @@ async function main(){
     check("1920x1080 stays free of horizontal overflow", !initial.docOverflow && !initial.contentOverflow, JSON.stringify(initial));
     check("pricing summary lists all eight figures in one compact column", initial.layout === "flex" && initial.kpis === 8, JSON.stringify(initial));
     check("default workflow fits close to one desktop viewport", initial.scrollHeight <= 1300, JSON.stringify(initial));
+    const v2 = await evaluate(`(()=>{const r=state.rigDraft;r.targetMarginPct=20;render();const q=s=>document.querySelector(s);const out={};out.health=!!q('.bw-health .pn-shop-read');out.chips=Array.from(document.querySelectorAll('[data-bw-add-slot]')).map(x=>x.dataset.bwAddSlot).join(',');out.hiddenRows=document.querySelectorAll('.rig-slot-row[hidden]').length;out.deadTiles=['profitnode-rig-performance','profitnode-gear-tier'].every(k=>{const e=q('[data-bw-kpi="'+k+'"]');return !e||getComputedStyle(e).display==='none'});out.apply=!!q('[data-bw-apply-sale]');out.dirty0=q('.pn-rig-cmd-top').dataset.bwDirty;out.conv=!!q('[data-bw-conv]');let copied='';const orig=window.rigCopyText;window.rigCopyText=t=>{copied=t};q('[data-bw-copy-listing]').click();out.listing=copied;window.rigCopyText=orig;q('[data-bw-add-slot="PSU"]').click();out.dirty1=q('.pn-rig-cmd-top').dataset.bwDirty;out.chipsAfter=Array.from(document.querySelectorAll('[data-bw-add-slot]')).map(x=>x.dataset.bwAddSlot).join(',');q('[data-bw-apply-sale]').click();out.sale=state.rigDraft.expectedSalePrice;return out})()`);
+    check("Build health block, add-chip row, hidden optional rows and dead tiles behave", v2.health && /PSU/.test(v2.chips) && v2.hiddenRows >= 1 && v2.deadTiles && v2.conv, JSON.stringify(v2));
+    check("Copy listing text builds customer-facing spec without placeholders", /^Desktop PC/.test(v2.listing) && /CPU: AMD Ryzen 5 5600/.test(v2.listing) && !/select/i.test(v2.listing), JSON.stringify(v2.listing));
+    check("Unsaved cue is present and set after an edit; add chip and suggested price work", (v2.dirty0 === "0" || v2.dirty0 === "1") && v2.dirty1 === "1" && !/PSU/.test(v2.chipsAfter) && v2.apply && v2.sale > 0, JSON.stringify(v2));
     await evaluate(`(()=>{const gate=document.getElementById('pn-cloud-gate');if(gate)gate.remove();return true})()`);
-    const source = 'select[data-rig-slot-mode="COOLER"]';
+    const source = 'select[data-rig-slot-mode="RAM"]';
     const sourcePoint = await evaluate(`(()=>{const s=document.querySelector('${source}');s.scrollIntoView({block:'center'});const r=s.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`);
     const clickPoint = async point => {
       await cdp.send("Input.dispatchMouseEvent", {...point,type:"mousePressed",button:"left",clickCount:1});
@@ -125,9 +129,9 @@ async function main(){
     };
     await clickPoint(sourcePoint);
     const picker = await evaluate(`(()=>{const s=document.querySelector('${source}'),option=s.querySelector('[value="PLANNED"]'),rect=option.getBoundingClientRect(),style=getComputedStyle(s,'::picker(select)');return{open:s.matches(':open'),appearance:style.appearance,background:style.backgroundColor,text:getComputedStyle(option).color,point:{x:rect.x+rect.width/2,y:rect.y+rect.height/2}}})()`);
-    check("Cooler Source opens a dark browser-rendered picker with readable options", picker.open && picker.appearance === "base-select" && picker.background === "rgb(27, 22, 35)" && picker.text === "rgb(244, 239, 247)", JSON.stringify(picker));
+    check("RAM Source opens a dark browser-rendered picker with readable options", picker.open && picker.appearance === "base-select" && picker.background === "rgb(27, 22, 35)" && picker.text === "rgb(244, 239, 247)", JSON.stringify(picker));
     if (picker.open) await clickPoint(picker.point);
-    check("Choosing Planned still updates the Cooler slot", await evaluate(`document.querySelector('${source}').value === 'PLANNED' && state.rigDraft.slots.COOLER.kind === 'PLANNED'`));
+    check("Choosing Planned still updates the RAM slot", await evaluate(`document.querySelector('${source}').value === 'PLANNED' && state.rigDraft.slots.RAM.kind === 'PLANNED'`));
     await evaluate(`document.querySelector('.content').scrollTop=0`);
     const shot = await cdp.send("Page.captureScreenshot", {format:"png", captureBeyondViewport:false});
     fs.writeFileSync(process.env.PN_RIG_SCREENSHOT || path.join(os.tmpdir(), "profitnode-rig-compact-1920.png"), Buffer.from(shot.data, "base64"));

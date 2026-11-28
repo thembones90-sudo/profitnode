@@ -62,7 +62,7 @@
     }
 
     /* ---------- shared card ---------- */
-    ${S} .bw-ws-main>.panel,${S} .bw-ws-main>.pn-rig-fold,${S} .bw-ws-main>.pn-shop-read,${S} .bw-ws-side>.pn-rig-budget,${S} .bw-ws-side>.pn-rig-results-primary,${S} .bw-ws-side>.pn-rig-secondary{
+    ${S} .bw-ws-main>.panel,${S} .bw-health,${S} .bw-ws-side>.pn-rig-budget,${S} .bw-ws-side>.pn-rig-results-primary,${S} .bw-ws-side>.pn-rig-secondary{
       position:relative;margin:0!important;border:1px solid var(--ws-line)!important;border-radius:var(--ws-r)!important;clip-path:none!important;overflow:visible;
       background:var(--ws-card)!important;box-shadow:none!important}
     ${S} .bw-ws-main>.panel:before,${S} .bw-ws-main>.panel:after,${S} .bw-ws-side>.pn-rig-budget:before,${S} .bw-ws-side>.pn-rig-budget:after,${S} .bw-ws-side>.pn-rig-results-primary:before,${S} .bw-ws-side>.pn-rig-results-primary:after{content:none!important;display:none!important}
@@ -131,10 +131,10 @@
     ${S} .pn-meta-pill{border-radius:4px!important;font-family:${SANS}!important;letter-spacing:.02em!important;word-spacing:normal!important}
 
     /* ---------- analysis disclosures (rating / details / check) ---------- */
-    ${S} .bw-ws-main>.pn-rig-fold{margin-top:12px!important;border-radius:var(--ws-r)!important}
-    ${S} .bw-ws-main>.pn-shop-read~.pn-rig-fold:first-of-type{margin-top:12px!important}
-    ${S} .bw-ws-main>.pn-rig-fold+.pn-rig-fold{margin-top:-1px!important;border-top-left-radius:0!important;border-top-right-radius:0!important}
-    ${S} .bw-ws-main>.pn-rig-fold:has(+.pn-rig-fold){border-bottom-left-radius:0!important;border-bottom-right-radius:0!important}
+    ${S} .bw-health{margin-top:12px!important}
+    ${S} .bw-health>.pn-shop-read,${S} .bw-health>.pn-rig-fold{margin:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;clip-path:none!important}
+    ${S} .bw-health>.pn-rig-fold{border-top:1px solid var(--ws-line)!important}
+    ${S} .bw-health>.pn-rig-fold:last-child>summary{border-radius:0 0 var(--ws-r) var(--ws-r)}
     ${S} .pn-rig-fold>summary{display:flex!important;align-items:center;gap:12px;min-height:46px!important;padding:0 18px!important;border:0!important;background:none!important;cursor:pointer;list-style:none}
     ${S} .pn-rig-fold>summary::-webkit-details-marker{display:none}
     ${S} .pn-rig-fold>summary b{font:600 13px/1.2 ${SANS}!important;letter-spacing:0!important;word-spacing:normal!important;text-transform:none!important;color:var(--ws-text)!important}
@@ -230,7 +230,12 @@
     ${S} .pn-rig-results-primary .pn-bw-sale-prompt:focus-visible{outline:2px solid var(--ws-accent-hi);outline-offset:2px;border-radius:4px}
 
     /* ---------- side: shop read + secondary ---------- */
-    ${S} .bw-ws-main>.pn-shop-read{display:flex!important;flex-flow:row wrap;align-items:baseline;gap:4px 12px;margin-top:12px!important;padding:13px 18px!important}
+    ${S} .bw-health>.pn-shop-read{display:flex!important;flex-flow:row wrap;align-items:center;gap:4px 12px;padding:14px 18px!important}
+    ${S} .bw-health>.pn-shop-read{--tone:#9b92a6}
+    ${S} .bw-health>.pn-shop-read.is-pass,${S} .bw-health>.pn-shop-read.is-pos{--tone:var(--ws-ok)}
+    ${S} .bw-health>.pn-shop-read.is-warning{--tone:var(--ws-warn)}
+    ${S} .bw-health>.pn-shop-read.is-fail{--tone:var(--ws-bad)}
+    ${S} .bw-health>.pn-shop-read>b:before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--tone);vertical-align:1px}
     ${S} .pn-shop-read>.pn-shop-read-label{width:auto!important;font:500 12px/1.2 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;color:var(--ws-mute)!important}
     ${S} .pn-shop-read>b{font:600 14px/1.25 ${SANS}!important;letter-spacing:.01em!important;text-transform:none!important}
     ${S} .pn-shop-read>span:not(.pn-shop-read-label){font:400 12px/1.45 ${SANS}!important;letter-spacing:0!important;color:var(--ws-mute)!important;text-transform:none!important}
@@ -248,6 +253,49 @@
     ${S} .pn-rig-budget-chip,${S} .pn-bw-verdict{text-transform:uppercase!important}
     ${S} .pn-rig-fold>summary .pn-bw-score,${S} .pn-rig-fold>summary .pn-tier-text{text-transform:uppercase}
     ${S} .pn-shop-read-label{word-spacing:normal!important}
+
+    /* ---------- v2 additions ---------- */
+    /* quick-fill suggestion */
+    ${S} [data-rig-slot-quickfill]{display:inline-flex;align-items:center;min-height:30px;margin-top:8px!important;padding:0 12px!important;border:1px solid var(--ws-line-2)!important;border-radius:var(--ws-rf)!important;background:rgba(255,255,255,.03)!important;
+      box-shadow:none!important;clip-path:none!important;transform:none!important;color:var(--ws-dim)!important;font:500 12px/1.2 ${SANS}!important;letter-spacing:0!important;word-spacing:normal!important;text-transform:none!important}
+    ${S} [data-rig-slot-quickfill]:hover,${S} [data-rig-slot-quickfill]:focus-visible{border-color:var(--ws-accent-hi)!important;color:#fff!important;outline:0}
+    /* empty rows: no dead price cells; optional empties fold into one add row */
+    ${S} .rig-slot-row[data-bw-empty] .rig-slot-price{visibility:hidden}
+    ${S} .rig-slot-row[hidden]{display:none!important}
+    ${S} .rig-add-storage[hidden]{display:none!important}
+    ${S} .bw-add-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 18px 6px}
+    ${S} .bw-add-label{margin-right:4px;font:500 12px ${SANS};color:var(--ws-mute)}
+    ${S} .bw-add-chip{min-height:32px;padding:0 14px;border:1px solid var(--ws-line-2);border-radius:999px;background:none;color:var(--ws-dim);font:500 12px ${SANS};cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+    ${S} .bw-add-chip:hover{border-color:var(--ws-accent-hi);color:#fff;background:rgba(255,35,73,.08)}
+    ${S} .bw-add-chip:focus-visible{outline:2px solid var(--ws-accent-hi);outline-offset:2px}
+    /* quieter category colour, same hues */
+    ${S} .rig-slot-label{filter:saturate(.74) brightness(.97)}
+    /* budget conversion hint */
+    ${S} .bw-conv{min-height:0;font:400 12px/1.3 ${SANS};color:var(--ws-mute);font-variant-numeric:tabular-nums}
+    ${S} .bw-conv:empty{display:none}
+    /* dead tiles stay out until they carry a value */
+    ${S} .bw-hide,${S} .bw-ws-side .kpi-grid .kpi.bw-hide,${S} .bw-ws-side .pn-rig-results-primary .kpi.bw-hide{display:none!important}
+    /* sale price hint can be applied */
+    ${S} .pn-bw-sale-prompt[data-bw-apply-sale] .kpi-value u{color:var(--ws-accent-hi);text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+    ${S} .pn-bw-sale-prompt[data-bw-apply-sale]:hover .kpi-value u{color:#fff}
+    /* listing copy */
+    ${S} .bw-listing{order:20;display:flex;align-items:center;gap:10px;padding:12px 0 6px;border-top:1px solid var(--ws-line)}
+    ${S} .bw-listing-copy{flex:1 1 auto;min-height:36px;padding:0 14px;border:1px solid var(--ws-line-2);border-radius:var(--ws-rf);background:rgba(255,255,255,.04);color:var(--ws-text);font:500 13px ${SANS};cursor:pointer;transition:border-color .15s,background .15s}
+    ${S} .bw-listing-copy:hover:not(:disabled){border-color:var(--ws-accent-hi);background:rgba(255,35,73,.08)}
+    ${S} .bw-listing-copy:disabled{opacity:.45;cursor:not-allowed}
+    ${S} .bw-listing-copy:focus-visible,${S} .bw-lang button:focus-visible{outline:2px solid var(--ws-accent-hi);outline-offset:2px}
+    ${S} .bw-lang{display:inline-flex;border:1px solid var(--ws-line-2);border-radius:var(--ws-rf);overflow:hidden}
+    ${S} .bw-lang button{min-width:36px;min-height:34px;padding:0 8px;border:0;background:none;color:var(--ws-mute);font:600 11px ${SANS};letter-spacing:.04em;cursor:pointer}
+    ${S} .bw-lang button[aria-pressed="true"]{background:rgba(255,255,255,.1);color:#fff}
+    /* save: quiet when nothing changed, loud (with a dot) when something did */
+    ${TOP}[data-bw-dirty="0"] .topbar-actions .btn-primary[data-rig-save]{background:transparent!important;border-color:rgba(255,255,255,.14)!important;color:#e9e3ef!important;font-weight:500!important}
+    ${TOP}[data-bw-dirty="0"] .topbar-actions .btn-primary[data-rig-save]:hover{background:rgba(255,255,255,.06)!important;border-color:rgba(255,255,255,.24)!important}
+    ${TOP}[data-bw-dirty="1"] .topbar-actions .btn-primary[data-rig-save]:after{content:"";display:inline-block;width:6px;height:6px;margin-left:8px;border-radius:50%;background:#fff;vertical-align:middle}
+    /* figures: tabular sans, no slashed zeros */
+    ${S} .rig-slot-price input,${S} .pn-rig-budget-entry input,${S} .pn-rig-budget-stat>b,${S} .bw-ws-side .kpi .kpi-value,${S} .bw-ws-side .kpi .planner-kpi-input,${S} .pn-rig-budget-row>.a,${S} .pn-rig-budget-row>.p{font-family:${SANS}!important;font-variant-numeric:tabular-nums lining-nums!important}
+    ${S} .pn-rig-budget-entry input,${S} .rig-slot-price input,${S} .bw-ws-side .kpi .planner-kpi-input{font-weight:500!important}
+    ${S} .pn-rig-budget-entry input{font-size:24px!important;font-weight:600!important}
+    ${S} .bw-ws-side .kpi .planner-kpi-input::placeholder{font-family:${SANS};opacity:.5}
 
     /* ---------- medium: label and source stack, part gets the width ---------- */
     @media (min-width:961px) and (max-width:1100px){
@@ -288,6 +336,114 @@
   const fmtCount = (n, total) => '<b>' + n + '</b> of ' + total + ' configured';
   const SIDE = ["pn-rig-budget", "pn-rig-results-primary", "pn-rig-secondary"];
 
+  const ADD_LABEL = {PSU:"PSU", CASE:"Case", COOLER:"Cooler", STORAGE:"Storage"};
+
+  // ---- unsaved-changes cue
+  const baseline = new WeakMap();
+  const sig = d => { try { return JSON.stringify(d); } catch (_e) { return ""; } };
+  function isDirty(){
+    const d = state.rigDraft; if (!d) return false;
+    if (!baseline.has(d)) baseline.set(d, sig(d));
+    return sig(d) !== baseline.get(d);
+  }
+  function paintDirty(){
+    const top = document.querySelector(TOP);
+    if (top) top.setAttribute("data-bw-dirty", isDirty() ? "1" : "0");
+  }
+  if (typeof saveRigDraft === "function" && !saveRigDraft.__pnBwDirty) {
+    const baseSave = saveRigDraft;
+    saveRigDraft = function(){
+      const id = baseSave.apply(this, arguments);
+      if (id && state.rigDraft) { baseline.set(state.rigDraft, sig(state.rigDraft)); paintDirty(); }
+      return id;
+    };
+    saveRigDraft.__pnBwDirty = true;
+  }
+
+  // ---- currency hint
+  function convText(rig){
+    if (!rig || !(Number(rig.budget) > 0)) return "";
+    try {
+      return (rig.budgetCurrency || "RSD") === "EUR" ? "≈ " + money(rig.budget, "RSD") : "≈ " + money(rsdToEur(rig.budget), "EUR");
+    } catch (_e) { return ""; }
+  }
+
+  // ---- listing text
+  let listingLang = "en";
+  try { if (localStorage.getItem("pn_bw_listing_lang") === "sr") listingLang = "sr"; } catch (_e) {}
+  const LISTING = {
+    en: {title:"Desktop PC", price:"Price", CPU:"CPU", GPU:"Graphics card", MOBO:"Motherboard", RAM:"RAM", STORAGE:"Storage", PSU:"Power supply", CASE:"Case", COOLER:"CPU cooler", ram:"RAM"},
+    sr: {title:"Desktop računar", price:"Cena", CPU:"Procesor", GPU:"Grafička kartica", MOBO:"Matična ploča", RAM:"RAM memorija", STORAGE:"Disk", PSU:"Napajanje", CASE:"Kućište", COOLER:"Hladnjak", ram:"RAM"}
+  };
+  const LISTING_ORDER = ["CPU","GPU","MOBO","RAM","STORAGE","STORAGE2","STORAGE3","STORAGE4","STORAGE5","STORAGE6","STORAGE7","STORAGE8","PSU","CASE","COOLER"];
+  function slotText(rig, k){
+    try {
+      const s = typeof rigSlotResolved === "function" ? rigSlotResolved(rig.slots[k], rig.currency || "RSD", k) : null;
+      if (!s) return "";
+      const t = String((rig.slots[k] && rig.slots[k].label) || s.label || "").trim();
+      return /^\(select /i.test(t) ? "" : t;
+    } catch (_e) { return ""; }
+  }
+  function listingLines(rig){
+    if (!rig || !rig.slots) return [];
+    return LISTING_ORDER.map(k => ({k, text: slotText(rig, k)})).filter(x => x.text);
+  }
+  function listingText(rig, lang){
+    const L = LISTING[lang] || LISTING.en, lines = listingLines(rig);
+    if (!lines.length) return "";
+    const by = k => (lines.find(x => x.k === k) || {}).text || "";
+    const ramSlot = rig.slots.RAM, ramGb = ramSlot && ramSlot.ram && Number(ramSlot.ram.totalCapacity) > 0 ? Number(ramSlot.ram.totalCapacity) : (by("RAM").match(/(\d+)\s*GB/i) || [])[1];
+    const head = [by("CPU"), by("GPU"), ramGb ? ramGb + "GB " + L.ram : ""].filter(Boolean).join(" / ");
+    const out = [L.title + (head ? " – " + head : ""), ""];
+    lines.forEach(x => out.push((x.k.startsWith("STORAGE") ? L.STORAGE : L[x.k]) + ": " + x.text));
+    if (Number(rig.expectedSalePrice) > 0) { out.push(""); out.push(L.price + ": " + formatMoney(Number(rig.expectedSalePrice))); }
+    return out.join("\n");
+  }
+
+  document.addEventListener("click", e => {
+    const t = e.target; if (!t || !t.closest) return;
+    const copy = t.closest("[data-bw-copy-listing]");
+    if (copy) {
+      const txt = listingText(state.rigDraft, listingLang);
+      if (txt) { rigCopyText(txt); setRigNotice("ok", listingLang === "sr" ? "LISTING COPIED (SR)." : "LISTING COPIED (EN)."); }
+      return;
+    }
+    const lang = t.closest("[data-bw-listing-lang]");
+    if (lang) {
+      listingLang = lang.getAttribute("data-bw-listing-lang") === "sr" ? "sr" : "en";
+      try { localStorage.setItem("pn_bw_listing_lang", listingLang); } catch (_e) {}
+      document.querySelectorAll("[data-bw-listing-lang]").forEach(b => b.setAttribute("aria-pressed", String(b.getAttribute("data-bw-listing-lang") === listingLang)));
+      return;
+    }
+    const add = t.closest("[data-bw-add-slot]");
+    if (add) {
+      const key = add.getAttribute("data-bw-add-slot"), sel = document.querySelector('select[data-rig-slot-mode="' + key + '"]');
+      if (!sel) return;
+      sel.value = "PLANNED"; sel.dispatchEvent(new Event("change", {bubbles:true}));
+      const input = document.querySelector('[data-rig-catalog-item="' + key + '"]') || (document.querySelector('select[data-rig-slot-mode="' + key + '"]') || {closest(){return null;}}).closest(".rig-slot-row") && document.querySelector('select[data-rig-slot-mode="' + key + '"]').closest(".rig-slot-row").querySelector("input[type=text],select:not([data-rig-slot-mode])");
+      if (input && input.focus) input.focus();
+      return;
+    }
+    const apply = t.closest("[data-bw-apply-sale]");
+    if (apply && state.rigDraft) {
+      const val = Number(apply.getAttribute("data-bw-apply-sale"));
+      if (val > 0) { state.rigDraft.expectedSalePrice = val; render(); const inp = document.querySelector('[data-rig-field="expectedSalePrice"]'); if (inp && inp.focus) inp.focus(); }
+    }
+  });
+  document.addEventListener("input", e => {
+    setTimeout(() => {
+      paintDirty();
+      const c = document.querySelector("[data-bw-conv]");
+      if (c && e.target && e.target.matches && e.target.matches("[data-rig-budget-input],[data-rig-budget-currency]")) c.textContent = convText(state.rigDraft);
+    }, 0);
+  }, true);
+  document.addEventListener("change", () => setTimeout(() => { paintDirty(); const c = document.querySelector("[data-bw-conv]"); if (c) c.textContent = convText(state.rigDraft); }, 0), true);
+  document.addEventListener("keydown", e => {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || String(e.key).toLowerCase() !== "s") return;
+    const btn = document.querySelector(TOP + " [data-rig-save]");
+    if (btn) { e.preventDefault(); btn.click(); }
+  });
+
   function restructure(html){
     const tpl = document.createElement("template");
     tpl.innerHTML = html;
@@ -319,6 +475,70 @@
     ["Component", "Source", "Part", "Paid", "Original", "Family"].forEach((t, i) => { if (cols[i]) cols[i].textContent = t; });
 
     root.querySelectorAll(".rig-add-storage").forEach(n => { if (/^\s*\+?\s*add storage drive\s*$/i.test(n.textContent)) n.textContent = "+ Add storage drive"; });
+
+    // Quick-fill suggestion reads like the rest of the page.
+    root.querySelectorAll("[data-rig-slot-quickfill]").forEach(b => { b.textContent = b.textContent.replace(/^\s*\+\s*USE\s+/, "+ Use "); });
+
+    // Empty rows: drop the dead price cells; fold optional empties into one "Add" row.
+    const modifiable = !root.querySelector("[data-rig-slot-mode][disabled]");
+    const collapsed = [];
+    root.querySelectorAll(".rig-slot-row").forEach(row => {
+      const sel = row.querySelector("[data-rig-slot-mode]"), key = sel && sel.getAttribute("data-rig-slot-mode");
+      if (!key || !row.querySelector(".rig-empty-slot")) return;
+      row.setAttribute("data-bw-empty", "1");
+      if (modifiable && ADD_LABEL[key] && !row.querySelector("[data-rig-slot-quickfill]")) { row.hidden = true; collapsed.push(key); }
+    });
+    if (collapsed.length) {
+      const body = root.querySelector(".panel>.panel-body");
+      if (body) {
+        const anchor = body.querySelector(".rig-add-storage");
+        const row = document.createElement("div"); row.className = "bw-add-row"; row.setAttribute("role", "group"); row.setAttribute("aria-label", "Add a component");
+        row.innerHTML = '<span class="bw-add-label">Add</span>' + collapsed.map(k => '<button type="button" class="bw-add-chip" data-bw-add-slot="' + k + '">+ ' + ADD_LABEL[k] + '</button>').join("");
+        body.insertBefore(row, anchor || null);
+        if (anchor && collapsed.includes("STORAGE")) anchor.hidden = true;
+      }
+    }
+
+    // Tiles with nothing to say yet stay out of the way.
+    ["profitnode-rig-performance", "profitnode-gear-tier"].forEach(k => {
+      const el = root.querySelector('[data-bw-kpi="' + k + '"]'), v = el && el.querySelector(".kpi-value");
+      if (v && /^[\s\u2014\u2013-]*$/.test(v.textContent)) el.classList.add("bw-hide");
+    });
+
+    // The sale-price hint can apply its own suggestion.
+    const prompt = root.querySelector(".pn-bw-sale-prompt"), rig = state.rigDraft;
+    if (prompt && rig) {
+      let m = null; try { m = globalThis.PN_BUDGET ? PN_BUDGET.rigModel(rig) : null; } catch (_e) { m = null; }
+      if (m && isFinite(m.suggested) && m.suggested > 0) {
+        const price = Math.round(m.suggested / 100) * 100 || Math.round(m.suggested), pct = Math.round((Number(m.suggestedMarginPct) || 0) * 10) / 10;
+        prompt.setAttribute("data-bw-apply-sale", String(price));
+        const v = prompt.querySelector(".kpi-value");
+        if (v) v.innerHTML = 'List at <b>' + escHtml(formatMoney(price)) + '</b> for about a ' + pct + '% margin · <u>Use this price</u>';
+      }
+    }
+
+    // Budget in one currency, price in another: say what the budget is in the other one.
+    const entry = root.querySelector(".pn-rig-budget-entry");
+    if (entry && !root.querySelector("[data-bw-conv]")) {
+      const c = document.createElement("div"); c.className = "bw-conv"; c.setAttribute("data-bw-conv", ""); c.textContent = convText(rig);
+      entry.insertAdjacentElement("afterend", c);
+    }
+
+    // Listing text: copy button + language.
+    const pricingCard = root.querySelector(".pn-rig-results-primary");
+    if (pricingCard && rig && !pricingCard.querySelector(".bw-listing")) {
+      const has = listingLines(rig).length > 0;
+      const w = document.createElement("div"); w.className = "bw-listing";
+      w.innerHTML = '<button type="button" class="bw-listing-copy" data-bw-copy-listing' + (has ? "" : " disabled") + '>Copy listing text</button>'
+        + '<span class="bw-lang" role="group" aria-label="Listing language"><button type="button" data-bw-listing-lang="en" aria-pressed="' + (listingLang === "en") + '">EN</button><button type="button" data-bw-listing-lang="sr" aria-pressed="' + (listingLang === "sr") + '">SR</button></span>';
+      pricingCard.appendChild(w);
+    }
+
+    // Save cue.
+    if (top) {
+      top.setAttribute("data-bw-dirty", isDirty() ? "1" : "0");
+      const save = top.querySelector("[data-rig-save]"); if (save && !save.title) save.title = "Save (Ctrl+S)";
+    }
 
     // Dashed "— CPU EMPTY —" placeholders become a plain statement.
     root.querySelectorAll(".rig-empty-slot").forEach(n => { n.textContent = "Not selected"; });
@@ -356,7 +576,14 @@
       pricing.insertBefore(t, pricing.firstChild);
     }
     const panel = main.querySelector(":scope>.panel"), shop = main.querySelector(":scope>.pn-shop-read");
-    if (panel && shop) main.insertBefore(shop, panel.nextSibling);
+    const folds = Array.from(main.querySelectorAll(":scope>.pn-rig-fold"));
+    if (shop || folds.length) {
+      const health = document.createElement("section"); health.className = "bw-health"; health.setAttribute("aria-label", "Build health");
+      const label = shop && shop.querySelector(".pn-shop-read-label"); if (label) label.textContent = "Build health";
+      if (shop) health.appendChild(shop);
+      folds.forEach(f => health.appendChild(f));
+      main.insertBefore(health, panel ? panel.nextSibling : main.firstChild);
+    }
     ws.appendChild(main); ws.appendChild(side);
     root.appendChild(ws);
     return tpl.innerHTML;
