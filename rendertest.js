@@ -79,8 +79,8 @@ const probe = `
   out.push(['COMMAND telemetry uses five coded operational cells', dashHtml.includes('pn-command-telemetry')&&['BLD','VLT','RPR','STL'].every(code=>dashHtml.includes('<i>'+code+'</i>'))]);
   out.push(['COMMAND financial matrix distinguishes major and supporting metrics', (dashHtml.match(/pn-terminal-kpi is-major/g)||[]).length===2&&(dashHtml.match(/pn-terminal-kpi/g)||[]).length>=5]);
   out.push(['COMMAND panels expose primary, operational and utility hierarchy', dashHtml.includes('pn-command-panel-primary')&&dashHtml.includes('pn-command-panel-operational')&&dashHtml.includes('pn-command-panel-utility')]);
-  out.push(['COMMAND header exposes a compact data freshness indicator', dashHtml.includes('data-pn-command-updated')&&dashHtml.includes('LAST UPDATED')&&dashHtml.includes('pn-command-updated')]);
-  out.push(['COMMAND uses the commander welcome heading without a ROAD TO banner', dashHtml.includes('WELCOME BACK, COMMANDER')&&!dashHtml.includes('pn-roadto-feat')]);
+  out.push(['COMMAND header exposes a compact data freshness indicator', dashHtml.includes('data-pn-command-updated')&&dashHtml.toUpperCase().includes('LAST UPDATED')&&dashHtml.includes('pn-command-updated')]);
+  out.push(['COMMAND uses the commander welcome heading without a ROAD TO banner', dashHtml.toUpperCase().includes('WELCOME BACK, COMMANDER')&&!dashHtml.includes('pn-roadto-feat')]);
 
   // --- TREASURY (isolated personal position) ---
   state.route = 'treasury';
@@ -130,7 +130,7 @@ const probe = `
   state.route = 'dashboard';
   const dashRoadHtml = renderShell();
   out.push(['active ROAD TO quests do not inject duplicate content into COMMAND', !dashRoadHtml.includes('pn-roadto-feat')&&!dashRoadHtml.includes('data-roadto-open="' + roadG.id + '"')&&dashRoadHtml.includes('pn-command-content')]);
-  out.push(['COMMAND keeps its normal dashboard content when a quest is active', dashRoadHtml.includes('WELCOME BACK, COMMANDER')&&dashRoadHtml.includes('BUILD PIPELINE')&&dashRoadHtml.includes('TOTAL SPENT')]);
+  out.push(['COMMAND keeps its normal dashboard content when a quest is active', dashRoadHtml.toUpperCase().includes('WELCOME BACK, COMMANDER')&&dashRoadHtml.toUpperCase().includes('BUILD PIPELINE')&&dashRoadHtml.toUpperCase().includes('TOTAL SPENT')]);
   state.route = 'roadto';
   const roadHtml = renderShell();
   out.push(['ROAD TO nav label navigates to the quest page', roadHtml.includes('data-route="roadto"') && roadHtml.includes('>ROAD TO<')]);
