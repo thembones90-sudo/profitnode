@@ -263,11 +263,6 @@
     ${S} .rig-slot-row[data-bw-empty] .rig-slot-price{visibility:hidden}
     ${S} .rig-slot-row[hidden]{display:none!important}
     ${S} .rig-add-storage[hidden]{display:none!important}
-    ${S} .bw-add-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 18px 6px}
-    ${S} .bw-add-label{margin-right:4px;font:500 12px ${SANS};color:var(--ws-mute)}
-    ${S} .bw-add-chip{min-height:32px;padding:0 14px;border:1px solid var(--ws-line-2);border-radius:999px;background:none;color:var(--ws-dim);font:500 12px ${SANS};cursor:pointer;transition:border-color .15s,color .15s,background .15s}
-    ${S} .bw-add-chip:hover{border-color:var(--ws-accent-hi);color:#fff;background:rgba(255,35,73,.08)}
-    ${S} .bw-add-chip:focus-visible{outline:2px solid var(--ws-accent-hi);outline-offset:2px}
     /* quieter category colour, same hues */
     ${S} .rig-slot-label{filter:saturate(.74) brightness(.97)}
     /* budget conversion hint */
@@ -336,7 +331,6 @@
   const fmtCount = (n, total) => '<b>' + n + '</b> of ' + total + ' configured';
   const SIDE = ["pn-rig-budget", "pn-rig-results-primary", "pn-rig-secondary"];
 
-  const ADD_LABEL = {PSU:"PSU", CASE:"Case", COOLER:"Cooler", STORAGE:"Storage"};
 
   // ---- unsaved-changes cue
   const baseline = new WeakMap();
@@ -415,15 +409,6 @@
       document.querySelectorAll("[data-bw-listing-lang]").forEach(b => b.setAttribute("aria-pressed", String(b.getAttribute("data-bw-listing-lang") === listingLang)));
       return;
     }
-    const add = t.closest("[data-bw-add-slot]");
-    if (add) {
-      const key = add.getAttribute("data-bw-add-slot"), sel = document.querySelector('select[data-rig-slot-mode="' + key + '"]');
-      if (!sel) return;
-      sel.value = "PLANNED"; sel.dispatchEvent(new Event("change", {bubbles:true}));
-      const input = document.querySelector('[data-rig-catalog-item="' + key + '"]') || (document.querySelector('select[data-rig-slot-mode="' + key + '"]') || {closest(){return null;}}).closest(".rig-slot-row") && document.querySelector('select[data-rig-slot-mode="' + key + '"]').closest(".rig-slot-row").querySelector("input[type=text],select:not([data-rig-slot-mode])");
-      if (input && input.focus) input.focus();
-      return;
-    }
     const apply = t.closest("[data-bw-apply-sale]");
     if (apply && state.rigDraft) {
       const val = Number(apply.getAttribute("data-bw-apply-sale"));
@@ -479,25 +464,10 @@
     // Quick-fill suggestion reads like the rest of the page.
     root.querySelectorAll("[data-rig-slot-quickfill]").forEach(b => { b.textContent = b.textContent.replace(/^\s*\+\s*USE\s+/, "+ Use "); });
 
-    // Empty rows: drop the dead price cells; fold optional empties into one "Add" row.
-    const modifiable = !root.querySelector("[data-rig-slot-mode][disabled]");
-    const collapsed = [];
+    // Empty rows: every component of the build stays visible; only the dead price cells are dropped.
     root.querySelectorAll(".rig-slot-row").forEach(row => {
-      const sel = row.querySelector("[data-rig-slot-mode]"), key = sel && sel.getAttribute("data-rig-slot-mode");
-      if (!key || !row.querySelector(".rig-empty-slot")) return;
-      row.setAttribute("data-bw-empty", "1");
-      if (modifiable && ADD_LABEL[key] && !row.querySelector("[data-rig-slot-quickfill]")) { row.hidden = true; collapsed.push(key); }
+      if (row.querySelector(".rig-empty-slot")) row.setAttribute("data-bw-empty", "1");
     });
-    if (collapsed.length) {
-      const body = root.querySelector(".panel>.panel-body");
-      if (body) {
-        const anchor = body.querySelector(".rig-add-storage");
-        const row = document.createElement("div"); row.className = "bw-add-row"; row.setAttribute("role", "group"); row.setAttribute("aria-label", "Add a component");
-        row.innerHTML = '<span class="bw-add-label">Add</span>' + collapsed.map(k => '<button type="button" class="bw-add-chip" data-bw-add-slot="' + k + '">+ ' + ADD_LABEL[k] + '</button>').join("");
-        body.insertBefore(row, anchor || null);
-        if (anchor && collapsed.includes("STORAGE")) anchor.hidden = true;
-      }
-    }
 
     // Tiles with nothing to say yet stay out of the way.
     ["profitnode-rig-performance", "profitnode-gear-tier"].forEach(k => {
