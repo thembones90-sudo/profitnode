@@ -349,6 +349,50 @@
     ${W} .pn-tribute-confirm{min-height:34px;padding:0 16px!important;border:1px solid #ff2349!important;background:#e11d3f!important;color:#fff!important;font-weight:600!important}
     ${W} .pn-tribute-confirm:hover{background:#f12a4c!important;border-color:#ff5f79!important}
 
+
+    /* ---------- life: hover, entrance, feedback (all switched off for reduced motion) ---------- */
+    ${W} .pn-wc-source,${W} .pn-wc-movement-grid .pn-treasury-card,${W} .pn-tribute-summary-card,${W} .pn-wc-allocation-card,${W} .pn-tribute-mark{transition:background-color .18s ease,border-color .18s ease}
+    ${W} .pn-wc-source:hover,${W} .pn-wc-movement-grid .pn-treasury-card:hover{background:rgba(255,255,255,.028)!important}
+    ${W} .pn-wc-source:hover .pn-wc-source-mark,${W} .pn-tribute-row:hover .pn-tribute-mark{border-color:rgba(255,255,255,.2)!important}
+    ${W} .pn-tribute-summary-card:hover,${W} .pn-wc-allocation-card:hover{border-color:rgba(255,255,255,.15)!important}
+    ${W} .pn-tribute-row{transition:background-color .15s ease}
+    ${W} .btn,${W} .pn-wc-ledger-tools button{transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+
+    @keyframes pnWsRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+    @keyframes pnWsSlide{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+    @keyframes pnWsFade{0%{opacity:1}100%{opacity:0}}
+    @keyframes pnWsPop{0%{transform:scale(1)}35%{transform:scale(1.14)}100%{transform:scale(1)}}
+    @keyframes pnWsBlink{0%,100%{opacity:1}20%,60%{opacity:.2}40%,80%{opacity:1}}
+    @keyframes pnWsBreathe{0%,100%{filter:drop-shadow(0 0 0 rgba(229,72,77,0))}50%{filter:drop-shadow(0 0 7px rgba(229,72,77,.6))}}
+
+    /* soft entrance on first open of the page */
+    ${W}[data-ws-enter]>:not(.pn-wc-drawer-shell):not(.pn-tribute-modal-shell){animation:pnWsRise .5s cubic-bezier(.2,.7,.2,1) both!important}
+    ${W}[data-ws-enter]>:not(.pn-wc-drawer-shell):not(.pn-tribute-modal-shell):nth-child(2){animation-delay:.05s!important}
+    ${W}[data-ws-enter]>:not(.pn-wc-drawer-shell):not(.pn-tribute-modal-shell):nth-child(3){animation-delay:.1s!important}
+    ${W}[data-ws-enter]>:not(.pn-wc-drawer-shell):not(.pn-tribute-modal-shell):nth-child(4){animation-delay:.15s!important}
+    ${W}[data-ws-enter]>:not(.pn-wc-drawer-shell):not(.pn-tribute-modal-shell):nth-child(5){animation-delay:.2s!important}
+    ${W}[data-ws-enter]>:not(.pn-wc-drawer-shell):not(.pn-tribute-modal-shell):nth-child(6){animation-delay:.25s!important}
+    ${W}[data-ws-enter]>:not(.pn-wc-drawer-shell):not(.pn-tribute-modal-shell):nth-child(7){animation-delay:.3s!important}
+    ${W}[data-ws-enter]>:not(.pn-wc-drawer-shell):not(.pn-tribute-modal-shell):nth-child(n+8){animation-delay:.35s!important}
+
+    /* slaying a tribute: the row flashes green, the paid button pops, the banner rises */
+    ${W} .pn-tribute-row.is-fresh-slay .pn-tribute-execution{display:block!important;position:absolute;inset:0;pointer-events:none;border-radius:6px;background:rgba(62,207,126,.2)!important;animation:pnWsFade 1.5s ease-out both!important}
+    ${W} .pn-tribute-row.is-fresh-slay .pn-tribute-paid{animation:pnWsPop .6s ease-out!important}
+    ${W} .pn-monthly-tribute.is-fresh-complete .pn-tribute-victory,${W} .pn-monthly-tribute .pn-tribute-flash{animation:pnWsRise .45s cubic-bezier(.2,.7,.2,1) both!important}
+    ${W} .ws-tick.ws-tick{display:inline-block;align-self:flex-start;transform-origin:left center;animation:pnWsPop .55s ease-out!important}
+
+    /* what needs attention breathes slowly */
+    ${W} .pn-tribute-status-chip.overdue,${W} .pn-tribute-priority-chip{animation:pnWsBreathe 3.2s ease-in-out infinite!important}
+
+    /* crossing a reserve gate */
+    ${W} .pn-wc-hero[data-ws-crossed] .pn-wc-hero-status{animation:pnWsPop .8s ease-out!important}
+    ${W} .pn-wc-hero[data-ws-crossed="floor"] .pn-wc-gauge-floor,${W} .pn-wc-hero[data-ws-crossed="both"] .pn-wc-gauge-floor{animation:pnWsBlink 1.4s ease-in-out!important}
+    ${W} .pn-wc-hero[data-ws-crossed="target"] .pn-wc-gauge-target,${W} .pn-wc-hero[data-ws-crossed="both"] .pn-wc-gauge-target{animation:pnWsBlink 1.4s ease-in-out!important}
+
+    /* a new movement lands in the ledger */
+    ${W} .pn-wc-ledger-row.ws-new{animation:pnWsSlide .5s cubic-bezier(.2,.7,.2,1) both!important}
+    ${W} .pn-wc-ledger-row.ws-new .pn-wc-ledger-amount{display:inline-block;transform-origin:right center;animation:pnWsPop .7s ease-out .2s!important}
+
     @media (max-width:1280px){
       ${W} .pn-wc-source-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
       ${W} .pn-wc-source:nth-child(4){border-left:0!important}
@@ -386,7 +430,7 @@
       ${W} .pn-wc-chronicle-entry em{justify-self:start}
       ${W} .pn-tribute-modal-body.pn-tribute-add-grid{grid-template-columns:minmax(0,1fr)}
     }
-    @media (prefers-reduced-motion:reduce){${W} *{transition:none!important}${W} .pn-wc-gauge-pulse-v6{animation:none!important;opacity:0}${W} .pn-wc-allocation-bar::after{animation:none!important;opacity:0!important}}
+    @media (prefers-reduced-motion:reduce){${W} *{transition:none!important}${W} .pn-wc-gauge-pulse-v6{animation:none!important;opacity:0}${W} *:not(#_):not(#__){animation:none!important}${W} .pn-wc-allocation-bar::after{animation:none!important;opacity:0!important}}
   `;
   try {
     const old = document.getElementById(style.id);
@@ -521,6 +565,135 @@
       }
       return html;
     };
+  }
+
+  /* ------------------------------------------------------------------ motion */
+  // Life on the page: numbers count to their value, bars grow, new things announce themselves.
+  // Only the look changes; the text always ends on exactly what the page rendered.
+  const reduced = () => { try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (_e) { return false; } };
+  const mo = { here: false, vals: {}, widths: {}, band: null, count: null, slain: null };
+  const BANDS = { BLOOD: 0, YELLOW: 1, GREEN: 2 };
+
+  function parseNum(text){
+    const m = String(text).trim().match(/^([^\d]*?)(\d[\d.,]*)(\D*)$/);
+    if (!m) return null;
+    const tok = m[2];
+    let kind, value, dec = 0, group = false;
+    if (/^\d{1,3}(\.\d{3})+$/.test(tok)) { kind = "dot"; value = parseInt(tok.replace(/\./g, ""), 10); }
+    else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(tok) || /^\d+(\.\d+)?$/.test(tok)) { kind = "en"; value = parseFloat(tok.replace(/,/g, "")); dec = (tok.split(".")[1] || "").length; group = tok.indexOf(",") >= 0; }
+    else return null;
+    if (!isFinite(value)) return null;
+    return { prefix: m[1], suffix: m[3], kind, value, dec, group };
+  }
+  function fmtNum(p, v){
+    if (p.kind === "dot") return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    const parts = Math.abs(v).toFixed(p.dec).split(".");
+    if (p.group || Math.abs(v) >= 1000) parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return parts.join(".");
+  }
+  function countTo(el, p, from, finalText){
+    const start = performance.now(), dur = 700, to = p.value;
+    el.textContent = p.prefix + fmtNum(p, from) + p.suffix;
+    (function step(now){
+      if (!el.isConnected) return;
+      const t = Math.min(1, (now - start) / dur);
+      if (t >= 1) { el.textContent = finalText; return; }
+      const e = 1 - Math.pow(1 - t, 3);
+      el.textContent = p.prefix + fmtNum(p, from + (to - from) * e) + p.suffix;
+      requestAnimationFrame(step);
+    })(start);
+  }
+  const NUMBER_GROUPS = [
+    ["hero", ".pn-wc-hero > strong"], ["rsum", ".pn-wc-reserve-summary > span b"], ["src", ".pn-wc-source strong"],
+    ["fc", ".pn-wc-movement-grid .pn-treasury-card > strong"], ["qs", ".pn-tribute-command-strip strong"],
+    ["sc", ".pn-tribute-summary-card strong"], ["sur", ".pn-wc-surplus-total strong"], ["al", ".pn-wc-allocation-card strong"]
+  ];
+
+  function afterRender(){
+    const root = document.querySelector(W);
+    if (!root) { mo.here = false; mo.vals = {}; mo.widths = {}; mo.band = null; mo.count = null; mo.slain = null; return; }
+    const entering = !mo.here;
+    mo.here = true;
+    const calm = reduced();
+    if (entering && !calm) {
+      root.setAttribute("data-ws-enter", "1");
+      setTimeout(() => { try { root.removeAttribute("data-ws-enter"); } catch (_e) {} }, 1200);
+    }
+
+    // numbers: count up on first open, and from the old figure whenever it changes
+    const next = {};
+    NUMBER_GROUPS.forEach(([g, sel]) => {
+      root.querySelectorAll(sel).forEach((el, i) => {
+        const owner = el.closest("[data-wc-source]");
+        const key = g + ":" + (owner ? owner.getAttribute("data-wc-source") : i);
+        const text = el.textContent;
+        const slain = g === "qs" && text.match(/^(\d+) \/ (\d+)$/);
+        if (slain) {
+          if (!entering && mo.slain !== null && mo.slain !== text && !calm) { el.classList.add("ws-tick"); }
+          mo.slain = text;
+          return;
+        }
+        const p = parseNum(text);
+        if (!p) return;
+        next[key] = p.value;
+        if (calm) return;
+        const prev = entering ? 0 : mo.vals[key];
+        if (prev !== undefined && prev !== p.value) countTo(el, p, prev, text);
+      });
+    });
+    mo.vals = next;
+
+    // bars: grow from empty on first open, ease from the old width after a change
+    [["gauge", ".pn-wc-gauge-progress"], ["quest", ".pn-tribute-progress > i"]]
+      .concat(Array.from(root.querySelectorAll(".pn-tribute-group-progress > i > em")).map((_e, i) => ["grp" + i, ".pn-tribute-group-progress > i > em", i]))
+      .forEach(([key, sel, idx]) => {
+        const el = idx === undefined ? root.querySelector(sel) : root.querySelectorAll(sel)[idx];
+        if (!el) return;
+        const target = parseFloat(el.style.width);
+        if (!isFinite(target)) return;
+        const prev = entering ? 0 : mo.widths[key];
+        mo.widths[key] = target;
+        if (calm || prev === undefined || prev === target) return;
+        el.style.transition = "none";
+        el.style.width = prev + "%";
+        void el.offsetWidth;
+        el.style.transition = "width .8s cubic-bezier(.2,.7,.2,1)";
+        el.style.width = target + "%";
+      });
+
+    // crossing a reserve gate
+    const hero = root.querySelector(".pn-wc-hero");
+    const band = hero && hero.getAttribute("data-wc-band");
+    if (hero && band in BANDS) {
+      if (mo.band && mo.band !== band && !entering && !calm) {
+        const a = BANDS[mo.band], b = BANDS[band], lo = Math.min(a, b), hi = Math.max(a, b);
+        const floor = lo === 0, target = hi === 2;
+        hero.setAttribute("data-ws-crossed", floor && target ? "both" : floor ? "floor" : "target");
+        setTimeout(() => { try { hero.removeAttribute("data-ws-crossed"); } catch (_e) {} }, 2000);
+      }
+      mo.band = band;
+    }
+
+    // a new movement lands in the ledger
+    const head = root.querySelector(".pn-treasury-activity .panel-head > span");
+    const n = head ? parseInt((head.textContent.match(/\d+/) || [])[0], 10) : 0;
+    if (isFinite(n)) {
+      if (mo.count !== null && n > mo.count && !entering && !calm) {
+        const fresh = Math.min(n - mo.count, 3);
+        Array.from(root.querySelectorAll(".pn-wc-ledger-row")).slice(0, fresh).forEach(r => r.classList.add("ws-new"));
+      }
+      mo.count = n;
+    }
+  }
+
+  if (typeof render === "function" && !render.__pnWarChestMotion) {
+    const prevAppRender = render;
+    render = function(){
+      const out = prevAppRender.apply(this, arguments);
+      try { afterRender(); } catch (_e) { /* motion is cosmetic */ }
+      return out;
+    };
+    render.__pnWarChestMotion = true;
   }
   route.__pnWarChestWorkspaceV1 = true;
 })();
