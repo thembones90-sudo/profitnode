@@ -72,7 +72,7 @@
 
     const parts = inventory
       .filter(item=>item.status!=="SOLD")
-      .reduce((sum,item)=>sum+convert(item.purchasePrice||0,item.currency,currency),0);
+      .reduce((sum,item)=>sum+convert(item.purchasePrice||0,item.currency,currency)+(typeof pnPostageCost==="function"?pnPostageCost(item,currency):0),0);
 
     const repairs = Store.all("repairs")
       .filter(repair=>liveIds.has(repair.inventoryItemId))

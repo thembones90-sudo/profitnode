@@ -102,12 +102,12 @@
         if (ids.length && ids.every(id => seen.has(id))){ duplicates++; return; }
         ids.forEach(id => seen.add(id));
         owned += cost;
-        parts.push({slot:key, label, kind:"OWNED", amount:cost});
+        parts.push({slot:key, label, kind:"OWNED", amount:cost, postage:Number(resolved && resolved.postage) || 0, price:resolved && resolved.postage ? Number(resolved.priceOnly) || 0 : cost});
       } else {
         planned += cost;
         const isUnpriced = !(cost > 0);
         if (isUnpriced) unpriced++;
-        parts.push({slot:key, label, kind:isUnpriced ? "UNPRICED" : "PLANNED", amount:cost});
+        parts.push({slot:key, label, kind:isUnpriced ? "UNPRICED" : "PLANNED", amount:cost, postage:Number(resolved && resolved.postage) || 0, price:resolved && resolved.postage ? Number(resolved.priceOnly) || 0 : cost});
       }
     });
     const totalBasis = owned + planned;

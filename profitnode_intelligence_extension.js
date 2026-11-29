@@ -370,7 +370,8 @@ function pnPartTierExplanationHtml(item){
     return (
       convert(item.purchasePrice || 0,item.currency,currency) +
       repairCostForItem(item.id,currency) +
-      pnItemExtraCosts(item,currency)
+      pnItemExtraCosts(item,currency) +
+      (typeof pnPostageCost==="function" ? pnPostageCost(item,currency) : 0)
     );
   }
 
