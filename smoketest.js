@@ -92,14 +92,14 @@ const meta = env.run(sandbox, `(() => ({
 
 const routes = meta.routes.map(r => r.split('|'));
 const routeKeys = routes.map(r => r[0]);
-checks.push(['ROUTES has 15 entries (treasury + roulette + road-to + my-rig + mail + hidden build workspace; planner retired; deals removed)', routes.length === 16]);
+checks.push(['ROUTES has 17 entries (treasury + roulette + road-to + my-rig + mail + radar + hidden build workspace; planner retired; deals removed)', routes.length === 17]);
 checks.push(['no Build Planner route', !routeKeys.includes('planner')]);
 checks.push(['roulette route present', routeKeys.includes('roulette')]);
 checks.push(['road-to route present', routeKeys.includes('roadto')]);
 checks.push(['mail route present', routeKeys.includes('mail')]);
 checks.push(['backup route still present', routeKeys.includes('backup')]);
 const expectedSeq = [
-  ['dashboard','COMMAND'], ['hall','HALL OF LEGENDS'], ['treasury','WAR CHEST'], ['analytics','INTEL'], ['rigbuild','BLOODWORKS'], ['myrig','MY RIG'],
+  ['dashboard','COMMAND'], ['hall','HALL OF LEGENDS'], ['treasury','WAR CHEST'], ['analytics','INTEL'], ['rigbuild','BLOODWORKS'], ['radar','RADAR'], ['myrig','MY RIG'],
   ['projects','BUILDS'], ['inventory','PARTS VAULT'], ['repairs','REPAIR BAY'],
   ['roadto','ROAD TO'], ['sales','LEDGER'], ['mail','MAIL'], ['history','ARCHIVE'],
   ['roulette','THE ROULETTE'], ['backup','BLACKBOX'], ['projectbuild','Build Workspace']

@@ -82,6 +82,8 @@ window.__PN_SCRIPTS = [
   "cloud_sync_extension.js?v=one-authoritative-database-20261104",
   "hall_of_legends_extension.js?v=hall-progression-v3-20261021",
   "hall_of_legends_visual_v2.js?v=hall-campaign-v3-20261021",
-  "catalog_picker_visual_v1.js?v=catalog-picker-v4-20261129"
+  "catalog_picker_visual_v1.js?v=catalog-picker-v4-20261129",
+  "radar_engine_v1.js?v=radar-v1-20261129b",
+  "bloodworks_radar_v1.js?v=radar-v1-20261129b"
 ];
 
