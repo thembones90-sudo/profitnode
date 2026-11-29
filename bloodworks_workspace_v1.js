@@ -107,6 +107,11 @@
     ${S} .rig-add-storage:hover{color:#fff!important;text-decoration:underline;text-underline-offset:3px}
 
     ${S} .rig-add-storage{display:inline-block!important}
+    /* native select popups: dark list, readable options (every select in the editor, incl. storage/vault pickers) */
+    ${S} select,${S} .pn-rig-alloc select{color-scheme:dark}
+    ${S} select option,${S} select optgroup,.pn-rig-alloc select option{background-color:#181320!important;color:#f4f0f8!important}
+    ${S} select option:disabled{color:#8d8494!important}
+    ${S} select option:checked,${S} select option:hover{background-color:#3a1a28!important;color:#fff!important}
     ${S} .rig-catalog-results{border:1px solid var(--ws-line-2)!important;border-radius:var(--ws-rf)!important;background:#1d1726!important;box-shadow:0 10px 28px rgba(0,0,0,.45)!important;overflow:hidden}
     ${S} .rig-catalog-option{min-height:38px;border:0!important;border-radius:0!important;background:transparent!important;color:var(--ws-text)!important;font:400 13px ${SANS}!important;letter-spacing:0!important;word-spacing:normal!important;text-transform:none!important}
     ${S} .rig-catalog-option:hover,${S} .rig-catalog-option:focus-visible,${S} .rig-catalog-option[aria-selected="true"]{background:rgba(255,255,255,.06)!important}
