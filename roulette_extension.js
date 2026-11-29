@@ -696,7 +696,7 @@ function rouletteChamber(){
     const desired = ((-center)%360+360)%360;
     const currentMod = ((current%360)+360)%360;
     const delta = (desired-currentMod+360)%360;
-    const target = current + 6*360 + delta;
+    const target = current + (window.PN_ROULETTE_TURNS||6)*360 + delta;
 
     state[key] = target;
     state.rouletteNotice = null;
@@ -719,7 +719,7 @@ function rouletteChamber(){
 
       rouletteSpinLocked = false;
       render();
-    },3300);
+    },(window.PN_ROULETTE_SPIN_MS||3300));
   }
 
   function rouletteCommit(){

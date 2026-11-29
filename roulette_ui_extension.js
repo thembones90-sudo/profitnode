@@ -65,12 +65,12 @@
 
     if (panel) {
       panel.classList.add("pn-r3-spin-active");
-      setTimeout(() => panel.classList.remove("pn-r3-spin-active"), 3600);
+      setTimeout(() => panel.classList.remove("pn-r3-spin-active"), (window.PN_ROULETTE_SPIN_MS||3300)+300);
     }
 
     ritualTimer = setTimeout(() => {
       document.body.classList.remove("pn-roulette-ritual-live");
-    }, 3800);
+    }, (window.PN_ROULETTE_SPIN_MS||3300)+500);
   }
 
   function bindSpinButtons(scope){
