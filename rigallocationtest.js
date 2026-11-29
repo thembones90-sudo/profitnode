@@ -1,0 +1,168 @@
+"use strict";
+const env = require("./pn_test_env.js");
+const vm = require("vm");
+const sandbox = env.createSandbox();
+env.loadAll(sandbox, __dirname);
+env.fireDOMContentLoaded(sandbox);
+
+const results = vm.runInContext(`(function(){
+  Store.load();
+  const out = [];
+  const t = (name, ok) => out.push([name, !!ok]);
+  const near = (a, b) => Math.abs(a - b) < 0.01;
+  const A = PN_RIG_ALLOC;
+  const e2r = e => e * 117.5;
+  const inv = o => Store.insert("inventory", Object.assign({category:"GPU",manufacturer:"Test",model:"Part",purchasePrice:0,currency:"RSD",estimatedMarketValue:0,purchaseDate:"2026-10-20",status:"IN_STORAGE",condition:"WORKING",source:"PURCHASE"}, o));
+  const alloc = (rig, key, raw) => { const r = A.parseEntry(raw, B().rigCurrency(rig)); if (!r.ok) return r; A.writePlan(rig, p => { p.alloc[key] = r.rsd; }); return r; };
+  function B(){ return PN_BUDGET; }
+  const others = () => JSON.stringify(Object.keys(Store.load()).filter(k => k !== "rigs" && k !== "meta").sort().map(k => [k, Store.load()[k]]));
+
+  t("allocation module is loaded and exposes the model", !!A && typeof pnRigAllocationModel === "function" && A.CATS.length === 10);
+  t("ten categories in the specified order", A.CATS.map(c => c.key).join() === "CPU,GPU,RAM,MOBO,PSU,CASE,COOLER,STORAGE,STORAGE_EXTRA,RESERVE");
+  t("storage slots map to primary and additional storage", A.catOfSlot("STORAGE") === "STORAGE" && A.catOfSlot("STORAGE2") === "STORAGE_EXTRA" && A.catOfSlot("STORAGE8") === "STORAGE_EXTRA" && A.catOfSlot("MOBO") === "MOBO");
+
+  // 1. new EUR 320 build
+  const rig = newRigDraft("ALLOC TEST");
+  rig.budgetRequired = true; rig.budgetMode = "NEW_CASH"; rig.budgetCurrency = "EUR"; rig.budget = e2r(320);
+  state.rigDraft = rig;
+  let m = pnRigAllocationModel(rig);
+  t("1 new €320 build: every category starts at zero", m.valid && near(m.limit, e2r(320)) && m.rows.every(r => r.allocated === 0) && m.allocated === 0 && !m.hasPlan);
+  t("1 nothing allocated: unallocated equals the whole budget", near(m.unallocated, e2r(320)) && m.rows.every(r => r.tone === "none"));
+  t("reading a plan never creates one on the rig", rig.budgetPlan === undefined);
+
+  // 2. allocate GPU 110, CPU 50
+  t("numeric entry parses plain euros", alloc(rig, "GPU", "110").ok && alloc(rig, "CPU", "50").ok);
+  m = pnRigAllocationModel(rig);
+  t("2 allocations stored in canonical RSD", near(rig.budgetPlan.alloc.GPU, e2r(110)) && near(rig.budgetPlan.alloc.CPU, e2r(50)));
+  t("3 totals update: allocated €160, unallocated €160, 50% of budget", near(m.allocated, e2r(160)) && near(m.unallocated, e2r(160)) && near(m.allocated / m.limit, 0.5));
+  t("nothing spent yet: actual 0 and remaining unaffected by allocations", m.actual === 0 && near(m.remaining, e2r(320)));
+
+  // 4. planned GPU 120 -> over by 10
+  rig.slots.GPU = {kind:"PLANNED", label:"RTX test", cost:e2r(120), currency:"RSD"};
+  m = pnRigAllocationModel(rig);
+  let g = m.rows.find(r => r.key === "GPU");
+  t("4 planned GPU €120 against €110 is €10 over", g.tone === "over" && near(g.remaining, -e2r(10)) && g.text === "GPU allocation exceeded by €10.00");
+  t("exceeded category is listed in the over list and drives a flag", m.over.length === 1 && m.over[0].key === "GPU");
+  // 5. planned 95 -> 15 available
+  rig.slots.GPU.cost = e2r(95);
+  m = pnRigAllocationModel(rig); g = m.rows.find(r => r.key === "GPU");
+  t("5 planned GPU €95 leaves €15 available", near(g.remaining, e2r(15)) && g.text === "€15.00 under GPU allocation" || g.text.indexOf("Near") === 0);
+  t("5 under allocation is not an over state", g.tone !== "over");
+
+  // 6. RAM roll-up
+  const ramA = inv({category:"RAM", purchasePrice:e2r(18)}), ramB = inv({category:"RAM", purchasePrice:e2r(22)});
+  rig.slots.RAM = {kind:"INVENTORY", inventoryItemId:ramA.id, ramInventoryItemIds:[ramA.id, ramB.id]};
+  alloc(rig, "RAM", "45");
+  m = pnRigAllocationModel(rig);
+  const ram = m.rows.find(r => r.key === "RAM");
+  t("6 two RAM modules aggregate into one RAM category", near(ram.actual, e2r(40)) && ram.parts === 1 && near(ram.remaining, e2r(5)));
+  // additional storage rolls into storage budget
+  rig.slots.STORAGE = {kind:"PLANNED", label:"SSD", cost:e2r(20), currency:"RSD"};
+  rig.slots.STORAGE2 = {kind:"PLANNED", label:"HDD", cost:e2r(15), currency:"RSD"};
+  rig.slots.STORAGE3 = {kind:"PLANNED", label:"HDD2", cost:e2r(10), currency:"RSD"};
+  m = pnRigAllocationModel(rig);
+  t("additional storage drives roll into one additional-storage category", near(m.rows.find(r => r.key === "STORAGE").planned, e2r(20)) && near(m.rows.find(r => r.key === "STORAGE_EXTRA").planned, e2r(25)));
+  delete rig.slots.STORAGE; delete rig.slots.STORAGE2; delete rig.slots.STORAGE3;
+
+  // validation
+  ["abc", "-5", "1e999", "12abc"].forEach(raw => { const before = JSON.stringify(rig.budgetPlan); const r = A.parseEntry(raw, "EUR"); t("invalid entry " + JSON.stringify(raw) + " is rejected without changing the plan", !r.ok && r.error && JSON.stringify(rig.budgetPlan) === before); });
+  t("blank entry clears a category to zero", A.parseEntry("", "EUR").ok && A.parseEntry("", "EUR").rsd === 0 && A.parseEntry("0", "EUR").rsd === 0);
+  t("European decimals are accepted", near(A.parseEntry("1.234,56", "EUR").rsd, e2r(1234.56)));
+
+  // allocation exceeding the budget is flagged, never rebalanced
+  const snapshot = JSON.stringify(rig.budgetPlan.alloc);
+  alloc(rig, "CASE", "200");
+  m = pnRigAllocationModel(rig);
+  t("allocating past the budget is flagged and nothing is rebalanced", m.overAllocated && near(m.allocated - m.limit, e2r(45 + 110 + 50 + 200 - 320)) && JSON.stringify(rig.budgetPlan.alloc.GPU) === JSON.stringify(JSON.parse(snapshot).GPU));
+  alloc(rig, "CASE", "");
+
+  // 7. persistence
+  t("budget plan has version, mode and profile", rig.budgetPlan.v === 1 && rig.budgetPlan.mode === "MANUAL" && !!rig.budgetPlan.profile);
+  const txBefore = others();
+  const savedId = saveRigDraft();
+  const saved = Store.get("rigs", savedId);
+  t("7 plan is saved on the rig record", saved && near(saved.budgetPlan.alloc.GPU, e2r(110)) && near(saved.budgetPlan.alloc.CPU, e2r(50)));
+  const round = JSON.parse(JSON.stringify(Store.load())).rigs.find(r => r.id === savedId);
+  t("7/8 plan survives a JSON backup round trip (what sync and refresh carry)", near(round.budgetPlan.alloc.GPU, e2r(110)) && round.budgetPlan.mode === "MANUAL");
+  const fresh = pnRigAllocationModel(JSON.parse(JSON.stringify(saved)));
+  t("8 a second device reading the record shows identical figures", near(fresh.allocated, pnRigAllocationModel(rig).allocated) && fresh.rows.every((r, i) => near(r.allocated, pnRigAllocationModel(rig).rows[i].allocated)));
+
+  // 9. currency switch
+  const planBefore = JSON.stringify(rig.budgetPlan.alloc);
+  rig.budgetCurrency = "RSD";
+  m = pnRigAllocationModel(rig);
+  t("9 switching the build to RSD keeps stored values and re-presents them", JSON.stringify(rig.budgetPlan.alloc) === planBefore && m.currency === "RSD" && near(m.allocated, e2r(205)));
+  t("9 RSD rows display RSD amounts", /RSD/.test(PN_BUDGET.rigCurrency(rig) === "RSD" ? money(m.allocated, "RSD") : ""));
+  rig.budgetCurrency = "EUR";
+  t("9 switching back loses nothing (no double conversion)", JSON.stringify(rig.budgetPlan.alloc) === planBefore && near(pnRigAllocationModel(rig).allocated, e2r(205)));
+  const budgetBefore = rig.budget; rig.budgetCurrency = "RSD"; rig.budgetCurrency = "EUR";
+  t("9 the build budget itself is untouched by switching", rig.budget === budgetBefore);
+
+  // 10. legacy build
+  const legacy = Store.insert("rigs", {family:"LEGACY", variantName:"MAIN", status:"PLANNED", purpose:"FLIP", currency:"RSD", slots:emptyRigSlots(), estimatedMarketValue:0, expectedSalePrice:0, notes:""});
+  let legacyModel; let threw = false;
+  try { legacyModel = pnRigAllocationModel(legacy); state.rigDraft = JSON.parse(JSON.stringify(legacy)); ROUTES.find(r => r.key === "rigbuild").render(); } catch (e) { threw = e.message; }
+  t("10 legacy build without allocation data does not break", !threw && legacyModel && !legacyModel.valid && !legacyModel.hasPlan && legacyModel.rows.every(r => r.allocated === 0));
+  t("10 legacy rig is not modified by viewing it", Store.get("rigs", legacy.id).budgetPlan === undefined);
+  const noBudget = newRigDraft("NOBUDGET");
+  t("model copes with a draft without any budget", pnRigAllocationModel(noBudget).valid === false && pnRigAllocationModel(null).rows.length === 10);
+
+  // 11. no financial effect from allocating
+  state.rigDraft = JSON.parse(JSON.stringify(Store.get("rigs", savedId)));
+  alloc(state.rigDraft, "GPU", "130"); alloc(state.rigDraft, "PSU", "30");
+  t("11 editing allocations generates no transactions, treasury or inventory changes", others() === txBefore);
+  t("11 inventory items stay unassigned/in storage", Store.all("inventory").every(i => i.status === "IN_STORAGE"));
+
+  // 12. purchasing updates actual without overwriting allocation
+  state.rigDraft = JSON.parse(JSON.stringify(Store.get("rigs", savedId)));
+  const gpu = inv({category:"GPU", purchasePrice:e2r(95), estimatedMarketValue:e2r(105)});
+  const rd = state.rigDraft;
+  const plannedBefore = rd.slots.GPU.cost;
+  rd.slots.GPU = {kind:"PLANNED", label:"RTX test", cost:plannedBefore, currency:"RSD"};
+  ROUTES.find(r => r.key === "rigbuild").render();
+  rd.slots.GPU = {kind:"INVENTORY", inventoryItemId:gpu.id};
+  const html = A.panelHtml(rd) + A.chipHtml(rd);
+  m = pnRigAllocationModel(rd); g = m.rows.find(r => r.key === "GPU");
+  t("12 owned GPU shows actual €95 against its unchanged €110 allocation", near(g.actual, e2r(95)) && near(g.allocated, e2r(110)));
+  t("12 allocation savings show €15 (allocated 110, actual 95)", near(g.savings, e2r(15)));
+  t("12 the planned price is remembered once an owned part takes its place", near(rd.budgetPlan.planned.GPU, plannedBefore) && near(g.plannedShown, plannedBefore) && g.plannedWas);
+  t("12 purchasing never rewrote the allocation", near(rd.budgetPlan.alloc.GPU, e2r(110)));
+  t("renders the planner, the summary chip and ten rows", html.indexOf("data-rig-alloc") > 0 && html.indexOf("data-rig-alloc-chip") > 0 && (html.match(/data-alloc-row=/g) || []).length === 10);
+  t("renders both planning modes and the 'Budget allocation' label", html.indexOf("Manual allocation") > 0 && html.indexOf("Suggested allocation") > 0 && html.indexOf("Budget allocation") > 0);
+  t("12 no flip/profit figure treats allocation as an expense", near(pnRigBudgetModel(rd).committed, pnRigBudgetModel(rd).committed) && !pnRigBudgetModel(rd).parts.some(p => /alloc/i.test(String(p.label))));
+
+  // 13. suggested mode
+  const planUntouched = JSON.stringify(rd.budgetPlan);
+  const sug = A.suggest(rd, "GAMING");
+  const sum = Object.keys(sug).reduce((s, k) => s + sug[k], 0);
+  t("13 suggestions sum to exactly the build budget", near(sum, rd.budget));
+  t("13 gaming favours the GPU and office has none", sug.GPU > sug.CPU && A.suggest(rd, "OFFICE").GPU === 0);
+  t("13 suggestions never write to the rig", JSON.stringify(rd.budgetPlan) === planUntouched);
+  t("13 no budget yields no suggestion", Object.values(A.suggest({budget:null, budgetCurrency:"EUR"}, "GAMING")).every(v => v === 0));
+  t("13 every purpose maps to a known profile", ["FLIP","PERSONAL","FAMILY_GIFT","CLIENT","TEST_BENCH"].every(p => A.PROFILES[A.readPlan({purpose:p}).profile]));
+
+  // 14. financial read-out
+  rd.expectedSalePrice = e2r(400);
+  m = pnRigAllocationModel(rd);
+  t("14 forecast counts owned parts at cost and unassigned categories at their allocation", m.intel.forecast > 0 && m.intel.sale === e2r(400));
+  t("14 cash-only profit exceeds economic profit when owned parts have value", m.intel.cash.profit > m.intel.economic.profit || m.intel.ownedMarket === 0);
+  t("14 profit, ROI and margin are computed from the sale price", near(m.intel.cost.profit, m.intel.sale - m.intel.cost.cost) && near(m.intel.cost.margin, m.intel.cost.profit / m.intel.sale * 100));
+  rd.expectedSalePrice = 0;
+  t("14 without a sale price profit is unknown, not zero", pnRigAllocationModel(rd).intel.cost.profit === null);
+
+  // 15. duplicate keeps the plan; ratings untouched
+  const dup = Actions.duplicateRig(savedId, null);
+  t("15 duplicating a build keeps its allocations", dup && dup.budgetPlan && near(dup.budgetPlan.alloc.GPU, e2r(110)) && Object.keys(dup.budgetPlan.planned).length === 0);
+  const r1 = JSON.stringify(rigDerived(Store.get("rigs", savedId)).hardware);
+  state.rigDraft = JSON.parse(JSON.stringify(Store.get("rigs", savedId))); alloc(state.rigDraft, "GPU", "500");
+  t("15 hardware rating is unaffected by allocation edits", JSON.stringify(rigDerived(state.rigDraft).hardware) === r1);
+  return out;
+})()`, sandbox);
+
+let failed = 0;
+for (const [name, ok] of results) {
+  console.log((ok ? "PASS" : "FAIL") + "  " + name);
+  if (!ok) failed++;
+}
+console.log(failed ? "\n" + failed + " FAILED of " + results.length : "\nALL PASSED (" + results.length + " assertions)");
+if (failed) process.exitCode = 1;

@@ -67,6 +67,7 @@ window.__PN_SCRIPTS = [
   "bloodworks_sold_archive_v1.js?v=bloodworks-sold-archive-v1-20261108",
   "bloodworks_workspace_v1.js?v=bloodworks-workspace-v1-20261128b",
   "bloodworks_workspace_lists_v1.js?v=bloodworks-workspace-lists-v1-20261128",
+  "rig_budget_allocation_v1.js?v=budget-allocation-v1-20261129",
   "parts_vault_workspace_v1.js?v=parts-vault-workspace-v1-20261128",
   "command_workspace_v1.js?v=command-workspace-v1-20261128",
   "war_chest_workspace_v1.js?v=war-chest-select-v1-20261129",

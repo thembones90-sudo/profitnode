@@ -1,0 +1,651 @@
+"use strict";
+
+/* BLOODWORKS budget allocation v1 — "give every euro a job before spending it".
+ *
+ * Extends the rig assembly editor with category-level budget planning:
+ *  - a BUDGET ALLOCATION planner (10 categories, numeric entry, live totals, stacked bar),
+ *  - allocated vs planned vs actual per category, read from the existing rig cost ledger
+ *    (rigSlotResolved / PN_BUDGET.rigModel): there is no second accounting system,
+ *  - Manual and Suggested planning modes (suggestions are never applied without a click),
+ *  - a financial read-out: forecast, profit and ROI, cash-only vs at cost vs economic (opportunity cost).
+ *
+ * Data: one record, one place. Everything lives on the rig as `rig.budgetPlan`, saved with the rig
+ * through the normal SAVE and carried by the normal ledger sync (revision-checked push/pull).
+ * Amounts are kept in canonical RSD exactly like `rig.budget`; `rig.budgetCurrency` only decides
+ * how they are typed and shown, so switching currency never re-converts a stored value.
+ * Allocating is planning only: it never posts a transaction, touches the treasury or changes inventory.
+ */
+(function installRigBudgetAllocationV1(){
+  if (typeof ROUTES === "undefined" || globalThis.PN_RIG_ALLOC) return;
+  const route = ROUTES.find(r => r && r.key === "rigbuild");
+  const B = globalThis.PN_BUDGET;
+  if (!route || !B) return;
+
+  const EPS = 0.5; // RSD
+  const MAX_RSD = 1e9;
+
+  const CATS = [
+    {key:"CPU",           label:"CPU",              color:"#ff6b6b"},
+    {key:"GPU",           label:"GPU",              color:"#a78bfa"},
+    {key:"RAM",           label:"RAM",              color:"#5ac8f2"},
+    {key:"MOBO",          label:"Motherboard",      color:"#f2c94c"},
+    {key:"PSU",           label:"PSU",              color:"#3ecf7e"},
+    {key:"CASE",          label:"Case",             color:"#9aa4b2"},
+    {key:"COOLER",        label:"CPU cooler",       color:"#2dd4bf"},
+    {key:"STORAGE",       label:"Primary storage",  color:"#fb923c"},
+    {key:"STORAGE_EXTRA", label:"Additional storage", color:"#f472b6"},
+    {key:"RESERVE",       label:"Misc / reserve",   color:"#7c8494"}
+  ];
+  const CAT_KEYS = CATS.map(c => c.key);
+  const catOfSlot = slot => slot === "STORAGE" ? "STORAGE" : /^STORAGE\d+$/.test(slot) ? "STORAGE_EXTRA" : slot;
+
+  const PROFILES = {
+    GAMING:      {label:"Gaming",          w:{GPU:32,CPU:16,MOBO:11,RAM:9,STORAGE:8,STORAGE_EXTRA:2,PSU:8,CASE:5,COOLER:3,RESERVE:6}},
+    WORKSTATION: {label:"Workstation",     w:{CPU:28,RAM:15,MOBO:13,STORAGE:10,STORAGE_EXTRA:5,GPU:10,PSU:8,CASE:4,COOLER:4,RESERVE:3}},
+    OFFICE:      {label:"Office",          w:{CPU:22,MOBO:14,RAM:14,STORAGE:14,STORAGE_EXTRA:3,GPU:0,PSU:10,CASE:10,COOLER:4,RESERVE:9}},
+    GENERAL:     {label:"General purpose", w:{CPU:20,GPU:22,MOBO:12,RAM:11,STORAGE:10,STORAGE_EXTRA:2,PSU:8,CASE:6,COOLER:3,RESERVE:6}}
+  };
+  // Existing build purposes suggest a starting profile; the user can pick another at any time.
+  const PURPOSE_PROFILE = {FLIP:"GENERAL", PERSONAL:"GAMING", FAMILY_GIFT:"GENERAL", CLIENT:"WORKSTATION", TEST_BENCH:"OFFICE"};
+
+  const cur = rig => B.rigCurrency(rig);
+  const toRsd = (v, c) => B.toRsd(v, c);
+  const fromRsd = (v, c) => B.fromRsd(v, c);
+  const show = (rsd, c) => money(fromRsd(rsd, c), c);
+  const clean = n => Number.isFinite(Number(n)) && Number(n) > 0 ? Math.min(MAX_RSD, Number(n)) : 0;
+
+  function readPlan(rig){
+    const raw = rig && rig.budgetPlan && typeof rig.budgetPlan === "object" ? rig.budgetPlan : null;
+    const alloc = {}, planned = {};
+    CAT_KEYS.forEach(k => {
+      alloc[k] = clean(raw && raw.alloc && raw.alloc[k]);
+      const p = clean(raw && raw.planned && raw.planned[k]);
+      if (p) planned[k] = p;
+    });
+    const profile = raw && PROFILES[raw.profile] ? raw.profile : (PURPOSE_PROFILE[rig && rig.purpose] || "GENERAL");
+    return {exists:!!raw, v:1, mode:raw && raw.mode === "SUGGESTED" ? "SUGGESTED" : "MANUAL", profile, alloc, planned, updatedAt:raw && raw.updatedAt || null};
+  }
+
+  // Writes only to the rig the caller owns (the editor draft). Never creates a plan on a read.
+  function writePlan(rig, mutate){
+    const plan = readPlan(rig);
+    mutate(plan);
+    rig.budgetPlan = {v:1, mode:plan.mode, profile:plan.profile, alloc:plan.alloc, planned:plan.planned, updatedAt:nowISO()};
+    return rig.budgetPlan;
+  }
+
+  // ---------- model ----------
+  function costs(rig){
+    const out = {};
+    CAT_KEYS.forEach(k => { out[k] = {actual:0, planned:0, market:0, parts:0}; });
+    const seen = new Set();
+    (typeof RIG_SLOTS !== "undefined" ? RIG_SLOTS : []).forEach(slotKey => {
+      const slot = rig.slots && rig.slots[slotKey];
+      if (!slot) return;
+      const resolved = rigSlotResolved(slot, "RSD", slotKey);
+      const cost = Math.max(0, Number(resolved && resolved.cost) || 0);
+      const cat = out[catOfSlot(slotKey)];
+      if (!cat) return;
+      if (slot.kind === "INVENTORY"){
+        const ids = typeof rigInventoryItemIds === "function" ? rigInventoryItemIds(slot) : [slot.inventoryItemId].filter(Boolean);
+        if (ids.length && ids.every(id => seen.has(id))) return;
+        ids.forEach(id => seen.add(id));
+        cat.actual += cost;
+        cat.market += Math.max(0, Number(resolved && resolved.originalPrice) || 0) || cost;
+        cat.parts++;
+      } else {
+        cat.planned += cost;
+        cat.parts++;
+      }
+    });
+    return out;
+  }
+
+  function statusFor(def, a, c, x, label){
+    if (def.key === "RESERVE") return {tone:a > EPS ? "reserve" : "none", text:a > EPS ? "Held in reserve" : ""};
+    if (a <= EPS && c <= EPS) return {tone:"none", text:""};
+    if (a <= EPS) return {tone:"over", text:label + " has no allocation · " + "%C% assigned"};
+    if (c <= EPS) return {tone:"unassigned", text:"Unassigned · %A% available"};
+    if (c - a > EPS) return {tone:"over", text:label + " allocation exceeded by %O%"};
+    if (c >= a - EPS) return {tone:"near", text:"On allocation"};
+    return {tone:c >= a * 0.8 ? "near" : "ok", text:"%L% under " + label + " allocation"};
+  }
+
+  function model(rig){
+    rig = rig || {};
+    const c = cur(rig), plan = readPlan(rig), bm = B.rigModel(rig), by = costs(rig);
+    const limit = bm.limit;
+    let allocated = 0, actual = 0, pending = 0;
+    const rows = CATS.map(def => {
+      const k = def.key, a = plan.alloc[k], x = by[k].actual, p = by[k].planned;
+      const remembered = plan.planned[k] || 0;
+      const plannedShown = p > 0 ? p : (x > 0 ? remembered : 0);
+      const commit = x + p;
+      const remaining = a - commit;
+      const savings = x > 0 ? a - x : 0;
+      const s = statusFor(def, a, commit, x, def.label);
+      const text = s.text.replace("%C%", show(commit, c)).replace("%A%", show(a, c)).replace("%O%", show(commit - a, c)).replace("%L%", show(Math.max(0, a - commit), c));
+      allocated += a; actual += x; pending += p;
+      return {key:k, label:def.label, color:def.color, allocated:a, planned:p, plannedShown, plannedWas:p <= 0 && x > 0 && remembered > 0,
+        actual:x, market:by[k].market, parts:by[k].parts, commit, remaining, savings, tone:s.tone, text,
+        usedPct:a > 0 ? commit / a * 100 : (commit > 0 ? 100 : 0)};
+    });
+    const unallocated = limit - allocated;
+    const over = rows.filter(r => r.tone === "over");
+    const unused = rows.filter(r => r.key !== "RESERVE" && r.allocated > EPS && r.commit > EPS && r.allocated - r.commit > EPS);
+
+    // forecast: assigned categories at their cost, unassigned ones at what is allocated to them; reserve shown apart
+    let forecastOwned = 0, forecastCash = 0, ownedMarket = 0, reserve = 0;
+    rows.forEach(r => {
+      if (r.key === "RESERVE"){ reserve = r.allocated; return; }
+      if (r.commit > EPS){ forecastOwned += r.actual; forecastCash += r.planned; ownedMarket += r.actual > 0 ? r.market : 0; }
+      else forecastCash += r.allocated;
+    });
+    const sale = Number(rig.expectedSalePrice) > 0 ? Number(rig.expectedSalePrice) : 0;
+    const view = cost => sale > 0 && cost > 0 ? {cost, profit:sale - cost, roi:(sale - cost) / cost * 100, margin:(sale - cost) / sale * 100} : {cost, profit:null, roi:null, margin:null};
+    const intel = {
+      sale, reserve,
+      forecast:forecastOwned + forecastCash,
+      cash:view(forecastCash),
+      cost:view(forecastOwned + forecastCash),
+      economic:view(forecastCash + ownedMarket),
+      ownedCost:forecastOwned, ownedMarket:ownedMarket
+    };
+    return {
+      currency:c, mode:plan.mode, profile:plan.profile, hasPlan:plan.exists, budgetMode:bm.mode,
+      limit, valid:limit > 0, allocated, unallocated, overAllocated:limit > 0 && allocated - limit > EPS,
+      actual, pending, remaining:bm.available, usedPct:bm.usedPct, tone:bm.tone,
+      rows, over, unused, intel
+    };
+  }
+
+  // ---------- parsing / suggestions ----------
+  function parseEntry(raw, currency){
+    const text = String(raw == null ? "" : raw).trim();
+    if (!text) return {ok:true, rsd:0};
+    const r = B.parse(text, currency);
+    if (r.ok) return {ok:true, rsd:r.rsd};
+    if (r.code === "ZERO") return {ok:true, rsd:0};
+    const msg = {NONNUMERIC:"Enter a plain number, e.g. 105 or 12.500.", NEGATIVE:"An allocation can't be negative.", TOO_LARGE:"That amount is too large.", CURRENCY:"Choose EUR or RSD."};
+    return {ok:false, error:msg[r.code] || msg.NONNUMERIC};
+  }
+
+  function suggest(rig, profileKey){
+    const c = cur(rig), limit = B.isValid(rig && rig.budget) ? Number(rig.budget) : 0;
+    const profile = PROFILES[profileKey] || PROFILES.GENERAL;
+    const out = {};
+    CAT_KEYS.forEach(k => { out[k] = 0; });
+    if (!(limit > 0)) return out;
+    const total = fromRsd(limit, c), step = c === "EUR" ? 1 : 100;
+    let used = 0;
+    CAT_KEYS.forEach(k => {
+      if (k === "RESERVE") return;
+      const units = Math.floor(total * (profile.w[k] || 0) / 100 / step) * step;
+      out[k] = units; used += units;
+    });
+    out.RESERVE = Math.max(0, Math.round((total - used) * 100) / 100); // the remainder is the reserve, so the plan sums to the budget
+    CAT_KEYS.forEach(k => { out[k] = toRsd(out[k], c); });
+    return out;
+  }
+
+  // ---------- view ----------
+  const NO_BREAK = String.fromCharCode(160);
+  const pct = v => (Math.round(v * 10) / 10).toLocaleString("en-US") + "%";
+  function inputValue(rsd, c){
+    if (!(rsd > 0)) return "";
+    const v = fromRsd(rsd, c);
+    return c === "EUR" ? v.toLocaleString("en-IE", {maximumFractionDigits:2}) : v.toLocaleString("en-US", {maximumFractionDigits:0}).replace(/,/g, ".");
+  }
+  const entryFor = (rig, key) => {
+    const e = state.rigAllocEntry;
+    return e && e.rig === rig && e.key === key ? e : null;
+  };
+
+  function statLine(label, value, sub, cls, live){
+    return '<div class="pa-stat' + (cls ? " " + cls : "") + '"><span>' + label + '</span><b data-live="' + live + '">' + value + '</b>' + (sub ? '<small data-live="' + live + ':sub">' + sub + '</small>' : "") + '</div>';
+  }
+
+  function barHtml(m){
+    const scale = Math.max(m.limit, m.allocated, 1);
+    const segs = m.rows.filter(r => r.allocated > EPS).map(r =>
+      '<i style="width:' + (r.allocated / scale * 100).toFixed(3) + '%;background:' + r.color + '" title="' + escAttr(r.label + ": " + show(r.allocated, m.currency)) + '"></i>').join("");
+    const free = m.valid && m.unallocated > EPS ? '<i class="pa-free" style="width:' + (m.unallocated / scale * 100).toFixed(3) + '%" title="' + escAttr("Unallocated: " + show(m.unallocated, m.currency)) + '"></i>' : "";
+    const tick = m.valid && m.overAllocated ? '<b class="pa-limit" style="left:' + (m.limit / scale * 100).toFixed(3) + '%" title="Budget limit"></b>' : "";
+    return segs + free + tick;
+  }
+
+  function flagsHtml(m){
+    const f = [];
+    if (!m.valid) f.push(["warn", "Set a build budget above to see how much is left to allocate."]);
+    else if (m.overAllocated) f.push(["over", "The plan exceeds the total budget by " + show(m.allocated - m.limit, m.currency) + ". Reduce an allocation or raise the budget — nothing is changed for you."]);
+    m.over.forEach(r => f.push(["over", r.text]));
+    if (!f.length && m.valid && m.hasPlan && m.allocated > EPS && m.unallocated > EPS) f.push(["info", show(m.unallocated, m.currency) + " is still unallocated."]);
+    return f.map(x => '<li class="is-' + x[0] + '">' + escHtml(x[1]) + "</li>").join("");
+  }
+
+  function summaryText(m){
+    if (!m.valid) return "Set a build budget to start planning";
+    if (!m.hasPlan || m.allocated <= EPS) return "Nothing allocated yet · " + show(m.limit, m.currency) + " to place";
+    return show(m.allocated, m.currency) + " of " + show(m.limit, m.currency) + " allocated" + (m.overAllocated ? " · over by " + show(m.allocated - m.limit, m.currency) : m.unallocated > EPS ? " · " + show(m.unallocated, m.currency) + " free" : "");
+  }
+
+  function statsHtml(m){
+    const c = m.currency;
+    const un = !m.valid ? "—" : m.overAllocated ? "−" + show(m.allocated - m.limit, c) : show(m.unallocated, c);
+    return '<div class="pa-stats">'
+      + statLine("Total build budget", m.valid ? show(m.limit, c) : "Not set", "", "", "s:limit")
+      + statLine("Allocated", show(m.allocated, c), m.valid && m.limit > 0 ? pct(m.allocated / m.limit * 100) + " of budget" : "", "", "s:alloc")
+      + statLine(m.overAllocated ? "Over-allocated" : "Unallocated", un, "", m.overAllocated ? "is-over" : m.valid ? "is-free" : "", "s:free")
+      + statLine("Actual spending", show(m.actual, c), m.pending > EPS ? "+ " + show(m.pending, c) + " planned" : "owned parts at cost", "", "s:actual")
+      + statLine("Remaining funds", m.valid ? (m.remaining < 0 ? "−" : "") + show(Math.abs(m.remaining), c) : "—", m.budgetMode === "NEW_CASH" ? "new-cash mode · owned parts are sunk" : "total-cost mode", m.remaining < 0 ? "is-over" : "is-ok", "s:remain")
+      + statLine("Budget utilization", m.valid ? pct(m.usedPct) : "—", "", m.tone === "over" ? "is-over" : m.tone === "warn" ? "is-warn" : "", "s:used")
+      + "</div>";
+  }
+
+  function rowHtml(rig, m, r, plan){
+    const c = m.currency, e = entryFor(rig, r.key);
+    const val = e ? e.raw : inputValue(r.allocated, c);
+    const sug = plan.mode === "SUGGESTED" && m.valid ? suggest(rig, plan.profile)[r.key] : null;
+    const plannedTxt = r.plannedShown > 0 ? show(r.plannedShown, c) + (r.plannedWas ? '<em> was planned</em>' : "") : "—";
+    const meter = r.allocated > EPS || r.commit > EPS ? Math.min(100, r.usedPct).toFixed(1) : "0";
+    return '<div class="pa-row is-' + r.tone + '" data-alloc-row="' + r.key + '" data-live-attrs="row:' + r.key + '">'
+      + '<div class="pa-name"><i style="background:' + r.color + '"></i><span>' + escHtml(r.label) + '</span></div>'
+      + '<div class="pa-cell pa-in"><label class="pa-lab" for="pa-in-' + r.key + '">Allocated</label><input id="pa-in-' + r.key + '" type="text" inputmode="decimal" autocomplete="off" data-rig-alloc-input="' + r.key + '" aria-label="' + escAttr(r.label + " allocation in " + c) + '" placeholder="0" value="' + escAttr(val) + '"' + (e && e.error ? ' aria-invalid="true" aria-describedby="pa-err-' + r.key + '"' : "") + '>'
+        + (e && e.error ? '<p class="pa-err" id="pa-err-' + r.key + '" role="alert">' + escHtml(e.error) + '</p>' : "")
+        + (sug != null && Math.abs(sug - r.allocated) > EPS ? '<button type="button" class="pa-use" data-rig-alloc-use="' + r.key + '" title="Use the suggested amount for this category only">Use ' + show(sug, c) + '</button>' : "") + '</div>'
+      + '<div class="pa-cell"><span class="pa-lab">Planned</span><b data-live="' + r.key + ':planned">' + plannedTxt + '</b></div>'
+      + '<div class="pa-cell"><span class="pa-lab">Actual</span><b data-live="' + r.key + ':actual">' + (r.actual > 0 ? show(r.actual, c) : "—") + '</b></div>'
+      + '<div class="pa-cell"><span class="pa-lab">Remaining</span><b data-live="' + r.key + ':remain" class="' + (r.remaining < -EPS ? "neg" : r.remaining > EPS && r.commit > EPS ? "pos" : "") + '">' + (r.allocated > EPS || r.commit > EPS ? (r.remaining < -EPS ? "−" : "") + show(Math.abs(r.remaining), c) : "—") + '</b>'
+        + (r.savings > EPS ? '<small data-live="' + r.key + ':save">saved ' + show(r.savings, c) + '</small>' : '<small data-live="' + r.key + ':save"></small>') + '</div>'
+      + '<div class="pa-status"><span class="pa-pill is-' + r.tone + '" data-live="' + r.key + ':status">' + escHtml(r.text) + '</span><span class="pa-meter" aria-hidden="true"><i data-live-attrs="meter:' + r.key + '" style="width:' + meter + '%"></i></span></div>'
+      + '</div>';
+  }
+
+  function money3(v, c){ return v == null ? "—" : (v < 0 ? "−" : "") + show(Math.abs(v), c); }
+  function intelHtml(m){
+    const c = m.currency, i = m.intel;
+    const col = (title, sub, v) => '<div class="pa-ic"><span>' + title + '</span><small>' + sub + '</small><dl><div><dt>Cost</dt><dd>' + show(v.cost, c) + '</dd></div><div><dt>Profit</dt><dd class="' + (v.profit == null ? "" : v.profit < 0 ? "neg" : "pos") + '">' + money3(v.profit, c) + '</dd></div><div><dt>ROI</dt><dd>' + (v.roi == null ? "—" : pct(v.roi)) + '</dd></div><div><dt>Margin</dt><dd>' + (v.margin == null ? "—" : pct(v.margin)) + '</dd></div></dl></div>';
+    const unusedLine = m.unused.length ? m.unused.map(r => escHtml(r.label) + " " + show(r.allocated - r.commit, c)).join(" · ") : "None";
+    const overLine = m.over.length ? m.over.map(r => escHtml(r.label) + " +" + show(Math.max(0, r.commit - r.allocated), c)).join(" · ") : "None";
+    return '<div class="pa-intel-body"><div class="pa-ifacts">'
+      + '<div><span>Forecast expenditure</span><b>' + show(i.forecast, c) + '</b><small>assigned parts at cost, the rest at their allocation</small></div>'
+      + '<div><span>Reserve held</span><b>' + show(i.reserve, c) + '</b><small>not part of the forecast</small></div>'
+      + '<div><span>Projected resale</span><b>' + (i.sale > 0 ? show(i.sale, c) : "Not set") + '</b><small>' + (i.sale > 0 ? "expected sale price" : "set it under Pricing") + '</small></div>'
+      + '<div><span>Over allocation</span><b>' + overLine + '</b><small>categories above their allocation</small></div>'
+      + '<div><span>Unused allocation</span><b>' + unusedLine + '</b><small>flexibility left in assigned categories</small></div></div>'
+      + '<div class="pa-icols">'
+      + col("New cash only", "planned + unassigned plan; owned parts ignored", i.cash)
+      + col("Total cost basis", "owned parts at acquisition cost", i.cost)
+      + col("Economic cost", "owned parts at market value (opportunity cost)", i.economic)
+      + '</div><p class="pa-note">New cash is what you still have to spend. Economic cost also counts what your owned parts could have sold for, so a profit that only looks good on new cash is called out.</p></div>';
+  }
+
+  function modeBar(rig, m, plan){
+    const seg = (key, label) => '<button type="button" class="' + (plan.mode === key ? "is-on" : "") + '" data-rig-alloc-mode="' + key + '" aria-pressed="' + (plan.mode === key) + '">' + label + '</button>';
+    const confirm = state.rigAllocConfirm;
+    let actions = "";
+    if (plan.mode === "SUGGESTED"){
+      actions += '<label class="pa-prof"><span>Build profile</span><select data-rig-alloc-profile aria-label="Build profile for suggestions">' + Object.keys(PROFILES).map(k => '<option value="' + k + '"' + (plan.profile === k ? " selected" : "") + ">" + PROFILES[k].label + "</option>").join("") + '</select></label>';
+      if (confirm === "apply") actions += '<span class="pa-confirm">Replace your current allocations with the suggestion? <button type="button" class="btn btn-sm btn-primary" data-rig-alloc-apply-confirm>Replace</button><button type="button" class="btn btn-sm" data-rig-alloc-cancel>Keep mine</button></span>';
+      else actions += '<button type="button" class="btn btn-sm" data-rig-alloc-apply' + (m.valid ? "" : " disabled") + '>Apply suggestion</button>';
+    }
+    if (m.allocated > EPS){
+      if (confirm === "clear") actions += '<span class="pa-confirm">Clear every allocation? <button type="button" class="btn btn-sm btn-primary" data-rig-alloc-clear-confirm>Clear</button><button type="button" class="btn btn-sm" data-rig-alloc-cancel>Keep</button></span>';
+      else if (!confirm) actions += '<button type="button" class="btn btn-sm" data-rig-alloc-clear>Clear all</button>';
+    }
+    const help = plan.mode === "SUGGESTED"
+      ? "Suggestions follow the build profile. They are only a proposal — nothing changes until you apply it or use a single row."
+      : "You set every category yourself. Allocating is planning only: no money moves and nothing is marked purchased.";
+    return '<div class="pa-modebar"><div class="pa-seg" role="group" aria-label="Planning mode">' + seg("MANUAL", "Manual allocation") + seg("SUGGESTED", "Suggested allocation") + '</div>' + actions + '</div><p class="pa-help">' + help + '</p>';
+  }
+
+  function panelHtml(rig){
+    const m = model(rig), plan = readPlan(rig);
+    const open = foldState("alloc", m.hasPlan && m.allocated > EPS);
+    return '<details class="pn-rig-alloc" data-rig-alloc data-rig-fold="alloc"' + (open ? " open" : "") + '>'
+      + '<summary><b>Budget allocation</b><span data-live="sum">' + escHtml(summaryText(m)) + '</span><i aria-hidden="true"></i></summary>'
+      + '<div class="pa-body">' + modeBar(rig, m, plan)
+      + '<div data-live="stats">' + statsHtml(m) + '</div>'
+      + '<div class="pa-bar" role="img" aria-label="' + escAttr("Budget distribution across categories") + '" data-live="bar">' + barHtml(m) + '</div>'
+      + '<ul class="pa-flags" role="status" aria-live="polite" data-live="flags">' + flagsHtml(m) + '</ul>'
+      + '<div class="pa-rows"><div class="pa-head"><span>Category</span><span>Allocated</span><span>Planned</span><span>Actual</span><span>Remaining</span><span>Status</span></div>'
+      + m.rows.map(r => rowHtml(rig, m, r, plan)).join("") + '</div>'
+      + '<details class="pa-intel" data-rig-fold="alloc-intel"' + (foldState("alloc-intel", false) ? " open" : "") + '><summary><b>Financial read-out</b><span>forecast, profit, ROI and opportunity cost</span></summary><div data-live="intel">' + intelHtml(m) + '</div></details>'
+      + '</div></details>';
+  }
+
+  function chipHtml(rig){
+    const m = model(rig);
+    return '<div class="pn-alloc-chip" data-rig-alloc-chip><div class="pc-head"><b>Budget allocation</b><button type="button" class="btn btn-sm" data-rig-alloc-open>Open planner</button></div>'
+      + '<div class="pa-bar" aria-hidden="true" data-live="chip:bar">' + barHtml(m) + '</div>'
+      + '<div class="pc-line" data-live="chip:line">' + escHtml(summaryText(m)) + '</div>'
+      + '<div class="pc-warn" data-live="chip:warn">' + (m.over.length || m.overAllocated ? escHtml((m.overAllocated ? "Plan exceeds the budget" : m.over[0].text) + (m.over.length > 1 ? " · +" + (m.over.length - 1) + " more" : "")) : "") + '</div></div>';
+  }
+
+  function foldState(key, fallback){
+    const map = state.rigCompactPanels || (state.rigCompactPanels = {});
+    return Object.prototype.hasOwnProperty.call(map, key) ? !!map[key] : !!fallback;
+  }
+
+  // The last planned price of a category is remembered once a vault part takes its place, so
+  // "planned vs actual" still has both sides. It only ever lives on the rig draft being edited.
+  function rememberPlanned(rig){
+    if (!rig || !rig.budgetPlan) return;
+    const by = costs(rig), plan = readPlan(rig);
+    let changed = false;
+    const next = Object.assign({}, plan.planned);
+    CAT_KEYS.forEach(k => {
+      const p = by[k].planned, x = by[k].actual;
+      if (p > 0 && Math.abs((next[k] || 0) - p) > 1e-6){ next[k] = p; changed = true; }
+      else if (p <= 0 && x <= 0 && next[k]){ delete next[k]; changed = true; }
+    });
+    if (changed) rig.budgetPlan = Object.assign({}, rig.budgetPlan, {planned:next});
+  }
+
+  // ---------- render hook ----------
+  const prevRender = route.render;
+  route.render = function(){
+    const html = String(prevRender.apply(this, arguments));
+    const rig = state.rigDraft;
+    if (!rig || html.indexOf("data-rig-budget-rail") < 0) return html;
+    try {
+      rememberPlanned(rig);
+      const tpl = document.createElement("template");
+      tpl.innerHTML = html;
+      const rail = tpl.content.querySelector("[data-rig-budget-rail]");
+      if (!rail) return html;
+      const side = rail.parentElement;
+      const components = tpl.content.querySelector(".bw-ws-main > .panel");
+      rail.insertAdjacentHTML("afterend", chipHtml(rig));
+      if (components && side && side.classList.contains("bw-ws-side")) components.insertAdjacentHTML("afterend", panelHtml(rig));
+      else side.querySelector("[data-rig-alloc-chip]").insertAdjacentHTML("afterend", panelHtml(rig));
+      return tpl.innerHTML;
+    } catch (_e) { return html; }
+  };
+
+  // Remember planned prices at save time too, so a plan keeps both sides even if the page never re-rendered in between.
+  const BASE_SAVE = saveRigDraft;
+  saveRigDraft = function(){
+    try { rememberPlanned(state.rigDraft); } catch (_e) { /* planning aid only */ }
+    return BASE_SAVE.apply(this, arguments);
+  };
+
+  // ---------- live patching (no re-render while typing) ----------
+  function patchFrom(html, scopeSel){
+    const holder = document.createElement("div");
+    holder.innerHTML = html;
+    const fresh = holder.firstElementChild;
+    const old = document.querySelector(scopeSel);
+    if (!fresh || !old) return;
+    fresh.querySelectorAll("[data-live]").forEach(n => {
+      const t = old.querySelector('[data-live="' + n.getAttribute("data-live") + '"]');
+      if (!t) return;
+      if (t.innerHTML !== n.innerHTML) t.innerHTML = n.innerHTML;
+      if (t.className !== n.className) t.className = n.className;
+      const st = n.getAttribute("style") || "";
+      if ((t.getAttribute("style") || "") !== st) t.setAttribute("style", st);
+    });
+    fresh.querySelectorAll("[data-live-attrs]").forEach(n => {
+      const t = old.querySelector('[data-live-attrs="' + n.getAttribute("data-live-attrs") + '"]');
+      if (!t) return;
+      if (t.className !== n.className) t.className = n.className;
+      const st = n.getAttribute("style") || "";
+      if ((t.getAttribute("style") || "") !== st) t.setAttribute("style", st);
+    });
+  }
+  function refreshLive(){
+    const rig = state.rigDraft;
+    if (!rig) return;
+    patchFrom(panelHtml(rig), "[data-rig-alloc]");
+    patchFrom(chipHtml(rig), "[data-rig-alloc-chip]");
+  }
+
+  // ---------- events ----------
+  function rerender(){ if (typeof render === "function") render(); }
+
+  document.addEventListener("input", ev => {
+    const inp = ev.target && ev.target.closest && ev.target.closest("[data-rig-alloc-input]");
+    const rig = state.rigDraft;
+    if (!inp || !rig) return;
+    const key = inp.getAttribute("data-rig-alloc-input");
+    const res = parseEntry(inp.value, cur(rig));
+    if (res.ok){
+      state.rigAllocEntry = null;
+      writePlan(rig, p => { p.alloc[key] = res.rsd; });
+      inp.removeAttribute("aria-invalid");
+      const err = inp.parentElement.querySelector(".pa-err");
+      if (err) err.remove();
+    } else {
+      state.rigAllocEntry = {rig, key, raw:inp.value, error:res.error};
+      inp.setAttribute("aria-invalid", "true");
+      let err = inp.parentElement.querySelector(".pa-err");
+      if (!err){ err = document.createElement("p"); err.className = "pa-err"; err.setAttribute("role", "alert"); inp.insertAdjacentElement("afterend", err); }
+      err.textContent = res.error;
+    }
+    refreshLive();
+  }, true);
+
+  document.addEventListener("change", ev => {
+    const t = ev.target;
+    const rig = state.rigDraft;
+    if (!t || !t.closest || !rig) return;
+    const inp = t.closest("[data-rig-alloc-input]");
+    if (inp){
+      const e = entryFor(rig, inp.getAttribute("data-rig-alloc-input"));
+      if (!e){ inp.value = inputValue(readPlan(rig).alloc[inp.getAttribute("data-rig-alloc-input")], cur(rig)); }
+      return;
+    }
+    const prof = t.closest("[data-rig-alloc-profile]");
+    if (prof){
+      writePlan(rig, p => { if (PROFILES[prof.value]) p.profile = prof.value; });
+      state.rigAllocConfirm = null;
+      rerender();
+    }
+  }, true);
+
+  document.addEventListener("click", ev => {
+    const t = ev.target && ev.target.closest ? ev.target : null;
+    const rig = state.rigDraft;
+    if (!t || !rig) return;
+    const mode = t.closest("[data-rig-alloc-mode]");
+    if (mode){
+      ev.preventDefault();
+      writePlan(rig, p => { p.mode = mode.getAttribute("data-rig-alloc-mode") === "SUGGESTED" ? "SUGGESTED" : "MANUAL"; });
+      state.rigAllocConfirm = null;
+      rerender();
+      return;
+    }
+    const use = t.closest("[data-rig-alloc-use]");
+    if (use){
+      ev.preventDefault();
+      const key = use.getAttribute("data-rig-alloc-use");
+      const sug = suggest(rig, readPlan(rig).profile);
+      state.rigAllocEntry = null;
+      writePlan(rig, p => { p.alloc[key] = sug[key] || 0; });
+      rerender();
+      return;
+    }
+    const apply = t.closest("[data-rig-alloc-apply]");
+    if (apply){
+      ev.preventDefault();
+      if (apply.disabled) return;
+      const plan = readPlan(rig), has = CAT_KEYS.some(k => plan.alloc[k] > EPS);
+      if (has){ state.rigAllocConfirm = "apply"; rerender(); return; }
+      applySuggestion(rig);
+      return;
+    }
+    if (t.closest("[data-rig-alloc-apply-confirm]")){ ev.preventDefault(); applySuggestion(rig); return; }
+    if (t.closest("[data-rig-alloc-clear]")){ ev.preventDefault(); state.rigAllocConfirm = "clear"; rerender(); return; }
+    if (t.closest("[data-rig-alloc-clear-confirm]")){
+      ev.preventDefault();
+      state.rigAllocConfirm = null; state.rigAllocEntry = null;
+      writePlan(rig, p => { CAT_KEYS.forEach(k => { p.alloc[k] = 0; }); });
+      rerender();
+      return;
+    }
+    if (t.closest("[data-rig-alloc-cancel]")){ ev.preventDefault(); state.rigAllocConfirm = null; rerender(); return; }
+    if (t.closest("[data-rig-alloc-open]")){
+      ev.preventDefault();
+      const map = state.rigCompactPanels || (state.rigCompactPanels = {});
+      map.alloc = true;
+      const det = document.querySelector("[data-rig-alloc]");
+      if (det){ det.open = true; try { det.scrollIntoView({block:"start", behavior:"smooth"}); } catch (_e) { /* cosmetic */ } }
+    }
+  }, true);
+
+  function applySuggestion(rig){
+    const sug = suggest(rig, readPlan(rig).profile);
+    state.rigAllocConfirm = null; state.rigAllocEntry = null;
+    writePlan(rig, p => { CAT_KEYS.forEach(k => { p.alloc[k] = sug[k] || 0; }); });
+    rerender();
+  }
+
+  // Duplicating a rig keeps its plan (allocations, mode, profile), never the remembered planned prices.
+  const BASE_DUP = Actions.duplicateRig;
+  Actions.duplicateRig = function(id){
+    const src = Store.get("rigs", id);
+    const copy = BASE_DUP.apply(this, arguments);
+    if (!copy || !src || !src.budgetPlan) return copy;
+    const keep = {v:1, mode:src.budgetPlan.mode, profile:src.budgetPlan.profile, alloc:Object.assign({}, src.budgetPlan.alloc), planned:{}, updatedAt:nowISO()};
+    return Store.update("rigs", copy.id, {budgetPlan:keep}) || Object.assign(copy, {budgetPlan:keep});
+  };
+
+  // ---------- styles ----------
+  const style = document.createElement("style");
+  style.id = "pn-rig-budget-allocation-v1";
+  const SANS = "'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif";
+  style.textContent = `
+    .pn-rig-alloc,.pn-alloc-chip{--pa-card:#181320;--pa-line:rgba(255,255,255,.075);--pa-line2:rgba(255,255,255,.12);--pa-text:#f4f0f8;--pa-mute:#9b92a6;--pa-dim:#c9c1d2;
+      --pa-accent:#ff2349;--pa-ok:#3ecf7e;--pa-warn:#f2c94c;--pa-bad:#ff6b6b;font-family:${SANS};color:var(--pa-text)}
+    .pn-rig-alloc *,.pn-alloc-chip *{font-family:${SANS};letter-spacing:0;text-transform:none;box-sizing:border-box}
+    .pn-rig-alloc{margin-top:16px;border:1px solid var(--pa-line);border-radius:8px;background:var(--pa-card)}
+    .pn-rig-alloc>summary{display:flex;align-items:center;gap:14px;padding:14px 20px;cursor:pointer;list-style:none}
+    .pn-rig-alloc>summary::-webkit-details-marker{display:none}
+    .pn-rig-alloc>summary b{font:600 15px/1.3 ${SANS};white-space:nowrap}
+    .pn-rig-alloc>summary span{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 13px/1.3 ${SANS};color:var(--pa-mute);font-variant-numeric:tabular-nums}
+    .pn-rig-alloc>summary i,.pa-intel>summary::before{content:"";width:7px;height:7px;border-right:1.5px solid var(--pa-mute);border-bottom:1.5px solid var(--pa-mute);transform:rotate(-45deg);transition:transform .18s ease;flex:none}
+    .pn-rig-alloc[open]>summary i{transform:rotate(45deg)}
+    .pn-rig-alloc[open]>summary{border-bottom:1px solid var(--pa-line)}
+    .pa-body{padding:16px 20px 20px}
+    .pa-modebar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+    .pa-seg{display:inline-flex;border:1px solid var(--pa-line2);border-radius:8px;overflow:hidden}
+    .pa-seg button{height:34px;padding:0 14px;border:0;background:transparent;color:var(--pa-dim);font:500 13px/1 ${SANS};cursor:pointer;transition:background .15s ease,color .15s ease}
+    .pa-seg button+button{border-left:1px solid var(--pa-line2)}
+    .pa-seg button.is-on{background:rgba(255,35,73,.16);color:#fff}
+    .pa-seg button:hover:not(.is-on){background:rgba(255,255,255,.05)}
+    .pa-prof{display:inline-flex;align-items:center;gap:8px;font:400 13px/1 ${SANS};color:var(--pa-mute)}
+    .pa-prof select,.pn-rig-alloc input{height:34px;padding:0 10px;border:1px solid var(--pa-line2);border-radius:6px;background:rgba(255,255,255,.035);color:var(--pa-text);font:400 14px/1 ${SANS};color-scheme:dark}
+    .pa-prof select option{background:#181320;color:#f4f0f8}
+    .pn-rig-alloc input{width:100%;font-variant-numeric:tabular-nums;text-align:right}
+    .pn-rig-alloc input::placeholder{color:#6f6779}
+    .pn-rig-alloc input:focus-visible,.pa-prof select:focus-visible,.pa-seg button:focus-visible,.pn-rig-alloc summary:focus-visible,.pa-use:focus-visible{outline:2px solid #ff5f79;outline-offset:1px}
+    .pn-rig-alloc input[aria-invalid=true]{border-color:var(--pa-bad)}
+    .pa-confirm{display:inline-flex;align-items:center;flex-wrap:wrap;gap:8px;font:400 13px/1.3 ${SANS};color:var(--pa-dim)}
+    .pa-help{margin:10px 0 0;font:400 13px/1.45 ${SANS};color:var(--pa-mute)}
+    .pa-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;margin-top:16px;border:1px solid var(--pa-line);border-radius:8px}
+    .pa-stat{min-width:0;padding:12px 14px;border-right:1px solid var(--pa-line)}
+    .pa-stat:last-child{border-right:0}
+    .pa-stat>span{display:block;font:400 12.5px/1.3 ${SANS};color:var(--pa-mute)}
+    .pa-stat>b{display:block;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 17px/1.25 ${SANS};font-variant-numeric:tabular-nums}
+    .pa-stat>small{display:block;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 12px/1.3 ${SANS};color:var(--pa-mute)}
+    .pa-stat.is-over>b{color:var(--pa-bad)}.pa-stat.is-ok>b,.pa-stat.is-free>b{color:var(--pa-ok)}.pa-stat.is-warn>b{color:var(--pa-warn)}
+    .pa-bar{position:relative;display:flex;height:12px;margin-top:16px;border-radius:999px;background:rgba(255,255,255,.06);overflow:hidden}
+    .pa-bar>i{display:block;height:100%;min-width:2px;border-right:2px solid var(--pa-card);transition:width .3s ease}
+    .pa-bar>i.pa-free{background:repeating-linear-gradient(135deg,rgba(255,255,255,.2) 0 4px,rgba(255,255,255,.05) 4px 8px)}
+    .pa-bar>b.pa-limit{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--pa-bad)}
+    .pa-flags{margin:12px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+    .pa-flags:empty{display:none}
+    .pa-flags li{padding:8px 12px;border:1px solid var(--pa-line2);border-radius:6px;font:400 13.5px/1.4 ${SANS};color:var(--pa-dim)}
+    .pa-flags li.is-over{border-color:rgba(255,107,107,.5);background:rgba(255,107,107,.08);color:#ff9a9a}
+    .pa-flags li.is-warn{border-color:rgba(242,201,76,.45);background:rgba(242,201,76,.07);color:#f2c94c}
+    .pa-rows{margin-top:16px;border:1px solid var(--pa-line);border-radius:8px;overflow:hidden}
+    .pa-head,.pa-row{display:grid;grid-template-columns:minmax(150px,1.1fr) 150px 112px 112px 132px minmax(190px,1.4fr);gap:12px;align-items:center}
+    .pa-head{padding:9px 16px;border-bottom:1px solid var(--pa-line);font:500 12.5px/1.3 ${SANS};color:var(--pa-mute)}
+    .pa-head span:nth-child(n+2):nth-child(-n+5){text-align:right}
+    .pa-row{padding:10px 16px;border-top:1px solid var(--pa-line);position:relative}
+    .pa-head+.pa-row{border-top:0}
+    .pa-row:hover{background:rgba(255,255,255,.02)}
+    .pa-name{display:flex;align-items:center;gap:10px;min-width:0;font:500 14px/1.3 ${SANS}}
+    .pa-name i{width:10px;height:10px;border-radius:3px;flex:none}
+    .pa-cell{min-width:0;text-align:right}
+    .pa-cell b{display:block;font:500 14px/1.3 ${SANS};font-variant-numeric:tabular-nums;color:var(--pa-text)}
+    .pa-cell b em{font-style:normal;font-weight:400;font-size:11.5px;color:var(--pa-mute)}
+    .pa-cell b.pos{color:var(--pa-ok)}.pa-cell b.neg{color:var(--pa-bad)}
+    .pa-cell small{display:block;font:400 12px/1.3 ${SANS};color:var(--pa-ok);font-variant-numeric:tabular-nums}
+    .pa-cell small:empty{display:none}
+    .pa-lab{display:none;font:400 12px/1.3 ${SANS};color:var(--pa-mute)}
+    .pa-in .pa-lab{display:none}
+    .pa-use{display:block;margin:4px 0 0 auto;padding:0;border:0;background:none;font:500 12px/1.3 ${SANS};color:#ff7f95;cursor:pointer;font-variant-numeric:tabular-nums}
+    .pa-use:hover{text-decoration:underline}
+    .pa-err{margin:4px 0 0;font:400 12px/1.3 ${SANS};color:#ff9a9a;text-align:right}
+    .pa-status{display:flex;flex-direction:column;gap:6px;min-width:0}
+    .pa-pill{display:inline-block;width:fit-content;max-width:100%;padding:2px 10px;border:1px solid rgba(255,255,255,.12);border-radius:999px;font:500 12.5px/1.4 ${SANS};color:var(--pa-dim);white-space:normal}
+    .pa-pill:empty{display:none}
+    .pa-pill.is-ok{border-color:rgba(62,207,126,.4);background:rgba(62,207,126,.09);color:#3ecf7e}
+    .pa-pill.is-near{border-color:rgba(242,201,76,.4);background:rgba(242,201,76,.09);color:#f2c94c}
+    .pa-pill.is-over{border-color:rgba(255,107,107,.5);background:rgba(255,107,107,.1);color:#ff8585}
+    .pa-pill.is-unassigned{border-style:dashed;color:var(--pa-mute)}
+    .pa-pill.is-reserve{color:var(--pa-dim)}
+    .pa-meter{display:block;height:4px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
+    .pa-meter>i{display:block;height:100%;border-radius:999px;background:var(--pa-ok);transition:width .3s ease}
+    .pa-row.is-near .pa-meter>i{background:var(--pa-warn)}.pa-row.is-over .pa-meter>i{background:var(--pa-bad)}.pa-row.is-none .pa-meter,.pa-row.is-reserve .pa-meter{opacity:.35}
+    .pa-row.is-over{background:rgba(255,107,107,.04)}
+    .pa-intel{margin-top:16px;border-top:1px solid var(--pa-line);padding-top:12px}
+    .pa-intel>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none}
+    .pa-intel>summary::-webkit-details-marker{display:none}
+    .pa-intel>summary::before{display:inline-block}
+    .pa-intel[open]>summary::before{transform:rotate(45deg)}
+    .pa-intel>summary b{font:600 14px/1.3 ${SANS}}
+    .pa-intel>summary span{font:400 13px/1.3 ${SANS};color:var(--pa-mute)}
+    .pa-ifacts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:14px}
+    .pa-ifacts>div{min-width:0}
+    .pa-ifacts span{display:block;font:400 12.5px/1.3 ${SANS};color:var(--pa-mute)}
+    .pa-ifacts b{display:block;margin-top:2px;font:600 14px/1.35 ${SANS};font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    .pa-ifacts small{display:block;margin-top:2px;font:400 12px/1.35 ${SANS};color:var(--pa-mute)}
+    .pa-icols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+    .pa-ic{padding:14px;border:1px solid var(--pa-line);border-radius:8px;background:rgba(255,255,255,.02)}
+    .pa-ic>span{display:block;font:600 14px/1.3 ${SANS}}
+    .pa-ic>small{display:block;margin:2px 0 8px;font:400 12px/1.35 ${SANS};color:var(--pa-mute)}
+    .pa-ic dl{margin:0}
+    .pa-ic dl>div{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--pa-line)}
+    .pa-ic dt{font:400 13px/1.3 ${SANS};color:var(--pa-mute)}
+    .pa-ic dd{margin:0;font:600 13.5px/1.3 ${SANS};font-variant-numeric:tabular-nums}
+    .pa-ic dd.pos{color:var(--pa-ok)}.pa-ic dd.neg{color:var(--pa-bad)}
+    .pa-note{margin:12px 0 0;font:400 12.5px/1.45 ${SANS};color:var(--pa-mute)}
+    .pn-alloc-chip{margin-top:12px;padding:14px 16px;border:1px solid var(--pa-line);border-radius:8px;background:var(--pa-card)}
+    .pn-alloc-chip .pc-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .pn-alloc-chip .pc-head b{font:600 14px/1.3 ${SANS}}
+    .pn-alloc-chip .btn,.pa-modebar .btn,.pa-confirm .btn{height:30px;padding:0 12px;border:1px solid var(--pa-line2);border-radius:6px;background:transparent;color:var(--pa-text);font:500 13px/1 ${SANS};text-transform:none;letter-spacing:0;clip-path:none;cursor:pointer}
+    .pn-alloc-chip .btn:hover,.pa-modebar .btn:hover{background:rgba(255,255,255,.06)}
+    .pa-confirm .btn-primary{background:var(--pa-accent);border-color:var(--pa-accent);color:#fff}
+    .pn-alloc-chip .pa-bar{height:8px;margin-top:12px}
+    .pn-alloc-chip .pc-line{margin-top:8px;font:400 13px/1.4 ${SANS};color:var(--pa-dim);font-variant-numeric:tabular-nums}
+    .pn-alloc-chip .pc-warn{margin-top:4px;font:400 13px/1.4 ${SANS};color:#ff9a9a}
+    .pn-alloc-chip .pc-warn:empty{display:none}
+    @media (max-width:1280px){
+      .pa-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .pa-stat:nth-child(3n){border-right:0}.pa-stat:nth-child(n+4){border-top:1px solid var(--pa-line)}
+      .pa-ifacts{grid-template-columns:repeat(2,minmax(0,1fr))}
+    }
+    @media (max-width:1000px){
+      .pa-head{display:none}
+      .pa-row{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:8px}
+      .pa-row .pa-name{grid-column:1/3}.pa-row .pa-in{grid-column:3}.pa-row .pa-status{grid-column:1/-1}
+      .pa-lab{display:block}
+      .pa-cell{text-align:left}.pa-in{text-align:right}
+      .pa-icols{grid-template-columns:minmax(0,1fr)}
+    }
+    @media (max-width:620px){
+      .pa-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .pa-stat:nth-child(n){border-right:0;border-top:1px solid var(--pa-line)}.pa-stat:nth-child(-n+2){border-top:0}.pa-stat:nth-child(odd){border-right:1px solid var(--pa-line)}
+      .pa-ifacts{grid-template-columns:minmax(0,1fr)}
+      .pn-rig-alloc>summary{flex-wrap:wrap}.pn-rig-alloc>summary span{flex-basis:100%;order:3;white-space:normal}
+    }
+    @media (prefers-reduced-motion:reduce){.pa-bar>i,.pa-meter>i,.pn-rig-alloc>summary i{transition:none}}
+  `;
+  document.head.appendChild(style);
+
+  globalThis.PN_RIG_ALLOC = {__v1:true, CATS, PROFILES, model, readPlan, writePlan, suggest, parseEntry, catOfSlot, costs, rememberPlanned, panelHtml, chipHtml, EPS};
+  globalThis.pnRigAllocationModel = model;
+  console.info("[PROFITNODE] BLOODWORKS budget allocation active · every euro gets a job.");
+})();
