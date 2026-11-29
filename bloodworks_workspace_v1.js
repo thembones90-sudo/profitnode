@@ -109,7 +109,7 @@
     ${S} .rig-add-storage{display:inline-block!important}
     /* native select popups: dark list, readable options (every select in the editor, incl. storage/vault pickers) */
     ${S} select,${S} .pn-rig-alloc select{color-scheme:dark}
-    ${S} select option,${S} select optgroup,.pn-rig-alloc select option{background-color:#181320!important;color:#f4f0f8!important}
+    ${S} select option,${S} select optgroup,.pn-rig-alloc select option{background-color:#1b1623!important;color:#f4eff7!important}
     ${S} select option:disabled{color:#8d8494!important}
     ${S} select option:checked,${S} select option:hover{background-color:#3a1a28!important;color:#fff!important}
     ${S} .rig-catalog-results{border:1px solid var(--ws-line-2)!important;border-radius:var(--ws-rf)!important;background:#1d1726!important;box-shadow:0 10px 28px rgba(0,0,0,.45)!important;overflow:hidden}
@@ -347,7 +347,13 @@
   }
   function paintDirty(){
     const top = document.querySelector(TOP);
-    if (top) top.setAttribute("data-bw-dirty", isDirty() ? "1" : "0");
+    const dirty = isDirty();
+    if (top) top.setAttribute("data-bw-dirty", dirty ? "1" : "0");
+    // "Saved." only describes the state at the moment of saving: drop it as soon as there is a new unsaved edit
+    if (dirty && state.rigNotice && state.rigNotice.tone === "ok" && state.rigNotice.text === "Saved."){
+      state.rigNotice = null;
+      const n = document.querySelector(".pn-rig-notice"); if (n) n.remove();
+    }
   }
   if (typeof saveRigDraft === "function" && !saveRigDraft.__pnBwDirty) {
     const baseSave = saveRigDraft;
