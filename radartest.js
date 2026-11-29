@@ -108,7 +108,7 @@ t("saving is value minus asking", g2.saving === g2.marketRsd - g2.priceRsd);
 t("overpriced hardware is JUNK", one("RTX 4070 12GB Gigabyte", "80.000 din").grade === "JUNK");
 t("a box is JUNK, not a bargain", find(rh, "900000109").grade === "JUNK" && find(rh, "900000109").flags.indexOf("BOX_ONLY") >= 0);
 t("stated defects are valued as parts and never a bargain grade", (() => { const x = find(rh, "900000105"); return x.flags.indexOf("DEFECT") >= 0 && E.GRADE_RANK[x.grade] >= E.GRADE_RANK.B; })());
-t("donor-board / 'delovi' ads are parts, not a bargain grade", (() => { const r = E.analyze([{id: "900000201", url: "", title: "RTX 3090 Founders Edition 24GB Original PCB - Donor delovi", location: "Novi Pazar", desc: "", priceRsd: 0, priceRaw: "130 \u20ac", age: "danas", source: "text"}], O).results[0]; return !!r && r.flags.indexOf("DEFECT") >= 0 && E.GRADE_RANK[r.grade] >= E.GRADE_RANK.B; })());
+t("donor-board ads are excluded as parts, never graded as a working card", (() => { const r = E.analyze([{id: "900000201", url: "", title: "RTX 3090 Founders Edition 24GB Original PCB - Donor delovi", location: "Novi Pazar", desc: "", priceRaw: "130 €", age: "danas", source: "text"}], O); return r.results.length === 0 && r.excluded[0] && r.excluded[0].excluded === "PARTS_ONLY"; })());
 t("'bez kvara' (no fault) is not read as a defect", find(rh, "900000104").flags.indexOf("DEFECT") < 0);
 t("a card priced at a fraction of value is flagged, not trusted blindly", (() => { const x = one("RX 5700 XT 8GB Sapphire", "40 €"); return x.flags.indexOf("TOO_CHEAP") >= 0 && E.GRADE_RANK[x.grade] >= E.GRADE_RANK.A; })());
 t("an implausible price (box-level) is JUNK, not GOD", (() => { const x = one("RX 5700 XT 8GB Sapphire", "1.000 din"); return x.grade === "JUNK" && x.flags.indexOf("PRICE_IMPLAUSIBLE") >= 0; })());
@@ -126,12 +126,12 @@ t("unknowns rank above junk so they get seen", (() => { const u = rh.results.fin
 
 /* ---- sweep intelligence and calibration ---- */
 (function sweepValue(){
-  const cards = []; for (let i = 0; i < 8; i++) cards.push("RX 580 8GB sapphire " + i + "\nBeograd\nopis...\n" + (80 + i) + " €\n1\n1\npre 1 dan");
-  const target = "RX 580 8GB sapphire X\nBeograd\nopis...\n60 €\n1\n1\npre 1 dan";
+  const cards = []; for (let i = 0; i < 8; i++) cards.push("RX 580 8GB sapphire " + i + "\nBeograd\nopis...\n" + (20 + i) + " €\n1\n1\npre 1 dan");
+  const target = "RX 580 8GB sapphire X\nBeograd\nopis...\n30 €\n1\n1\npre 1 dan";
   const crowd = sweepText(cards.concat([target]).join("\n"));
   const alone = sweepText(target);
   const a = crowd.results.find(r => /sapphire X/.test(r.title)), b = alone.results[0];
-  t("comparable ads in the sweep move the value estimate", a.comparables >= 4 && a.marketRsd > b.marketRsd && /SWEEP/.test(a.valueBasis));
+  t("cheaper comparable ads in the sweep lower the value estimate", a.comparables >= 4 && a.marketRsd < b.marketRsd && /SWEEP/.test(a.valueBasis));
   t("value basis is reported", b.valueBasis === "SEED");
 })();
 (function calibration(){
@@ -178,6 +178,26 @@ const gm = grabSrc.match(/function grabber\(\) \{[\s\S]*?\n  \}\n  const GRAB_HR
 let grabOk = false;
 try { new Function("return (" + gm[0].replace(/\n  const GRAB_HREF$/, "").replace(/^function grabber/, "function") + ")"); grabOk = true; } catch (e) {}
 t("the RADAR GRAB bookmarklet is present, valid JavaScript, and offered on the page", !!gm && grabOk && /data-rd-grab/.test(grabSrc));
+
+/* ---- phase 1: intelligence fixes ---- */
+const oneT = (title, price, desc) => { const r = E.sweep({text: title + "\nBeograd\n" + (desc || "Opis") + "\n" + price + "\n10\n2\npre 2 dana"}, O); return r.results[0] || r.excluded[0]; };
+t("GT 1030 is a graphics card, never RAM", (() => { const x = oneT("Gigabyte GT 1030 4GB DDR4", "20 €"); return x.category === "GPU" && /1030/.test(x.hardwareName); })());
+t("a GT 1030 product code (GV-N1030D4-2GL) is read as a GT 1030", /1030/.test(oneT("Graficka Karta Gigabyte Gv-n1030d4-2gl 1.0/1200", "15490 din").hardwareName));
+t("1660S, 1660Super and 1660 SUPER all read as the SUPER", ["GTX 1660S 6gb", "GTX1660 Super 6GB", "Zotac GTX 1660Super", "Asus Gtx 1660 super"].every(x => /1660 SUPER/.test(oneT(x, "130 €").hardwareName)));
+t("plain 1660 and 1660 Ti stay distinct from the SUPER", /1660 6GB$/.test(oneT("Palit gtx 1660", "90 €").hardwareName) && /1660 Ti/.test(oneT("GTX 1660 Ti", "110 €").hardwareName));
+t("RX 580 8GB is valued on the ordinary used baseline (3.000-4.500 din)", (() => { const x = oneT("RX 580 8GB Sapphire Nitro+", "30 €"); return x.marketRsd >= 3000 && x.marketRsd <= 4500; })());
+t("a GPRO X080 is flagged as a mining edition, valued lower, and never above A", (() => { const x = oneT("Sapphire GPRO X080 10GB GDDR6 RX 6700", "130 €"); const r = oneT("Sapphire RX 6700 10GB", "130 €"); return x.flags.indexOf("MINING_EDITION") >= 0 && x.marketRsd < r.marketRsd && E.GRADE_RANK[x.grade] >= E.GRADE_RANK.A; })());
+t("workstation, compute and mobile cards are excluded, not graded", ["Quadro P2000 5GB", "Nvidia Tesla P4 8GB", "RTX A2000 6GB", "Nvidia T1000 4GB", "NVS 510 4 monitora", "FirePro W5000", "GTX 1060M 6GB"].every(x => oneT(x, "50 €").excluded === "MOBILE_OR_PRO_GPU"));
+t("no-display mining cards are excluded", oneT("CMP 40HX 8GB", "40 €").excluded === "MINING_ONLY");
+t("the shared GPU exclusion patterns from the alias file are enforced", (() => { const r = E.sweep({text: "Fancy Card Max-Q RTX 3060\nBeograd\nopis\n100 €\n1\n1\npre 1 dan"}, O); return r.results.length === 0 && r.excluded.length === 1; })());
+t("Serbian risk wording is flagged and capped", (() => { const x = oneT("RX 580 8GB", "20 €", "Samo preko poste, uplata unapred. Nije testirana. Reball radjen, pregreva malo"); return ["PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE"].every(f => x.flags.indexOf(f) >= 0) && E.GRADE_RANK[x.grade] >= E.GRADE_RANK.A; })());
+t("two different cards in one ad are a bundle of two cards", (() => { const x = oneT("RX 580 8GB + RX 570 4GB", "40 €"); return x.category === "BUNDLE" && x.components.length === 2; })());
+t("2x the same card multiplies the value", (() => { const a = oneT("2x RX 570 4GB", "50 €"), b = oneT("RX 570 4GB", "25 €"); return a.flags.indexOf("MULTI_QTY") >= 0 && Math.abs(a.marketRsd - 2 * b.marketRsd) < 5; })());
+t("sweep asking prices can lower a value but never raise it", (() => { const cards = []; for (let i = 0; i < 8; i++) cards.push("RX 580 8GB sapphire " + i + "\nBeograd\nopis...\n" + (90 + i) + " €\n1\n1\npre 1 dan"); const crowd = E.sweep({text: cards.join("\n") + "\nRX 580 8GB sapphire X\nBeograd\nopis...\n30 €\n1\n1\npre 1 dan"}, O); const x = crowd.results.find(r => /sapphire X/.test(r.title)); return x.marketRsd <= 4500; })());
+
+t("whole PCs: RAM and storage are read from their own wording, not from GPU memory", (() => { const x = oneT("Gaming PC Ryzen 5 5600 RTX 3060 12GB 16GB DDR4 500GB NVMe 650W", "380 €"); const n = x.components.map(c => c.name).join(" | "); return x.category === "FULL_PC" && /16GB DDR4/.test(n) && /500GB/.test(n) && !/12GB DDR4/.test(n); })());
+t("whole PCs: a bare 16GB beside an SSD size is read as RAM", (() => { const x = oneT("Komplet racunar i5 10400F GTX 1660 Super 16GB SSD 500GB", "330 €"); const n = x.components.map(c => c.name).join(" | "); return /16GB DDR4/.test(n) && /SSD 500GB/.test(n); })());
+t("a drive or RAM stick alone is still its own category", oneT("Kingston Fury 16GB DDR4 3200", "30 €").category === "RAM" && oneT("Samsung 970 EVO 500GB NVMe", "40 €").category === "STORAGE");
 
 const failed = out.filter(r => !r[1]);
 out.forEach(r => console.log((r[1] ? "PASS " : "FAIL ") + r[0]));

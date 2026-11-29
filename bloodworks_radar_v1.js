@@ -24,9 +24,10 @@
     DEFECT: "defect", MINING: "mining", SWAP: "swap", FULL_PC: "full pc", BUNDLE: "bundle", AMBIGUOUS_VARIANT: "variant unclear",
     UNKNOWN_MODEL: "model not in catalog", UNIDENTIFIED: "not recognised", UNPRICED: "no price", TOO_CHEAP: "too cheap?", PRICE_IMPLAUSIBLE: "price not credible",
     VRAM_MISMATCH: "memory mismatch", MULTI_MODEL_TITLE: "several models", BOX_ONLY: "box only", PRICE_IN_TEXT: "price from text", VARIANT_APPROX: "close variant",
-    PARTIAL_VALUE: "partly valued", RAM_UNKNOWN: "ram not stated", STORAGE_UNKNOWN: "storage not stated", FREE: "free"
+    PARTIAL_VALUE: "partly valued", RAM_UNKNOWN: "ram not stated", STORAGE_UNKNOWN: "storage not stated", FREE: "free",
+    MINING_EDITION: "mining edition", PAY_FIRST: "pay first", SHIP_ONLY: "shipping only", UNTESTED: "untested", REPAIRED: "repaired", COOLING_ISSUE: "cooling issue", MULTI_QTY: "several units", RAM_GUESSED: "ram guessed"
   };
-  const WARN_FLAGS = new Set(["DEFECT", "TOO_CHEAP", "PRICE_IMPLAUSIBLE", "VRAM_MISMATCH", "BOX_ONLY"]);
+  const WARN_FLAGS = new Set(["DEFECT", "TOO_CHEAP", "PRICE_IMPLAUSIBLE", "VRAM_MISMATCH", "BOX_ONLY", "MINING_EDITION", "PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE"]);
   const CATS = [["ALL", "All hardware"], ["GPU", "Graphics cards"], ["CPU", "Processors"], ["MOBO", "Motherboards"], ["RAM", "Memory"], ["STORAGE", "Storage"], ["PSU", "Power supplies"], ["BUNDLE", "Bundles"], ["FULL_PC", "Full PCs"], ["OTHER", "Other / unknown"]];
 
   const UI = {
