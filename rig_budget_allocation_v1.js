@@ -98,6 +98,11 @@
         cat.parts++;
       }
     });
+    const PG = globalThis.PN_RIG_POSTAGE;
+    if (PG && PG.reserveFor) CAT_KEYS.forEach(k => {
+      const rv = PG.reserveFor(rig, k);
+      if (rv > 0 && out[k].parts === 0){ out[k].planned += rv; out[k].reserve = rv; }
+    });
     return out;
   }
 
@@ -127,7 +132,7 @@
       const text = s.text.replace("%C%", show(commit, c)).replace("%A%", show(a, c)).replace("%O%", show(commit - a, c)).replace("%L%", show(Math.max(0, a - commit), c));
       allocated += a; actual += x; pending += p;
       return {key:k, label:def.label, color:def.color, allocated:a, planned:p, plannedShown, plannedWas:p <= 0 && x > 0 && remembered > 0,
-        actual:x, market:by[k].market, parts:by[k].parts, commit, remaining, savings, tone:s.tone, text,
+        actual:x, market:by[k].market, parts:by[k].parts, reserve:by[k].reserve || 0, commit, remaining, savings, tone:s.tone, text,
         usedPct:a > 0 ? commit / a * 100 : (commit > 0 ? 100 : 0)};
     });
     const unallocated = limit - allocated;
@@ -246,11 +251,15 @@
     const c = m.currency, e = entryFor(rig, r.key);
     const val = e ? e.raw : inputValue(r.allocated, c);
     const sug = plan.mode === "SUGGESTED" && m.valid ? suggest(rig, plan.profile)[r.key] : null;
-    const plannedTxt = r.plannedShown > 0 ? show(r.plannedShown, c) + (r.plannedWas ? '<em> was planned</em>' : "") : "—";
+    const plannedTxt = r.plannedShown > 0 ? show(r.plannedShown, c) + (r.plannedWas ? '<em> was planned</em>' : r.reserve > 0 ? '<em> postage</em>' : "") : "—";
+    const PG = globalThis.PN_RIG_POSTAGE, ps = PG && PG.catState && r.key !== "RESERVE" ? PG.catState(rig, r.key) : null;
+    const postBtn = ps ? '<button type="button" class="pa-post' + (ps.on ? ' is-on' : '') + '" data-rig-alloc-post="' + r.key + '" aria-pressed="' + (ps.on ? "true" : "false") + '"' + (ps.mode === "owned" ? ' disabled' : '')
+      + ' aria-label="' + escAttr('Postage for ' + r.label) + '" title="' + escAttr(ps.mode === "owned" ? (ps.on ? "Postage already included in the owned part's cost" : "Owned part, nothing to ship") : ps.on ? "Postage " + show(ps.amount, c) + " is added to " + r.label + " · click to remove" : "Add postage (" + show(PG.defaultRsd(), c) + ") to " + r.label) + '">'
+      + '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5 12 13l8.5-6.5"/></svg></button>' : "";
     const meter = r.allocated > EPS || r.commit > EPS ? Math.min(100, r.usedPct).toFixed(1) : "0";
     return '<div class="pa-row is-' + r.tone + '" data-alloc-row="' + r.key + '" data-live-attrs="row:' + r.key + '">'
       + '<div class="pa-name"><i style="background:' + r.color + '"></i><span>' + escHtml(r.label) + '</span></div>'
-      + '<div class="pa-cell pa-in"><label class="pa-lab" for="pa-in-' + r.key + '">Allocated</label><input id="pa-in-' + r.key + '" type="text" inputmode="decimal" autocomplete="off" data-rig-alloc-input="' + r.key + '" aria-label="' + escAttr(r.label + " allocation in " + c) + '" placeholder="0" value="' + escAttr(val) + '"' + (e && e.error ? ' aria-invalid="true" aria-describedby="pa-err-' + r.key + '"' : "") + '>'
+      + '<div class="pa-cell pa-in">' + postBtn + '<label class="pa-lab" for="pa-in-' + r.key + '">Allocated</label><input id="pa-in-' + r.key + '" type="text" inputmode="decimal" autocomplete="off" data-rig-alloc-input="' + r.key + '" aria-label="' + escAttr(r.label + " allocation in " + c) + '" placeholder="0" value="' + escAttr(val) + '"' + (e && e.error ? ' aria-invalid="true" aria-describedby="pa-err-' + r.key + '"' : "") + '>'
         + (e && e.error ? '<p class="pa-err" id="pa-err-' + r.key + '" role="alert">' + escHtml(e.error) + '</p>' : "")
         + (sug != null && Math.abs(sug - r.allocated) > EPS ? '<button type="button" class="pa-use" data-rig-alloc-use="' + r.key + '" title="Use the suggested amount for this category only">Use ' + show(sug, c) + '</button>' : "") + '</div>'
       + '<div class="pa-cell"><span class="pa-lab">Planned</span><b data-live="' + r.key + ':planned">' + plannedTxt + '</b></div>'
@@ -575,6 +584,12 @@
     .pa-cell small:empty{display:none}
     .pa-lab{display:none;font:400 12px/1.3 ${SANS};color:var(--pa-mute)}
     .pa-in .pa-lab{display:none}
+    .pa-in{position:relative}
+    .pa-post{position:absolute;left:-40px;top:5px;width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.14);border-radius:8px;background:transparent;color:var(--pa-mute);cursor:pointer;transition:color .15s,border-color .15s,background .15s}
+    .pa-post:hover:not(:disabled){color:var(--pa-text);border-color:rgba(255,255,255,.3)}
+    .pa-post.is-on{color:#ff9fb0;border-color:#ff2349;background:rgba(255,35,73,.14)}
+    .pa-post:disabled{cursor:default;opacity:.55}
+    .pa-post:focus-visible{outline:2px solid #ff7f95;outline-offset:2px}
     .pa-use{display:block;margin:4px 0 0 auto;padding:0;border:0;background:none;font:500 12px/1.3 ${SANS};color:#ff7f95;cursor:pointer;font-variant-numeric:tabular-nums}
     .pa-use:hover{text-decoration:underline}
     .pa-err{margin:4px 0 0;font:400 12px/1.3 ${SANS};color:#ff9a9a;text-align:right}

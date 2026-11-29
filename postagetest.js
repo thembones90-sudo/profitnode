@@ -160,6 +160,24 @@ const results = vm.runInContext(`(function(){
     t("BUILDS without postage adds none", !d2.postage);
   })();
 
+  // allocation envelope toggle: category-level postage reserve
+  (function(){
+    const G = PN_RIG_POSTAGE, d = newRigDraft("RES");
+    d.budget = 100000; d.budgetMode = "NEW_CASH";
+    const base = PN_BUDGET.rigModel(d).committed;
+    t("envelope: empty category starts off", G.catState(d, "CPU").mode === "reserve" && !G.catState(d, "CPU").on);
+    G.toggleCat(d, "CPU");
+    const dflt = G.defaultRsd();
+    t("envelope: on reserves the default postage and counts it in the budget", G.reserveFor(d, "CPU") === dflt && PN_BUDGET.rigModel(d).committed === base + dflt && PN_RIG_ALLOC.costs(d).CPU.planned === dflt);
+    d.slots.CPU = {kind:"PLANNED", label:"Ryzen", cost:2500, originalPrice:0};
+    G.migrateReserve(d);
+    t("envelope: reserve moves onto the chosen part, never counted twice", !d.postageReserve && d.slots.CPU.postage && d.slots.CPU.postage.amount === dflt && PN_RIG_ALLOC.costs(d).CPU.planned === 2500 + dflt);
+    G.toggleCat(d, "CPU");
+    t("envelope: off removes the part postage", !d.slots.CPU.postage && PN_RIG_ALLOC.costs(d).CPU.planned === 2500);
+    G.toggleCat(d, "GPU"); G.toggleCat(d, "GPU");
+    t("envelope: toggling twice leaves nothing behind", !d.postageReserve && G.reserveFor(d, "GPU") === 0);
+  })();
+
   return out;
 })()`, sandbox);
 

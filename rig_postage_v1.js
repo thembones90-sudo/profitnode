@@ -44,8 +44,101 @@
     return '<small class="pn-rgpg-note" data-rig-postage-owned>' + esc(show(num(r.priceOnly))) + ' + ' + esc(show(num(r.postage))) + ' postage</small>';
   }
 
+  /* ---------- category-level postage (BUDGET ALLOCATION envelope toggle) ----------
+     A category with a planned part drives that part's own postage (the same switch as the bay).
+     A category with no part yet keeps a postage reserve on the draft (rig.postageReserve[cat]),
+     counted as planned spend in the budget; it migrates onto the part once one is chosen.
+     A category whose parts are all owned only reports the postage already inside their cost. */
+  const catOf = k => k === "STORAGE" ? "STORAGE" : /^STORAGE\d+$/.test(k) ? "STORAGE_EXTRA" : k;
+  const slotOn = slot => !!(slot && slot.postage && num(slot.postage.amount) >= 0 && slot.postage.enabled !== false);
+  function catSlots(rig, cat){
+    return (typeof RIG_SLOTS !== "undefined" ? RIG_SLOTS : []).filter(k => catOf(k) === cat && rig && rig.slots && rig.slots[k]).map(k => ({key: k, slot: rig.slots[k]}));
+  }
+  function reserveRaw(rig, cat){
+    const r = rig && rig.postageReserve && rig.postageReserve[cat];
+    return r && num(r.amount) > 0 ? roundRsd(r.amount) : 0;
+  }
+  function catState(rig, cat){
+    const ss = catSlots(rig, cat), planned = ss.filter(x => x.slot.kind !== "INVENTORY"), owned = ss.filter(x => x.slot.kind === "INVENTORY");
+    if (planned.length){
+      const on = planned.filter(x => slotOn(x.slot));
+      return {mode: "slot", on: on.length > 0, amount: on.reduce((t, x) => t + num(x.slot.postage.amount), 0)};
+    }
+    if (owned.length){
+      const amount = owned.reduce((t, x) => t + num((rigSlotResolved(x.slot, "RSD", x.key) || {}).postage), 0);
+      return {mode: "owned", on: amount > 0, amount};
+    }
+    const rv = reserveRaw(rig, cat);
+    return {mode: "reserve", on: rv > 0, amount: rv};
+  }
+  function reserveFor(rig, cat){
+    return cat !== "RESERVE" && catState(rig, cat).mode === "reserve" ? reserveRaw(rig, cat) : 0;
+  }
+  function reserveTotal(rig){
+    return ["CPU","GPU","RAM","MOBO","PSU","CASE","COOLER","STORAGE","STORAGE_EXTRA"].reduce((t, c) => t + reserveFor(rig, c), 0);
+  }
+  function toggleCat(rig, cat){
+    const st = catState(rig, cat);
+    if (st.mode === "owned") return false;
+    if (st.mode === "slot"){
+      catSlots(rig, cat).filter(x => x.slot.kind !== "INVENTORY").forEach(x => {
+        if (st.on) delete x.slot.postage; else x.slot.postage = {amount: defaultRsd(), currency: "RSD", status: "ESTIMATED"};
+      });
+    } else {
+      rig.postageReserve = rig.postageReserve || {};
+      if (st.on) delete rig.postageReserve[cat]; else rig.postageReserve[cat] = {amount: defaultRsd()};
+      if (!Object.keys(rig.postageReserve).length) delete rig.postageReserve;
+    }
+    return true;
+  }
+  // a part chosen for a category that held a reserve takes the postage over, so it is never counted twice
+  function migrateReserve(rig){
+    if (!rig || !rig.postageReserve) return;
+    Object.keys(rig.postageReserve).forEach(cat => {
+      const ss = catSlots(rig, cat);
+      if (!ss.length) return;
+      const planned = ss.filter(x => x.slot.kind !== "INVENTORY");
+      if (planned.length && !planned.some(x => slotOn(x.slot))) planned[0].slot.postage = {amount: roundRsd(rig.postageReserve[cat].amount), currency: "RSD", status: "ESTIMATED"};
+      delete rig.postageReserve[cat];
+    });
+    if (!Object.keys(rig.postageReserve).length) delete rig.postageReserve;
+  }
+
+  if (globalThis.PN_BUDGET && typeof PN_BUDGET.rigModel === "function" && !PN_BUDGET.rigModel.__pnPostageReserve){
+    const baseModel = PN_BUDGET.rigModel;
+    const withReserve = function(rig){
+      const m = baseModel.apply(this, arguments);
+      const rv = m && m.kind === "rig" ? reserveTotal(rig) : 0;
+      if (!(rv > 0)) return m;
+      const out = Object.assign({}, m);
+      out.postageReserve = rv;
+      out.plannedCash = num(m.plannedCash) + rv;
+      out.committed = num(m.committed) + rv;
+      out.available = num(m.limit) - out.committed;
+      out.variance = out.available;
+      if (typeof PN_BUDGET.toneFor === "function"){
+        const t = PN_BUDGET.toneFor(m.limit, out.committed, 0);
+        out.usedPct = t.pct; out.tone = t.tone;
+        if (m.limit > 0) out.status = t.status;
+      }
+      return out;
+    };
+    withReserve.__pnPostageReserve = true;
+    PN_BUDGET.rigModel = withReserve;
+    globalThis.pnRigBudgetModel = withReserve;
+  }
+
+  document.addEventListener("click", ev => {
+    const b = ev.target && ev.target.closest ? ev.target.closest("[data-rig-alloc-post]") : null;
+    if (!b || b.disabled) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const rig = state.rigDraft;
+    if (rig && toggleCat(rig, b.getAttribute("data-rig-alloc-post"))) render();
+  }, true);
+
   const prevRender = route.render;
   route.render = function(){
+    if (state.rigDraft) migrateReserve(state.rigDraft);
     const html = String(prevRender.apply(this, arguments));
     const rig = state.rigDraft;
     if (!rig || !rig.slots || html.indexOf("rig-slot-row") < 0) return html;
@@ -132,5 +225,5 @@
   `;
   document.head.appendChild(style);
 
-  globalThis.PN_RIG_POSTAGE = {__v1: true, controlHtml, ownedNoteHtml, defaultRsd};
+  globalThis.PN_RIG_POSTAGE = {__v1: true, controlHtml, ownedNoteHtml, defaultRsd, catState, reserveFor, reserveTotal, toggleCat, migrateReserve};
 })();
