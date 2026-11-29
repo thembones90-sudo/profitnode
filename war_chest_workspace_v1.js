@@ -186,6 +186,9 @@
     ${W} input:not([type=checkbox]):not([type=radio]),${W} select{box-sizing:border-box;height:36px;min-width:0;padding:0 10px!important;border:1px solid var(--ws-line-2)!important;border-radius:6px!important;background:var(--ws-field)!important;box-shadow:none!important;
       font:400 14px/1.2 ${SANS}!important;color:var(--ws-text)!important;color-scheme:dark}
     ${W} select{padding-right:6px!important}
+    ${W} select{color-scheme:dark}
+    ${W} select option,${W} select optgroup{background:#181320!important;color:#f4f0f8!important}
+    ${W} select option:checked,${W} select option:hover{background:#3a2f4b!important;color:#fff!important}
     ${W} input[type=number]{font-variant-numeric:tabular-nums}
     ${W} input:not([type=checkbox]):focus-visible,${W} select:focus-visible{outline:2px solid #ff5f79!important;outline-offset:1px;border-color:transparent!important}
     ${W} input::placeholder{color:#6f6779!important}
