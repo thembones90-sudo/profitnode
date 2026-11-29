@@ -226,3 +226,27 @@
   };
   route.__pnBloodworksWorkspaceListsV1 = true;
 })();
+
+/* Success notices ("Saved.") are confirmations, not state: show for a few seconds, fade, then clear.
+   Errors stay until dismissed. The notice is removed in place; nothing re-renders, so typing is never interrupted. */
+(function installRigNoticeAutoDismiss(){
+  if (typeof renderRigNotice !== "function" || renderRigNotice.__pnAutoDismiss) return;
+  const SHOW_MS = 3000, FADE_MS = 400;
+  const base = renderRigNotice;
+  renderRigNotice = function(){
+    const n = typeof state !== "undefined" ? state.rigNotice : null;
+    if (n && n.tone === "ok" && !n.__pnTimer){
+      Object.defineProperty(n, "__pnTimer", {value: setTimeout(function(){
+        if (state.rigNotice !== n) return;
+        state.rigNotice = null;
+        document.querySelectorAll(".pn-rig-notice, .bw-notice[data-tone='ok']").forEach(function(el){
+          el.style.transition = "opacity " + FADE_MS + "ms ease";
+          el.style.opacity = "0";
+          setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, FADE_MS);
+        });
+      }, SHOW_MS), enumerable: false});
+    }
+    return base.apply(this, arguments);
+  };
+  renderRigNotice.__pnAutoDismiss = true;
+})();
