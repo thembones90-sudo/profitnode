@@ -199,6 +199,21 @@ t("whole PCs: RAM and storage are read from their own wording, not from GPU memo
 t("whole PCs: a bare 16GB beside an SSD size is read as RAM", (() => { const x = oneT("Komplet racunar i5 10400F GTX 1660 Super 16GB SSD 500GB", "330 €"); const n = x.components.map(c => c.name).join(" | "); return /16GB DDR4/.test(n) && /SSD 500GB/.test(n); })());
 t("a drive or RAM stick alone is still its own category", oneT("Kingston Fury 16GB DDR4 3200", "30 €").category === "RAM" && oneT("Samsung 970 EVO 500GB NVMe", "40 €").category === "STORAGE");
 
+/* ---- real KupujemProdajem ads (captured 2026-11-29, newest first, graphics cards <= 180 EUR) ---- */
+const REAL = require("./real_kp_fixture.js");
+const rr = E.sweep({text: REAL.textPage()}, O);
+const rfind = re => rr.results.concat(rr.excluded).find(x => re.test(x.title));
+t("real ads: every captured ad is parsed", rr.results.length + rr.excluded.length === REAL.ADS.length);
+t("real ads: dealer listings of many cards are not graded as one card", ["RX 5700XT /6600XT", "RTX 5090/4070TI"].every(k => { const x = rfind(new RegExp(k)); return x && x.grade === "UNRATED" && x.flags.indexOf("DEALER_LIST") >= 0; }));
+t("real ads: '30 po komadu' is a per-unit price, not a bargain on two cards", (() => { const x = rfind(/1060 3gb - 2 kom/i); return x.flags.indexOf("PER_UNIT") >= 0 && x.flags.indexOf("MULTI_QTY") < 0; })());
+t("real ads: 'neispravna' / 'poluispravna' are defects (not cancelled by 'ispravna')", [/vega 64/i, /HD 6850/i, /GTX 960 GAMING/i, /1050 StormX/i].every(re => rfind(re).flags.indexOf("DEFECT") >= 0));
+t("real ads: 'potpuno ispravna' is not a defect", rfind(/9500GT 1Gb/i).flags.indexOf("DEFECT") < 0);
+t("real ads: old GeForce and Radeon cards are identified, not left unknown", [/GTX 560/i, /GT 705/i, /9500GT 1Gb/i, /HD 5850/i, /GT 710/i, /GT730/i, /GT 640/i, /GeForce 210/i].every(re => rfind(re).components.length === 1 && !rfind(re).flags.some(f => f === "UNIDENTIFIED")));
+t("real ads: a Quadro is excluded", rfind(/Quadro K4000/i).excluded === "MOBILE_OR_PRO_GPU");
+t("real ads: the 2048SP RX 580 is flagged and valued below a normal RX 580", rfind(/Pulse RX580/i).flags.indexOf("CUT_DOWN") >= 0 && rfind(/Pulse RX580/i).marketRsd < rfind(/MSI RX 580 8gb Armor/i).marketRsd);
+t("real ads: the RX 570 4GB named in the description is resolved", rfind(/nitro \+ radeon rx 570/i).flags.indexOf("AMBIGUOUS_VARIANT") < 0);
+t("real ads: nothing is graded GOD or S off the bare asking price of a defective card", rr.results.filter(x => x.flags.indexOf("DEFECT") >= 0).every(x => E.GRADE_RANK[x.grade] >= E.GRADE_RANK.B));
+
 const failed = out.filter(r => !r[1]);
 out.forEach(r => console.log((r[1] ? "PASS " : "FAIL ") + r[0]));
 console.log("\nRADAR tests: " + (out.length - failed.length) + "/" + out.length + " passed");
