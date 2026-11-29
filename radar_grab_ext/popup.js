@@ -11,10 +11,11 @@ function paint(){
 async function init(){
   [tab]=await chrome.tabs.query({active:true,currentWindow:true});
   const settings=(await chrome.storage.local.get(SETTINGS))[SETTINGS]||{};
-  $('depth').value=String(settings.depth||5);$('newest').checked=!!settings.newest;
+  $('depth').value=String(settings.depth||5);
+  await chrome.runtime.sendMessage({type:'STATUS'});
   job=(await chrome.storage.session.get(JOB))[JOB];paint();
 }
-$('go').onclick=async()=>{job={status:'capturing'};paint();const r=await chrome.runtime.sendMessage({type:'START_JOB',tabId:tab.id,options:{depth:Number($('depth').value),newest:$('newest').checked}});if(!r?.ok){job={status:'error',error:r?.error||'Could not start.'};paint();}};
+$('go').onclick=async()=>{job={status:'capturing'};paint();const r=await chrome.runtime.sendMessage({type:'START_JOB',tabId:tab.id,options:{depth:Number($('depth').value)}});if(!r?.ok){job={status:'error',error:r?.error||'Could not start.'};paint();}};
 $('retry').onclick=async()=>{const r=await chrome.runtime.sendMessage({type:'RETRY'});if(!r?.ok)$('status').textContent=r?.error||'Could not retry.';};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(job.payload);$('status').textContent='Copied. Paste into RADAR and initiate sweep.';}catch(e){$('status').textContent='Clipboard blocked: '+e.message;}};
 chrome.storage.onChanged.addListener((changes,area)=>{if(area==='session'&&changes[JOB]){job=changes[JOB].newValue;paint();}});

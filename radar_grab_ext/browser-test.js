@@ -1,7 +1,8 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process');
 const ROOT=path.resolve(__dirname,'..'), KP='https://www.kupujemprodajem.com', PN='https://profitnode.vercel.app';
-const SEARCH=KP+'/kompjuteri-desktop/graficke-kartice/pretraga?categoryId=10&priceTo=180&order=price%20desc';
+const LIVE=process.argv.includes('--live');
+const SEARCH=KP+'/kompjuteri-desktop/graficke-kartice/pretraga?categoryId=10&groupId=102&priceTo=180&currency=eur&condition=used&immediateAvailable=yes&order=price%20desc&ignoreUserId=no';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const browserPath=process.env.CHROME_PATH||path.join(process.env.LOCALAPPDATA,'BraveSoftware','Brave-Browser','Application','brave.exe');
 const profile=fs.mkdtempSync(path.join(process.env.TEMP,'radar-grab-browser-'));
@@ -35,18 +36,35 @@ async function main(){
   async function page(){const {targetId}=await b.send('Target.createTarget',{url:'about:blank'});const t=await until(async()=>(await list()).find(t=>t.id===targetId));const c=await new CDP(t.webSocketDebuggerUrl).open();sockets.push(c);await c.send('Page.enable');return c;}
   const pn=await page(),kp=await page();let fail=false;
   await intercept(pn,url=>{const u=new URL(url);if(u.origin!==PN)return {status:200,type:'text/javascript',body:''};const f=path.resolve(ROOT,u.pathname==='/'?'index.html':'.'+decodeURIComponent(u.pathname));if(!f.startsWith(ROOT+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())return{status:404,body:''};return {body:fs.readFileSync(f),type:mime[path.extname(f)]||'application/octet-stream'}});
-  await intercept(kp,url=>{if(new URL(url).origin!==KP)return{status:404,body:''};if(new URL(url).pathname.endsWith('x.png'))return{status:404,body:''};return fixture(url,fail)});
+  if(!LIVE)await intercept(kp,url=>{if(new URL(url).origin!==KP)return{status:404,body:''};if(new URL(url).pathname.endsWith('x.png'))return{status:404,body:''};return fixture(url,fail)});
   await pn.send('Page.navigate',{url:PN+'/'});
   await kp.send('Page.navigate',{url:SEARCH});
   await until(()=>pn.eval('typeof PN_RADAR_GRAB !== "undefined" && typeof HardwareCatalog !== "undefined"'));
   await pn.eval('loadHardwareCatalog().then(()=>HardwareCatalog.status)');
   await until(()=>pn.eval('HardwareCatalog.status==="ready"'));
-  await until(()=>kp.eval('document.querySelectorAll("a[href*=oglas]").length===60'));
+  await until(()=>kp.eval(LIVE?'document.querySelectorAll("a[href*=oglas]").length>=2':'document.querySelectorAll("a[href*=oglas]").length===60'),LIVE?30000:25000);
   const wtarget=await until(async()=>(await list()).find(t=>t.type==='service_worker'&&t.url.includes('chrome-extension://')&&t.url.endsWith('/service_worker.js')));
   const worker=await new CDP(wtarget.webSocketDebuggerUrl).open();sockets.push(worker);
   assert.equal(await worker.eval('chrome.runtime.getManifest().name'),'BLOODWORKS RADAR GRAB');
   console.log('PASS Brave loaded MV3 extension');
   const tabId=await worker.eval('chrome.tabs.query({url:"'+KP+'/*"}).then(a=>a[0].id)');
+  if(LIVE){
+    const expected=await kp.eval('new Set([...document.querySelectorAll("a[href*=oglas]")].map(a=>(a.href.match(/\\/oglas\\/(\\d+)/)||[])[1]).filter(Boolean)).size');
+    await worker.eval('run({type:"START_JOB",tabId:'+tabId+',options:{depth:1,newest:false}})');
+    const j=await worker.eval('chrome.storage.session.get("pnRadarJob").then(x=>x.pnRadarJob)');
+    assert.equal(j.status,'done',JSON.stringify(j).slice(0,500));assert.equal(j.count,expected);assert.equal(j.sifted,j.count);
+    const report=await pn.eval('({count:PN_RADAR_UI.ads.length,priced:PN_RADAR_UI.ads.filter(a=>a.priceRaw).length,sample:PN_RADAR_UI.ads.slice(0,3).map(a=>({title:a.title,price:a.priceRaw,location:a.location}))})');
+    assert(report.priced>=Math.floor(expected*.7),JSON.stringify(report));
+    console.log('PASS LIVE KP page: '+JSON.stringify(report));
+    if(process.argv.includes('--diagnose')){const d=await kp.eval(`(async()=>{const u=new URL(location.href);u.searchParams.set('page','2');const r=await fetch(u);const doc=new DOMParser().parseFromString(await r.text(),'text/html');return {status:r.status,url:r.url,links:[...doc.querySelectorAll('a[href*="page="]')].filter(a=>a.textContent.trim()||a.getAttribute('aria-label')).slice(-15).map(a=>({text:a.textContent.trim(),label:a.getAttribute('aria-label'),href:a.getAttribute('href')}))};})()`);console.log('DIAGNOSTIC '+JSON.stringify(d));return;}
+    const depth=process.argv.includes('--ten')?10:5;
+    await worker.eval('run({type:"START_JOB",tabId:'+tabId+',options:{depth:'+depth+'}})');
+    const multi=await worker.eval('chrome.storage.session.get("pnRadarJob").then(x=>x.pnRadarJob)');
+    console.log('LIVE MULTI '+JSON.stringify({status:multi.status,pages:multi.pages,count:multi.count,sifted:multi.sifted,warning:multi.warning,error:multi.error}));
+    if(multi.status!=='done'){fs.writeFileSync(path.join(process.env.TEMP,'radar-live-failure.html'),multi.payload||'');console.log('SWEEP DIAGNOSTIC '+JSON.stringify(await pn.eval('({status:PN_RADAR_UI.status,ads:PN_RADAR_UI.ads?.length,summary:PN_RADAR_UI.out?.summary})')));}
+    assert.equal(multi.status,'done');assert.equal(multi.pages,depth);assert.equal(multi.sifted,multi.count);assert(multi.count>expected);
+    return;
+  }
   for(const depth of [1,5,10]){
     await worker.eval('run({type:"START_JOB",tabId:'+tabId+',options:{depth:'+depth+',newest:false}})');
     const j=await worker.eval('chrome.storage.session.get("pnRadarJob").then(x=>x.pnRadarJob)');

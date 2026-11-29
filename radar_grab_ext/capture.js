@@ -47,13 +47,13 @@ async function captureKP(options) {
     throw last;
   }
   let url=new URL(source);
-  if(options.newest){url.searchParams.set('order','posted desc');url.searchParams.set('page','1');}
+
   let doc, all=new Map(), visited=new Set(), signatures=new Set(), pages=0, warning='';
   for(let i=0;i<depth;i++) {
     if(visited.has(url.href)){warning='Pagination repeated.';break;}
     visited.add(url.href);
     try {
-      doc = i===0 && !options.newest ? document : await fetchPage(url.href);
+      doc = i===0 ? document : await fetchPage(url.href);
       const found=cards(doc,url.href);
       if(!found.length){if(i===0) throw Error('No KP advertisements recognized.');warning='Next page contained no ads.';break;}
       const sig=found.map(a=>a.id).join(',');
@@ -61,14 +61,16 @@ async function captureKP(options) {
       signatures.add(sig);pages++;
       for(const a of found) if(!all.has(a.id)) all.set(a.id,a.html);
       if(i+1>=depth)break;
-      const next=[...doc.querySelectorAll('a[href]')].find(a=>a.getAttribute('rel')==='next'||/^(sledeća|sledeca|next)$/i.test((a.getAttribute('aria-label')||a.textContent||'').trim()));
-      if(!next)break;
-      const candidate=new URL(next.getAttribute('href'),url.href);
-      if(!isKP(candidate.href)){warning='Invalid next-page link.';break;}
-      // Advance only within the same filtered search.
+      // KP's fetched HTML can repeat page-one pagination even when the cards are from page two.
+      // Use explicit numeric page links and the last advertised page, never a stale Next arrow.
       const key=u=>{const x=new URL(u);x.searchParams.delete('page');x.searchParams.sort();return x.href;};
-      if(key(candidate.href)!==key(url.href)){warning='Next page changed search filters.';break;}
-      url=candidate;
+      const current=Number(url.searchParams.get('page')||1), wanted=current+1;
+      const links=[...doc.querySelectorAll('a[href]')].map(a=>{try{return {a,u:new URL(a.getAttribute('href'),url.href)}}catch(_){return null}}).filter(x=>x&&isKP(x.u.href)&&key(x.u.href)===key(url.href)&&/^\d+$/.test(x.u.searchParams.get('page')||''));
+      const numeric=links.find(x=>Number(x.u.searchParams.get('page'))===wanted);
+      const last=Math.max(current,...links.map(x=>Number(x.u.searchParams.get('page'))));
+      if(numeric)url=numeric.u;
+      else if(wanted<=last){url=new URL(url.href);url.searchParams.set('page',String(wanted));}
+      else break;
       await delay(500);
     } catch(e){ if(!all.size)throw e;warning='Partial capture: '+e.message;break; }
   }

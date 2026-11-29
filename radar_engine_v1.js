@@ -154,6 +154,7 @@
     "gpu:rx5808gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
     "mobo:asrockb450mpro4r20":{rsd:5000,asOf:"2026-11",kind:"SOLD",note:"sold for 5.000 din after costing 5.700 din"}
   };
+  const RAM_EUR_PER_GB = {3:1.8,4:2.5,5:5};
   const REF_DDR4_16GB_EUR=85,REF_DDR4_ASOF="2026-11";
   function refAgeDays(asOf,now){
     const m=String(asOf||"").match(/^(\d{4})-(\d{2})/);if(!m)return null;

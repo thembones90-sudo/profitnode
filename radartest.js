@@ -345,6 +345,7 @@ t("16 limited display outputs and unusual form factors count against liquidity",
 t("17 an ad the engine cannot identify is flagged UNRATED, never silently dropped", (() => { const r = sweepText("Neka misteriozna kartica 8GB\nBeograd\nOpis\n50 €\n1\n1\npre 1 dan"); return r.results.length === 1 && r.results[0].grade === "UNRATED"; })());
 t("17 a missing price is never invented", oneP("RX 6600 8GB", "Kontakt").grade === "UNRATED");
 
+t("non-DDR4 memory retains a valid fallback valuation", (() => { const a = oneP("Kingston 8GB DDR3 RAM", "10 eur"), b = oneP("Kingston Fury 32GB DDR5 RAM", "100 eur"); return Number.isFinite(a.marketRsd) && a.marketRsd > 0 && Number.isFinite(b.marketRsd) && b.marketRsd > 0; })());
 const failed = out.filter(r => !r[1]);
 out.forEach(r => console.log((r[1] ? "PASS " : "FAIL ") + r[0]));
 console.log("\nRADAR tests: " + (out.length - failed.length) + "/" + out.length + " passed");

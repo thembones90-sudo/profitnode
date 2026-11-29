@@ -29,14 +29,16 @@ async function sendJob(job){
   job.status='delivering';await save(job);
   const tab=await targetTab();
   const ack=await deliver(tab.id,job.id,job.payload);
-  if(!ack?.ok)throw Error(ack?.error||'No successful RADAR acknowledgement.');
-  job.status='done';job.sifted=ack.count;await save(job);
+  if(!ack?.ok)throw Error(ack?.error==='SIGNED_OUT'?'Sign in to PROFITNODE and retry delivery.':ack?.error||'No successful RADAR acknowledgement.');
+  job.status='done';job.sifted=ack.count;delete job.error;await save(job);
   await chrome.tabs.update(tab.id,{active:true});
   if(tab.windowId!=null)await chrome.windows.update(tab.windowId,{focused:true}).catch(()=>{});
 }
 async function run(m){
   if(running)return;
   running=true;
+  // Keep the MV3 worker alive during slow multi-page fetches even after the popup closes.
+  const keepAlive=setInterval(()=>chrome.storage.session.get(JOB).catch(()=>{}),15000);
   let job;
   try {
     if(m.type==='RETRY'){
@@ -47,7 +49,7 @@ async function run(m){
       await save(job);
       const tab=await chrome.tabs.get(m.tabId);
       if(!isOrigin(tab.url,KP))throw Error('Open a KP results page.');
-      const options={depth:[1,5,10].includes(m.options?.depth)?m.options.depth:5,newest:!!m.options?.newest};
+      const options={depth:[1,5,10].includes(m.options?.depth)?m.options.depth:5};
       await chrome.storage.local.set({[SETTINGS]:options});
       await chrome.scripting.executeScript({target:{tabId:tab.id},files:['capture.js']});
       const result=(await chrome.scripting.executeScript({target:{tabId:tab.id},func:options=>captureKP(options),args:[options]}))[0]?.result;
@@ -56,10 +58,13 @@ async function run(m){
     }
     await sendJob(job);
   }catch(e){job=job||{id:crypto.randomUUID()};job.status='error';job.error=e.message||String(e);await save(job);}
-  finally{running=false;}
+  finally{clearInterval(keepAlive);running=false;}
 }
 chrome.runtime.onMessage.addListener((m,s,reply)=>{
-  if(s.id!==chrome.runtime.id||!m||!['START_JOB','RETRY'].includes(m.type))return;
+  if(s.id!==chrome.runtime.id||!m||!['START_JOB','RETRY','STATUS'].includes(m.type))return;
+  if(m.type==='STATUS'){
+    (async()=>{const j=(await chrome.storage.session.get(JOB))[JOB];if(!running&&j&&['capturing','delivering'].includes(j.status)){j.status='error';j.error='Capture interrupted. Retry delivery or start a new sweep.';await save(j);}return {ok:true};})().then(reply,e=>reply({ok:false,error:e.message}));return true;
+  }
   if(running){reply({ok:false,error:'A capture is already running.'});return;}
   run(m);reply({ok:true});
 });
