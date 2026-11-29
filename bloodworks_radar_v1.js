@@ -142,20 +142,26 @@
     [data-bw-radar] .g-JUNK{--rd-grade:#87919e;--rd-grade-text:#a4acb7;--rd-grade-edge:#505965;--rd-grade-top:#282c34;--rd-grade-bottom:#1c2027}
     [data-bw-radar] .rd-tile[class*="g-"] b{color:var(--rd-grade,var(--rd-dim))}
     [data-bw-radar] .rd-tile[class*="g-"]{border-bottom-color:var(--rd-grade,var(--rd-line))!important}
-    [data-bw-radar] .rd-stamp{display:inline-flex;align-items:center;justify-content:center;min-width:64px;height:30px;padding:0 12px;border-radius:0;font:800 13px/1 ${SANS};letter-spacing:.11em;border:0;box-sizing:border-box;position:relative;isolation:isolate;white-space:nowrap;color:var(--rd-grade-text);text-shadow:0 1px 2px #0009;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);background:linear-gradient(125deg,var(--rd-grade-edge),var(--rd-grade-top) 48%,var(--rd-grade-edge));box-shadow:inset 0 0 0 1px var(--rd-grade-edge)}
+    [data-bw-radar] .rd-stamp{--rd-rank-width:0px;display:inline-flex;align-items:center;justify-content:center;width:78px;min-width:78px;max-width:78px;height:30px;min-height:30px;max-height:30px;flex:0 0 78px;padding:0 10px;border-radius:0;font:800 13px/1 ${SANS};letter-spacing:.11em;border:0;box-sizing:border-box;position:relative;isolation:isolate;white-space:nowrap;overflow:hidden;color:var(--rd-grade-text);text-shadow:0 1px 2px #0009;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);background:linear-gradient(125deg,var(--rd-grade-edge),var(--rd-grade-top) 48%,var(--rd-grade-edge));box-shadow:inset 0 0 0 1px var(--rd-grade-edge)}
     [data-bw-radar] .rd-stamp::before{content:"";position:absolute;inset:1px;z-index:-1;pointer-events:none;clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);background:linear-gradient(180deg,#ffffff12 0%,transparent 34%),linear-gradient(135deg,var(--rd-grade-top),var(--rd-grade-bottom) 80%);box-shadow:inset 0 1px 0 #ffffff28,inset 0 -1px 0 #0008}
-    [data-bw-radar] .rd-stamp::after{content:"";position:absolute;left:6px;bottom:4px;width:12px;height:2px;pointer-events:none;background:repeating-linear-gradient(90deg,var(--rd-grade) 0 2px,transparent 2px 4px);opacity:.82}
-    [data-bw-radar] .rd-stamp.g-GOD{min-width:78px;letter-spacing:.15em;clip-path:polygon(8px 0,calc(100% - 8px) 0,100% 8px,100% calc(100% - 8px),calc(100% - 8px) 100%,8px 100%,0 calc(100% - 8px),0 8px);background:linear-gradient(120deg,#ffb0bd,#ff315c 35%,#930c2a 70%,#ff6d86);text-shadow:0 0 8px #ff8da799,0 1px 2px #49000a}
-    [data-bw-radar] .rd-stamp.g-GOD::before{clip-path:polygon(7px 0,calc(100% - 7px) 0,100% 7px,100% calc(100% - 7px),calc(100% - 7px) 100%,7px 100%,0 calc(100% - 7px),0 7px);background:linear-gradient(115deg,transparent 0 42%,#ffb6c333 43% 49%,transparent 50%),linear-gradient(180deg,#f72f53,#8c0b2b 85%);box-shadow:inset 0 1px 0 #ffbec5,inset 0 -2px 0 #4d001b}
-    [data-bw-radar] .rd-stamp.g-GOD::after{width:16px;background:repeating-linear-gradient(90deg,#ffc5d0 0 2px,transparent 2px 4px)}
-    [data-bw-radar] .rd-stamp.g-S::after{width:12px}
-    [data-bw-radar] .rd-stamp.g-A::after{width:8px}
-    [data-bw-radar] .rd-stamp.g-B::after{width:4px}
-    [data-bw-radar] .rd-stamp.g-UNRATED{clip-path:none;border:1px dashed var(--rd-grade-edge);background:repeating-linear-gradient(135deg,#e6cc8014 0 3px,transparent 3px 8px),#262218}
-    [data-bw-radar] .rd-stamp.g-UNRATED::before,[data-bw-radar] .rd-stamp.g-UNRATED::after{display:none}
-    [data-bw-radar] .rd-stamp.g-JUNK{min-width:70px;letter-spacing:.06em;clip-path:none;border:1px solid #434953;background:#22252d}
-    [data-bw-radar] .rd-stamp.g-JUNK::before{display:none}
-    [data-bw-radar] .rd-stamp.g-JUNK::after{width:8px;height:1px;background:#737c88;opacity:.6}
+    [data-bw-radar] .rd-stamp::after{content:"";position:absolute;inset:1px;pointer-events:none;background:repeating-linear-gradient(90deg,var(--rd-grade) 0 2px,transparent 2px 4px) 6px calc(100% - 3px)/var(--rd-rank-width) 2px no-repeat;opacity:.9}
+    [data-bw-radar] .rd-stamp.g-GOD{--rd-rank-width:16px;--rd-grade-edge:#ff8a9e;--rd-grade-top:#e6264d;--rd-grade-bottom:#8c0b2b;text-shadow:0 0 6px #ff8da766,0 1px 2px #49000a;animation:pn-radar-heartbeat 6s ease-in-out infinite}
+    [data-bw-radar] .rd-stamp.g-S{--rd-rank-width:12px}
+    [data-bw-radar] .rd-stamp.g-GOD::before,[data-bw-radar] .rd-stamp.g-S::before{background:linear-gradient(115deg,transparent 44%,#ffffff26 49%,#ffffff26 51%,transparent 56%),linear-gradient(135deg,var(--rd-grade-top),var(--rd-grade-bottom) 80%);background-size:240% 100%,100% 100%;background-position:100% 0,0 0;background-repeat:no-repeat;animation:pn-radar-glint 8s linear infinite}
+    [data-bw-radar] .rd-stamp.g-S::before{animation-duration:11s;animation-delay:-2s}
+    [data-bw-radar] .rd-stamp.g-A{--rd-rank-width:8px}
+    [data-bw-radar] .rd-stamp.g-A::after{background:linear-gradient(90deg,transparent,var(--rd-grade),transparent) -22px 1px/22px 1px no-repeat,repeating-linear-gradient(90deg,var(--rd-grade) 0 2px,transparent 2px 4px) 6px calc(100% - 3px)/var(--rd-rank-width) 2px no-repeat;animation:pn-radar-edge 10s linear infinite;animation-delay:-3s}
+    [data-bw-radar] .rd-stamp.g-B{--rd-rank-width:4px;transition:filter .25s ease}
+    [data-bw-radar] .rd-stamp.g-B:hover{filter:brightness(1.18)}
+    [data-bw-radar] .rd-stamp.g-UNRATED::before{background:repeating-linear-gradient(135deg,#e6cc8012 0 3px,transparent 3px 8px),linear-gradient(135deg,var(--rd-grade-top),var(--rd-grade-bottom));animation:pn-radar-signal 9s ease-in-out infinite}
+    [data-bw-radar] .rd-stamp.g-UNRATED::after{background:repeating-linear-gradient(90deg,var(--rd-grade-edge) 0 4px,transparent 4px 7px) 9px calc(100% - 3px)/20px 1px no-repeat;opacity:.65}
+    [data-bw-radar] .rd-stamp.g-JUNK::after{background:#737c88 6px calc(100% - 3px)/8px 1px no-repeat;opacity:.55}
+    @keyframes pn-radar-heartbeat{0%,100%{filter:brightness(1)}50%{filter:brightness(1.13)}}
+    @keyframes pn-radar-glint{0%,72%{background-position:100% 0,0 0}88%,100%{background-position:0 0,0 0}}
+    @keyframes pn-radar-edge{0%,70%{background-position:-22px 1px,6px calc(100% - 3px)}90%,100%{background-position:90px 1px,6px calc(100% - 3px)}}
+    @keyframes pn-radar-signal{0%,82%,100%{opacity:1}90%{opacity:.86}}
+    @media(prefers-reduced-motion:reduce){[data-bw-radar] .rd-stamp,[data-bw-radar] .rd-stamp::before,[data-bw-radar] .rd-stamp::after{animation:none!important;transition:none!important;filter:none!important}}
+
 
     [data-bw-radar] .rd-alt{display:block;margin-top:4px;font:500 11px/1.2 ${SANS};color:var(--rd-mute);white-space:nowrap}
     [data-bw-radar] .rd-name{display:block;font:600 14px/1.3 ${SANS};color:var(--rd-text)}
@@ -498,7 +504,7 @@
     const rows = list.map(w => {
       const chg = w.addPrice && w.price ? Math.round((w.price / w.addPrice - 1) * 100) : 0;
       const lost = H.lastSweep && w.lastSeen && w.lastSeen < H.lastSweep;
-      return '<div class="rd-hrow"><span class="rd-stamp g-' + esc2(w.grade || "B") + '" style="min-width:44px;height:26px">' + esc2(GRADE_LABEL[w.grade] || "—") + '</span><span class="rd-hname" title="' + esc2(w.title) + '">' + esc2(w.hw || w.title) + '</span><span class="rd-hmeta">' + esc2(money(w.price)) + (chg ? " · " + (chg < 0 ? "↓ " : "↑ ") + Math.abs(chg) + "% since added" : "") + (lost ? " · not in the latest sweep" : "") + '</span>' + (w.url ? '<a href="' + esc2(w.url) + '" target="_blank" rel="noopener noreferrer">Open ad</a>' : "") + '<button type="button" class="rd-mini" data-rd-watch="' + esc2(w.id) + '">Remove</button></div>';
+      return '<div class="rd-hrow"><span class="rd-stamp g-' + esc2(w.grade || "B") + '">' + esc2(GRADE_LABEL[w.grade] || "—") + '</span><span class="rd-hname" title="' + esc2(w.title) + '">' + esc2(w.hw || w.title) + '</span><span class="rd-hmeta">' + esc2(money(w.price)) + (chg ? " · " + (chg < 0 ? "↓ " : "↑ ") + Math.abs(chg) + "% since added" : "") + (lost ? " · not in the latest sweep" : "") + '</span>' + (w.url ? '<a href="' + esc2(w.url) + '" target="_blank" rel="noopener noreferrer">Open ad</a>' : "") + '<button type="button" class="rd-mini" data-rd-watch="' + esc2(w.id) + '">Remove</button></div>';
     }).join("");
     return '<details class="rd-panel" data-rd-watchlist' + (UI.watchOpen !== false ? " open" : "") + '><summary>Watchlist (' + list.length + ')<small>price and grade refresh on every sweep that includes the ad</small></summary><div class="rd-panelbody">' + rows + "</div></details>";
   }
