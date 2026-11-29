@@ -393,6 +393,25 @@
     ${W} .pn-wc-ledger-row.ws-new{animation:pnWsSlide .5s cubic-bezier(.2,.7,.2,1) both!important}
     ${W} .pn-wc-ledger-row.ws-new .pn-wc-ledger-amount{display:inline-block;transform-origin:right center;animation:pnWsPop .7s ease-out .2s!important}
 
+    /* ---------- leaner questline ---------- */
+    ${W} .pn-tribute-progress-copy{margin-bottom:12px!important}
+    ${W} .pn-tribute-actions{gap:8px}
+    ${W} .pn-tribute-undo{min-height:30px;padding:0 12px!important}
+    ${W} .pn-tribute-undo:hover{border-color:rgba(242,201,76,.55)!important;background:rgba(242,201,76,.09)!important;color:#f2c94c!important}
+    ${W} .ws-paid-fold{margin:0 20px 8px!important;border-top:1px solid var(--ws-line)}
+    ${W} .ws-paid-fold>summary{display:flex!important;align-items:center;justify-content:space-between;gap:12px;padding:14px 0!important;list-style:none;cursor:pointer;background:transparent!important}
+    ${W} .ws-paid-fold>summary::-webkit-details-marker{display:none}
+    ${W} .ws-paid-fold>summary b{display:inline-flex;align-items:center;gap:8px;font:600 15px/1.2 ${SANS}!important;color:var(--ws-text)!important}
+    ${W} .ws-paid-fold>summary span{font:400 12.5px/1.2 ${SANS}!important;font-variant-numeric:tabular-nums;color:var(--ws-mute)!important}
+    ${W} .ws-chev{display:inline-block;width:7px;height:7px;border-right:2px solid var(--ws-mute);border-bottom:2px solid var(--ws-mute);transform:rotate(-45deg);transition:transform .18s ease}
+    ${W} .ws-paid-fold[open]>summary .ws-chev{transform:rotate(45deg)}
+    ${W} .ws-paid-fold .pn-tribute-list{padding-bottom:6px!important}
+    ${W} .pn-treasury-edit-section{scroll-margin-top:72px}
+    ${W} .pn-wc-movement-grid .is-spoils.is-zero>strong{font-size:17px!important}
+    @media (min-width:1281px){
+      ${W} .pn-wc-movement-grid:has(.is-spoils.is-zero){grid-template-columns:minmax(0,1fr) minmax(0,.6fr) minmax(0,1.2fr) minmax(0,1.2fr)!important}
+    }
+
     @media (max-width:1280px){
       ${W} .pn-wc-source-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
       ${W} .pn-wc-source:nth-child(4){border-left:0!important}
@@ -511,8 +530,61 @@
     ".pn-tribute-modal-foot .btn", ".pn-tribute-modal-foot .pn-tribute-confirm"
   ];
   // Lines that mix a typed name with a status: only the shouting words change.
-  const MIXED = [".pn-tribute-meta", ".pn-wc-chronicle-date", ".pn-tribute-modal-body p"];
+  const MIXED = [".pn-tribute-meta", ".pn-wc-chronicle-date", ".pn-tribute-modal-body p", ".pn-tribute-flash"];
   const NAMES = [".pn-tribute-name", ".pn-tribute-command-strip .is-threat strong"];
+
+
+  // Leaner questline: no repeated counts, urgent tributes first, paid ones folded away with an Undo.
+  function restructureQuestline(root){
+    const quest = root.querySelector(".pn-monthly-tribute");
+    if (!quest) return;
+    const manage = quest.querySelector(".pn-tribute-manage");
+    if (manage) { manage.setAttribute("data-ws-manage", ""); manage.textContent = "Edit tributes"; }
+    const dup = quest.querySelector(".pn-tribute-progress-copy span");
+    if (dup) dup.remove();
+    const grid = quest.querySelector(".pn-tribute-summary-grid");
+    const paidStrong = grid && grid.querySelector(".is-paid-total strong");
+    const paidTotal = paidStrong ? paidStrong.textContent.trim() : "";
+    if (grid) grid.remove();
+
+    const paidRows = [];
+    const rank = r => r.classList.contains("is-overdue") ? 0 : r.classList.contains("is-soon") ? 1 : r.classList.contains("is-priority") ? 2 : 3;
+    quest.querySelectorAll(".pn-tribute-list").forEach(list => {
+      const rows = Array.from(list.children).filter(r => r.classList && r.classList.contains("pn-tribute-row"));
+      const open = rows.filter(r => !r.classList.contains("is-paid")).map((r, i) => [r, i])
+        .sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
+      rows.filter(r => r.classList.contains("is-paid")).forEach(r => paidRows.push(r));
+      open.forEach(r => list.appendChild(r));
+    });
+    if (!paidRows.length) return;
+
+    paidRows.forEach(r => {
+      const actions = r.querySelector(".pn-tribute-actions");
+      const meta = r.querySelector(".pn-tribute-meta");
+      const manual = meta && /recount/i.test(meta.textContent);
+      if (actions && !manual && !actions.querySelector("[data-tribute-undo]")) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn btn-sm pn-tribute-undo";
+        b.setAttribute("data-tribute-undo", r.getAttribute("data-tribute-id") || "");
+        b.textContent = "Undo";
+        actions.appendChild(b);
+      }
+    });
+    const fold = document.createElement("details");
+    fold.className = "ws-paid-fold";
+    if (mo.foldOpen || paidRows.some(r => r.classList.contains("is-fresh-slay"))) fold.setAttribute("open", "");
+    const sum = document.createElement("summary");
+    const n = paidRows.length;
+    sum.innerHTML = '<b><i class="ws-chev" aria-hidden="true"></i>Paid this month</b><span>' + n + (n === 1 ? " tribute" : " tributes") + (paidTotal ? " \u00b7 " + paidTotal : "") + "</span>";
+    fold.appendChild(sum);
+    const list = document.createElement("div");
+    list.className = "pn-tribute-list";
+    paidRows.forEach(r => list.appendChild(r));
+    fold.appendChild(list);
+    const victory = quest.querySelector(".pn-tribute-victory");
+    if (victory) quest.insertBefore(fold, victory); else quest.appendChild(fold);
+  }
 
   function restyle(html){
     if (html.indexOf("pn-treasury") < 0) return html;
@@ -521,6 +593,7 @@
     const root = tpl.content.querySelector(".content.pn-treasury");
     if (!root) return html;
     root.setAttribute("data-bw-wc", "1");
+    restructureQuestline(root);
     root.querySelectorAll(".pn-wc-chronicle-date").forEach(el => {
       el.childNodes.forEach(n => { if (n.nodeType === 3) n.nodeValue = n.nodeValue.replace(/_/g, " "); });
     });
@@ -571,7 +644,7 @@
   // Life on the page: numbers count to their value, bars grow, new things announce themselves.
   // Only the look changes; the text always ends on exactly what the page rendered.
   const reduced = () => { try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (_e) { return false; } };
-  const mo = { here: false, vals: {}, widths: {}, band: null, count: null, slain: null };
+  const mo = { foldOpen: false, manage: false, here: false, vals: {}, widths: {}, band: null, count: null, slain: null };
   const BANDS = { BLOOD: 0, YELLOW: 1, GREEN: 2 };
 
   function parseNum(text){
@@ -609,11 +682,25 @@
     ["sc", ".pn-tribute-summary-card strong"], ["sur", ".pn-wc-surplus-total strong"], ["al", ".pn-wc-allocation-card strong"]
   ];
 
+  document.addEventListener("click", ev => {
+    const open = ev.target.closest && ev.target.closest("[data-treasury-new]");
+    if (open) mo.manage = open.hasAttribute("data-ws-manage");
+    const sum = ev.target.closest && ev.target.closest(".ws-paid-fold > summary");
+    if (sum) mo.foldOpen = !sum.parentElement.open;
+  }, true);
+
   function afterRender(){
     const root = document.querySelector(W);
     if (!root) { mo.here = false; mo.vals = {}; mo.widths = {}; mo.band = null; mo.count = null; mo.slain = null; return; }
     const entering = !mo.here;
     mo.here = true;
+    if (mo.manage) {
+      mo.manage = false;
+      if (typeof state !== "undefined" && state.treasuryDraft) {
+        const sec = Array.from(root.querySelectorAll(".pn-treasury-edit-section")).find(x => /obligations/i.test((x.querySelector("h3") || {}).textContent || ""));
+        if (sec) { try { sec.scrollIntoView({ block: "start" }); } catch (_e) { /* cosmetic */ } }
+      }
+    }
     const calm = reduced();
     if (entering && !calm) {
       root.setAttribute("data-ws-enter", "1");
