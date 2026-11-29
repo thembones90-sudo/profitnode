@@ -669,7 +669,7 @@
 
     if(gpu){
       const e=gpu.entry;
-      comps.push({cat:"GPU",name:e.model,entry:e,score:Number(e.overall)||Number(e.pn_score)||Number(e.score)||0,tier:tierName(e,Number(e.overall)||Number(e.score)),key:"gpu:"+fold(gpu.fam).replace(/ /g,""),ambiguous:gpu.ambiguous,alts:gpu.alts,pos:gpu.pos,multi:gpu.multiFamilies,vramMismatch:gpu.vramMismatch,vramClaimed:gpu.vramClaimed});
+      comps.push({cat:"GPU",name:e.model,entry:e,score:Number(e.overall)||Number(e.pn_score)||Number(e.score)||0,tier:tierName(e,Number(e.overall)||Number(e.score)),key:"gpu:"+fold(e.model).replace(/[^a-z0-9]/g,""),ambiguous:gpu.ambiguous,alts:gpu.alts,pos:gpu.pos,multi:gpu.multiFamilies,vramMismatch:gpu.vramMismatch,vramClaimed:gpu.vramClaimed});
     }
     if(!gpu&&legacy)comps.push({cat:"GPU",name:legacy.name,entry:null,legacy:true,seedEur:legacy.eur,score:3,tier:"POOR",key:"gpu:legacy:"+fold(legacy.name).replace(/[^a-z0-9]/g,""),pos:legacy.pos});
     if(gpu&&gpu.multiFamilies&&gpu.multiFamilies.length&&/\+|&| i /.test(title.toLowerCase())){
@@ -677,8 +677,8 @@
       const g2=halves.length>=2?halves.find(h=>h.fam!==halves[0].fam):null;
       if(g2){
         const g1=halves[0],e1=g1.entry,c0=comps.find(c=>c.cat==="GPU");
-        if(c0){c0.entry=e1;c0.name=e1.model;c0.score=Number(e1.overall)||Number(e1.pn_score)||Number(e1.score)||0;c0.tier=tierName(e1,c0.score);c0.key="gpu:"+fold(g1.fam).replace(/ /g,"");c0.ambiguous=g1.ambiguous;c0.alts=g1.alts}
-        const e2=g2.entry;comps.push({cat:"GPU",name:e2.model,entry:e2,score:Number(e2.overall)||Number(e2.pn_score)||Number(e2.score)||0,tier:tierName(e2,Number(e2.overall)||Number(e2.score)),key:"gpu:"+fold(g2.fam).replace(/ /g,""),ambiguous:g2.ambiguous,alts:g2.alts,pos:g2.pos+1});out.multiOffer=true}
+        if(c0){c0.entry=e1;c0.name=e1.model;c0.score=Number(e1.overall)||Number(e1.pn_score)||Number(e1.score)||0;c0.tier=tierName(e1,c0.score);c0.key="gpu:"+fold(e1.model).replace(/[^a-z0-9]/g,"");c0.ambiguous=g1.ambiguous;c0.alts=g1.alts}
+        const e2=g2.entry;comps.push({cat:"GPU",name:e2.model,entry:e2,score:Number(e2.overall)||Number(e2.pn_score)||Number(e2.score)||0,tier:tierName(e2,Number(e2.overall)||Number(e2.score)),key:"gpu:"+fold(e2.model).replace(/[^a-z0-9]/g,""),ambiguous:g2.ambiguous,alts:g2.alts,pos:g2.pos+1});out.multiOffer=true}
     }
     if(cpu){
       if(cpu.entry){const e=cpu.entry;comps.push({cat:"CPU",name:e.model,entry:e,score:Number(e.overall)||0,tier:tierName(e,Number(e.overall),CPU_TIER_MAX),key:"cpu:"+seedKey(e.model),approx:cpu.approx,pos:cpu.pos})}
@@ -755,7 +755,7 @@
     opts=opts||{};
     const ads=Array.isArray(parsedOrAds)?parsedOrAds:(parsedOrAds&&parsedOrAds.ads)||[];
     const cat=catalogOf(opts);
-    const ctx={catalog:cat,gpuRules:opts.gpuRules||null,userPrices:opts.userPrices||{},curves:buildCurves(cat)};
+    const ctx={catalog:cat,gpuRules:opts.gpuRules||null,userPrices:opts.userPrices||{},curves:buildCurves(cat),memory:opts.memory||null};
     const rows=ads.map(ad=>{
       const price=ad.priceRaw?parseMoney(ad.priceRaw):null;
       const idn=identify(ad,ctx);
@@ -823,6 +823,9 @@
           if(ref<eur){const w=sw.length>=6?(basis==="CURVE"||basis==="RULE"?0.7:0.5):(basis==="CURVE"||basis==="RULE"?0.6:0.3);eur=eur*(1-w)+ref*w;basis=basis+"+SWEEP"}
           base.comparables=sw.length;
         }
+        {const mm=comp.length===1&&c.key&&ctx.memory&&ctx.memory[c.key];
+         /* Remembered asking prices may only pull a value down, like the sweep itself; pinned values are never touched. */
+         if(mm&&mm.n>=8&&basis.indexOf("USER")<0&&mm.eur<eur){eur=eur*0.75+mm.eur*0.25;basis=basis+"+MEMORY";base.memoryN=mm.n}}
         parts.push({cat:c.cat,name:c.name,eur,basis,key:c.key});
         marketEur+=eur;quality=Math.min(quality,v.quality);basisSet[basis]=1;
       });
@@ -958,7 +961,117 @@
     return out;
   }
 
-  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+
+  /* ---------- hunting memory: saved searches, watchlist, what has been seen, remembered asking prices ---------- */
+  const REFRESH_ID_GAP=2000000;   /* KP ids only grow; an ad this far below the newest id is an old ad that was refreshed */
+  const SEEN_CAP=2500,MEMORY_SAMPLES=40,HISTORY_CAP=30;
+  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",resalePct:90,costRsd:500},u:0},maxId:0,sweeps:0,lastSweep:""}}
+  function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
+  function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
+  const ANNOTATE_SKIP=["DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
+  /* Records what a sweep saw and annotates every result with: new to RADAR, old-ad-refreshed, price change. Pure; returns a new state. */
+  function trackSweep(state,results,nowIso,opts){
+    const st=JSON.parse(JSON.stringify(state||emptyHunt()));
+    const now=nowIso||new Date().toISOString();
+    const baseline=!st.sweeps;
+    let maxId=st.maxId||0;
+    results.forEach(r=>{const n=numId(r.id);if(n>maxId)maxId=n});
+    st.maxId=maxId;
+    const sum={baseline,newCount:0,refreshedCount:0,dropCount:0,riseCount:0,total:results.length};
+    results.forEach(r=>{
+      if(!r.id){r.track=null;return}
+      const prev=st.seen[r.id];
+      const t={firstSeen:prev?prev.first:now,isNew:!prev&&!baseline,refreshed:isRefreshed(r.id,maxId),drop:null,rise:null};
+      if(t.isNew&&t.refreshed){t.isNew=false;t.refreshedNew=true}
+      if(prev&&prev.price&&r.priceRsd){
+        if(r.priceRsd<prev.price*0.97&&prev.price-r.priceRsd>=100)t.drop={fromRsd:prev.price,pct:Math.round((1-r.priceRsd/prev.price)*100),since:prev.priceAt||prev.first};
+        else if(r.priceRsd>prev.price*1.03&&r.priceRsd-prev.price>=100)t.rise={fromRsd:prev.price,pct:Math.round((r.priceRsd/prev.price-1)*100)};
+      }
+      if(t.isNew)sum.newCount++;
+      if(t.refreshed&&(!prev))sum.refreshedCount++;
+      if(t.drop)sum.dropCount++;if(t.rise)sum.riseCount++;
+      r.track=t;
+      const changed=!prev||prev.price!==r.priceRsd;
+      st.seen[r.id]={first:prev?prev.first:now,last:now,price:r.priceRsd||0,priceAt:changed?now:(prev&&prev.priceAt)||now,low:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity)===Infinity?0:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity),n:(prev&&prev.n||0)+1};
+      /* remembered market asks: only first sightings of clean single-part ads, so re-sweeping the same ads never skews it */
+      if(!prev&&r.priceRsd&&r.valueParts&&r.valueParts.length===1&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0)){
+        const k=r.valueParts[0].key;
+        if(k){const m=st.memory[k]||(st.memory[k]={samples:[],u:0});m.samples.push(Math.round(r.priceRsd/FX_EUR_RSD*10)/10);if(m.samples.length>MEMORY_SAMPLES)m.samples=m.samples.slice(-MEMORY_SAMPLES);m.u=Date.parse(now)||Date.now()}
+      }
+      const w=st.watch[r.id];
+      if(w&&!w.removed){
+        if(w.price!==r.priceRsd){w.history=(w.history||[]).concat([[now,r.priceRsd||0]]).slice(-HISTORY_CAP)}
+        w.price=r.priceRsd||0;w.grade=r.grade;w.hw=r.hardwareName;w.title=r.title;w.url=r.url||w.url;w.market=r.marketRsd||0;w.lastSeen=now;w.u=Date.parse(now)||Date.now();
+      }
+    });
+    const ids=Object.keys(st.seen);
+    if(ids.length>SEEN_CAP){ids.sort((a,b)=>String(st.seen[b].last).localeCompare(String(st.seen[a].last))).slice(SEEN_CAP).forEach(i=>{if(!(st.watch[i]&&!st.watch[i].removed))delete st.seen[i]})}
+    st.sweeps=(st.sweeps||0)+1;st.lastSweep=now;st.u=Date.parse(now)||Date.now();
+    return {state:st,summary:sum};
+  }
+  function memoryView(state){
+    const out={};
+    const mem=(state&&state.memory)||{};
+    Object.keys(mem).forEach(k=>{const m=mem[k];if(m&&m.samples&&m.samples.length>=1){const md=median(m.samples);if(md!=null)out[k]={eur:md,n:m.samples.length}}});
+    return out;
+  }
+  const GRADE_ORDER=["GOD","S","A","B"];
+  /* Expected profit if resold at resalePct of the estimated value, less a fixed per-deal cost (fees, shipping, testing). */
+  function profitOf(r,settings){
+    if(!r||r.marketRsd==null||r.priceRsd==null||!(r.marketRsd>0))return null;
+    const pct=settings&&settings.resalePct!=null?Number(settings.resalePct):90,cost=settings&&settings.costRsd!=null?Number(settings.costRsd):500;
+    return Math.round(r.marketRsd*(pct/100)-r.priceRsd-cost);
+  }
+  function passesFilters(r,settings){
+    const s=settings||{};
+    if(s.hideJunk&&r.grade==="JUNK")return false;
+    if(s.minGrade&&GRADE_ORDER.indexOf(s.minGrade)>=0){
+      const gi=GRADE_ORDER.indexOf(r.grade);
+      if(gi<0||gi>GRADE_ORDER.indexOf(s.minGrade))return false;
+    }
+    if(s.maxEur!=null&&s.maxEur!==""&&isFinite(Number(s.maxEur))&&r.priceRsd!=null&&r.priceRsd>Number(s.maxEur)*FX_EUR_RSD)return false;
+    return true;
+  }
+  /* Merge two saved hunting states (this device and the cloud copy). Newest edit wins per record; deletions are tombstones. */
+  function lww(a,b){if(!a)return b;if(!b)return a;return (Number(b.u)||0)>(Number(a.u)||0)?b:a}
+  function mergeHunt(a,b){
+    const x=a||emptyHunt(),y=b||emptyHunt(),o=emptyHunt();
+    ["hunts","watch","memory","prices"].forEach(k=>{
+      const keys={};Object.keys(x[k]||{}).forEach(i=>keys[i]=1);Object.keys(y[k]||{}).forEach(i=>keys[i]=1);
+      Object.keys(keys).forEach(i=>{o[k][i]=lww((x[k]||{})[i],(y[k]||{})[i])});
+    });
+    const ks={};Object.keys(x.seen||{}).forEach(i=>ks[i]=1);Object.keys(y.seen||{}).forEach(i=>ks[i]=1);
+    Object.keys(ks).forEach(i=>{
+      const p=(x.seen||{})[i],q=(y.seen||{})[i];
+      if(p&&q){const lat=String(p.last)>=String(q.last)?p:q;o.seen[i]=Object.assign({},lat,{first:String(p.first)<String(q.first)?p.first:q.first})}
+      else o.seen[i]=p||q;
+    });
+    o.settings=lww(x.settings,y.settings)||o.settings;
+    o.maxId=Math.max(x.maxId||0,y.maxId||0);
+    o.sweeps=Math.max(x.sweeps||0,y.sweeps||0);
+    o.lastSweep=String(x.lastSweep||"")>=String(y.lastSweep||"")?x.lastSweep:y.lastSweep;
+    o.u=Math.max(x.u||0,y.u||0);
+    return o;
+  }
+  /* Newest-first KP search URL: same search, sorted by posting date. */
+  function newestFirstUrl(url){
+    try{
+      const u=new URL(String(url));
+      if(!/kupujemprodajem\.com$/i.test(u.hostname.replace(/^www\./,"")))return String(url);
+      u.searchParams.set("order","posted desc");u.searchParams.delete("page");
+      return u.toString().replace(/\+/g,"%20");
+    }catch(_e){return String(url)}
+  }
+  /* Identity of a search ignoring page and sort, so a captured page can be matched to its saved hunting ground. */
+  function searchKey(url){
+    try{
+      const u=new URL(String(url));const keep=[];
+      u.searchParams.forEach((v,k)=>{if(k!=="page"&&k!=="order")keep.push(k+"="+v)});
+      keep.sort();return u.pathname.replace(/\/+$/,"")+"?"+keep.join("&");
+    }catch(_e){return String(url)}
+  }
+
+  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,emptyHunt,trackSweep,memoryView,profitOf,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;

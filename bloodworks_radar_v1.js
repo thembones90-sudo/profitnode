@@ -41,8 +41,34 @@
   function ls(key, fallback){ try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (_e) { return fallback; } }
   function lsSet(key, val){ try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (_e) { return false; } }
   UI.prices = ls(LS_PRICES, {}) || {};
+  UI.tracks = {}; UI.open = {}; UI.view = {watchOnly: false, freshOnly: false}; UI.sweepNote = ""; UI.cloud = {state: "idle", msg: "", at: ""};
   const saved = ls(LS_LAST, null);
-  if (saved && Array.isArray(saved.ads)) { UI.ads = saved.ads; UI.mode = saved.mode || ""; UI.at = saved.at || ""; UI.notes = saved.notes || []; }
+  if (saved && Array.isArray(saved.ads)) { UI.ads = saved.ads; UI.mode = saved.mode || ""; UI.at = saved.at || ""; UI.notes = saved.notes || []; UI.tracks = saved.tracks || {}; UI.sweepNote = saved.sweepNote || ""; }
+
+  /* Hunting memory: saved searches, watchlist, what has been seen, remembered asks, pinned values and filters.
+     Lives in this browser and, when signed in to the PROFITNODE cloud, syncs to its own row (never the ledger). */
+  const LS_HUNT = "profitnode_radar_hunt_v1";
+  let H = ls(LS_HUNT, null);
+  H = H && H.v === 1 ? Object.assign(E.emptyHunt(), H) : E.emptyHunt();
+  ["hunts", "watch", "seen", "memory", "prices"].forEach(k => { if (!H[k] || typeof H[k] !== "object") H[k] = {}; });
+  if (!H.settings || !H.settings.v) H.settings = E.emptyHunt().settings;
+  H.settings.v = Object.assign({hideJunk: true, maxEur: null, minGrade: "", resalePct: 90, costRsd: 500}, H.settings.v);
+  Object.keys(UI.prices).forEach(k => { if (!H.prices[k]) H.prices[k] = {v: UI.prices[k], u: 1}; });
+  function pricesFromHunt(){ UI.prices = {}; Object.keys(H.prices).forEach(k => { const p = H.prices[k]; if (p && p.v != null) UI.prices[k] = p.v; }); }
+  pricesFromHunt();
+  const SET = () => H.settings.v;
+  let cloudTimer = null;
+  function saveHunt(){ lsSet(LS_HUNT, H); lsSet(LS_PRICES, UI.prices); scheduleCloud(); }
+  function touchSettings(){ H.settings.u = Date.now(); saveHunt(); }
+  function scheduleCloud(){ if (cloudTimer) clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { cloudTimer = null; cloudSync(); }, 2500); }
+  const nowMs = () => Date.now();
+  function ago(iso){
+    const t = Date.parse(iso); if (!t) return "never";
+    const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (m < 2) return "just now"; if (m < 90) return m + " min ago";
+    const h = Math.round(m / 60); if (h < 36) return h + " h ago";
+    return Math.round(h / 24) + " days ago";
+  }
 
   const style = document.createElement("style");
   style.id = "pn-bloodworks-radar-v1";
@@ -91,12 +117,13 @@
     [data-bw-radar] .rd-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:12px!important}
     [data-bw-radar] .rd-controls input[type=text],[data-bw-radar] .rd-controls select{min-height:36px!important;padding:0 12px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background-color:var(--rd-field)!important;font:400 13.5px/1 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;color:var(--rd-text)!important;color-scheme:dark}
     [data-bw-radar] .rd-controls input[type=text]{flex:1 1 220px;max-width:320px}
+    [data-bw-radar] .rd-controls select{flex:0 0 auto!important;width:auto!important;min-width:150px;max-width:220px}
     [data-bw-radar] .rd-controls label{display:inline-flex;align-items:center;gap:8px;min-height:0!important;font:400 13px/1.2 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;color:var(--rd-dim)!important;cursor:pointer}
     [data-bw-radar] .rd-controls label input{min-height:0!important;width:auto!important;margin:0}
     [data-bw-radar] .rd-count{margin-left:auto;font:400 12.5px/1.2 ${SANS};color:var(--rd-mute)}
 
     [data-bw-radar] .rd-tablewrap{overflow-x:auto;border:1px solid var(--rd-line);border-radius:10px;background:var(--rd-card)}
-    [data-bw-radar] table.rd-table{width:100%;min-width:1180px;border-collapse:collapse;font:400 13.5px/1.4 ${SANS}}
+    [data-bw-radar] table.rd-table{width:100%;min-width:1320px;border-collapse:collapse;font:400 13.5px/1.4 ${SANS}}
     [data-bw-radar] .rd-table th{padding:11px 12px;border-bottom:1px solid var(--rd-line2);background:#150f1c;text-align:left;font:600 11.5px/1.2 ${SANS};letter-spacing:.06em;text-transform:uppercase;color:var(--rd-mute);white-space:nowrap;position:sticky;top:0}
     [data-bw-radar] .rd-table th[data-rd-sort]{cursor:pointer;user-select:none}
     [data-bw-radar] .rd-table th[data-rd-sort]:hover{color:#fff}
@@ -143,8 +170,56 @@
     [data-bw-radar] .rd-excl{margin-top:14px;padding:12px 16px;border:1px solid var(--rd-line);border-radius:10px;background:var(--rd-card);font:400 12.5px/1.6 ${SANS};color:var(--rd-mute)}
     [data-bw-radar] .rd-excl b{color:var(--rd-dim);font-weight:500}
 
+    [data-bw-radar] .rd-controls input[type=number]{width:104px;min-height:36px!important;padding:0 10px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background-color:var(--rd-field)!important;font:400 13.5px/1 ${SANS}!important;color:var(--rd-text)!important;color-scheme:dark;letter-spacing:0!important}
+    [data-bw-radar] .rd-star{width:30px;height:30px;padding:0!important;border:0!important;background:transparent!important;color:#7d7589!important;font:400 18px/1 ${SANS}!important;cursor:pointer;clip-path:none!important;box-shadow:none!important;border-radius:6px!important}
+    [data-bw-radar] .rd-star:hover{color:#fff!important}
+    [data-bw-radar] .rd-star.is-on{color:var(--rd-amber)!important}
+    [data-bw-radar] .rd-badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+    [data-bw-radar] .rd-badge{padding:2px 7px;border:1px solid var(--rd-line2);border-radius:4px;font:600 10.5px/1.3 ${SANS};letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;color:var(--rd-dim)}
+    [data-bw-radar] .rd-badge.is-new{border-color:var(--rd-red);color:#ff8a9b;background:rgba(255,35,73,.1)}
+    [data-bw-radar] .rd-badge.is-drop{border-color:rgba(62,207,126,.55);color:var(--rd-ok);background:rgba(62,207,126,.08)}
+    [data-bw-radar] .rd-badge.is-rise{border-color:rgba(242,201,76,.5);color:var(--rd-amber)}
+    [data-bw-radar] .rd-badge.is-old{color:var(--rd-mute)}
+    [data-bw-radar] .rd-name[data-rd-expand]{cursor:pointer}
+    [data-bw-radar] .rd-name[data-rd-expand]:hover{text-decoration:underline;text-decoration-color:var(--rd-line2)}
+    [data-bw-radar] .rd-name[data-rd-expand]:before{content:"▸ ";color:var(--rd-mute)}
+    [data-bw-radar] .rd-name[data-rd-expand].is-open:before{content:"▾ "}
+    [data-bw-radar] .rd-detail td{padding:0 12px 14px!important;background:rgba(255,255,255,.02)}
+    [data-bw-radar] .rd-why{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:8px 28px;padding:12px 14px;border:1px solid var(--rd-line);border-radius:8px;background:var(--rd-card);font:400 12.5px/1.55 ${SANS};color:var(--rd-dim)}
+    [data-bw-radar] .rd-why h4{margin:0 0 4px;font:600 11.5px/1.3 ${SANS};letter-spacing:.07em;text-transform:uppercase;color:var(--rd-mute)}
+    [data-bw-radar] .rd-why p{margin:0 0 8px}
+    [data-bw-radar] .rd-why table{width:100%;border-collapse:collapse}
+    [data-bw-radar] .rd-why td{padding:3px 0!important;border:0!important;background:none!important;vertical-align:top;font-size:12.5px}
+    [data-bw-radar] .rd-why td:last-child{text-align:right;white-space:nowrap}
+    [data-bw-radar] .rd-why .rd-src{color:var(--rd-mute);font-size:11.5px;display:block}
+    [data-bw-radar] details.rd-panel{margin-bottom:14px;border:1px solid var(--rd-line);border-radius:10px;background:var(--rd-card)}
+    [data-bw-radar] details.rd-panel>summary{padding:12px 16px;cursor:pointer;font:600 13px/1.3 ${SANS};color:var(--rd-dim);list-style:none;display:flex;gap:10px;align-items:center}
+    [data-bw-radar] details.rd-panel>summary::-webkit-details-marker{display:none}
+    [data-bw-radar] details.rd-panel>summary small{margin-left:auto;font:400 12px/1.3 ${SANS};color:var(--rd-mute)}
+    [data-bw-radar] .rd-panelbody{padding:0 16px 14px}
+    [data-bw-radar] .rd-hrow{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--rd-line);font:400 13px/1.35 ${SANS}}
+    [data-bw-radar] .rd-hrow:first-child{border-top:0}
+    [data-bw-radar] .rd-hrow .rd-hname{flex:1 1 auto;min-width:0;color:var(--rd-text);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    [data-bw-radar] .rd-hrow .rd-hmeta{color:var(--rd-mute);font-size:12px;white-space:nowrap}
+    [data-bw-radar] .rd-hrow a{color:#ff8a9b;text-decoration:none;font-weight:500;white-space:nowrap}
+    [data-bw-radar] .rd-hrow a:hover{color:#fff;text-decoration:underline}
+    [data-bw-radar] .rd-mini{min-height:28px;padding:0 10px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background:transparent!important;color:var(--rd-dim)!important;font:500 12px/1 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;cursor:pointer;clip-path:none!important;box-shadow:none!important}
+    [data-bw-radar] .rd-mini:hover{border-color:var(--rd-red)!important;color:#fff!important}
+    [data-bw-radar] .rd-hadd{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+    [data-bw-radar] .rd-hadd input{min-height:34px!important;padding:0 10px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background:var(--rd-field)!important;color:var(--rd-text)!important;font:400 13px/1 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;color-scheme:dark}
+    [data-bw-radar] .rd-hadd input[data-rd-hname]{flex:0 1 200px}
+    [data-bw-radar] .rd-hadd input[data-rd-hurl]{flex:1 1 320px}
+    [data-bw-radar] .rd-setrow{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center}
+    [data-bw-radar] .rd-setrow label{display:inline-flex;align-items:center;gap:8px;font:400 13px/1.2 ${SANS};color:var(--rd-dim);text-transform:none;letter-spacing:0}
+    [data-bw-radar] .rd-setrow input{width:84px;min-height:32px!important;padding:0 8px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background:var(--rd-field)!important;color:var(--rd-text)!important;font:400 13px/1 ${SANS}!important;text-align:right;color-scheme:dark}
+    [data-bw-radar] .rd-profit.is-pos{color:var(--rd-ok)}
+    [data-bw-radar] .rd-profit.is-neg{color:#7d7589}
+    [data-bw-radar] .rd-cloud{font:400 12px/1.4 ${SANS};color:var(--rd-mute)}
+    [data-bw-radar] .rd-cloud.is-bad{color:#ff8a98}
+    [data-bw-radar] .rd-cloud.is-ok{color:var(--rd-ok)}
     @media (max-width:980px){
       [data-bw-radar] .rd-input{grid-template-columns:1fr}
+      [data-bw-radar] .rd-why{grid-template-columns:1fr}
       [data-bw-radar] .rd-side{grid-column:1;flex-direction:row;align-items:center;min-width:0}
       [data-bw-radar] .rd-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
     }
@@ -168,13 +243,17 @@
       case "value": return r.marketRsd == null ? -Infinity : r.marketRsd;
       case "delta": return r.ratio == null ? Infinity : r.ratio;
       case "power": return r.power == null ? -1 : r.power;
+      case "profit": { const p = E.profitOf(r, SET()); return p == null ? -Infinity : p; }
       default: return null;
     }
   }
   function visibleRows(){
     if (!UI.out) return [];
     const q = UI.q.trim().toLowerCase();
-    let rows = UI.out.results.filter(r => UI.show[r.grade] && (UI.cat === "ALL" || group(r) === UI.cat));
+    const cfg = SET();
+    let rows = UI.out.results.filter(r => (r.grade === "JUNK" || UI.show[r.grade]) && E.passesFilters(r, cfg) && (UI.cat === "ALL" || group(r) === UI.cat));
+    if (UI.view.watchOnly) rows = rows.filter(r => r.id && H.watch[r.id] && !H.watch[r.id].removed);
+    if (UI.view.freshOnly) rows = rows.filter(r => r.track && (r.track.isNew || r.track.drop));
     if (q) rows = rows.filter(r => (String(r.hardwareName) + " " + r.title + " " + r.location).toLowerCase().indexOf(q) >= 0);
     if (UI.sort.key !== "rank") {
       const k = UI.sort.key, d = UI.sort.dir;
@@ -182,7 +261,70 @@
     }
     return rows;
   }
-
+  function hiddenCount(){
+    if (!UI.out) return 0;
+    return UI.out.results.length - visibleRows().length;
+  }
+  const BASIS_NAME = {USER: "pinned by you", SEED: "reference price", CURVE: "power-score curve", RULE: "rule of thumb"};
+  function basisText(b){
+    const parts = String(b || "").split("+"), base = BASIS_NAME[parts[0]] || parts[0].toLowerCase();
+    const extra = parts.slice(1).map(x => x === "SWEEP" ? "lowered by this sweep's asking prices" : x === "MEMORY" ? "lowered by remembered asking prices" : x.toLowerCase());
+    return [base].concat(extra).join(", ");
+  }
+  const FLAG_WHY = {
+    DEFECT: "The ad states a fault, so the value is cut to about a third (parts value) and the grade cannot beat B.",
+    TOO_CHEAP: "Asking is under 35% of value. Real bargains exist, but this is also how scams and wrong listings look. Verify before trusting; grade capped at A.",
+    PRICE_IMPLAUSIBLE: "Asking is under 12% of value. Treated as a box, accessory or typo.",
+    AMBIGUOUS_VARIANT: "The ad does not say which memory size or variant. The cheaper one is assumed; the other grade is shown under the stamp.",
+    VRAM_MISMATCH: "The memory size in the ad does not match any real version of this card.",
+    MINING_EDITION: "A mining-edition board. Display outputs may be missing or limited. Valued at 65% and capped at A.",
+    MINING: "Mining is mentioned. Value is reduced a little.",
+    CUT_DOWN: "A cut-down variant (2048SP). Valued at 85% of a normal one.",
+    PAY_FIRST: "The seller asks for payment first. Grade capped at A.", SHIP_ONLY: "Shipping only, no chance to check it in person. Grade capped at A.",
+    UNTESTED: "The seller did not test it. Grade capped at A.", REPAIRED: "Repaired or reflowed, so it may fail again. Grade capped at A.",
+    COOLING_ISSUE: "A cooling problem is mentioned. Grade capped at A.",
+    MULTI_QTY: "Reads as several units; the value is multiplied and the asking price is treated as the total.",
+    PER_UNIT: "Several units are for sale and the price is per unit.",
+    DEALER_LIST: "A dealer listing many cards. The price is probably the cheapest, so it is not graded.",
+    RAM_GUESSED: "RAM size was not tied to DDR wording; a likely figure was assumed.",
+    RAM_UNKNOWN: "RAM is not stated, so it is left out of the value.", STORAGE_UNKNOWN: "Storage is not stated, so it is left out of the value.",
+    PARTIAL_VALUE: "Part of the offer could not be valued.", UNKNOWN_MODEL: "A part is not in the catalogs, so only the rest is valued.",
+    FULL_PC: "A full PC is valued as its parts plus an allowance for case, PSU and assembly.", BUNDLE: "Several parts are valued and added together."
+  };
+  function trackBadges(r){
+    const t = r.track; if (!t) return "";
+    const b = [];
+    if (t.isNew) b.push('<span class="rd-badge is-new" title="First time RADAR has seen this ad">New</span>');
+    if (t.refreshed) b.push('<span class="rd-badge is-old" title="Old ad number. It was probably refreshed, not newly published.">Old ad, refreshed</span>');
+    if (t.drop) b.push('<span class="rd-badge is-drop" title="Was ' + esc2(money(t.drop.fromRsd)) + ' when RADAR last saw it">↓ ' + t.drop.pct + '% price drop</span>');
+    if (t.rise) b.push('<span class="rd-badge is-rise" title="Was ' + esc2(money(t.rise.fromRsd)) + '">↑ ' + t.rise.pct + '%</span>');
+    return b.length ? '<div class="rd-badges">' + b.join("") + "</div>" : "";
+  }
+  function profitCell(r){
+    const p = E.profitOf(r, SET());
+    if (p == null) return '<td class="num">—</td>';
+    return '<td class="num rd-profit ' + (p > 0 ? "is-pos" : "is-neg") + '">' + (p > 0 ? "+" : "−") + money(Math.abs(p)).replace(/^[−-]/, "") + "</td>";
+  }
+  function whyHtml(r){
+    const cfg = SET();
+    const parts = (r.valueParts || []).map(p => "<tr><td>" + esc2(p.name) + '<span class="rd-src">' + esc2(basisText(p.basis)) + "</span></td><td>" + money(p.rsd) + "</td></tr>").join("");
+    const pct = r.ratio == null ? null : Math.round(r.ratio * 100);
+    const prof = E.profitOf(r, cfg);
+    const flagLines = (r.flags || []).filter(f => FLAG_WHY[f]).map(f => "<p><b>" + esc2(FLAG_LABEL[f] || f) + ".</b> " + esc2(FLAG_WHY[f]) + "</p>").join("");
+    const seen = r.id && H.seen[r.id] ? H.seen[r.id] : null;
+    const hist = r.id && H.watch[r.id] && H.watch[r.id].history && H.watch[r.id].history.length ? "<p><b>Price history.</b> " + H.watch[r.id].history.map(h => money(h[1]) + " (" + ago(h[0]) + ")").join(" → ") + "</p>" : "";
+    const left = '<div><h4>How the grade was reached</h4>' +
+      (pct == null ? "<p>" + esc2(r.verdict) + "</p>" :
+        "<p>Asking " + esc2(money(r.priceRsd)) + " is " + pct + "% of the estimated value " + esc2(money(r.marketRsd)) + ". Grades by that share: GOD up to 60%, S up to 75%, A up to 90%, B up to 112%, above that JUNK. Small savings are capped (under €10 → B, under €25 → A, under €50 → S) and a POOR-tier part cannot beat B unless the saving is large.</p>") +
+      flagLines + (r.altGrade && r.altGrade !== r.grade ? "<p><b>If it is the " + esc2(r.altName) + ":</b> grade " + esc2(GRADE_LABEL[r.altGrade]) + ".</p>" : "") + "</div>";
+    const right = '<div><h4>How the value was built</h4><table>' + (parts || "<tr><td>Not valued</td><td>—</td></tr>") + "</table>" +
+      (r.comparables ? "<p>" + r.comparables + " comparable ads in this sweep were compared.</p>" : "") +
+      (prof == null ? "" : "<p><b>Expected profit.</b> Resell at " + cfg.resalePct + "% of value (" + esc2(money(Math.round(r.marketRsd * cfg.resalePct / 100))) + "), minus asking " + esc2(money(r.priceRsd)) + ", minus " + esc2(money(cfg.costRsd)) + " per deal = <b>" + (prof >= 0 ? "" : "−") + esc2(money(Math.abs(prof))) + "</b>.</p>") +
+      (seen ? "<p>RADAR first saw this ad " + esc2(ago(seen.first)) + (r.age ? "; the ad says “" + esc2(r.age) + "”" : "") + ".</p>" : "") + hist +
+      "<p>Asking prices are not sale prices. Values you pin always win over anything RADAR learns.</p></div>";
+    return '<tr class="rd-detail"><td colspan="11"><div class="rd-why">' + left + right + "</div></td></tr>";
+  }
+  function rowKey(r){ return r.id || r.title; }
   function rowHtml(r){
     const hot = r.grade === "GOD" || r.grade === "S";
     const flags = r.flags.filter(f => FLAG_LABEL[f]).map(f => '<span class="rd-flag' + (WARN_FLAGS.has(f) ? " is-warn" : "") + '">' + esc2(FLAG_LABEL[f]) + "</span>").join("");
@@ -193,16 +335,21 @@
     const link = r.url ? '<a class="rd-open" href="' + esc2(r.url) + '" target="_blank" rel="noopener noreferrer">Open ad</a>' : "—";
     const priceTxt = r.priceRsd == null ? (r.flags.indexOf("UNPRICED") >= 0 ? "no price" : "—") : money(r.priceRsd);
     const basis = r.valueBasis ? ' title="Value basis: ' + esc2(r.valueBasis) + (r.comparables ? ", " + r.comparables + " comparable ads in this sweep" : "") + '"' : "";
+    const key = rowKey(r), open = !!UI.open[key];
+    const w = r.id && H.watch[r.id] && !H.watch[r.id].removed;
+    const star = r.id ? '<button type="button" class="rd-star' + (w ? " is-on" : "") + '" data-rd-watch="' + esc2(r.id) + '" title="' + (w ? "Remove from watchlist" : "Add to watchlist") + '" aria-pressed="' + (w ? "true" : "false") + '">' + (w ? "★" : "☆") + "</button>" : "";
     return '<tr class="rd-row' + (hot ? " is-hot" : "") + (r.grade === "JUNK" ? " is-junk" : "") + '">' +
       '<td><span class="rd-stamp g-' + r.grade + '" title="' + esc2(GRADE_NOTE[r.grade]) + '">' + esc2(GRADE_LABEL[r.grade]) + "</span>" + alt + "</td>" +
-      '<td><span class="rd-name">' + esc2(r.hardwareName) + '</span><span class="rd-orig" title="' + esc2(r.title) + '">' + esc2(r.title) + (r.location ? " · " + esc2(r.location) : "") + (r.age ? " · " + esc2(r.age) : "") + "</span>" + (flags ? '<div class="rd-flags">' + flags + "</div>" : "") + "</td>" +
+      "<td>" + star + "</td>" +
+      '<td><span class="rd-name' + (open ? " is-open" : "") + '" data-rd-expand="' + esc2(key) + '" title="Why this grade">' + esc2(r.hardwareName) + '</span><span class="rd-orig" title="' + esc2(r.title) + '">' + esc2(r.title) + (r.location ? " · " + esc2(r.location) : "") + (r.age ? " · " + esc2(r.age) : "") + "</span>" + trackBadges(r) + (flags ? '<div class="rd-flags">' + flags + "</div>" : "") + "</td>" +
       '<td class="num">' + priceTxt + "</td>" +
       '<td class="num"' + basis + ">" + money(r.marketRsd) + "</td>" +
       '<td class="num rd-delta ' + dCls + '">' + delta + "</td>" +
+      profitCell(r) +
       '<td class="num">' + (r.power == null ? "—" : r.power) + "</td>" +
       "<td>" + tier + "</td>" +
       '<td class="rd-verdict">' + esc2(r.verdict) + "</td>" +
-      "<td>" + link + "</td></tr>";
+      "<td>" + link + "</td></tr>" + (open ? whyHtml(r) : "");
   }
   function th(key, label, cls){
     const on = UI.sort.key === key;
@@ -214,8 +361,8 @@
       return '<div class="rd-tablewrap"><div class="rd-empty"><b>No sweep yet</b>Paste a KP ad link, a KP search link, or a whole copied results page above, then press Initiate sweep.</div></div>';
     }
     const rows = visibleRows();
-    const head = "<thead><tr>" + th("grade", "Grade") + th("name", "Hardware") + th("price", "Asking", "num") + th("value", "Est. value", "num") + th("delta", "vs value", "num") + th("power", "Power", "num") + "<th>Tier</th><th>Verdict</th><th></th></tr></thead>";
-    const body = rows.length ? "<tbody>" + rows.map(rowHtml).join("") + "</tbody>" : '<tbody><tr><td colspan="9"><div class="rd-empty"><b>Nothing matches</b>Adjust the grade tiles, category or search.</div></td></tr></tbody>';
+    const head = "<thead><tr>" + th("grade", "Grade") + "<th></th>" + th("name", "Hardware") + th("price", "Asking", "num") + th("value", "Est. value", "num") + th("delta", "vs value", "num") + th("profit", "Profit", "num") + th("power", "Power", "num") + "<th>Tier</th><th>Verdict</th><th></th></tr></thead>";
+    const body = rows.length ? "<tbody>" + rows.map(rowHtml).join("") + "</tbody>" : '<tbody><tr><td colspan="11"><div class="rd-empty"><b>Nothing matches</b>Loosen the filters: minimum grade, maximum price, Hide JUNK, or the search box.</div></td></tr></tbody>';
     let ex = "";
     if (UI.showExcluded && UI.out.excluded.length) {
       ex = '<div class="rd-excl"><b>Excluded (' + UI.out.excluded.length + ")</b><br>" + UI.out.excluded.slice(0, 80).map(e => esc2(e.title) + " — " + esc2(e.verdict)).join("<br>") + "</div>";
@@ -224,18 +371,33 @@
   }
   function tilesHtml(){
     const by = UI.out ? UI.out.summary.byGrade : {};
-    return GRADES.map(g => '<button type="button" class="rd-tile g-' + g + '" data-rd-grade="' + g + '" aria-pressed="' + (UI.show[g] ? "true" : "false") + '"><b>' + (by[g] || 0) + "</b><span>" + esc2(g === "UNRATED" ? "? Needs a look" : g === "JUNK" ? "JUNK" : g + " · " + GRADE_NOTE[g].toLowerCase()) + "</span></button>").join("");
+    return GRADES.map(g => {
+      const on = g === "JUNK" ? !SET().hideJunk : UI.show[g];
+      return '<button type="button" class="rd-tile g-' + g + '" data-rd-grade="' + g + '" aria-pressed="' + (on ? "true" : "false") + '"><b>' + (by[g] || 0) + "</b><span>" + esc2(g === "UNRATED" ? "? Needs a look" : g === "JUNK" ? "JUNK" : g + " · " + GRADE_NOTE[g].toLowerCase()) + "</span></button>";
+    }).join("");
+  }
+  const MIN_GRADES = [["", "Any grade"], ["B", "B or better"], ["A", "A or better"], ["S", "S or better"], ["GOD", "GOD only"]];
+  function countText(){
+    if (!UI.out) return "";
+    const n = visibleRows().length, total = UI.out.results.length;
+    return n + " of " + total + " shown" + (total - n > 0 ? " · " + (total - n) + " hidden by filters" : "");
   }
   function controlsHtml(){
     const n = UI.out ? visibleRows().length : 0, total = UI.out ? UI.out.results.length : 0;
-    const ex = UI.out ? UI.out.excluded.length : 0;
+    const ex = UI.out ? UI.out.excluded.length : 0, cfg = SET();
+    const watchN = Object.keys(H.watch).filter(k => !H.watch[k].removed).length;
     return '<select data-rd-cat aria-label="Category">' + CATS.map(c => '<option value="' + c[0] + '"' + (UI.cat === c[0] ? " selected" : "") + ">" + c[1] + "</option>").join("") + "</select>" +
+      '<select data-rd-mingrade aria-label="Minimum grade">' + MIN_GRADES.map(c => '<option value="' + c[0] + '"' + (cfg.minGrade === c[0] ? " selected" : "") + ">" + c[1] + "</option>").join("") + "</select>" +
+      '<input type="number" min="0" step="1" data-rd-maxeur placeholder="Max €" value="' + (cfg.maxEur == null || cfg.maxEur === "" ? "" : esc2(cfg.maxEur)) + '" aria-label="Maximum asking price in euros">' +
       '<input type="text" data-rd-q placeholder="Filter by name or city" value="' + esc2(UI.q) + '" autocomplete="off">' +
+      '<label><input type="checkbox" data-rd-hidejunk' + (cfg.hideJunk ? " checked" : "") + "> Hide JUNK</label>" +
+      '<label><input type="checkbox" data-rd-fresh' + (UI.view.freshOnly ? " checked" : "") + "> New / dropped only</label>" +
+      (watchN ? '<label><input type="checkbox" data-rd-watchonly' + (UI.view.watchOnly ? " checked" : "") + "> Watchlist only</label>" : "") +
       (ex ? '<label><input type="checkbox" data-rd-excl' + (UI.showExcluded ? " checked" : "") + "> Show " + ex + " excluded</label>" : "") +
-      '<span class="rd-count" data-rd-count>' + (UI.out ? n + " of " + total + " shown" : "") + "</span>";
+      '<span class="rd-count" data-rd-count>' + countText() + "</span>";
   }
   function calHtml(){
-    if (!UI.out) return "";
+    if (!UI.out) return settingsHtml();
     const seen = {}, items = [];
     UI.out.results.forEach(r => {
       if (r.category === "FULL_PC" || r.category === "BUNDLE") return;
@@ -249,9 +411,34 @@
     items.sort((a, b) => b.n - a.n);
     const rows = items.slice(0, 48).map(it => {
       const set = UI.prices[it.key] != null;
-      return '<div class="rd-calrow"><span title="' + esc2(it.name) + '">' + esc2(it.name) + "</span><small>" + it.n + "× · " + esc2(it.basis.replace(/\+SWEEP/, "+sweep").toLowerCase()) + '</small><input type="number" min="0" step="1" data-rd-price="' + esc2(it.key) + '" class="' + (set ? "is-set" : "") + '" value="' + (set ? UI.prices[it.key] : "") + '" placeholder="' + Math.round(it.eur) + '" aria-label="Value in euros for ' + esc2(it.name) + '"></div>';
+      return '<div class="rd-calrow"><span title="' + esc2(it.name) + '">' + esc2(it.name) + "</span><small>" + it.n + "× · " + esc2(basisText(it.basis)) + '</small><input type="number" min="0" step="1" data-rd-price="' + esc2(it.key) + '" class="' + (set ? "is-set" : "") + '" value="' + (set ? UI.prices[it.key] : "") + '" placeholder="' + Math.round(it.eur) + '" aria-label="Value in euros for ' + esc2(it.name) + '"></div>';
     }).join("");
-    return '<details class="rd-cal"' + (UI.calOpen ? " open" : "") + '><summary>Calibrate market values (' + items.length + ' models in this sweep)</summary><div class="rd-calbody"><p>Value is a reference price in euros for a normal used unit, blended with this sweep\'s own comparable asking prices. Type a figure to pin a model; clear the field to go back to the reference. Pinned values stay in this browser.</p><div class="rd-calgrid">' + rows + "</div></div></details>";
+    return '<details class="rd-cal"' + (UI.calOpen ? " open" : "") + '><summary>Calibrate market values (' + items.length + ' models in this sweep)</summary><div class="rd-calbody"><p>Value is a reference price in euros for a normal used unit. Asking prices in a sweep, and prices RADAR remembers, can only lower it, never raise it, because asking is not what cards sell for. Type a figure to pin a model: a pinned value always wins. Clear the field to go back to the reference. Pinned values sync to your other devices when you are signed in.</p><div class="rd-calgrid">' + rows + "</div></div></details>" + settingsHtml();
+  }
+  function settingsHtml(){
+    const c = SET();
+    return '<details class="rd-cal" style="margin-top:12px"><summary>Expected profit settings</summary><div class="rd-calbody"><p>Expected profit = estimated value × resale % − asking price − cost per deal. It is a planning figure, not a promise.</p><div class="rd-setrow"><label>Resell at <input type="number" min="1" max="150" step="1" data-rd-resale value="' + esc2(c.resalePct) + '"> % of value</label><label>Cost per deal <input type="number" min="0" step="100" data-rd-cost value="' + esc2(c.costRsd) + '"> din</label></div></div></details>';
+  }
+  function huntsHtml(){
+    const list = Object.keys(H.hunts).map(k => H.hunts[k]).filter(h => !h.removed).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const rows = list.map(h => '<div class="rd-hrow"><span class="rd-hname" title="' + esc2(h.url) + '">' + esc2(h.name) + '</span><span class="rd-hmeta">' + (h.lastSweep ? "swept " + esc2(ago(h.lastSweep)) + " · " + (h.lastCount || 0) + " ads" : "not swept yet") + '</span><a href="' + esc2(E.newestFirstUrl(h.url)) + '" target="_blank" rel="noopener noreferrer" title="Opens the search sorted newest first">Open newest first</a><button type="button" class="rd-mini" data-rd-hdel="' + esc2(h.id) + '">Remove</button></div>').join("");
+    const cl = UI.cloud, cls = cl.state === "ok" ? "is-ok" : cl.state === "err" ? "is-bad" : "";
+    return '<details class="rd-panel" data-rd-hunts' + (UI.huntsOpen !== false ? " open" : "") + '><summary>Hunting grounds (' + list.length + ')<small class="rd-cloud ' + cls + '" data-rd-cloud>' + esc2(cloudText()) + '</small></summary><div class="rd-panelbody">' + (rows || '<p class="rd-hint" style="margin:0 0 4px">Save the KP searches you hunt on. Open one newest first, press RADAR GRAB on it, and paste here.</p>') +
+      '<div class="rd-hadd"><input type="text" data-rd-hname placeholder="Name, e.g. GPUs under €180" maxlength="60"><input type="text" data-rd-hurl placeholder="Paste the KP search link" autocomplete="off"><button type="button" class="rd-mini" data-rd-hadd>Save search</button></div></div></details>';
+  }
+  function watchHtml(){
+    const list = Object.keys(H.watch).map(k => H.watch[k]).filter(w => !w.removed).sort((a, b) => String(b.added).localeCompare(String(a.added)));
+    if (!list.length) return "";
+    const rows = list.map(w => {
+      const chg = w.addPrice && w.price ? Math.round((w.price / w.addPrice - 1) * 100) : 0;
+      const lost = H.lastSweep && w.lastSeen && w.lastSeen < H.lastSweep;
+      return '<div class="rd-hrow"><span class="rd-stamp g-' + esc2(w.grade || "B") + '" style="min-width:44px;height:26px">' + esc2(GRADE_LABEL[w.grade] || "—") + '</span><span class="rd-hname" title="' + esc2(w.title) + '">' + esc2(w.hw || w.title) + '</span><span class="rd-hmeta">' + esc2(money(w.price)) + (chg ? " · " + (chg < 0 ? "↓ " : "↑ ") + Math.abs(chg) + "% since added" : "") + (lost ? " · not in the latest sweep" : "") + '</span>' + (w.url ? '<a href="' + esc2(w.url) + '" target="_blank" rel="noopener noreferrer">Open ad</a>' : "") + '<button type="button" class="rd-mini" data-rd-watch="' + esc2(w.id) + '">Remove</button></div>';
+    }).join("");
+    return '<details class="rd-panel" data-rd-watchlist' + (UI.watchOpen !== false ? " open" : "") + '><summary>Watchlist (' + list.length + ')<small>price and grade refresh on every sweep that includes the ad</small></summary><div class="rd-panelbody">' + rows + "</div></details>";
+  }
+  function cloudText(){
+    const c = UI.cloud;
+    return c.state === "ok" ? "Synced across devices · " + ago(c.at) : c.state === "err" ? "Sync problem: " + c.msg : c.state === "out" ? "This device only. Sign in to PROFITNODE cloud to sync." : c.state === "busy" ? "Syncing…" : "";
   }
 
   /* RADAR GRAB: a bookmarklet that runs ON the KP page (same origin, so it can read it and
@@ -301,11 +488,14 @@
         t.remove(); if (!ok) throw new Error("clipboard blocked");
       });
     }
-    var raw = prompt("RADAR GRAB - how many result pages to capture, starting with this one? (1-10)", "1");
+    var raw = prompt("RADAR GRAB - how many result pages (1-10)? Add n to read them newest first, for example 3n.", "1");
     if (raw === null) return;
     var pages = Math.min(10, Math.max(1, parseInt(raw, 10) || 1));
-    var all = cards(document), seenIds = {};
+    var newest = /n\s*$/i.test(String(raw).trim());
     var u = new URL(location.href), start = parseInt(u.searchParams.get("page"), 10) || 1, i = 1;
+    var srcUrl = location.href;
+    var all = [], seenIds = {};
+    if (newest) { u.searchParams.set("order", "posted desc"); start = 1; i = 0; } else { all = cards(document); }
     function step() {
       if (i >= pages) return Promise.resolve();
       u.searchParams.set("page", String(start + i)); i++;
@@ -321,8 +511,8 @@
       var uniq = [];
       all.forEach(function (h) { var m = h.match(ID); var k = m ? m[1] : h; if (!seenIds[k]) { seenIds[k] = 1; uniq.push(h); } });
       if (!uniq.length) { toast("RADAR GRAB: no ads found on this page. Open a KP results page first.", true); return; }
-      return copy(uniq.join("\n")).then(function () {
-        toast("RADAR GRAB: " + uniq.length + " ads copied. Switch to RADAR and paste.");
+      return copy("<!--RADAR_SRC " + srcUrl.replace(/--/g, "-") + " -->\n" + uniq.join("\n")).then(function () {
+        toast("RADAR GRAB: " + uniq.length + " ads copied" + (newest ? " (newest first)" : "") + ". Switch to RADAR and paste.");
       });
     }).catch(function (e) { toast("RADAR GRAB failed: " + (e && e.message ? e.message : "unknown"), true); });
   }
@@ -333,12 +523,12 @@
       '<textarea data-rd-input spellcheck="false" placeholder="Paste a KP ad link, a KP search link, or a whole copied KP results page">' + esc2(UI.input) + "</textarea>" +
       '<div class="rd-side"><button type="button" class="rd-go" data-rd-go' + (UI.busy ? " disabled" : "") + ">" + (UI.busy ? "Sweeping…" : "Initiate sweep") + '</button><button type="button" class="rd-ghost" data-rd-clear>Clear</button></div>' +
       '<p class="rd-hint"><b>Best input:</b> open a KP results page, press Ctrl+A then Ctrl+C, and paste here. Copying from the page keeps every ad link. Links alone cannot be read by the browser, so they identify the ad but cannot price it.</p>' +
-      '<p class="rd-hint rd-grab"><b>One-click capture:</b> drag <a class="rd-grablink" data-rd-grab href="' + GRAB_HREF.replace(/"/g, "&quot;") + '" title="Drag this to your bookmarks bar">RADAR GRAB</a> to your bookmarks bar. On any KP results page, click it, choose how many pages, then paste here. It reads several pages in one go.</p>' +
+      '<p class="rd-hint rd-grab"><b>One-click capture:</b> drag <a class="rd-grablink" data-rd-grab href="' + GRAB_HREF.replace(/"/g, "&quot;") + '" title="Drag this to your bookmarks bar">RADAR GRAB</a> to your bookmarks bar. On any KP results page, click it, choose how many pages (add n, like 3n, to read them newest first), then paste here.</p>' +
       '<p class="rd-status ' + UI.statusTone + '" data-rd-status role="status">' + esc2(UI.status) + "</p>" + notes + "</section>";
   }
   function pageHtml(){
     const head = typeof pageHeader === "function" ? pageHeader("RADAR", "Sift Kupujemprodajem · identify · value · grade · rank") : '<div class="topbar"><div><h1>RADAR</h1></div></div>';
-    return head + '<div class="content" data-bw-radar>' + inputHtml() + '<div class="rd-tiles" data-rd-tiles>' + tilesHtml() + '</div><div class="rd-controls" data-rd-controls>' + controlsHtml() + '</div><div data-rd-results>' + tableHtml() + '</div><div data-rd-cal>' + calHtml() + "</div></div>";
+    return head + '<div class="content" data-bw-radar>' + inputHtml() + '<div data-rd-hunts-wrap>' + huntsHtml() + '</div><div data-rd-watch-wrap>' + watchHtml() + '</div><div class="rd-tiles" data-rd-tiles>' + tilesHtml() + '</div><div class="rd-controls" data-rd-controls>' + controlsHtml() + '</div><div data-rd-results>' + tableHtml() + '</div><div data-rd-cal>' + calHtml() + "</div></div>";
   }
 
   function mount(){ return document.querySelector(".content[data-bw-radar]"); }
@@ -352,8 +542,19 @@
     const t = m.querySelector("[data-rd-tiles]"); if (t) t.innerHTML = tilesHtml();
     const r = m.querySelector("[data-rd-results]"); if (r) r.innerHTML = tableHtml();
     if (!opts || !opts.keepControls) { const c = m.querySelector("[data-rd-controls]"); if (c) c.innerHTML = controlsHtml(); }
-    else { const n = m.querySelector("[data-rd-count]"); if (n) n.textContent = UI.out ? visibleRows().length + " of " + UI.out.results.length + " shown" : ""; }
+    else { const n = m.querySelector("[data-rd-count]"); if (n) n.textContent = countText(); }
     if (!opts || !opts.keepCal) { const c = m.querySelector("[data-rd-cal]"); if (c) c.innerHTML = calHtml(); }
+    if (!opts || !opts.keepPanels) paintPanels();
+  }
+  function paintPanels(){
+    const m = mount(); if (!m) return;
+    const h = m.querySelector("[data-rd-hunts-wrap]"); if (h) { const f = h.querySelector("[data-rd-hname]"), u = h.querySelector("[data-rd-hurl]"); const keep = f && u && (document.activeElement === f || document.activeElement === u) ? {n: f.value, u: u.value, a: document.activeElement === f ? "n" : "u"} : null; h.innerHTML = huntsHtml(); if (keep) { const f2 = h.querySelector("[data-rd-hname]"), u2 = h.querySelector("[data-rd-hurl]"); f2.value = keep.n; u2.value = keep.u; (keep.a === "n" ? f2 : u2).focus(); } }
+    const w = m.querySelector("[data-rd-watch-wrap]"); if (w) w.innerHTML = watchHtml();
+  }
+  function paintCloud(){
+    const m = mount(); if (!m) return;
+    const c = m.querySelector("[data-rd-cloud]"); if (!c) return;
+    c.textContent = cloudText(); c.className = "rd-cloud " + (UI.cloud.state === "ok" ? "is-ok" : UI.cloud.state === "err" ? "is-bad" : "");
   }
   function paintInputNotes(){
     const m = mount(); if (!m) return;
@@ -366,11 +567,12 @@
   function setStatus(msg, tone){ UI.status = msg; UI.statusTone = tone || ""; paintStatus(); }
 
   function analyzeNow(){
-    UI.out = E.analyze(UI.ads, {userPrices: UI.prices, gpuRules: UI.gpuRules});
+    UI.out = E.analyze(UI.ads, {userPrices: UI.prices, gpuRules: UI.gpuRules, memory: E.memoryView(H)});
+    UI.out.results.forEach(r => { r.track = (r.id && UI.tracks[r.id]) || null; });
   }
   function persist(){
     const ads = UI.ads.slice(0, 900).map(a => ({id: a.id, url: a.url, title: a.title, location: a.location, desc: String(a.desc || "").slice(0, 300), priceRaw: a.priceRaw, age: a.age, sponsored: a.sponsored, priceInline: a.priceInline, urlOnly: a.urlOnly, categoryHint: a.categoryHint, duplicates: a.duplicates}));
-    lsSet(LS_LAST, {ads, mode: UI.mode, at: UI.at, notes: UI.notes});
+    lsSet(LS_LAST, {ads, mode: UI.mode, at: UI.at, notes: UI.notes, tracks: UI.tracks, sweepNote: UI.sweepNote});
   }
   async function ensureRules(){
     if (UI.gpuRules || typeof fetch !== "function") return;
@@ -389,6 +591,60 @@
       if (!res.ok) throw new Error("HTTP " + res.status);
       return await res.text();
     } finally { if (timer) clearTimeout(timer); }
+  }
+
+
+  /* ---------- cross-device sync: its own row in the existing PROFITNODE cloud table, never the ledger row ---------- */
+  const CLOUD_URL = "https://emnroovdtopxfzwoyhhp.supabase.co", CLOUD_KEY = "sb_publishable__tkOfCLkhpkz4BtvSXNQTg_FAmNF3CO", CLOUD_ROW = "radar";
+  function stable(o){ return JSON.stringify(o, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v).sort().reduce((a, x) => (a[x] = v[x], a), {}) : v); }
+  function cloudAuth(){
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (/^sb-[a-z0-9]+-auth-token$/i.test(k)) {
+          const o = JSON.parse(localStorage.getItem(k) || "null"), sess = o && (o.access_token ? o : o.currentSession);
+          if (sess && sess.access_token && sess.user && sess.user.id) return {token: sess.access_token, uid: sess.user.id};
+        }
+      }
+    } catch (_e) {}
+    return null;
+  }
+  async function rest(method, path, auth, body, extra){
+    const res = await fetch(CLOUD_URL + "/rest/v1/" + path, {method, headers: Object.assign({apikey: CLOUD_KEY, Authorization: "Bearer " + auth.token, "Content-Type": "application/json"}, extra || {}), body: body ? JSON.stringify(body) : undefined});
+    const txt = await res.text(); let data = null; try { data = txt ? JSON.parse(txt) : null; } catch (_e) {}
+    if (!res.ok) { const e = new Error((data && data.message) || ("HTTP " + res.status)); e.status = res.status; e.code = data && data.code; throw e; }
+    return data;
+  }
+  async function cloudSync(){
+    if (UI.cloud.busy || typeof fetch !== "function") return;
+    const auth = cloudAuth();
+    if (!auth) { UI.cloud.state = "out"; paintCloud(); return; }
+    UI.cloud.busy = true; UI.cloud.state = "busy"; paintCloud();
+    const dev = String(navigator.userAgent || "").slice(0, 120);
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const rows = await rest("GET", "profitnode_ledger?id=eq." + CLOUD_ROW + "&owner_id=eq." + encodeURIComponent(auth.uid) + "&select=ledger,revision", auth);
+        const row = rows && rows[0], now = new Date().toISOString();
+        if (!row) {
+          try { await rest("POST", "profitnode_ledger", auth, {id: CLOUD_ROW, owner_id: auth.uid, ledger: H, revision: 1, source_device: dev, updated_at: now}, {Prefer: "return=minimal"}); break; }
+          catch (e) { if (e.code === "23505" || e.status === 409) continue; throw e; }
+        }
+        const merged = E.mergeHunt(H, row.ledger && row.ledger.v === 1 ? row.ledger : null);
+        const remoteDiffers = stable(merged) !== stable(row.ledger), localDiffers = stable(merged) !== stable(H);
+        if (remoteDiffers) {
+          const upd = await rest("PATCH", "profitnode_ledger?id=eq." + CLOUD_ROW + "&owner_id=eq." + encodeURIComponent(auth.uid) + "&revision=eq." + Number(row.revision), auth, {ledger: merged, revision: Number(row.revision) + 1, source_device: dev, updated_at: now}, {Prefer: "return=representation"});
+          if (!upd || !upd.length) continue;
+        }
+        if (localDiffers) { H = merged; lsSet(LS_HUNT, H); pricesFromHunt(); lsSet(LS_PRICES, UI.prices); afterRemoteMerge(); }
+        break;
+      }
+      UI.cloud.state = "ok"; UI.cloud.at = new Date().toISOString(); UI.cloud.msg = "";
+    } catch (e) { UI.cloud.state = "err"; UI.cloud.msg = String(e && e.message || "unknown").slice(0, 80); }
+    finally { UI.cloud.busy = false; paintCloud(); }
+  }
+  function afterRemoteMerge(){
+    if (UI.ads.length && catalogReady()) { try { analyzeNow(); } catch (_e) {} }
+    if (mount()) paintResults({keepControls: false});
   }
 
   async function runSweep(){
@@ -419,9 +675,20 @@
       if (!UI.ads.length) { UI.out = null; paintResults(); paintInputNotes(); setStatus(parsed.mode === "URLS" && parsed.listUrls && parsed.listUrls.length ? "A search link cannot be read from here. Use RADAR GRAB on that page, or copy the page and paste it." : "No advertisements recognised.", parsed.mode === "URLS" ? "is-warn" : "is-bad"); persist(); return; }
       UI.show = {GOD: true, S: true, A: true, B: true, UNRATED: true, JUNK: true};
       UI.cat = "ALL"; UI.q = ""; UI.sort = {key: "rank", dir: 1};
-      analyzeNow(); persist();
+      analyzeNow();
+      {
+        const src = (String(UI.input).match(/<!--RADAR_SRC (\S+) -->/) || [])[1] || "", nowIso = new Date().toISOString();
+        const T = E.trackSweep(H, UI.out.results, nowIso);
+        H = T.state; UI.tracks = {};
+        UI.out.results.forEach(r => { if (r.id && r.track) UI.tracks[r.id] = r.track; });
+        if (src) { const key = E.searchKey(src); Object.keys(H.hunts).forEach(k => { const h = H.hunts[k]; if (!h.removed && E.searchKey(h.url) === key) { h.lastSweep = nowIso; h.lastCount = UI.out.results.length; h.u = Date.now(); } }); }
+        const sm = T.summary;
+        UI.sweepNote = sm.baseline ? " First sweep saved as the baseline; the next one will show what is new." : " " + sm.newCount + " new to RADAR, " + sm.dropCount + " price drop" + (sm.dropCount === 1 ? "" : "s") + (sm.refreshedCount ? ", " + sm.refreshedCount + " old ad" + (sm.refreshedCount === 1 ? "" : "s") + " refreshed" : "") + ".";
+        saveHunt();
+      }
+      persist();
       const s = UI.out.summary;
-      setStatus("Sifted " + s.total + " ads: " + s.byGrade.GOD + " GOD, " + s.byGrade.S + " S, " + s.byGrade.A + " A, " + s.byGrade.B + " B, " + s.byGrade.JUNK + " junk" + (s.excluded ? ", " + s.excluded + " excluded" : "") + (s.flagged ? ", " + s.flagged + " flagged" : "") + ".", "is-ok");
+      setStatus("Sifted " + s.total + " ads: " + s.byGrade.GOD + " GOD, " + s.byGrade.S + " S, " + s.byGrade.A + " A, " + s.byGrade.B + " B, " + s.byGrade.JUNK + " junk" + (s.excluded ? ", " + s.excluded + " excluded" : "") + (s.flagged ? ", " + s.flagged + " flagged" : "") + "." + UI.sweepNote, "is-ok");
       paintResults(); paintInputNotes();
     } catch (err) {
       console.warn("RADAR sweep failed", err);
@@ -429,6 +696,26 @@
     } finally { UI.busy = false; paintStatus(); }
   }
 
+  function toggleWatch(id){
+    if (!id) return;
+    const cur = H.watch[id], now = new Date().toISOString();
+    if (cur && !cur.removed) { cur.removed = true; cur.u = Date.now(); }
+    else {
+      const r = UI.out && UI.out.results.find(x => x.id === id);
+      const old = cur || {};
+      if (!r && !old.id) return;
+      H.watch[id] = r ? {id, title: r.title, hw: r.hardwareName, url: r.url, price: r.priceRsd || 0, addPrice: r.priceRsd || 0, market: r.marketRsd || 0, grade: r.grade, added: now, lastSeen: now, history: [[now, r.priceRsd || 0]], u: Date.now()} : Object.assign({}, old, {removed: false, u: Date.now()});
+    }
+    saveHunt(); paintResults({keepCal: true});
+  }
+  function addHunt(m){
+    const n = m.querySelector("[data-rd-hname]"), u = m.querySelector("[data-rd-hurl]");
+    const name = (n && n.value || "").trim(), url = (u && u.value || "").trim();
+    if (!/^https?:\/\/(www\.)?kupujemprodajem\.com\//i.test(url)) { setStatus("Paste a kupujemprodajem.com search link to save it as a hunting ground.", "is-warn"); return; }
+    const id = "h" + Date.now().toString(36);
+    H.hunts[id] = {id, name: name || E.searchKey(url).split("/").slice(-2, -1)[0] || "Hunting ground", url, created: new Date().toISOString(), u: Date.now()};
+    saveHunt(); UI.huntsOpen = true; paintPanels(); setStatus("Saved. Open it newest first, press RADAR GRAB, and paste the result here.", "is-ok");
+  }
   document.addEventListener("click", ev => {
     const t = ev.target;
     if (!t || typeof t.closest !== "function") return;
@@ -440,12 +727,25 @@
       paintResults(); paintInputNotes(); paintStatus(); return;
     }
     const g = t.closest("[data-rd-grade]");
-    if (g) { const k = g.getAttribute("data-rd-grade"); UI.show[k] = !UI.show[k]; paintResults({keepCal: true}); return; }
+    if (g) {
+      const k = g.getAttribute("data-rd-grade");
+      if (k === "JUNK") { SET().hideJunk = !SET().hideJunk; touchSettings(); } else UI.show[k] = !UI.show[k];
+      paintResults({keepCal: true, keepPanels: true}); return;
+    }
+    const ex = t.closest("[data-rd-expand]");
+    if (ex) { const k = ex.getAttribute("data-rd-expand"); UI.open[k] = !UI.open[k]; paintResults({keepControls: true, keepCal: true, keepPanels: true}); return; }
+    const wt = t.closest("[data-rd-watch]");
+    if (wt) { ev.preventDefault(); toggleWatch(wt.getAttribute("data-rd-watch")); return; }
+    if (t.closest("[data-rd-hadd]")) { ev.preventDefault(); addHunt(m); return; }
+    const hd = t.closest("[data-rd-hdel]");
+    if (hd) { const h = H.hunts[hd.getAttribute("data-rd-hdel")]; if (h) { h.removed = true; h.u = Date.now(); saveHunt(); paintPanels(); } return; }
+    const pn = t.closest("details.rd-panel > summary");
+    if (pn) { const d = pn.parentElement; if (d.hasAttribute("data-rd-hunts")) UI.huntsOpen = !d.open; else if (d.hasAttribute("data-rd-watchlist")) UI.watchOpen = !d.open; return; }
     const s = t.closest("[data-rd-sort]");
     if (s) {
       const k = s.getAttribute("data-rd-sort");
       if (UI.sort.key === k) UI.sort.dir = -UI.sort.dir; else UI.sort = {key: k, dir: (k === "name" || k === "price" || k === "delta" || k === "grade") ? 1 : -1};
-      paintResults({keepControls: true, keepCal: true}); return;
+      paintResults({keepControls: true, keepCal: true, keepPanels: true}); return;
     }
     const sum = t.closest("details.rd-cal > summary");
     if (sum) UI.calOpen = !sum.parentElement.open;
@@ -454,18 +754,25 @@
     const t = ev.target;
     if (!t || typeof t.matches !== "function") return;
     if (t.matches("[data-rd-input]")) { UI.input = t.value; if (!ev.inputType || ev.inputType !== "insertFromPaste") { if (!t.value) UI.html = ""; } return; }
-    if (t.matches("[data-rd-q]")) { UI.q = t.value; paintResults({keepControls: true, keepCal: true}); }
+    if (t.matches("[data-rd-q]")) { UI.q = t.value; paintResults({keepControls: true, keepCal: true, keepPanels: true}); return; }
+    if (t.matches("[data-rd-maxeur]")) { const v = t.value.trim(); SET().maxEur = v === "" || !isFinite(Number(v)) ? null : Number(v); touchSettings(); paintResults({keepControls: true, keepCal: true, keepPanels: true}); return; }
+    if (t.matches("[data-rd-resale]")) { const v = Number(t.value); if (isFinite(v) && v > 0 && v <= 150) { SET().resalePct = v; touchSettings(); paintResults({keepControls: true, keepCal: true, keepPanels: true}); } return; }
+    if (t.matches("[data-rd-cost]")) { const v = Number(t.value); if (isFinite(v) && v >= 0) { SET().costRsd = v; touchSettings(); paintResults({keepControls: true, keepCal: true, keepPanels: true}); } return; }
   });
   document.addEventListener("change", ev => {
     const t = ev.target;
     if (!t || typeof t.matches !== "function") return;
-    if (t.matches("[data-rd-cat]")) { UI.cat = t.value; paintResults({keepCal: true}); return; }
-    if (t.matches("[data-rd-excl]")) { UI.showExcluded = t.checked; paintResults({keepCal: true}); return; }
+    if (t.matches("[data-rd-cat]")) { UI.cat = t.value; paintResults({keepCal: true, keepPanels: true}); return; }
+    if (t.matches("[data-rd-mingrade]")) { SET().minGrade = t.value; touchSettings(); paintResults({keepCal: true, keepPanels: true}); return; }
+    if (t.matches("[data-rd-hidejunk]")) { SET().hideJunk = t.checked; touchSettings(); paintResults({keepCal: true, keepPanels: true}); return; }
+    if (t.matches("[data-rd-fresh]")) { UI.view.freshOnly = t.checked; paintResults({keepCal: true, keepPanels: true}); return; }
+    if (t.matches("[data-rd-watchonly]")) { UI.view.watchOnly = t.checked; paintResults({keepCal: true, keepPanels: true}); return; }
+    if (t.matches("[data-rd-excl]")) { UI.showExcluded = t.checked; paintResults({keepCal: true, keepPanels: true}); return; }
     if (t.matches("[data-rd-price]")) {
       const key = t.getAttribute("data-rd-price"), v = t.value.trim();
-      if (v === "" || !isFinite(Number(v)) || Number(v) < 0) delete UI.prices[key]; else UI.prices[key] = Number(v);
-      lsSet(LS_PRICES, UI.prices); UI.calOpen = true;
-      analyzeNow(); paintResults({keepControls: true, keepCal: true});
+      if (v === "" || !isFinite(Number(v)) || Number(v) < 0) H.prices[key] = {v: null, u: Date.now()}; else H.prices[key] = {v: Number(v), u: Date.now()};
+      pricesFromHunt(); saveHunt(); UI.calOpen = true;
+      analyzeNow(); paintResults({keepControls: true, keepCal: true, keepPanels: true});
       t.classList.toggle("is-set", UI.prices[key] != null);
     }
   });
@@ -483,11 +790,12 @@
     }, 0);
   });
 
-  const route = {key: "radar", label: "RADAR", nix: "04", render: function(){ if (UI.ads.length && !UI.out && catalogReady()) { try { analyzeNow(); } catch (_e) {} } return pageHtml(); }};
+  const route = {key: "radar", label: "RADAR", nix: "04", render: function(){ if (!UI.syncedOnce) { UI.syncedOnce = true; setTimeout(cloudSync, 1200); } if (UI.ads.length && !UI.out && catalogReady()) { try { analyzeNow(); } catch (_e) {} } return pageHtml(); }};
   const idx = ROUTES.findIndex(r => r.key === "rigbuild");
   ROUTES.splice(idx >= 0 ? idx + 1 : ROUTES.length, 0, route);
   if (typeof NAV_ICON !== "undefined") NAV_ICON.radar = "assets/nav/radar.svg";
-  window.PN_RADAR_UI = UI; UI.grabHref = GRAB_HREF;
+  window.PN_RADAR_UI = UI; UI.grabHref = GRAB_HREF; UI.hunt = () => H; UI.sync = cloudSync; UI.toggleWatch = toggleWatch;
+  if (typeof document.addEventListener === "function") document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && mount()) scheduleCloud(); });
 
   if (UI.ads.length) {
     const tryRestore = (n) => {

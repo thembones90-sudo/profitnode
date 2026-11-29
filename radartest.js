@@ -172,6 +172,9 @@ const wiring = env.run(sandbox, `(() => {
 t("RADAR is a route placed right after BLOODWORKS", wiring.registered && wiring.afterRigbuild && wiring.label === "RADAR");
 t("the page renders the input, the sweep button and the grade tiles", wiring.hasInput && wiring.hasGo && wiring.hasTiles);
 t("the engine is loaded by the manifest", wiring.engine);
+const hunt = env.run(sandbox, `(() => { state.route = 'radar'; const html = ROUTES[ROUTES.findIndex(r => r.key === 'radar')].render(); return {hunts: /data-rd-hadd/.test(html), filters: /data-rd-mingrade/.test(html) && /data-rd-maxeur/.test(html) && /data-rd-hidejunk/.test(html), junkHidden: /data-rd-hidejunk checked/.test(html), settings: /data-rd-resale/.test(html), grab: /newest first/.test(html)}; })()`);
+t("the page offers hunting grounds, filters, profit settings and newest-first capture", hunt.hunts && hunt.filters && hunt.settings && hunt.grab);
+t("JUNK is hidden by default", hunt.junkHidden);
 
 const grabSrc = require("fs").readFileSync(require("path").join(DIR, "bloodworks_radar_v1.js"), "utf8");
 const gm = grabSrc.match(/function grabber\(\) \{[\s\S]*?\n  \}\n  const GRAB_HREF/);
@@ -213,6 +216,29 @@ t("real ads: a Quadro is excluded", rfind(/Quadro K4000/i).excluded === "MOBILE_
 t("real ads: the 2048SP RX 580 is flagged and valued below a normal RX 580", rfind(/Pulse RX580/i).flags.indexOf("CUT_DOWN") >= 0 && rfind(/Pulse RX580/i).marketRsd < rfind(/MSI RX 580 8gb Armor/i).marketRsd);
 t("real ads: the RX 570 4GB named in the description is resolved", rfind(/nitro \+ radeon rx 570/i).flags.indexOf("AMBIGUOUS_VARIANT") < 0);
 t("real ads: nothing is graded GOD or S off the bare asking price of a defective card", rr.results.filter(x => x.flags.indexOf("DEFECT") >= 0).every(x => E.GRADE_RANK[x.grade] >= E.GRADE_RANK.B));
+
+/* ---- phase 2: hunting ---- */
+const mk = (id, title, price, extra) => Object.assign({id: String(id), title, location: "Beograd", desc: "Opis", priceRaw: price, age: "danas", source: "text"}, extra || {});
+const run = ads => E.analyze(ads, O);
+const s1 = run([mk(197700001, "RX 580 8GB", "30 €"), mk(197700002, "GTX 1660 Super 6GB", "100 €"), mk(46869520, "RX 570 4GB", "20 €")]);
+const T1 = E.trackSweep(null, s1.results, "2026-11-29T10:00:00Z");
+t("the first sweep is a baseline: nothing is called new", T1.summary.baseline === true && T1.summary.newCount === 0 && s1.results.every(r => r.track && !r.track.isNew));
+const s2 = run([mk(197700001, "RX 580 8GB", "24 €"), mk(197700002, "GTX 1660 Super 6GB", "100 €"), mk(197700050, "GTX 1070 8GB", "70 €"), mk(46869520, "RX 570 4GB", "20 €"), mk(80000000, "RX 5600 XT 6GB", "80 €")]);
+const T2 = E.trackSweep(T1.state, s2.results, "2026-11-30T10:00:00Z");
+const tr = id => s2.results.find(r => r.id === String(id)).track;
+t("a later sweep marks ads never seen before as new", tr(197700050).isNew === true && T2.summary.newCount === 1);
+t("a first-seen ad with a very old id is a refreshed old ad, not new", tr(80000000).refreshed === true && tr(80000000).isNew === false);
+t("a lower price on a known ad is a price drop with the old price", tr(197700001).drop && tr(197700001).drop.pct === 20 && tr(197700001).drop.fromRsd === Math.round(30 * 117.5));
+t("an unchanged ad is neither new nor dropped", !tr(197700002).isNew && !tr(197700002).drop);
+t("the age text alone never makes an ad new (refreshed ad still says danas)", s2.results.every(r => r.age === "danas") && tr(46869520).isNew === false);
+t("watched ads keep price history across sweeps", (() => { const st = JSON.parse(JSON.stringify(T1.state)); st.watch["197700001"] = {id: "197700001", price: 3525, u: 1, history: []}; const T = E.trackSweep(st, s2.results, "2026-11-30T10:00:00Z"); const w = T.state.watch["197700001"]; return w.price === Math.round(24 * 117.5) && w.history.length === 1 && w.grade; })());
+t("remembered asking prices come only from first sightings of clean single-part ads", (() => { let st = null; const ads = []; for (let i = 0; i < 10; i++) ads.push(mk(197800000 + i, "RX 580 8GB", (40 + i) + " €")); let T = E.trackSweep(st, run(ads).results, "2026-11-29T10:00:00Z"); const n1 = (T.state.memory["gpu:rx5808gb"] || {samples: []}).samples.length; T = E.trackSweep(T.state, run(ads).results, "2026-11-30T10:00:00Z"); return n1 === 10 && T.state.memory["gpu:rx5808gb"].samples.length === 10; })());
+t("market memory can lower a value but never raise it, and never beats a pinned value", (() => { const mem = {"gpu:rx5808gb": {eur: 20, n: 20}}, hi = {"gpu:rx5808gb": {eur: 90, n: 20}}; const base = run([mk(1, "RX 580 8GB", "20 €")]).results[0]; const lo = E.analyze([mk(1, "RX 580 8GB", "20 €")], Object.assign({}, O, {memory: mem})).results[0]; const up = E.analyze([mk(1, "RX 580 8GB", "20 €")], Object.assign({}, O, {memory: hi})).results[0]; const pin = E.analyze([mk(1, "RX 580 8GB", "20 €")], Object.assign({}, O, {memory: mem, userPrices: {"gpu:rx5808gb": 50}})).results[0]; return lo.marketRsd < base.marketRsd && /MEMORY/.test(lo.valueBasis) && up.marketRsd === base.marketRsd && pin.valueBasis === "USER" && pin.marketRsd === Math.round(50 * 117.5); })());
+t("expected profit is value x resale % less asking less the per-deal cost", (() => { const r = {marketRsd: 10000, priceRsd: 6000}; return E.profitOf(r, {resalePct: 90, costRsd: 500}) === 2500 && E.profitOf({marketRsd: null, priceRsd: 1}, {}) === null; })());
+t("filters: JUNK hidden, minimum grade and maximum price apply", (() => { const f = (g, p, s) => E.passesFilters({grade: g, priceRsd: p}, s); return !f("JUNK", 100, {hideJunk: true}) && f("JUNK", 100, {hideJunk: false}) && f("A", 100, {minGrade: "A"}) && !f("B", 100, {minGrade: "A"}) && f("S", 100, {minGrade: "A"}) && !f("UNRATED", 100, {minGrade: "B"}) && !f("A", 150 * 117.5, {maxEur: 100}) && f("A", 90 * 117.5, {maxEur: 100}); })());
+t("merging two devices keeps the newest edit of each record and both sets of new records", (() => { const a = E.emptyHunt(), b = E.emptyHunt(); a.hunts.h1 = {id: "h1", name: "GPUs old", u: 1}; b.hunts.h1 = {id: "h1", name: "GPUs new", u: 5}; a.hunts.h2 = {id: "h2", name: "only A", u: 2}; b.watch.w1 = {id: "w1", u: 3}; b.hunts.h3 = {id: "h3", removed: true, u: 9}; a.prices.k = {v: 10, u: 1}; b.prices.k = {v: 12, u: 4}; const m = E.mergeHunt(a, b); return m.hunts.h1.name === "GPUs new" && m.hunts.h2 && m.watch.w1 && m.hunts.h3.removed && m.prices.k.v === 12; })());
+t("newest-first URL keeps the search and sorts by posting date", (() => { const u = E.newestFirstUrl("https://www.kupujemprodajem.com/kompjuteri-desktop/graficke-kartice/pretraga?categoryId=10&priceTo=180&order=price%20desc&page=4"); return /order=posted%20desc/.test(u) && !/page=/.test(u) && /priceTo=180/.test(u); })());
+t("a captured page matches its saved search regardless of page and sort", E.searchKey("https://www.kupujemprodajem.com/x/pretraga?b=2&a=1&page=3&order=price%20desc") === E.searchKey("https://www.kupujemprodajem.com/x/pretraga?a=1&b=2&order=posted%20desc"));
 
 const failed = out.filter(r => !r[1]);
 out.forEach(r => console.log((r[1] ? "PASS " : "FAIL ") + r[0]));
