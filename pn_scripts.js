@@ -72,6 +72,7 @@ window.__PN_SCRIPTS = [
   "command_workspace_v1.js?v=command-workspace-v1-20261128",
   "war_chest_workspace_v1.js?v=war-chest-select-v1-20261129",
   "road_to_workspace_v1.js?v=road-to-workspace-v1-20261129",
+  "my_rig_workspace_v1.js?v=my-rig-workspace-v1-20261129",
   "scroll_preserve_extension.js?v=scroll-preserve-v1-20261003",
   "audit_integrity_extension.js?v=audit-correctness-v1",
   "cloud_sync_extension.js?v=one-authoritative-database-20261104",
