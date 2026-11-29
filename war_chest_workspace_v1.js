@@ -20,6 +20,54 @@
   const TOP = '.topbar:has(+ .content.pn-treasury[data-bw-wc])';
   const SANS = "'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif";
 
+  // One clean line-icon family for the tributes that have no brand logo of their own.
+  // Matched by the tribute's name; brand logos (SBB, Suno, Spotify, Netflix, GPT) stay untouched.
+  const ICO_SHAPES = {
+    home: '<path d="M4 11.5 12 5l8 6.5M6.5 10v9.5h11V10M10 19.5v-5h4v5"/>',
+    bolt: '<path d="M13 3 5.5 13.5H12L11 21l7.5-10.5H12Z"/>',
+    drop: '<path d="M12 3.5s6 6.2 6 10.3a6 6 0 0 1-12 0C6 9.7 12 3.5 12 3.5Z"/>',
+    flame: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 .3 1.2 1 2 2 2 0-3-1-5 1-8Z"/>',
+    wifi: '<path d="M4 9.5a11 11 0 0 1 16 0M7 13a6.5 6.5 0 0 1 10 0M10 16.4a2.6 2.6 0 0 1 4 0M12 19.4h.01"/>',
+    phone: '<rect x="7.5" y="3" width="9" height="18" rx="2.2"/><path d="M10.8 18h2.4"/>',
+    food: '<path d="M6.5 3v6.5a2.5 2.5 0 0 0 5 0V3M9 3v18M16 21V3c2.5 1.5 3.5 4 3.5 7H16"/>',
+    shield: '<path d="M12 3.5 5 6v5.5c0 4.2 3 7.2 7 9 4-1.8 7-4.8 7-9V6Z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
+    car: '<path d="M5 16.5v-4l1.6-4.5h10.8L19 12.5v4M5 16.5h14M5 16.5v2M19 16.5v2M5.5 12.5h13M8.5 15h.01M15.5 15h.01"/>',
+    gym: '<path d="M3.5 9.5v5M6.5 7.5v9M17.5 7.5v9M20.5 9.5v5M6.5 12h11"/>',
+    card: '<rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="M3.5 10.5h17M7 15h3"/>',
+    heart: '<path d="M12 20s-7.5-4.5-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10c0 5.5-7.5 10-7.5 10Z"/>',
+    book: '<path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3Z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',
+    pickle: '<g transform="rotate(-35 12 12)"><rect x="2" y="7.6" width="20" height="8.8" rx="4.4"/><path d="M7.6 10.7h.01M12 13.3h.01M16.4 10.7h.01"/></g>',
+    receipt: '<path d="M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3Z"/><path d="M9 8.5h6M9 12h6"/>'
+  };
+  // Order matters: the first match wins. "Phone bill" must reach the phone before any generic "bill".
+  const ICO_MATCH = [
+    ["pickle", /pickle/i],
+    ["phone", /phone|mobile|cell|\bsim\b/i],
+    ["wifi", /internet|wi-?fi|broadband|\bisp\b/i],
+    ["bolt", /utilit|electric|power|energy|bills?\b/i],
+    ["home", /rent|house|housing|mortgage|apartment|landlord/i],
+    ["drop", /water/i],
+    ["flame", /\bgas\b|heating|heat\b/i],
+    ["food", /food|grocer|meal|restaurant|market|lunch|dinner/i],
+    ["shield", /insur/i],
+    ["car", /transport|\bcar\b|fuel|petrol|\bbus\b|taxi|transit|parking/i],
+    ["gym", /gym|fitness|sport/i],
+    ["card", /loan|credit|debt|card|bank|tax/i],
+    ["heart", /health|medic|pharm|doctor|dent/i],
+    ["book", /school|course|tuition|book|study/i]
+  ];
+  const ICO_BRANDS = /^(sbb|suno|spotify|netflix|gpt|chatgpt|openai)\b/i;
+  const icoKey = name => {
+    const n = String(name || "").trim();
+    if (!n || ICO_BRANDS.test(n)) return "";
+    const hit = ICO_MATCH.find(m => m[1].test(n));
+    return hit ? hit[0] : "receipt";
+  };
+  const icoUrl = shape => "url(\"data:image/svg+xml," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + shape + "</svg>") + "\")";
+  const ICO_CSS = Object.keys(ICO_SHAPES).map(k =>
+    `${W} .pn-tribute-row[data-ws-ico="${k}"]:not([data-official-brand="1"]) .pn-tribute-mark::before{-webkit-mask-image:${icoUrl(ICO_SHAPES[k])};mask-image:${icoUrl(ICO_SHAPES[k])}}`).join("\n    ");
+
   const style = document.createElement("style");
   style.id = "pn-war-chest-workspace-v1";
   style.textContent = `
@@ -214,6 +262,7 @@
     ${W} .pn-tribute-accent,${W} .pn-tribute-execution{display:none!important}
     ${W} .pn-tribute-mark{position:relative;display:flex!important;align-items:center;justify-content:center;width:40px!important;height:40px!important;min-width:0;padding:0!important;border:1px solid var(--ws-line)!important;border-radius:8px!important;background:rgba(255,255,255,.04)!important;box-shadow:none!important;overflow:hidden;filter:none!important}
     ${W} .pn-tribute-mark svg{max-width:22px;max-height:22px}
+    ${W} .pn-tribute-row .pn-tribute-mark{min-width:0!important;min-height:0!important}
     ${W} .pn-tribute-body{min-width:0;margin:0!important;padding:0!important}
     ${W} .pn-tribute-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 14px/1.3 ${SANS}!important;color:var(--ws-text)!important}
     ${W} .pn-tribute-meta{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;margin:2px 0 0!important;font:400 12.5px/1.3 ${SANS}!important;color:var(--ws-mute)!important}
@@ -406,6 +455,31 @@
     ${W} .ws-chev{display:inline-block;width:7px;height:7px;border-right:2px solid var(--ws-mute);border-bottom:2px solid var(--ws-mute);transform:rotate(-45deg);transition:transform .18s ease}
     ${W} .ws-paid-fold[open]>summary .ws-chev{transform:rotate(45deg)}
     ${W} .ws-paid-fold .pn-tribute-list{padding-bottom:6px!important}
+
+    /* Tribute icons without a brand logo: one soft line-icon family drawn as a mask. */
+    ${W} .pn-tribute-row[data-ws-ico]:not([data-official-brand="1"]) .pn-tribute-mark>*{display:none!important}
+    ${W} .pn-tribute-row[data-ws-ico]:not([data-official-brand="1"]) .pn-tribute-mark::before{content:""!important;display:block!important;width:22px;height:22px;background:var(--ws-dim);
+      -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;-webkit-mask-size:contain;mask-size:contain}
+    ${W} .pn-tribute-row.is-priority[data-ws-ico]:not([data-official-brand="1"]) .pn-tribute-mark::before{background:#ff8585}
+    ${W} .pn-tribute-row.is-paid[data-ws-ico]:not([data-official-brand="1"]) .pn-tribute-mark::before{background:var(--ws-ok)}
+    ${ICO_CSS}
+
+    /* Paid this month: one tight line per tribute. */
+    ${W} .ws-paid-fold .pn-tribute-row{grid-template-columns:28px minmax(0,1fr) auto auto!important;gap:12px!important;padding:6px 4px!important}
+    ${W} .ws-paid-fold .pn-tribute-row.is-paid{opacity:1}
+    ${W} .ws-paid-fold .pn-tribute-mark{width:28px!important;height:28px!important;border-radius:7px!important}
+    ${W} .ws-paid-fold .pn-tribute-row[data-ws-ico]:not([data-official-brand="1"]) .pn-tribute-mark::before{width:16px;height:16px}
+    ${W} .ws-paid-fold .pn-tribute-mark svg{max-width:16px;max-height:16px}
+    ${W} .ws-paid-fold .pn-tribute-mark img{max-width:18px!important;max-height:18px!important;width:auto!important;height:auto!important}
+    ${W} .ws-paid-fold .pn-tribute-body{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap}
+    ${W} .ws-paid-fold .pn-tribute-name{font-size:13.5px!important}
+    ${W} .ws-paid-fold .pn-tribute-meta{margin:0!important;font-size:12px!important}
+    ${W} .ws-paid-fold .pn-tribute-state,${W} .ws-paid-fold .pn-tribute-paid{display:none!important}
+    ${W} .ws-paid-fold .pn-tribute-money{min-width:0;flex-direction:row;align-items:baseline;gap:8px}
+    ${W} .ws-paid-fold .pn-tribute-money strong{font-size:13.5px!important}
+    ${W} .ws-paid-fold .pn-tribute-money small{font-size:11.5px!important}
+    ${W} .ws-paid-fold .pn-tribute-actions{min-width:64px}
+    ${W} .ws-paid-fold .pn-tribute-undo{min-height:26px;padding:0 10px!important;font-size:12px!important}
     ${W} .pn-treasury-edit-section{scroll-margin-top:72px}
     ${W} .pn-wc-movement-grid .is-spoils.is-zero>strong{font-size:17px!important}
     @media (min-width:1281px){
@@ -444,6 +518,11 @@
       ${W} .pn-tribute-money{grid-column:2;align-items:flex-start}
       ${W} .pn-tribute-actions{grid-column:1/-1;justify-content:stretch}
       ${W} .pn-tribute-pay,${W} .pn-tribute-paid{width:100%}
+      ${W} .ws-paid-fold .pn-tribute-row{grid-template-columns:28px minmax(0,1fr) auto auto!important;gap:0 10px!important}
+      ${W} .ws-paid-fold .pn-tribute-body{flex-direction:column;align-items:flex-start;gap:0}
+      ${W} .ws-paid-fold .pn-tribute-money{grid-column:auto;align-items:flex-end;flex-direction:column;gap:0}
+      ${W} .ws-paid-fold .pn-tribute-money small{display:none}
+      ${W} .ws-paid-fold .pn-tribute-actions{grid-column:auto;grid-row:auto!important;min-width:54px;justify-content:flex-end}
       ${W} .pn-wc-allocation-cards{grid-template-columns:minmax(0,1fr)}
       ${W} .pn-wc-chronicle-entry{grid-template-columns:minmax(0,1fr) auto}
       ${W} .pn-wc-chronicle-entry em{justify-self:start}
@@ -562,6 +641,11 @@
       const actions = r.querySelector(".pn-tribute-actions");
       const meta = r.querySelector(".pn-tribute-meta");
       const manual = meta && /recount/i.test(meta.textContent);
+      // The fold already says "Paid": keep only the date and source, and drop the repeated recount note.
+      if (meta && manual) { r.setAttribute("title", "Marked paid by recount"); meta.remove(); }
+      else if (meta && meta.firstChild && meta.firstChild.nodeType === 3) {
+        meta.firstChild.nodeValue = meta.firstChild.nodeValue.replace(/^\s*paid\s*/i, "");
+      }
       if (actions && !manual && !actions.querySelector("[data-tribute-undo]")) {
         const b = document.createElement("button");
         b.type = "button";
@@ -594,6 +678,11 @@
     if (!root) return html;
     root.setAttribute("data-bw-wc", "1");
     restructureQuestline(root);
+    root.querySelectorAll(".pn-tribute-row").forEach(r => {
+      const nm = r.querySelector(".pn-tribute-name");
+      const k = icoKey(nm && nm.textContent);
+      if (k) r.setAttribute("data-ws-ico", k);
+    });
     root.querySelectorAll(".pn-wc-chronicle-date").forEach(el => {
       el.childNodes.forEach(n => { if (n.nodeType === 3) n.nodeValue = n.nodeValue.replace(/_/g, " "); });
     });
