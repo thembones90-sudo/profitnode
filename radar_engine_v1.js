@@ -29,20 +29,20 @@
     "RTX 5060 8GB":320,"RTX 5060 Ti 16GB":450,"RTX 5070 12GB":520,"RTX 5070 Ti 16GB":700,
     "RX 550 2GB":14,"RX 560 4GB":20,"RX 570 4GB":24,"RX 570 8GB":28,"RX 580 4GB":28,"RX 580 8GB":32,"RX 590 8GB":75,"RX Vega 56 8GB":85,"RX Vega 64 8GB":105,"Radeon VII 16GB":190,
     "RX 5500 XT 4GB":60,"RX 5500 XT 8GB":75,"RX 5600 XT 6GB":105,"RX 5700 8GB":130,"RX 5700 XT 8GB":155,
-    "RX 6400 4GB":70,"RX 6500 XT 4GB":85,"RX 6500 XT 8GB":100,"RX 6600 8GB":170,"RX 6600 XT 8GB":200,"RX 6650 XT 8GB":210,"RX 6700 10GB":210,"RX 6700 XT 12GB":250,"RX 6750 XT 12GB":280,
+    "RX 6400 4GB":70,"RX 6500 XT 4GB":85,"RX 6500 XT 8GB":100,"RX 6600 8GB":170,"RX 6600 XT 8GB":200,"RX 6650 XT 8GB":210,"RX 6700 10GB":210,"RX 6700 XT 12GB":250,"RX 6750 GRE 10GB":245,"RX 6750 GRE 12GB":260,"RX 6750 XT 12GB":280,
     "RX 6800 16GB":320,"RX 6800 XT 16GB":380,"RX 6900 XT 16GB":440,"RX 6950 XT 16GB":480,
     "RX 7600 8GB":240,"RX 7600 XT 16GB":290,"RX 7700 XT 12GB":350,"RX 7800 XT 16GB":430,"RX 7900 GRE 16GB":500,"RX 7900 XT 20GB":620,"RX 7900 XTX 24GB":780,
     "Arc A380 6GB":70,"Arc A580 8GB":120,"Arc A750 8GB":150,"Arc A770 8GB":170,"Arc A770 16GB":190,"Arc B570 10GB":200,"Arc B580 12GB":240
   };
   const SEED_CPU = {
-    "Ryzen 3 1200":25,"Ryzen 5 1600":35,"Ryzen 5 2600":45,"Ryzen 5 3600":75,"Ryzen 5 3600X":85,"Ryzen 5 5500":90,"Ryzen 5 5600":110,"Ryzen 5 5600X":125,"Ryzen 5 5600G":95,"Ryzen 7 5700G":130,"Ryzen 7 5700X":150,"Ryzen 7 5800X":170,"Ryzen 7 5800X3D":280,
+    "Ryzen 3 1200":25,"Ryzen 5 1600":35,"Ryzen 5 2600":45,"Ryzen 5 3600":75,"Ryzen 5 3600X":85,"Ryzen 5 5500":90,"Ryzen 5 5600":110,"Ryzen 5 5600X":125,"Ryzen 5 5600G":95,"Ryzen 5 5600GT":105,"Ryzen 5 2600X":52,"Ryzen 7 5700G":130,"Ryzen 7 5700X":150,"Ryzen 7 5800X":170,"Ryzen 7 5800X3D":280,
     "Ryzen 9 5900X":230,"Ryzen 9 5950X":300,"Ryzen 7 3700X":110,"Ryzen 7 3800X":120,"Ryzen 9 3900X":160,"Ryzen 5 7600":190,"Ryzen 7 7700":230,"Ryzen 7 7800X3D":380,"Ryzen 7 9800X3D":450,
     "Core i3-6100":18,"Core i3-8100":40,"Core i3-9100F":45,"Core i5-6500":25,"Core i5-7500":28,"Core i5-8400":55,"Core i5-8500":60,"Core i5-9400F":70,"Core i5-9600K":85,"Core i5-10400F":85,"Core i5-11400F":100,"Core i5-12400F":130,
     "Core i7-6700":40,"Core i7-7700":50,"Core i7-8700":85,"Core i7-8700K":95,"Core i7-9700":110,"Core i7-10700":150,"Core i9-9900K":150,"Core i7-12700":210
   };
   const MOBO_CHIPSET_EUR = {a320:25,a520:40,b350:30,b450:45,b550:75,x370:40,x470:60,x570:110,a620:70,b650:130,b840:90,b850:160,x670:210,x870:250,h61:12,h81:15,h110:22,b150:28,h170:35,z170:55,b250:35,z270:65,h310:28,b360:38,b365:40,h370:45,z370:60,z390:90,h410:35,b460:55,z490:100,h510:45,b560:70,z590:100,h610:55,b660:90,z690:120,b760:100,z790:170};
   const PSU_EUR = [[300,10],[400,15],[450,18],[500,22],[550,28],[600,32],[650,38],[700,45],[750,55],[850,70],[1000,100],[1200,140]];
-  const RAM_EUR_PER_GB = {3:1.8,4:2.5,5:5};
+  
 
   const KEYWORDS = {
     defect: ["neispravn","ne radi","nije ispravn","pokvaren","kvar ","kvarom","za delove","donor","delovi","za deo","artefakt","ne pali","mrtv","bez slike","za popravku","za popravak","defekt","poluispravn","polu ispravn","ostecen","greska","ne prepoznaje","nema slike","lose","crni ekran","sa greskom","burned","spaljen","izgoreo","dead"],
@@ -83,6 +83,105 @@
     return " "+t+" ";
   }
   function hasAny(text,list){for(let i=0;i<list.length;i++)if(text.indexOf(list[i])>=0)return list[i];return null}
+  function uniq(a){const s={},o=[];a.forEach(x=>{if(!s[x]){s[x]=1;o.push(x)}});return o}
+
+  /* ---------- condition language (SKYNET brief 08, 09, 12) ----------
+     Cues are read in context: a negation or a hedge just before the cue changes its meaning, so
+     "nije popravljana" is not a repair, "nema artefakata" is not artifacting, and "ako ne radi vracam" is not a defect.
+     A denial is kept as a seller claim, never as verified fact. */
+  const NEG_WORDS={nije:1,nisu:1,nema:1,nemam:1,bez:1,nikad:1,nikada:1,nikako:1,ni:1,niti:1,nisam:1,nista:1,nece:1};
+  const HEDGE_WORDS={ako:1,ukoliko:1,mozda:1,eventualno:1};
+  const COND={
+    defect:["neispravn","ne radi","nije ispravn","pokvaren","kvar","za delove","za deo","donor","delovi","artefakt","ne pali","ne dize","mrtv","bez slike","nema slike","ne daje sliku","ne daje signal","nema signala","ne prolazi test","za popravku","za popravak","defekt","poluispravn","polu ispravn","ostecen","greska","sa greskom","ne prepoznaje","crni ekran","burned","spaljen","izgoreo","izgorela","pregorel","pregoreo","pocrnel","kratak spoj","dead","lose"],
+    untested:["nije testiran","netestiran","nisam testirao","nisam testirala","ne znam da li radi","kako je tako je","nemam mogucnost testiranja","nemam kako da testiram","nemam kako da proverim","ne mogu da testiram","bez testiranja","bez testa","nije proveren","neproveren"],
+    repaired:["reball","reflow","fenovan","peceno","pecena","u rerni","zamenjen cip","zamenjena memorija","popravljan","servisirana ploca","lemljen"],
+    mining:["mining","rudaren","rudarila","rudario","rudarsk","miner"],
+    claims:["potpuno ispravn","ispravn","kao nova","kao nov","nije otvaran","malo koriscen","testiran","ocuvan","radi savrseno","radi odlicno","radi bez problema"],
+    sold:["prodato","prodata","rezervisan","vise nije dostupn","zauzeto"],
+    stock:["slika sa interneta","slike sa interneta","slika sa neta","slike sa neta","sliku sa neta","ilustracija","ilustrativn","stock slika","reklamna slika","slika nije moja","fotografija sa neta"]
+  };
+  const EVIDENCE=[
+    ["stress test",/\b(furmark|stress ?test|occt|3d ?mark|unigine|heaven|benchmark|memtest|gpu ?z)\b/],
+    ["temperatures",/\b(temperatur\w*|hotspot|hot spot)\b/],
+    ["warranty",/\bgarancij\w*/],
+    ["receipt",/\b(racun|fiskaln\w*|dokaz o kupovini)\b/],
+    ["test in person",/\b(testiranj\w* (?:na licu mesta|uz prisustvo|pre kupovine|je moguce|moguce)|mozete (?:da )?(?:testirate|proverite)|moze testiranje|dolazak i testiranje)\b/]
+  ];
+  function condText(s){return " "+fold(s).replace(/[|\\*()\[\]{}"'`~<>=_+&\/]+/g," ").replace(/\s+/g," ").trim()+" "}
+  function condNeg(t,i){
+    let pre=t.slice(Math.max(0,i-48),i);
+    const br=Math.max(pre.lastIndexOf("."),pre.lastIndexOf(","),pre.lastIndexOf(";"),pre.lastIndexOf(":"),pre.lastIndexOf("!"),pre.lastIndexOf("?"));
+    if(br>=0)pre=pre.slice(br+1);
+    ["ali","samo","ipak","medjutim"].forEach(w=>{const k=pre.lastIndexOf(" "+w+" ");if(k>=0)pre=pre.slice(k+w.length+1)});
+    const toks=pre.trim().split(/\s+/).filter(Boolean).slice(-3);
+    for(let k=toks.length-1;k>=0;k--){if(NEG_WORDS[toks[k]])return "neg";if(HEDGE_WORDS[toks[k]])return "hedge"}
+    return null;
+  }
+  function condScan(t,cues){
+    const hits=[],denied=[];
+    cues.forEach(c=>{
+      let i=t.indexOf(c);
+      while(i>=0){
+        if(i===0||/[\s.,;:!?(\-]/.test(t.charAt(i-1))){const n=condNeg(t,i);if(n==="neg")denied.push(c);else if(!n)hits.push(c)}
+        i=t.indexOf(c,i+1);
+      }
+    });
+    return {hits:uniq(hits),denied:uniq(denied)};
+  }
+  function interpretCondition(text){
+    const t=condText(text);
+    const d=condScan(t,COND.defect),u=condScan(t,COND.untested),r=condScan(t,COND.repaired),m=condScan(t,COND.mining),c=condScan(t,COND.claims);
+    const evidence=[];
+    EVIDENCE.forEach(([label,re])=>{const rg=new RegExp(re.source,"g");let x;while((x=rg.exec(t))){if(condNeg(t,x.index)!=="neg"){evidence.push(label);break}}});
+    const claims=c.hits.slice();
+    if(r.denied.length)claims.push("not repaired");
+    if(m.denied.length)claims.push("not used for mining");
+    if(d.denied.length&&!d.hits.length)claims.push("no fault");
+    return {defect:d.hits,untested:u.hits,repaired:r.hits,mining:m.hits,miningDenied:m.denied.length>0,repairDenied:r.denied.length>0,claims:uniq(claims),evidence:uniq(evidence),
+      sold:condScan(t,COND.sold).hits.length>0,stock:condScan(t,COND.stock).hits.length>0};
+  }
+
+  /* ---------- dated manual references (SKYNET brief 02) ----------
+     Priority of evidence: realized sales, then manual valuations, then acquisitions, then comparable ads, then estimates.
+     A pinned price beats these; sweep and memory never move them. They are dated observations, not permanent prices. */
+  const REF_STALE_DAYS=150;
+  const MANUAL_REFS={
+    "gpu:rx4704gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
+    "gpu:rx4708gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
+    "gpu:rx4804gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
+    "gpu:rx4808gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
+    "gpu:rx5804gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
+    "gpu:rx5808gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
+    "mobo:asrockb450mpro4r20":{rsd:5000,asOf:"2026-11",kind:"SOLD",note:"sold for 5.000 din after costing 5.700 din"}
+  };
+  const REF_DDR4_16GB_EUR=85,REF_DDR4_ASOF="2026-11";
+  function refAgeDays(asOf,now){
+    const m=String(asOf||"").match(/^(\d{4})-(\d{2})/);if(!m)return null;
+    const t=Date.UTC(Number(m[1]),Number(m[2])-1,15),n=now?Date.parse(now):Date.now();
+    return isFinite(n)?Math.round((n-t)/86400000):null;
+  }
+
+  /* ---------- our hunting platforms (SKYNET brief 03) ---------- */
+  const PREFERRED_GPU_RE=[/^RX 5700 XT\b/i,/^RX 6600 8GB/i,/^RX 6650 XT\b/i,/^RX 6700 10GB/i,/^RX 6700 XT\b/i,/^GTX 1080 Ti\b/i,/^RTX 2060\b/i,/^RTX 2070\b/i,/^RTX 3060 12GB/i];
+  const PREFERRED_CPU_RE=[/^Ryzen 5 (2600|2600X|3600|5500|5600|5600X)$/i,/^Core i[3579]-1(2|3)\d{3}[A-Z]{0,2}$/i];
+  const PREFERRED_CHIPSETS={b450:1,b550:1,h610:1,b660:1,h670:1,b760:1,z690:1,z790:1};
+  const LGA1700_CHIPSETS={h610:1,b660:1,h670:1,b760:1,z690:1,z790:1};
+  /* Liquidity (brief 16): hardware that is slow to resell however good it is on paper. */
+  const LOW_LIQUIDITY_GPU=[[/\bvega\b|radeon vii/i,"hot, power-hungry and a narrow buyer pool"],[/\bR9\b|\bfury\b|\bgtx (590|690)\b|\btitan\b/i,"old, very power-hungry cards"],[/\b3090 ti\b/i,"extreme power draw limits who can use it"]];
+  const NICHE_FORM_RE=/\b(low ?profile|half ?height|mini ?itx|blower|single ?fan|1 ?fan|slim)\b/;
+  const PREMIUM_COOLER_RE=/\b(gaming oc|aorus (?:elite|master|xtreme)|nitro ?\+?|toxic|rog strix|strix|suprim|gaming (?:x|z) trio|gaming x\b|red devil|taichi|merc ?3\d\d)\b/;
+  const BASIC_COOLER_RE=/\b(blower|turbo|reference|single ?fan)\b/;
+  const CITIES=[["novi sad","Novi Sad",1],["petrovaradin","Petrovaradin",1],["sremska kamenica","Sremska Kamenica",1],["futog","Futog",1],["veternik","Veternik",1],["temerin","Temerin",1],["beocin","Beocin",1],
+    ["beograd","Beograd",0],["zemun","Beograd",0],["novi beograd","Beograd",0],["nis","Nis",0],["kragujevac","Kragujevac",0],["subotica","Subotica",0],["pancevo","Pancevo",0],["zrenjanin","Zrenjanin",0],["sombor","Sombor",0],["svilajnac","Svilajnac",0],["cacak","Cacak",0],["kraljevo","Kraljevo",0],["leskovac","Leskovac",0],["valjevo","Valjevo",0],["smederevo","Smederevo",0],["sabac","Sabac",0],["krusevac","Krusevac",0],["uzice","Uzice",0],["vranje","Vranje",0],["sremska mitrovica","Sremska Mitrovica",0],["kikinda","Kikinda",0],["vrsac","Vrsac",0],["jagodina","Jagodina",0],["pozarevac","Pozarevac",0],["pirot","Pirot",0],["loznica","Loznica",0],["zajecar","Zajecar",0],["indjija","Indjija",0],["ruma","Ruma",0],["backa palanka","Backa Palanka",0],["vrbas","Vrbas",0],["kula","Kula",0],["becej","Becej",0],["senta","Senta",0]];
+  function cityOf(loc){
+    const f=" "+fold(loc||"").replace(/[^a-z ]+/g," ").replace(/\s+/g," ")+" ";
+    let best=null;
+    CITIES.forEach(c=>{if(f.indexOf(" "+c[0]+" ")>=0&&(!best||c[0].length>best[0].length))best=c});
+    return best?{name:best[1],local:!!best[2]}:null;
+  }
+  const POSTAGE_RSD={GPU:700,CPU:400,MOBO:700,RAM:400,STORAGE:400,PSU:700,BUNDLE:900,FULL_PC:2500};
+  /* Parts needed to finish a half build, at market (brief 07). */
+  const COMPLETION_EUR={cooler:10,storage:12,psu:20,case:15};
   function esc(s){return String(s==null?"":s).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}
   function decodeEntities(s){
     return String(s||"").replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">").replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/&euro;/gi,"€")
@@ -305,7 +404,7 @@
   function buildIndex(cat){
     const key=(cat&&cat.gpus&&cat.gpus.length)+"/"+(cat&&cat.cpus&&cat.cpus.length)+"/"+(cat&&cat.boards&&cat.boards.length);
     if(cache.idx&&cache.key===key&&cache.cat===cat)return cache.idx;
-    const idx={gpuFam:{},gpuFamKeys:[],cpuByKey:{},cpuByNum:{},chip:{}};
+    const idx={gpuFam:{},gpuFamKeys:[],cpuByKey:{},cpuByNum:{},chip:{},boardsByChip:{}};
     ((cat&&cat.gpus)||[]).forEach(g=>{
       if(!g||!g.model)return;
       const fam=gpuFamilyOf(g.model);
@@ -326,6 +425,8 @@
       const k=fold(b.chipset).replace(/[^a-z0-9]/g,"");
       const e=idx.chip[k]=idx.chip[k]||{sum:0,n:0,names:[]};
       const o=Number(b.overall);if(isFinite(o)){e.sum+=o;e.n++}
+      const toks=modelTokens(b.model,b.brand);
+      if(toks.length)(idx.boardsByChip[k]=idx.boardsByChip[k]||[]).push({b,toks});
     });
     cache.key=key;cache.idx=idx;cache.cat=cat;
     return idx;
@@ -337,6 +438,8 @@
   }
   const EXCLUDED_GPU_RE=[/\bmobile\b/,/\blaptop\b/,/\bmax q\b/,/\bmaxq\b/,/\brtx a\d+/,/\bquadro\b/,/\btesla\b/,/\brtx pro\b/,/\barc pro\b/,/\bnotebook\b/,
     /\bnvs ?\d{3,4}/,/\bfirepro\b/,/\bradeon pro\b/,/\bradeon instinct\b/,/\bgrid k\d/,/\b(?:gtx|rtx|gt|mx) ?\d{3,4} ?m\b/,/\bmx ?(1[0-9]0|2[0-9]0|3[0-9]0)\b/,/\bt ?(?:400|600|1000|1200)\b/,/\b(?:quadro )?(?:p ?(?:400|600|620|1000|2000)|k ?2200|m ?(?:2000|4000))\b/];
+  /* Laptop-only GPUs: a desktop PC never carries these, so the whole ad stays excluded. */
+  const MOBILE_GPU_RE=[/\bmobile\b/,/\blaptop\b/,/\bmax q\b/,/\bmaxq\b/,/\bnotebook\b/,/\b(?:gtx|rtx|gt|mx) ?\d{3,4} ?m\b/,/\bmx ?(1[0-9]0|2[0-9]0|3[0-9]0)\b/];
   /* Cards with no display output or built for compute only: never a desktop gaming card. */
   const MINING_ONLY_RE=[/\bcmp ?\d+ ?hx\b/,/\bp10[2468]\b/,/\bp10[2468] ?100\b/,/\bmi ?(25|50|60|100)\b/];
   /* Titles that sell the board for parts, not the working card. */
@@ -425,6 +528,8 @@
   function findCpu(t1,t2,cat,hintCat,fullText){
     const idx=buildIndex(cat);
     let m=t1.match(/\b(?:ryzen|r)\s?([3579])\s?(pro\s?)?(\d{4}[a-z0-9]{0,4})\b/);
+    /* "ryzen 5600x": the tier digit is implied by the model number (x4xx-x6xx = Ryzen 5, x7xx-x8xx = 7, x9xx = 9, x1xx-x3xx = 3) */
+    if(!m){const g=t1.match(/\bryzen\s?(\d{4}[a-z0-9]{0,3})\b/);if(g){const d=Number(g[1].charAt(1));m=[g[0],String(d<=3?3:d<=6?5:d<=8?7:9),undefined,g[1]];m.index=g.index}}
     let entry=null,approx=false,rawName="";
     if(m){
       const k1="ryzen"+m[1]+(m[2]?"pro":"")+m[3],k2="ryzen"+m[1]+m[3];
@@ -465,14 +570,48 @@
     return null;
   }
 
-  function findMobo(t1,cat){
+  /* Board models are matched exactly against the motherboard catalog (brief 04, 05): every word of the catalog model
+     must be in the ad, the longest match wins, and a bare chipset never invents a model or its specifications. */
+  function modelTokens(model,brand){
+    const b=fold(brand||"");
+    return fold(model).replace(/\./g,"").replace(/[^a-z0-9]+/g," ").trim().split(" ").filter(w=>w&&w!==b);
+  }
+  const OEM_BOARD_RE=/\b(dell|hp|hewlett|lenovo|fujitsu|acer|medion|packard|compaq|optiplex|prodesk|elitedesk|thinkcentre|vostro|inspiron|proliant|oem|proprietary|vlasnicka)\b/;
+  function findMobo(t1,cat,d1){
     const idx=buildIndex(cat);
-    const m=t1.match(/\b(a320|a520|a620|b350|b450|b550|b650|b840|b850|x370|x470|x570|x670|x870|h61|h81|h110|h170|h310|h370|h410|h510|h610|b150|b250|b360|b365|b460|b560|b660|b760|z170|z270|z370|z390|z490|z590|z690|z790)([a-z]{0,2})?\b/);
+    const m=t1.match(/\b(a320|a520|a620|b350|b450|b550|b650|b840|b850|x370|x470|x570|x670|x870|h61|h81|h110|h170|h310|h370|h410|h510|h610|b150|b250|b360|b365|b460|b560|b660|b760|z170|z270|z370|z390|z490|z590|z690|z790|h670)([a-z]{0,2})?\b/);
     if(!m)return null;
     const brand=(t1.match(/\b(asus|gigabyte|msi|asrock|biostar|colorful|nzxt|evga|supermicro)\b/)||[])[1]||"";
     const moboWord=/\b(maticna|maticne|ploca|plocu|mobo|motherboard|mainboard|socket|am4|am5|lga ?1151|lga ?1200|lga ?1700)\b/.test(t1);
-    const chip=m[1],e=idx.chip[chip],score=e&&e.n?Math.round(e.sum/e.n):null;
-    return {chipset:chip.toUpperCase(),score,brand,moboWord,pos:m.index,raw:(brand?brand.toUpperCase()+" ":"")+chip.toUpperCase()+(m[2]?m[2].toUpperCase():"")};
+    const chip=m[1],suf=m[2]||"",e=idx.chip[chip],score=e&&e.n?Math.round(e.sum/e.n):null;
+    /* catalog model */
+    const toksOf=s=>fold(s).replace(/\./g,"").replace(/[^a-z0-9]+/g," ").trim().split(" ").filter(Boolean);
+    let model=null,modelAmbiguous=false;
+    const tryText=[t1,t1+" "+(d1||"")];
+    for(let pass=0;pass<tryText.length&&!model;pass++){
+      const have={};toksOf(tryText[pass]).forEach(w=>have[w]=1);
+      const cands=(idx.boardsByChip[chip+suf]||[]).concat(suf?(idx.boardsByChip[chip]||[]):(idx.boardsByChip[chip]||[]));
+      let best=[],bestN=0;
+      cands.forEach(c=>{
+        if(!c.toks.every(w=>have[w]))return;
+        const extra=c.toks.filter(w=>w!==chip&&w!==chip+suf&&!/^[a-z]\d{3}[a-z]{0,2}$/.test(w));
+        if(!extra.length)return;
+        if(brand&&fold(c.b.brand)!==brand)return;
+        if(c.toks.length>bestN){bestN=c.toks.length;best=[c]}else if(c.toks.length===bestN&&best.indexOf(c)<0)best.push(c);
+      });
+      if(best.length){
+        best.sort((a,b)=>(Number(a.b.overall)||0)-(Number(b.b.overall)||0));
+        model=best[0].b;
+        const spread=best.length>1&&Math.abs((Number(best[best.length-1].b.overall)||0)-(Number(best[0].b.overall)||0))>=4;
+        if(spread)modelAmbiguous=true;
+      }
+    }
+    const oem=OEM_BOARD_RE.test(t1);
+    const raw=(brand?brand.toUpperCase()+" ":"")+chip.toUpperCase()+suf.toUpperCase();
+    const formStated=/\b(micro ?atx|matx|m ?atx)\b/.test(t1)?"Micro-ATX":/\bmini ?itx|\bitx\b/.test(t1)?"Mini-ITX":/\batx\b/.test(t1)?"ATX":"";
+    const lga1700=!!LGA1700_CHIPSETS[chip];
+    const ddrStated=(t1+" "+(d1||"")).match(/\bddr ?([45])\b|\bd([45])\b/);
+    return {chipset:chip.toUpperCase(),score:model?Number(model.overall):score,chipAvg:score,brand,moboWord,pos:m.index,raw,model,modelAmbiguous,oem,formStated,lga1700,ddrStated:ddrStated?Number(ddrStated[1]||ddrStated[2]):0};
   }
   function findRam(t1,t2){
     const ddr=(t1.match(/\bddr ?([345])\b/)||[])[1];
@@ -567,7 +706,11 @@
     const user=ctx.userPrices||{};
     const key=comp.key;
     if(key&&user[key]!=null&&isFinite(Number(user[key])))return {eur:Number(user[key]),basis:"USER",quality:1};
+    if(comp.chipKey&&user[comp.chipKey]!=null&&isFinite(Number(user[comp.chipKey])))return {eur:Number(user[comp.chipKey]),basis:"USER",quality:1};
+    const ref=key&&MANUAL_REFS[key];
+    if(ref)return {eur:ref.rsd/FX_EUR_RSD,basis:"REF",quality:1,ref:Object.assign({age:refAgeDays(ref.asOf,ctx.now)},ref)};
     const sg=seedIndex();
+    if(comp.donor)return {eur:comp.seedEur,basis:"DONOR",quality:0.5};
     if(comp.legacy&&comp.seedEur!=null)return {eur:comp.seedEur,basis:"SEED",quality:0.8};
     if(comp.cat==="CPU"&&!comp.entry&&comp.name){
       const k=seedKey(comp.name);
@@ -587,8 +730,18 @@
       if(v!=null)return {eur:Math.max(8,v),basis:"CURVE",quality:0.75};
     }
     if(comp.cat==="MOBO"){
-      const v=MOBO_CHIPSET_EUR[String(comp.chipset||"").toLowerCase()];
-      if(v!=null)return {eur:v,basis:"RULE",quality:0.7};
+      let v=MOBO_CHIPSET_EUR[String(comp.chipset||"").toLowerCase()];
+      if(v!=null){
+        let q=0.7;
+        /* a known model is priced by its own catalog rating against its chipset average, never as a generic chipset board */
+        if(comp.modelKnown&&comp.score!=null&&comp.chipAvg){v=v*Math.max(0.7,Math.min(1.6,Math.pow(comp.score/comp.chipAvg,1.2)));q=0.8}
+        if(comp.oem){v*=0.4;q=0.5}
+        return {eur:v,basis:"RULE",quality:q};
+      }
+    }
+    if(comp.cat==="RAM"&&comp.total&&comp.ddr===4){
+      const age=refAgeDays(REF_DDR4_ASOF,ctx.now);
+      return {eur:comp.total*(REF_DDR4_16GB_EUR/16),basis:"REF",quality:0.85,ref:{rsd:Math.round(REF_DDR4_16GB_EUR*FX_EUR_RSD),asOf:REF_DDR4_ASOF,kind:"MANUAL",age,note:"16GB DDR4 kit is about €85"}};
     }
     if(comp.cat==="RAM"&&comp.total){
       const per=RAM_EUR_PER_GB[comp.ddr]||RAM_EUR_PER_GB[4];
@@ -627,23 +780,37 @@
     if(hasAny(t1,KEYWORDS.laptop.map(w=>" "+w))&&!/\bza desktop\b/.test(t1)){out.category="LAPTOP";out.excluded="LAPTOP";return out}
     const exRules=((ctx.gpuRules&&ctx.gpuRules.excluded_variant_patterns)||[]).map(x=>{try{return new RegExp(String(x).replace(/\\b/g,"\\b"),"i")}catch(_e){return null}}).filter(Boolean);
     const rawT=fold(title);
-    if(EXCLUDED_GPU_RE.some(re=>re.test(t2))||exRules.some(re=>re.test(rawT))||/\b(quadro|tesla|rtx a\d{3,4}|max-?q|firepro|radeon pro)\b/.test(fold(desc).slice(0,160))&&/\b(grafi|gpu|kartic|vga)/.test(t1)&&!findGpuQuick(t2,cat)){out.category="LAPTOP";out.excluded="MOBILE_OR_PRO_GPU";return out}
-    if(MINING_ONLY_RE.some(re=>re.test(t2))){out.category="GPU";out.excluded="MINING_ONLY";return out}
+    const exGpu=EXCLUDED_GPU_RE.some(re=>re.test(t2))||exRules.some(re=>re.test(rawT))||/\b(quadro|tesla|rtx a\d{3,4}|max-?q|firepro|radeon pro)\b/.test(fold(desc).slice(0,160))&&/\b(grafi|gpu|kartic|vga)/.test(t1)&&!findGpuQuick(t2,cat);
+    const exMining=MINING_ONLY_RE.some(re=>re.test(t2));
+    /* A workstation or mining card is excluded from a premium flipping rig, but inside a PC or bundle the rest still has value:
+       the card gets a small donor value and the ad stays (brief 03). Laptop parts and plain card ads remain excluded. */
+    let donorGpu=null;
+    if(exGpu||exMining){
+      const mobile=MOBILE_GPU_RE.some(re=>re.test(t2));
+      const pcCtx=!mobile&&(findCpu(t1,t2,cat,hint,f1)||hasAny(" "+t1,KEYWORDS.pc.map(w=>w.charAt(0)===" "?w:" "+w)));
+      if(pcCtx){donorGpu={name:exMining?"Mining-only card (donor value)":"Workstation card (donor value)"};flags.push("EXCLUDED_PART")}
+      else if(exGpu){out.category="LAPTOP";out.excluded="MOBILE_OR_PRO_GPU";return out}
+      else{out.category="GPU";out.excluded="MINING_ONLY";return out}
+    }
     if(PARTS_ONLY_RE.some(re=>re.test(t1))&&(/\b(gpu|kartic|vga|geforce|radeon|rtx|gtx|rx|gt)\b/.test(t1)||findGpuQuick(t2,cat))){out.category="GPU";out.excluded="PARTS_ONLY";return out}
     if(hasAny(t1,KEYWORDS.service.map(w=>" "+w))&&!/\bkartica\b/.test(t1)&&!findGpuQuick(t2,cat)){out.category="SERVICE";out.excluded="SERVICE";return out}
 
-    const defectWord=(function(){
-      let s=f1;KEYWORDS.positive.forEach(p=>{s=s.split(" "+p).join(" ")});
-      return hasAny(s,KEYWORDS.defect);
-    })();
-    if(defectWord)flags.push("DEFECT");
-    if(hasAny(f1,KEYWORDS.mining.map(w=>" "+w)))flags.push("MINING");
+    const cond=interpretCondition(title+". "+desc);
+    out.cond=cond;
+    if(cond.defect.length)flags.push("DEFECT");
+    if(cond.mining.length)flags.push("MINING");
+    else if(cond.miningDenied)flags.push("MINING_DENIED");
     if(hasAny(f1,KEYWORDS.miningEdition.map(w=>" "+w))||/\bgpro ?x0[2-9]0\b|\bsapphire\b.*\bx0[2-9]0\b|\bx0[2-9]0\b.*\bsapphire\b/.test(f2))flags.push("MINING_EDITION");
     if(hasAny(f1,KEYWORDS.payFirst.map(w=>" "+w)))flags.push("PAY_FIRST");
     if(hasAny(f1,KEYWORDS.shipOnly.map(w=>" "+w)))flags.push("SHIP_ONLY");
-    if(hasAny(f1,KEYWORDS.untested.map(w=>" "+w)))flags.push("UNTESTED");
-    if(hasAny(f1,KEYWORDS.repaired.map(w=>" "+w)))flags.push("REPAIRED");
+    if(cond.untested.length)flags.push("UNTESTED");
+    if(cond.repaired.length)flags.push("REPAIRED");
     if(hasAny(f1,KEYWORDS.coolingIssue.map(w=>" "+w)))flags.push("COOLING_ISSUE");
+    if(cond.sold)flags.push("POSSIBLY_SOLD");
+    if(cond.stock)flags.push("STOCK_PHOTO");
+    if(cond.evidence.length)flags.push("EVIDENCE");
+    else if(cond.claims.length&&!cond.defect.length)flags.push("CLAIM_ONLY");
+    if(/\b(vec od|cene od|cena od)\b/.test(fold(title+" "+desc))||/(?:^|\s)od \d[\d.]*\s?(?:€|eur|din|rsd)/.test(fold(title)))flags.push("PRICE_FROM");
     {const q=t1.match(/(?:^|\s)([2-8]) ?x (?=[a-z])/)||t1.match(/\sx ?([2-8])\s/)||t1.match(/\b([2-8]) ?(?:kom|komada)\b/)||t1.match(/\b(dve|dva|tri|cetiri)\s+(?:kartic|graficn|graficke|rame|memorij)/);
      if(q){const w={dve:2,dva:2,tri:3,cetiri:4}[q[1]];out.qty=w||Number(q[1])}
      if(/\b(po komadu|po kom|po kartici|po jednoj|svaka|svaku|\/ ?kom|komad)\b/.test(f1)&&/\bpo (komadu|kom|kartici)\b|\bcena po\b|\bsvaka\b/.test(f1)){out.perUnit=true;out.qty=0}
@@ -652,14 +819,14 @@
     if(/\b(kutij\w*)\b/.test(t1)&&/^ ?(kutij\w*|prazna kutija|box)\b/.test(t1))out.accessoryBox=true;
 
     const cpu=findCpu(t1,t2,cat,hint,f1);
-    const gpu=findGpu(t2,cat,ctx.gpuRules,cpu?null:hint)||(hint==="GPU"&&!cpu?findGpu(n2(slugTitle(ad.url)),cat,ctx.gpuRules,hint):null);
-    const mobo=findMobo(t1,cat);
+    const gpu=donorGpu?null:(findGpu(t2,cat,ctx.gpuRules,cpu?null:hint)||(hint==="GPU"&&!cpu?findGpu(n2(slugTitle(ad.url)),cat,ctx.gpuRules,hint):null));
+    const mobo=findMobo(t1,cat,d1);
     {
       const segs=title.split(/\s*[\/|]\s*/).filter(x=>/\d{3,4}/.test(x)&&!/\b(ryzen|core|i[3579]|ssd|nvme|hdd|ddr\d?|gb|tb|mhz|w)\b/i.test(x.replace(/\b(rtx|gtx|rx) ?\d+ ?(gb|g)\b/ig,""))).length;
       if(segs>=3&&!cpu&&!hasAny(" "+t1,KEYWORDS.pc.map(w=>w.charAt(0)===" "?w:" "+w))&&(gpu||/\b(kartic|graficke|rtx|gtx|rx)\b/.test(t1))){out.category="DEALER_LIST";out.dealer=segs;flags.push("DEALER_LIST");out.components=[];return out}
     }
     if(gpu&&gpu.ambiguous){const g3=findGpu(f2,cat,ctx.gpuRules,null);if(g3&&g3.fam===gpu.fam&&!g3.ambiguous)Object.assign(gpu,g3)}
-    const legacy=(!gpu&&!cpu)?(findLegacyGpu(t2)||findLegacyGpu(t1)):null;
+    const legacy=(!gpu&&!cpu&&!donorGpu)?(findLegacyGpu(t2)||findLegacyGpu(t1)):null;
     const gpuMarker=/\b(gt|gtx|rtx|rx|gts|geforce|radeon|nvidia|vga|gddr ?[56]x?|gv ?n ?\d{3,4}|grafi\w*)\b/.test(t1);
     let ram=(gpu||legacy)?null:findRam(t1,t2);
     if(ram&&gpuMarker&&!hasAny(t1,KEYWORDS.ramWords.map(w=>" "+w+" ")))ram=null;
@@ -671,6 +838,7 @@
       const e=gpu.entry;
       comps.push({cat:"GPU",name:e.model,entry:e,score:Number(e.overall)||Number(e.pn_score)||Number(e.score)||0,tier:tierName(e,Number(e.overall)||Number(e.score)),key:"gpu:"+fold(e.model).replace(/[^a-z0-9]/g,""),ambiguous:gpu.ambiguous,alts:gpu.alts,pos:gpu.pos,multi:gpu.multiFamilies,vramMismatch:gpu.vramMismatch,vramClaimed:gpu.vramClaimed});
     }
+    if(donorGpu)comps.push({cat:"GPU",name:donorGpu.name,entry:null,donor:true,seedEur:10,score:3,tier:"POOR",key:null,pos:0});
     if(!gpu&&legacy)comps.push({cat:"GPU",name:legacy.name,entry:null,legacy:true,seedEur:legacy.eur,score:3,tier:"POOR",key:"gpu:legacy:"+fold(legacy.name).replace(/[^a-z0-9]/g,""),pos:legacy.pos});
     if(gpu&&gpu.multiFamilies&&gpu.multiFamilies.length&&/\+|&| i /.test(title.toLowerCase())){
       const halves=title.split(/\s*\+\s*|\s+&\s+|\s+i\s+/i).map(h=>findGpu(n2(h),cat,ctx.gpuRules,null)).filter(Boolean);
@@ -684,7 +852,16 @@
       if(cpu.entry){const e=cpu.entry;comps.push({cat:"CPU",name:e.model,entry:e,score:Number(e.overall)||0,tier:tierName(e,Number(e.overall),CPU_TIER_MAX),key:"cpu:"+seedKey(e.model),approx:cpu.approx,pos:cpu.pos})}
       else comps.push({cat:"CPU",name:cpu.rawName,entry:null,score:null,tier:null,unidentified:true,key:null,pos:cpu.pos});
     }
-    if(mobo&&(mobo.moboWord||mobo.brand||!gpu))comps.push({cat:"MOBO",name:mobo.raw+" board",chipset:mobo.chipset,score:mobo.score,tier:mobo.score!=null?tierOf(mobo.score,CPU_TIER_MAX):null,key:"mobo:"+mobo.chipset.toLowerCase(),pos:mobo.pos});
+    if(mobo&&(mobo.moboWord||mobo.brand||!gpu)){
+      const mm=mobo.model;
+      comps.push({cat:"MOBO",name:mm?(mm.brand+" "+mm.model):mobo.raw+" board",chipset:mobo.chipset,score:mobo.score,chipAvg:mobo.chipAvg,modelKnown:!!mm,oem:mobo.oem&&!mm,form:mm?mm.form_factor:mobo.formStated,vrm:mm?Number(mm.vrm_power):null,tier:mobo.score!=null?tierOf(mobo.score,CPU_TIER_MAX):null,key:mm?"mobo:"+fold(mm.brand+mm.model).replace(/[^a-z0-9]/g,""):"mobo:"+mobo.chipset.toLowerCase(),chipKey:"mobo:"+mobo.chipset.toLowerCase(),pos:mobo.pos});
+      if(!mm)flags.push("BOARD_MODEL_UNKNOWN");
+      if(mobo.modelAmbiguous)flags.push("BOARD_MODEL_UNCLEAR");
+      if(mobo.oem&&!mm)flags.push("OEM_BOARD");
+      if(mobo.lga1700&&!mobo.ddrStated)flags.push("LGA1700_DDR_VERIFY");
+      if(mobo.lga1700&&mobo.ddrStated===5)flags.push("DDR5_PLATFORM");
+      if(/\b(m ?\.?2|m2)\b/.test(f1)&&/\bsata\b/.test(f1)&&!/\bnvme\b/.test(f1))flags.push("M2_SATA_ONLY");
+    }
     if(ram&&ram.total&&(ram.ddr||!gpu&&!cpu))comps.push(ramComponent(ram));
     if(sto&&sto.gb&&(!gpu||sto.gb))comps.push({cat:"STORAGE",name:sto.type+" "+(sto.gb>=1000?(sto.gb/1000)+"TB":sto.gb+"GB"),type:sto.type,gb:sto.gb,score:{HDD:8,SSD:30,NVME:55}[sto.type],tier:tierOf({HDD:8,SSD:30,NVME:55}[sto.type]),key:"sto:"+sto.type.toLowerCase(),pos:900});
     if(psu&&!gpu&&!cpu)comps.push({cat:"PSU",name:psu.watts+"W PSU",watts:psu.watts,quality:psu.quality,score:null,tier:null,key:"psu:"+psu.watts,pos:900});
@@ -738,6 +915,36 @@
     return tierOf(rr&&rr.overall);
   }
 
+  const COMP_SKIP=["DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
+  const RISK_CAP_FLAGS=["PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","MINING_EDITION","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","LOW_LIQUIDITY","CATEGORY_MISMATCH","PRICE_MISMATCH","PRICE_PARTIAL","OEM_BOARD"];
+  /* Money amounts written in the description, to compare with the listed price (brief 09). */
+  function descPrices(desc){
+    const out=[],re=/(\d{1,3}(?:[. ]\d{3})+|\d+)\s*(?:€|eur\b|evra\b|evro\b|eura\b|din\b|rsd\b|dinara\b)/gi;let m;const t=String(desc||"");
+    while((m=re.exec(t))){const p=parseMoney(m[0]);if(p&&p.rsd)out.push(p)}
+    return out;
+  }
+  /* What it costs to finish a half build at market. Parts we cannot price are named, not guessed (brief 07, 17). */
+  function completionFor(missing,comp){
+    const names=uniq(missing||[]);
+    let eur=0;const priced=[],unpriced=[];
+    const ddr5=comp.some(c=>(c.cat==="CPU"&&c.entry&&/Ryzen \d (7|8|9)\d{3}/i.test(c.entry.model))||(c.cat==="MOBO"&&/^(b650|b840|b850|x670|x870|a620)/i.test(c.chipset||"")));
+    names.forEach(n=>{
+      if(n==="RAM"){if(ddr5)unpriced.push(n);else{eur+=REF_DDR4_16GB_EUR;priced.push("RAM")}}
+      else if(COMPLETION_EUR[String(n).toLowerCase()]!=null){eur+=COMPLETION_EUR[String(n).toLowerCase()];priced.push(n)}
+      else unpriced.push(n);
+    });
+    return {missing:names,unpriced,estRsd:round(eurToRsd(eur)),note:ddr5?"DDR5 memory is not priced here.":""};
+  }
+  /* A price nobody asks in earnest: one dinar, 1.111, 12345 and the like. Unknown, not cheap. */
+  function isPlaceholderPrice(price){
+    if(!price||price.amount==null||price.free)return false;
+    const a=Math.round(price.amount),s=String(a);
+    if(price.currency==="EUR"&&a<=1)return true;
+    if(price.currency!=="EUR"&&a<=11)return true;
+    if(s.length>=4&&/^(\d)\1+$/.test(s))return true;
+    return ["1234","12345","123456","4321","54321"].indexOf(s)>=0;
+  }
+
   /* ---------- analysis ---------- */
   function gradeFor(ratio,savingEur,tierName,opts){
     let g;
@@ -755,33 +962,41 @@
     opts=opts||{};
     const ads=Array.isArray(parsedOrAds)?parsedOrAds:(parsedOrAds&&parsedOrAds.ads)||[];
     const cat=catalogOf(opts);
-    const ctx={catalog:cat,gpuRules:opts.gpuRules||null,userPrices:opts.userPrices||{},curves:buildCurves(cat),memory:opts.memory||null};
+    const ctx={catalog:cat,gpuRules:opts.gpuRules||null,userPrices:opts.userPrices||{},curves:buildCurves(cat),memory:opts.memory||null,now:opts.now||null};
     const rows=ads.map(ad=>{
       const price=ad.priceRaw?parseMoney(ad.priceRaw):null;
       const idn=identify(ad,ctx);
       return {ad,price,idn};
     });
-    const comps={};
+    const comps={},compSigs={};
     rows.forEach(r=>{
       const idn=r.idn;
       if(idn.excluded||idn.components.length!==1)return;
       const c=idn.components[0];
-      if(!c.key||!r.price||r.price.amount==null||!r.price.rsd||idn.flags.indexOf("DEFECT")>=0||idn.accessoryBox)return;
+      if(!c.key||!r.price||r.price.amount==null||!r.price.rsd||idn.accessoryBox)return;
+      if(COMP_SKIP.some(f=>idn.flags.indexOf(f)>=0)||isPlaceholderPrice(r.price)||idn.qty>1||idn.perUnit)return;
+      /* the same card at the same price from the same place is one voice, not many (brief 10) */
+      const sig=c.key+"|"+r.price.rsd+"|"+fold(r.ad.location||"");
+      if(compSigs[sig])return;compSigs[sig]=1;
       (comps[c.key]=comps[c.key]||[]).push(r.price.rsd);
     });
     const results=[],excluded=[];
     rows.forEach(r=>{
       const {ad,price,idn}=r;
-      const base={id:ad.id||null,url:ad.url||"",title:ad.title||"",location:ad.location||"",age:ad.age||"",sponsored:!!ad.sponsored,priceRaw:ad.priceRaw||"",priceRsd:price&&price.rsd!=null?price.rsd:null,priceCurrency:price&&price.currency||null,flags:idn.flags.slice(),category:idn.category,duplicates:ad.duplicates||0,urlOnly:!!ad.urlOnly};
+      const city=cityOf(ad.location);
+      const base={id:ad.id||null,url:ad.url||"",title:ad.title||"",location:ad.location||"",age:ad.age||"",sponsored:!!ad.sponsored,priceRaw:ad.priceRaw||"",priceRsd:price&&price.rsd!=null?price.rsd:null,priceCurrency:price&&price.currency||null,flags:idn.flags.slice(),category:idn.category,duplicates:ad.duplicates||0,urlOnly:!!ad.urlOnly,city:city?city.name:"",localCity:city?city.local:null};
       if(idn.excluded){
         excluded.push(Object.assign(base,{grade:null,excluded:idn.excluded,verdict:excludeReason(idn.excluded)}));
         return;
       }
       if(ad.priceInline)base.flags.push("PRICE_IN_TEXT");
       const comp=idn.components;
+      const cond=idn.cond||{claims:[],evidence:[]};
+      base.claims=cond.claims||[];base.evidence=cond.evidence||[];
+      base.condition=base.flags.indexOf("DEFECT")>=0?"DEFECT":base.flags.indexOf("UNTESTED")>=0?"UNTESTED":base.flags.indexOf("REPAIRED")>=0?"REPAIRED":base.claims.length?"CLAIMED_WORKING":"UNKNOWN";
       const hardwareName=comp.length?comp.map(c=>c.name).join(" + "):(ad.title||"Unknown hardware");
       base.hardwareName=hardwareName;
-      base.components=comp.map(c=>({cat:c.cat,name:c.name,score:c.score,tier:c.tier,ambiguous:!!c.ambiguous,unidentified:!!c.unidentified}));
+      base.components=comp.map(c=>({cat:c.cat,name:c.name,score:c.score,tier:c.tier,ambiguous:!!c.ambiguous,unidentified:!!c.unidentified,form:c.form||null,vrm:c.vrm!=null?c.vrm:null,modelKnown:!!c.modelKnown}));
       let power=null,tier=null;
       const gp=comp.find(c=>c.cat==="GPU"&&c.entry),cp=comp.find(c=>c.cat==="CPU"&&c.entry),mb=comp.find(c=>c.cat==="MOBO"&&c.score!=null);
       if(idn.category==="FULL_PC"||idn.category==="BUNDLE"){
@@ -793,7 +1008,7 @@
         if(den>0){power=Math.round(num/den);tier=tierOf(power)}
         else if(comp.some(c=>c.score!=null)){const best=comp.filter(c=>c.score!=null).sort((a,b)=>b.score-a.score)[0];power=best.score;tier=best.tier}
       }else if(comp.length===1){power=comp[0].score!=null?Math.round(comp[0].score):null;tier=comp[0].tier||null}
-      base.power=power;base.tier=tier;
+      base.power=power;base.level=power;base.tier=tier;
 
       if(comp.some(c=>c.unidentified)||!comp.length){
         base.flags.push(comp.length?"UNKNOWN_MODEL":"UNIDENTIFIED");
@@ -809,6 +1024,43 @@
       const unpriced=!price||price.amount==null||price.unpriced;
       if(unpriced)base.flags.push("UNPRICED");
       if(price&&price.free)base.flags.push("FREE");
+      const placeholder=isPlaceholderPrice(price);
+      if(placeholder)base.flags.push("PLACEHOLDER_PRICE");
+
+      /* misleading-ad traps (brief 09) */
+      {
+        const hintCat=ad.categoryHint||pathCategory(ad.url),SINGLE=["GPU","CPU","RAM","MOBO","STORAGE","PSU"];
+        if(hintCat&&SINGLE.indexOf(hintCat)>=0&&SINGLE.indexOf(idn.category)>=0&&hintCat!==idn.category)base.flags.push("CATEGORY_MISMATCH");
+        const dp=descPrices(ad.desc);
+        if(price&&price.rsd&&dp.some(m=>m.rsd>=eurToRsd(10)&&Math.abs(m.rsd-price.rsd)/price.rsd>0.25)&&!idn.perUnit)base.flags.push("PRICE_MISMATCH");
+        if((idn.category==="FULL_PC"||idn.category==="BUNDLE")&&/\b(cena (?:je )?(?:samo )?(?:za|od) (?:grafick\w*|kartic\w*|procesor\w*|maticn\w*)|pojedinacno|zasebno|posebno se prodaj\w*)\b/.test(fold((ad.title||"")+" "+(ad.desc||""))))base.flags.push("PRICE_PARTIAL");
+      }
+      /* our hunting platforms and resale liquidity (brief 03, 11, 16) */
+      {
+        const pref=[];
+        comp.forEach(c=>{
+          if(c.cat==="GPU"&&c.entry&&PREFERRED_GPU_RE.some(re=>re.test(c.entry.model)))pref.push(c.name);
+          if(c.cat==="CPU"&&c.entry&&PREFERRED_CPU_RE.some(re=>re.test(c.entry.model)))pref.push(c.name);
+          if(c.cat==="MOBO"&&PREFERRED_CHIPSETS[String(c.chipset||"").toLowerCase()])pref.push(String(c.chipset)+" board");
+          if(c.cat==="RAM"&&c.ddr===4&&c.total>=16)pref.push(c.name);
+        });
+        if(pref.length){base.preferred=pref;base.flags.push("PREFERRED")}
+        let liq=null;
+        comp.forEach(c=>{if(c.cat==="GPU"&&!liq){const nm=c.entry?c.entry.model:c.name;LOW_LIQUIDITY_GPU.forEach(([re,why])=>{if(!liq&&re.test(nm))liq=why})}});
+        const txt=fold((ad.title||"")+" "+(ad.desc||""));
+        if(!liq&&comp.some(c=>c.cat==="GPU")&&NICHE_FORM_RE.test(txt))liq="an unusual form factor limits who can use it";
+        if(!liq&&base.flags.indexOf("MINING_EDITION")>=0)liq="limited display outputs";
+        if(!liq&&base.flags.indexOf("OEM_BOARD")>=0)liq="a proprietary board only fits its own case and power supply";
+        if(liq){base.flags.push("LOW_LIQUIDITY");base.liquidity=liq}
+        if(comp.length===1&&comp[0].cat==="GPU"&&comp[0].tier&&comp[0].tier!=="POOR"&&!comp[0].legacy){
+          if(PREMIUM_COOLER_RE.test(txt))base.flags.push("PREMIUM_COOLER");else if(BASIC_COOLER_RE.test(txt))base.flags.push("BASIC_COOLER");
+        }
+      }
+      /* logistics (brief 13): all of Serbia is hunting ground; location informs cost, never grade */
+      {
+        const ship=base.flags.indexOf("SHIP_ONLY")>=0,far=!!(city&&!city.local);
+        if(ship||far)base.postageRsd=POSTAGE_RSD[idn.category]||600;
+      }
 
       const parts=[];
       let marketEur=0,quality=1,valuedAll=comp.length>0,basisSet={};
@@ -817,24 +1069,38 @@
         if(!v){valuedAll=false;return}
         let eur=v.eur,basis=v.basis;
         const sw=comps[c.key];
-        if(comp.length===1&&sw&&sw.length>=4&&basis!=="USER"){
+        if(comp.length===1&&sw&&sw.length>=4&&basis!=="USER"&&basis!=="REF"){
           const ref=median(sw)/FX_EUR_RSD;
           /* Asking prices run above what cards really sell for, so they may lower a value but never raise it. */
           if(ref<eur){const w=sw.length>=6?(basis==="CURVE"||basis==="RULE"?0.7:0.5):(basis==="CURVE"||basis==="RULE"?0.6:0.3);eur=eur*(1-w)+ref*w;basis=basis+"+SWEEP"}
           base.comparables=sw.length;
         }
         {const mm=comp.length===1&&c.key&&ctx.memory&&ctx.memory[c.key];
-         /* Remembered asking prices may only pull a value down, like the sweep itself; pinned values are never touched. */
-         if(mm&&mm.n>=8&&basis.indexOf("USER")<0&&mm.eur<eur){eur=eur*0.75+mm.eur*0.25;basis=basis+"+MEMORY";base.memoryN=mm.n}}
-        parts.push({cat:c.cat,name:c.name,eur,basis,key:c.key});
+         /* Remembered asking prices may only pull a value down, like the sweep itself; pinned and manual values are never touched. */
+         if(mm&&mm.n>=8&&basis.indexOf("USER")<0&&basis.indexOf("REF")<0&&mm.eur<eur){eur=eur*0.75+mm.eur*0.25;basis=basis+"+MEMORY";base.memoryN=mm.n}}
+        parts.push({cat:c.cat,name:c.name,eur,basis,key:c.key,ref:v.ref||null});
         marketEur+=eur;quality=Math.min(quality,v.quality);basisSet[basis]=1;
       });
-      if(idn.category==="FULL_PC"&&parts.length){
-        const fixed=comp.some(c=>c.cat==="MOBO")?0:35;
-        const extras=(comp.some(c=>c.cat==="PSU")?0:18)+(comp.some(c=>c.cat==="CASE")?0:15);
-        marketEur=(marketEur+fixed+extras)*1.12;quality=Math.min(quality,0.7);basisSet.RULE=1;
-        if(!parts.some(p=>p.cat==="RAM"))base.flags.push("RAM_UNKNOWN");
-        if(!parts.some(p=>p.cat==="STORAGE"))base.flags.push("STORAGE_UNKNOWN");
+      /* a whole PC or half build: identified parts only get a resale value. Unknown parts add nothing until identified (brief 06, 17). */
+      const have=cat=>comp.some(c=>c.cat===cat);
+      const txtAll=fold((ad.title||"")+" "+(ad.desc||""));
+      if(idn.category==="FULL_PC"||(idn.category==="BUNDLE"&&(have("CPU")||have("MOBO")))){
+        const stated=uniq((txtAll.match(/\b(?:bez|nema|nemam) (?:kulera|kuler|napajanja|napajanje|diska|disk|ssd|hdd|rama|ram|memorije|memorija|kucista|kuciste)\b/g)||[]).map(x=>({kulera:"cooler",kuler:"cooler",napajanja:"PSU",napajanje:"PSU",diska:"storage",disk:"storage",ssd:"storage",hdd:"storage",rama:"RAM",ram:"RAM",memorije:"RAM",memorija:"RAM",kucista:"case",kuciste:"case"})[x.replace(/^(bez|nema|nemam) /,"")]));
+        const platform=[["motherboard",have("MOBO")],["RAM",have("RAM")],["storage",have("STORAGE")||!!findStorage(n1(txtAll))],["PSU",have("PSU")||!!findPsu(n1(txtAll))],["case",have("CASE")||hasAny(n1(txtAll),KEYWORDS.caseWords.map(w=>" "+w))!=null],["cooler",have("COOLER")||hasAny(n1(txtAll),KEYWORDS.coolerWords.map(w=>" "+w))!=null]];
+        const absent=platform.filter(p=>!p[1]||stated.indexOf(p[0])>=0).map(p=>p[0]);
+        if(idn.category==="FULL_PC"){
+          const eurWhole=marketEur+(have("MOBO")?0:35)+(have("PSU")||stated.indexOf("PSU")>=0?0:18)+(have("CASE")||stated.indexOf("case")>=0?0:15);
+          if(eurWhole>marketEur)base.completeRsd=round(eurToRsd(eurWhole));
+          quality=Math.min(quality,0.7);basisSet.RULE=1;
+          base.unknownParts=absent.filter(a=>stated.indexOf(a)<0);
+          if(stated.length){base.completion=completionFor(stated,comp);base.flags.push("INCOMPLETE_BUILD")}
+          if(!parts.some(p=>p.cat==="RAM"))base.flags.push("RAM_UNKNOWN");
+          if(!parts.some(p=>p.cat==="STORAGE"))base.flags.push("STORAGE_UNKNOWN");
+          if(base.unknownParts.some(x=>x==="PSU"||x==="case"||x==="motherboard"||x==="cooler"))base.flags.push("PARTS_UNSTATED");
+        }else{
+          base.completion=completionFor(absent,comp);
+          base.flags.push("INCOMPLETE_BUILD");
+        }
       }
       if(idn.category==="BUNDLE")quality=Math.min(quality,0.85);
       if(base.flags.indexOf("DEFECT")>=0)marketEur*=0.35;
@@ -843,10 +1109,10 @@
       if(base.flags.indexOf("CUT_DOWN")>=0)marketEur*=0.85;
       if(idn.perUnit)base.flags.push("PER_UNIT");
       if(idn.qty>1&&comp.length===1&&idn.category!=="FULL_PC"){marketEur*=idn.qty;base.qty=idn.qty;base.flags.push("MULTI_QTY")}
-      if(comp.some(c=>c.ambiguous)&&base.flags.indexOf("DEFECT")<0){/* conservative variant already chosen */}
       base.marketRsd=valuedAll&&parts.length?round(eurToRsd(marketEur)):null;
+      if(base.completeRsd&&base.marketRsd){const k=base.marketRsd/Math.max(1,round(eurToRsd(parts.reduce((a,p)=>a+p.eur,0))));base.completeRsd=round(base.completeRsd*k)}
       base.valueBasis=Object.keys(basisSet).join(" ");
-      base.valueParts=parts.map(p=>({cat:p.cat,name:p.name,rsd:round(eurToRsd(p.eur)),basis:p.basis,key:p.key}));
+      base.valueParts=parts.map(p=>({cat:p.cat,name:p.name,rsd:round(eurToRsd(p.eur)),basis:p.basis,key:p.key,ref:p.ref}));
       if(!valuedAll&&parts.length&&comp.length>parts.length)base.flags.push("PARTIAL_VALUE");
 
       if(idn.accessoryBox){
@@ -855,6 +1121,11 @@
       if(idn.category==="DEALER_LIST"){
         base.hardwareName=(ad.title||"Dealer listing");base.grade="UNRATED";base.ratio=null;base.saving=null;base.score=-0.5;
         base.verdict="Dealer listing with "+idn.dealer+" different cards. The price is probably the cheapest one. Open the ad.";
+        results.push(base);return;
+      }
+      if(placeholder&&!unpriced){
+        base.grade="UNRATED";base.ratio=null;base.saving=null;base.score=-0.5;
+        base.verdict="Placeholder price ("+fmtRsd(base.priceRsd)+"). Not a real asking price: ask the seller what they want.";
         results.push(base);return;
       }
       if(unpriced||base.marketRsd==null||base.priceRsd==null||base.marketRsd<=0){
@@ -874,11 +1145,24 @@
         results.push(base);return;
       }
       if(suspicious)base.flags.push("TOO_CHEAP");
-      const riskCap=["PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","MINING_EDITION"].some(f=>base.flags.indexOf(f)>=0);
-      let grade=gradeFor(ratio,savingEur,tier,{suspicious:suspicious||riskCap});
-      if(base.flags.indexOf("DEFECT")>=0&&GRADE_RANK[grade]<GRADE_RANK.B)grade="B";
-      if(quality<0.6&&GRADE_RANK[grade]<GRADE_RANK.A)grade="A";
+      const riskCap=RISK_CAP_FLAGS.some(f=>base.flags.indexOf(f)>=0);
+      const gradeAt=(priceRsd,mRsd)=>{
+        const rt=priceRsd/mRsd;
+        let g=gradeFor(rt,(mRsd-priceRsd)/FX_EUR_RSD,tier,{suspicious:rt<0.35||riskCap});
+        if(base.flags.indexOf("DEFECT")>=0&&GRADE_RANK[g]<GRADE_RANK.B)g="B";
+        if(quality<0.6&&GRADE_RANK[g]<GRADE_RANK.A)g="A";
+        return g;
+      };
+      const grade=gradeAt(base.priceRsd,base.marketRsd);
       base.grade=grade;
+      if(base.completeRsd&&base.completeRsd>base.marketRsd){const cg=gradeAt(base.priceRsd,base.completeRsd);if(cg!==grade)base.completeGrade=cg}
+      /* asking is not the final opportunity (brief 14): suggestions only, never an accepted offer */
+      if(base.flags.indexOf("DEFECT")<0&&!placeholder){
+        const r100=v=>Math.max(100,Math.round(v/100)*100);
+        const att=Math.min(r100(base.marketRsd*0.70),base.priceRsd),mx=Math.min(r100(base.marketRsd*0.88),base.priceRsd);
+        base.offer={attractiveRsd:att,maxRsd:mx,gradeAtAttractive:gradeAt(att,base.marketRsd),gradeAtMax:gradeAt(mx,base.marketRsd),gradeNow:grade,alreadyAttractive:base.priceRsd<=r100(base.marketRsd*0.70)};
+        if(ratio>0.75&&ratio<=1.30&&base.marketRsd>=eurToRsd(40)&&GRADE_RANK[base.offer.gradeAtAttractive]<=GRADE_RANK.S&&!/^(DEFECT|UNTESTED)$/.test(base.condition))base.flags.push("NEGOTIABLE");
+      }
       if(comp.some(c=>c.ambiguous&&c.alts&&c.alts.length)){
         const best=comp.find(c=>c.ambiguous);
         const altMarket=valueComponent(Object.assign({},best,{entry:best.alts[best.alts.length-1],key:null}),ctx);
@@ -888,8 +1172,12 @@
           base.altName=best.alts[best.alts.length-1].model;
         }
       }
-      const powerFactor=0.6+(power!=null?power:30)/125;
-      base.score=Math.round(savingEur*powerFactor*quality*100)/100;
+      /* ranking inside a grade rewards the saving, not raw power; our platforms and clean resale get a small edge (brief 01) */
+      let score=savingEur*(0.8+(power!=null?power:30)/250)*quality;
+      if(base.flags.indexOf("PREFERRED")>=0)score*=1.08;
+      if(base.flags.indexOf("PREMIUM_COOLER")>=0)score*=1.04;
+      if(base.flags.indexOf("LOW_LIQUIDITY")>=0)score*=0.85;
+      base.score=Math.round(score*100)/100;
       base.confidence=confidenceOf(base,quality);
       base.verdict=verdictFor(base,savingRsd);
       results.push(base);
@@ -927,7 +1215,7 @@
     if(b.flags.indexOf("AMBIGUOUS_VARIANT")>=0&&b.altGrade&&b.altGrade!==b.grade)s+=" Variant unclear; if "+b.altName+" it grades "+b.altGrade+".";
     else if(b.flags.indexOf("AMBIGUOUS_VARIANT")>=0)s+=" Variant not stated; valued as the cheaper one.";
     if(b.flags.indexOf("VRAM_MISMATCH")>=0)s+=" Stated memory does not match any real variant.";
-    if(b.flags.indexOf("MINING")>=0)s+=" Mining mentioned.";
+    if(b.flags.indexOf("MINING")>=0)s+=" Mining mentioned; not proof of damage, but buyers pay a little less.";
     if(b.flags.indexOf("CUT_DOWN")>=0)s+=" Cut-down 2048SP variant, a little slower than a normal RX 580.";
     if(b.flags.indexOf("PER_UNIT")>=0)s+=" Several units for sale; the price reads as per unit.";
     if(b.flags.indexOf("MINING_EDITION")>=0)s+=" Mining-edition board: display outputs may be missing or limited, verify before buying.";
@@ -939,6 +1227,16 @@
     if(b.flags.indexOf("MULTI_QTY")>=0)s+=" Reads as "+b.qty+" units; asking treated as the total.";
     if(b.flags.indexOf("MULTI_MODEL_TITLE")>=0)s+=" Title names several models.";
     if(b.flags.indexOf("RAM_UNKNOWN")>=0)s+=" RAM not stated.";
+    if(b.flags.indexOf("EXCLUDED_PART")>=0)s+=" Contains a workstation or mining card: given donor value only.";
+    if(b.flags.indexOf("POSSIBLY_SOLD")>=0)s+=" Text suggests it may already be sold or reserved.";
+    if(b.flags.indexOf("PRICE_FROM")>=0)s+=" Price reads as a starting price (\"od\"), probably the cheapest item.";
+    if(b.flags.indexOf("STOCK_PHOTO")>=0)s+=" Photos may not show the real item.";
+    if(b.flags.indexOf("PRICE_MISMATCH")>=0)s+=" The description names a different price; check which is real.";
+    if(b.flags.indexOf("PRICE_PARTIAL")>=0)s+=" The price may cover only one part of the configuration.";
+    if(b.flags.indexOf("CATEGORY_MISMATCH")>=0)s+=" Listed in a different category than the hardware it describes.";
+    if(b.flags.indexOf("LOW_LIQUIDITY")>=0)s+=" May be slow to resell: "+b.liquidity+".";
+    if(b.flags.indexOf("INCOMPLETE_BUILD")>=0&&b.completion&&b.completion.missing.length)s+=" Not a finished build: missing "+b.completion.missing.join(", ")+".";
+    if(b.flags.indexOf("NEGOTIABLE")>=0&&b.offer)s+=" Worth an offer near "+fmtRsd(b.offer.attractiveRsd)+" (grade "+b.offer.gradeAtAttractive+" there). The grade at asking stays "+b.grade+".";
     return s;
   }
   function compareResults(a,b){
@@ -965,29 +1263,35 @@
   /* ---------- hunting memory: saved searches, watchlist, what has been seen, remembered asking prices ---------- */
   const REFRESH_ID_GAP=2000000;   /* KP ids only grow; an ad this far below the newest id is an old ad that was refreshed */
   const SEEN_CAP=2500,MEMORY_SAMPLES=40,HISTORY_CAP=30;
-  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",resalePct:90,costRsd:500},u:0},maxId:0,sweeps:0,lastSweep:""}}
+  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",resalePct:90,costRsd:500,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
-  const ANNOTATE_SKIP=["DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
+  const ANNOTATE_SKIP=["POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
   /* Records what a sweep saw and annotates every result with: new to RADAR, old-ad-refreshed, price change. Pure; returns a new state. */
   function trackSweep(state,results,nowIso,opts){
     const st=JSON.parse(JSON.stringify(state||emptyHunt()));
     const now=nowIso||new Date().toISOString();
     const baseline=!st.sweeps;
+    const prevMax=st.maxId||0;
     let maxId=st.maxId||0;
     results.forEach(r=>{const n=numId(r.id);if(n>maxId)maxId=n});
     st.maxId=maxId;
-    const sum={baseline,newCount:0,refreshedCount:0,dropCount:0,riseCount:0,total:results.length};
+    const sum={baseline,newCount:0,publishedCount:0,refreshedCount:0,dropCount:0,riseCount:0,total:results.length};
     results.forEach(r=>{
       if(!r.id){r.track=null;return}
       const prev=st.seen[r.id];
       const t={firstSeen:prev?prev.first:now,isNew:!prev&&!baseline,refreshed:isRefreshed(r.id,maxId),drop:null,rise:null};
       if(t.isNew&&t.refreshed){t.isNew=false;t.refreshedNew=true}
+      /* ids only grow: above the newest id seen last time means published since; below it means it was already there, just not met */
+      t.published=!!(t.isNew&&numId(r.id)>prevMax);
+      t.encountered=!!(t.isNew&&!t.published);
       if(prev&&prev.price&&r.priceRsd){
         if(r.priceRsd<prev.price*0.97&&prev.price-r.priceRsd>=100)t.drop={fromRsd:prev.price,pct:Math.round((1-r.priceRsd/prev.price)*100),since:prev.priceAt||prev.first};
         else if(r.priceRsd>prev.price*1.03&&r.priceRsd-prev.price>=100)t.rise={fromRsd:prev.price,pct:Math.round((r.priceRsd/prev.price-1)*100)};
       }
+      t.state=t.published?"NEWLY_PUBLISHED":t.isNew?"NEWLY_ENCOUNTERED":t.refreshed?"REFRESHED":t.drop?"PRICE_REDUCED":"PREVIOUSLY_SEEN";
       if(t.isNew)sum.newCount++;
+      if(t.published)sum.publishedCount++;
       if(t.refreshed&&(!prev))sum.refreshedCount++;
       if(t.drop)sum.dropCount++;if(t.rise)sum.riseCount++;
       r.track=t;
@@ -996,7 +1300,16 @@
       /* remembered market asks: only first sightings of clean single-part ads, so re-sweeping the same ads never skews it */
       if(!prev&&r.priceRsd&&r.valueParts&&r.valueParts.length===1&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0)){
         const k=r.valueParts[0].key;
-        if(k){const m=st.memory[k]||(st.memory[k]={samples:[],u:0});m.samples.push(Math.round(r.priceRsd/FX_EUR_RSD*10)/10);if(m.samples.length>MEMORY_SAMPLES)m.samples=m.samples.slice(-MEMORY_SAMPLES);m.u=Date.parse(now)||Date.now()}
+        if(k){
+          const m=st.memory[k]||(st.memory[k]={samples:[],u:0});
+          /* a reposted ad has a new id but the same card, price and place: one voice, not two */
+          const sig=r.priceRsd+"|"+fold(r.location||"");
+          m.sigs=m.sigs||[];
+          if(m.sigs.indexOf(sig)<0){
+            m.sigs.push(sig);if(m.sigs.length>MEMORY_SAMPLES*2)m.sigs=m.sigs.slice(-MEMORY_SAMPLES*2);
+            m.samples.push(Math.round(r.priceRsd/FX_EUR_RSD*10)/10);if(m.samples.length>MEMORY_SAMPLES)m.samples=m.samples.slice(-MEMORY_SAMPLES);m.u=Date.parse(now)||Date.now();
+          }
+        }
       }
       const w=st.watch[r.id];
       if(w&&!w.removed){
@@ -1020,7 +1333,23 @@
   function profitOf(r,settings){
     if(!r||r.marketRsd==null||r.priceRsd==null||!(r.marketRsd>0))return null;
     const pct=settings&&settings.resalePct!=null?Number(settings.resalePct):90,cost=settings&&settings.costRsd!=null?Number(settings.costRsd):500;
-    return Math.round(r.marketRsd*(pct/100)-r.priceRsd-cost);
+    return Math.round(r.marketRsd*(pct/100)-r.priceRsd-cost-(r.postageRsd||0));
+  }
+  /* Cash out of pocket now versus the full economic cost. Spare parts in stock cut the cash needed, but they are not free (brief 07). */
+  function cashNeeded(r,settings){
+    if(!r||r.priceRsd==null)return null;
+    const cost=settings&&settings.costRsd!=null?Number(settings.costRsd):500,stock=!!(settings&&settings.haveStock);
+    const completion=(r.completion&&r.completion.estRsd)||0;
+    const base=r.priceRsd+cost+(r.postageRsd||0);
+    return {nowRsd:Math.round(base+(stock?0:completion)),economicRsd:Math.round(base+completion),completionRsd:completion};
+  }
+  /* Profit shown as a range when part of the offer is unknown: never only the attractive end (brief 07, 17). */
+  function profitRange(r,settings){
+    const low=profitOf(r,settings);
+    if(low==null)return null;
+    const pct=settings&&settings.resalePct!=null?Number(settings.resalePct):90;
+    const high=r.completeRsd&&r.completeRsd>r.marketRsd?low+Math.round((r.completeRsd-r.marketRsd)*(pct/100)):low;
+    return {lowRsd:low,highRsd:high,uncertain:high!==low||!!(r.unknownParts&&r.unknownParts.length)||(r.flags||[]).indexOf("PARTIAL_VALUE")>=0};
   }
   function passesFilters(r,settings){
     const s=settings||{};
@@ -1071,7 +1400,7 @@
     }catch(_e){return String(url)}
   }
 
-  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,emptyHunt,trackSweep,memoryView,profitOf,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,emptyHunt,trackSweep,memoryView,profitOf,cashNeeded,profitRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;
