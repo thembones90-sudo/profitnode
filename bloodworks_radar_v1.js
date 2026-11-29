@@ -702,11 +702,11 @@
   }
 
   async function runSweep(){
-    if (UI.busy) return;
+    if (UI.busy) return {ok: false, count: 0, error: "BUSY"};
     UI.busy = true; UI.notes = []; paintInputNotes(); setStatus("Reading the input…");
     try {
       await ensureRules();
-      if (!(await waitCatalog())) { setStatus("The hardware catalogs have not loaded yet. Try again in a moment.", "is-bad"); return; }
+      if (!(await waitCatalog())) { setStatus("The hardware catalogs have not loaded yet. Try again in a moment.", "is-bad"); return {ok: false, count: 0, error: "CATALOG_NOT_READY"}; }
       let parsed = E.parseInput({text: UI.input, html: UI.html});
       if (parsed.mode === "URLS") {
         const fetched = [];
@@ -726,7 +726,7 @@
         }
       }
       UI.ads = parsed.ads; UI.mode = parsed.mode; UI.notes = parsed.notes || []; UI.at = new Date().toISOString();
-      if (!UI.ads.length) { UI.out = null; paintResults(); paintInputNotes(); setStatus(parsed.mode === "URLS" && parsed.listUrls && parsed.listUrls.length ? "A search link cannot be read from here. Use RADAR GRAB on that page, or copy the page and paste it." : "No advertisements recognised.", parsed.mode === "URLS" ? "is-warn" : "is-bad"); persist(); return; }
+      if (!UI.ads.length) { UI.out = null; paintResults(); paintInputNotes(); setStatus(parsed.mode === "URLS" && parsed.listUrls && parsed.listUrls.length ? "A search link cannot be read from here. Use RADAR GRAB on that page, or copy the page and paste it." : "No advertisements recognised.", parsed.mode === "URLS" ? "is-warn" : "is-bad"); persist(); return {ok: false, count: 0, error: "NO_ADS"}; }
       UI.show = {GOD: true, S: true, A: true, B: true, UNRATED: true, JUNK: true};
       UI.cat = "ALL"; UI.q = ""; UI.sort = {key: "rank", dir: 1};
       analyzeNow();
@@ -744,11 +744,105 @@
       const s = UI.out.summary;
       setStatus("Sifted " + s.total + " ads: " + s.byGrade.GOD + " GOD, " + s.byGrade.S + " S, " + s.byGrade.A + " A, " + s.byGrade.B + " B, " + s.byGrade.JUNK + " junk" + (s.excluded ? ", " + s.excluded + " excluded" : "") + (s.flagged ? ", " + s.flagged + " flagged" : "") + "." + UI.sweepNote, "is-ok");
       paintResults(); paintInputNotes();
+      return {ok: true, count: s.total, error: ""};
     } catch (err) {
       console.warn("RADAR sweep failed", err);
       setStatus("The sweep failed: " + (err && err.message ? err.message : "unknown error"), "is-bad");
-    } finally { UI.busy = false; paintStatus(); }
+      return {ok: false, count: 0, error: "SWEEP_FAILED"};
+    } finally { UI.busy = false; paintStatus(); if (GRAB.queue.length && !GRAB.active) setTimeout(pumpGrab, 0); }
   }
+
+  /* RADAR GRAB receiver: the PROFITNODE extension hands over the exact bookmarklet string in this same window.
+     Only same-window messages from this exact origin are read; a grab is ACKed only after a real sweep succeeds. */
+  const GRAB = {TYPE: "PN_RADAR_GRAB", ACK: "PN_RADAR_GRAB_ACK", V: 1, MAX: 4000000, QMAX: 4, DONE_MAX: 50, WAIT_MAX: 225, WAIT_MS: 400,
+    queue: [], active: "", timer: null, waits: 0, done: {}};
+  const LS_GRAB = "profitnode_radar_grab_done_v1";
+  GRAB.done = (() => { const d = ls(LS_GRAB, {}); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; })();
+  const GRAB_ID = /^(?!__proto__$|constructor$|prototype$)[A-Za-z0-9._:-]{1,128}$/;
+  const GRAB_SRC = /^<!--RADAR_SRC https:\/\/www\.kupujemprodajem\.com\/\S* -->\n/;
+  const GRAB_BANNED_TAG = /<\s*(script|style|iframe|object|embed|img|svg|picture|video|noscript|link|meta|base|form)\b/i;
+  function winOrigin(){ try { return window.location && window.location.origin ? String(window.location.origin) : ""; } catch (_e) { return ""; } }
+  function grabSanitized(payload){
+    if (GRAB_BANNED_TAG.test(payload)) return false;
+    const tags = payload.slice(payload.indexOf("\n") + 1).match(/<[a-z][a-z0-9-]*(\s[^>]*)?>/gi) || [];
+    return tags.every(tag => { const at = tag.replace(/^<[a-z][a-z0-9-]*/i, "").replace(/>$/, "").replace(/\shref="[^"]*"/gi, "").trim(); return at === "" || at === "/"; });
+  }
+  function grabValidate(data){
+    if (!data || typeof data !== "object" || data.type !== GRAB.TYPE) return null;
+    if (typeof data.id !== "string" || !GRAB_ID.test(data.id)) return null;
+    if (data.v !== GRAB.V) return {id: data.id, error: "BAD_VERSION"};
+    const p = data.payload;
+    if (typeof p !== "string" || !p) return {id: data.id, error: "BAD_PAYLOAD"};
+    if (p.length > GRAB.MAX) return {id: data.id, error: "TOO_LARGE"};
+    if (!GRAB_SRC.test(p)) return {id: data.id, error: "BAD_PAYLOAD"};
+    if (!grabSanitized(p)) return {id: data.id, error: "UNSANITIZED"};
+    if (!/\/oglas\/\d+/.test(p)) return {id: data.id, error: "NO_ADS"};
+    return {id: data.id, payload: p};
+  }
+  function grabAck(id, ok, count, error){
+    const origin = winOrigin();
+    if (!origin || typeof window.postMessage !== "function") return;
+    try { window.postMessage({type: GRAB.ACK, v: GRAB.V, id, ok: !!ok, count: ok ? Number(count) || 0 : 0, error: ok ? "" : String(error || "FAILED")}, origin); } catch (_e) {}
+  }
+  function grabPhase(){
+    try { const de = document.documentElement; const p = de && typeof de.getAttribute === "function" ? de.getAttribute("data-pn-cloud") : null; return p ? String(p).toLowerCase() : ""; } catch (_e) { return ""; }
+  }
+  function grabRemember(id, count){
+    GRAB.done[id] = {count, at: new Date().toISOString()};
+    const keys = Object.keys(GRAB.done).sort((a, b) => String(GRAB.done[a].at).localeCompare(String(GRAB.done[b].at)));
+    while (keys.length > GRAB.DONE_MAX) delete GRAB.done[keys.shift()];
+    lsSet(LS_GRAB, GRAB.done);
+  }
+  function grabReceive(ev){
+    if (!ev || ev.source !== window) return false;
+    const origin = winOrigin();
+    if (!origin || ev.origin !== origin) return false;
+    const m = grabValidate(ev.data);
+    if (!m) return false;
+    if (m.error) { grabAck(m.id, false, 0, m.error); return true; }
+    const done = Object.prototype.hasOwnProperty.call(GRAB.done, m.id) ? GRAB.done[m.id] : null;
+    if (done) { grabAck(m.id, true, done.count, ""); return true; }
+    if (GRAB.active === m.id || GRAB.queue.some(q => q.id === m.id)) return true;
+    if (GRAB.queue.length >= GRAB.QMAX) { grabAck(m.id, false, 0, "QUEUE_FULL"); return true; }
+    GRAB.queue.push({id: m.id, payload: m.payload});
+    if (!UI.busy) setStatus("RADAR GRAB received. Preparing the sweep…");
+    pumpGrab();
+    return true;
+  }
+  function grabRetryLater(){
+    if (GRAB.timer) return;
+    GRAB.timer = setTimeout(() => { GRAB.timer = null; pumpGrab(); }, GRAB.WAIT_MS);
+  }
+  async function pumpGrab(){
+    if (GRAB.active || !GRAB.queue.length) return;
+    const phase = grabPhase();
+    if (phase === "signed_out") { const q = GRAB.queue.shift(); GRAB.waits = 0; grabAck(q.id, false, 0, "SIGNED_OUT"); setStatus("RADAR GRAB arrived, but PROFITNODE is signed out. Sign in and grab again.", "is-warn"); return pumpGrab(); }
+    if (UI.busy || phase === "booting" || !catalogReady()) {
+      if (++GRAB.waits > GRAB.WAIT_MAX) { const q = GRAB.queue.shift(); GRAB.waits = 0; grabAck(q.id, false, 0, UI.busy ? "BUSY" : "NOT_READY"); return pumpGrab(); }
+      return grabRetryLater();
+    }
+    GRAB.waits = 0;
+    const q = GRAB.queue.shift();
+    GRAB.active = q.id;
+    let res = {ok: false, count: 0, error: "SWEEP_FAILED"};
+    try {
+      UI.input = q.payload; UI.html = "";
+      if (typeof state !== "undefined" && state && state.route !== "radar") { state.route = "radar"; if (typeof render === "function") { try { render(); } catch (_e) {} } }
+      const m = mount(), ta = m && m.querySelector("[data-rd-input]"); if (ta) ta.value = q.payload;
+      res = await runSweep();
+      if (res && res.ok && !(UI.out && UI.out.summary && UI.out.summary.total === res.count)) res = {ok: false, count: 0, error: "SWEEP_FAILED"};
+    } catch (_e) { res = {ok: false, count: 0, error: "SWEEP_FAILED"}; }
+    finally { GRAB.active = ""; }
+    if (res.ok) grabRemember(q.id, res.count);
+    grabAck(q.id, res.ok, res.count, res.error);
+    if (GRAB.queue.length) pumpGrab();
+  }
+  if (typeof window.addEventListener === "function") window.addEventListener("message", grabReceive);
+  window.PN_RADAR_GRAB = Object.freeze({
+    TYPE: GRAB.TYPE, ACK: GRAB.ACK, V: GRAB.V, MAX: GRAB.MAX,
+    receive: grabReceive, validate: grabValidate, pump: pumpGrab,
+    status: () => ({active: GRAB.active, queued: GRAB.queue.map(q => q.id), done: Object.keys(GRAB.done), waits: GRAB.waits})
+  });
 
   function toggleWatch(id){
     if (!id) return;

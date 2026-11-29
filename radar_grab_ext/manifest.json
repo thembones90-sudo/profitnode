@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "BLOODWORKS RADAR GRAB",
+  "version": "1.0.0",
+  "description": "Capture KP results and sweep them in PROFITNODE.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.kupujemprodajem.com/*",
+    "https://profitnode.vercel.app/*"
+  ],
+  "action": {
+    "default_title": "RADAR GRAB",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "128": "icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "service_worker.js"
+  },
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "128": "icon128.png"
+  }
+}

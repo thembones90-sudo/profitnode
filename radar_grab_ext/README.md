@@ -1,0 +1,2 @@
+# BLOODWORKS RADAR GRAB
+Load this folder unpacked via brave://extensions (Developer mode). Pin it. Open a KP search, choose 1/5/10 pages and click INITIATE SWEEP. The extension sends the original sanitized listing HTML to the authenticated PROFITNODE tab, which runs the existing sweep. Requires the matching PROFITNODE receiver update. If delivery fails, the captured data remains available in the popup for retry or manual paste. No token access, no additional backend.

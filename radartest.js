@@ -177,7 +177,7 @@ t("the page offers hunting grounds, filters, profit settings and newest-first ca
 t("JUNK is hidden by default", hunt.junkHidden);
 
 const grabSrc = require("fs").readFileSync(require("path").join(DIR, "bloodworks_radar_v1.js"), "utf8");
-const gm = grabSrc.match(/function grabber\(\) \{[\s\S]*?\n  \}\n  const GRAB_HREF/);
+const gm = grabSrc.replace(/\r\n/g, "\n").match(/function grabber\(\) \{[\s\S]*?\n  \}\n  const GRAB_HREF/);
 let grabOk = false;
 try { new Function("return (" + gm[0].replace(/\n  const GRAB_HREF$/, "").replace(/^function grabber/, "function") + ")"); grabOk = true; } catch (e) {}
 t("the RADAR GRAB bookmarklet is present, valid JavaScript, and offered on the page", !!gm && grabOk && /data-rd-grab/.test(grabSrc));
