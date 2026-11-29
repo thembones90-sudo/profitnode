@@ -108,6 +108,7 @@ t("saving is value minus asking", g2.saving === g2.marketRsd - g2.priceRsd);
 t("overpriced hardware is JUNK", one("RTX 4070 12GB Gigabyte", "80.000 din").grade === "JUNK");
 t("a box is JUNK, not a bargain", find(rh, "900000109").grade === "JUNK" && find(rh, "900000109").flags.indexOf("BOX_ONLY") >= 0);
 t("stated defects are valued as parts and never a bargain grade", (() => { const x = find(rh, "900000105"); return x.flags.indexOf("DEFECT") >= 0 && E.GRADE_RANK[x.grade] >= E.GRADE_RANK.B; })());
+t("donor-board / 'delovi' ads are parts, not a bargain grade", (() => { const r = E.analyze([{id: "900000201", url: "", title: "RTX 3090 Founders Edition 24GB Original PCB - Donor delovi", location: "Novi Pazar", desc: "", priceRsd: 0, priceRaw: "130 \u20ac", age: "danas", source: "text"}], O).results[0]; return !!r && r.flags.indexOf("DEFECT") >= 0 && E.GRADE_RANK[r.grade] >= E.GRADE_RANK.B; })());
 t("'bez kvara' (no fault) is not read as a defect", find(rh, "900000104").flags.indexOf("DEFECT") < 0);
 t("a card priced at a fraction of value is flagged, not trusted blindly", (() => { const x = one("RX 5700 XT 8GB Sapphire", "40 €"); return x.flags.indexOf("TOO_CHEAP") >= 0 && E.GRADE_RANK[x.grade] >= E.GRADE_RANK.A; })());
 t("an implausible price (box-level) is JUNK, not GOD", (() => { const x = one("RX 5700 XT 8GB Sapphire", "1.000 din"); return x.grade === "JUNK" && x.flags.indexOf("PRICE_IMPLAUSIBLE") >= 0; })());

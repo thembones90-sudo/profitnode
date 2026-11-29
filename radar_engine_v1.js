@@ -45,7 +45,7 @@
   const RAM_EUR_PER_GB = {3:1.8,4:2.5,5:5};
 
   const KEYWORDS = {
-    defect: ["neispravn","ne radi","nije ispravn","pokvaren","kvar ","kvarom","za delove","za deo","artefakt","ne pali","mrtv","bez slike","za popravku","za popravak","defekt","ostecen","greska","ne prepoznaje","nema slike","lose","crni ekran","sa greskom","burned","spaljen","izgoreo","dead"],
+    defect: ["neispravn","ne radi","nije ispravn","pokvaren","kvar ","kvarom","za delove","donor","delovi","za deo","artefakt","ne pali","mrtv","bez slike","za popravku","za popravak","defekt","ostecen","greska","ne prepoznaje","nema slike","lose","crni ekran","sa greskom","burned","spaljen","izgoreo","dead"],
     positive: ["bez kvara","bez greske","bez problema","bez ostecenja","potpuno ispravn","ispravn","radi savrseno","radi odlicno","testiran","kao nova","kao nov","ocuvan","sa garancijom"],
     mining: ["mining","rudarenje","rudaren","rudarsk","miner"],
     wanted: ["otkup","kupujem","trazim","potrebn","kupicu","kupim","otkupljujem","trazi se"],
