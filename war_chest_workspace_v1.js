@@ -258,8 +258,16 @@
     ${W} .pn-tribute-list{display:flex!important;flex-direction:column;gap:0!important;margin:0!important;padding:0!important;border:0!important;background:none!important}
     ${W} .pn-tribute-row{position:relative;display:grid!important;grid-template-columns:40px minmax(0,1fr) auto auto auto!important;align-items:center;gap:14px!important;min-height:0!important;margin:0!important;padding:12px 4px!important;
       border:0!important;border-top:1px solid var(--ws-line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;clip-path:none!important;filter:none!important;transform:none!important;overflow:visible}
-    ${W} .pn-tribute-row:hover{background:rgba(255,255,255,.02)!important}
-    ${W} .pn-tribute-accent,${W} .pn-tribute-execution{display:none!important}
+    ${W} .pn-tribute-execution{display:none!important}
+    /* Paid or not at a glance: a bar on the left edge, red until it is paid, green once it is. */
+    ${W} .pn-tribute-row{padding-left:14px!important}
+    ${W} .pn-tribute-row .pn-tribute-accent{display:block!important;position:absolute;left:0;top:8px;bottom:8px;right:auto;width:4px;height:auto;margin:0;border:0;border-radius:4px;
+      background:#e5484d!important;background-image:none!important;box-shadow:none!important;opacity:1;animation:none!important;transform:none!important}
+    ${W} .pn-tribute-row.is-paid .pn-tribute-accent{background:#3ecf7e!important}
+    ${W} .pn-tribute-row{background:rgba(229,72,77,.045)!important}
+    ${W} .pn-tribute-row.is-paid{background:rgba(62,207,126,.05)!important}
+    ${W} .pn-tribute-row:hover{background:rgba(229,72,77,.08)!important}
+    ${W} .pn-tribute-row.is-paid:hover{background:rgba(62,207,126,.09)!important}
     ${W} .pn-tribute-mark{position:relative;display:flex!important;align-items:center;justify-content:center;width:40px!important;height:40px!important;min-width:0;padding:0!important;border:1px solid var(--ws-line)!important;border-radius:8px!important;background:rgba(255,255,255,.04)!important;box-shadow:none!important;overflow:hidden;filter:none!important}
     ${W} .pn-tribute-mark svg{max-width:22px;max-height:22px}
     ${W} .pn-tribute-row .pn-tribute-mark{min-width:0!important;min-height:0!important}
@@ -465,7 +473,7 @@
     ${ICO_CSS}
 
     /* Paid this month: one tight line per tribute. */
-    ${W} .ws-paid-fold .pn-tribute-row{grid-template-columns:28px minmax(0,1fr) auto auto!important;gap:12px!important;padding:6px 4px!important}
+    ${W} .ws-paid-fold .pn-tribute-row{grid-template-columns:28px minmax(0,1fr) auto auto!important;gap:12px!important;padding:6px 4px 6px 14px!important}
     ${W} .ws-paid-fold .pn-tribute-row.is-paid{opacity:1}
     ${W} .ws-paid-fold .pn-tribute-mark{width:28px!important;height:28px!important;border-radius:7px!important}
     ${W} .ws-paid-fold .pn-tribute-row[data-ws-ico]:not([data-official-brand="1"]) .pn-tribute-mark::before{width:16px;height:16px}
