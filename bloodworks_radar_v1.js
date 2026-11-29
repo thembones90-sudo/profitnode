@@ -68,9 +68,11 @@
     [data-bw-radar] .rd-ghost{min-height:34px;padding:0 14px!important;border:1px solid var(--rd-line2)!important;border-radius:8px!important;background:transparent!important;color:var(--rd-dim)!important;font:500 13px/1 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;cursor:pointer;clip-path:none!important;box-shadow:none!important}
     [data-bw-radar] .rd-ghost:hover{border-color:var(--rd-red)!important;color:#fff!important}
     [data-bw-radar] .rd-hint{grid-column:1/-1;margin:0;font:400 12.5px/1.5 ${SANS};color:var(--rd-mute)}
+    [data-bw-radar] .rd-grablink{display:inline-block;padding:2px 10px;border-radius:6px;border:1px solid var(--rd-red,#ff2a52);color:#fff;background:rgba(255,42,82,.16);font-weight:600;text-decoration:none;cursor:grab}
     [data-bw-radar] .rd-hint b{color:var(--rd-dim);font-weight:500}
     [data-bw-radar] .rd-status{grid-column:1/-1;min-height:18px;margin:0;font:500 13px/1.4 ${SANS};color:var(--rd-dim)}
     [data-bw-radar] .rd-status.is-bad{color:#ff8a98}
+    [data-bw-radar] .rd-status.is-warn{color:#f2c14e}
     [data-bw-radar] .rd-status.is-ok{color:var(--rd-ok)}
     [data-bw-radar] .rd-notes{grid-column:1/-1;margin:0;padding:0;list-style:none;font:400 12.5px/1.5 ${SANS};color:var(--rd-amber)}
 
@@ -250,12 +252,87 @@
     }).join("");
     return '<details class="rd-cal"' + (UI.calOpen ? " open" : "") + '><summary>Calibrate market values (' + items.length + ' models in this sweep)</summary><div class="rd-calbody"><p>Value is a reference price in euros for a normal used unit, blended with this sweep\'s own comparable asking prices. Type a figure to pin a model; clear the field to go back to the reference. Pinned values stay in this browser.</p><div class="rd-calgrid">' + rows + "</div></div></details>";
   }
+
+  /* RADAR GRAB: a bookmarklet that runs ON the KP page (same origin, so it can read it and
+     the following result pages) and copies the ads, with links, ready to paste into RADAR. */
+  function grabber() {
+    var ID = /\/oglas\/(\d+)/;
+    function cards(doc) {
+      var seen = {}, out = [];
+      doc.querySelectorAll('a[href*="/oglas/"]').forEach(function (a) {
+        var m = (a.getAttribute("href") || "").match(ID);
+        if (!m || seen[m[1]]) return;
+        seen[m[1]] = 1;
+        var el = a;
+        while (el.parentElement && el.parentElement !== doc.body) {
+          var par = el.parentElement, ids = {}, n = 0;
+          par.querySelectorAll('a[href*="/oglas/"]').forEach(function (x) {
+            var k = (x.getAttribute("href") || "").match(ID);
+            if (k && !ids[k[1]]) { ids[k[1]] = 1; n++; }
+          });
+          if (n > 1) break;
+          el = par;
+        }
+        var c = el.cloneNode(true);
+        c.querySelectorAll("img,svg,picture,script,style,noscript,video,iframe").forEach(function (x) { x.remove(); });
+        c.querySelectorAll("a[href]").forEach(function (x) {
+          try { x.setAttribute("href", new URL(x.getAttribute("href"), location.href).href); } catch (e) {}
+        });
+        c.querySelectorAll("*").forEach(function (x) {
+          Array.prototype.slice.call(x.attributes).forEach(function (at) { if (at.name !== "href") x.removeAttribute(at.name); });
+        });
+        out.push(c.outerHTML);
+      });
+      return out;
+    }
+    function toast(msg, bad) {
+      var d = document.createElement("div");
+      d.setAttribute("style", "position:fixed;z-index:2147483647;top:16px;right:16px;max-width:360px;padding:14px 18px;border-radius:10px;font:600 15px/1.4 system-ui,sans-serif;color:#fff;background:" + (bad ? "#7a1030" : "#d4153f") + ";box-shadow:0 8px 30px rgba(0,0,0,.45)");
+      d.textContent = msg; document.body.appendChild(d);
+      setTimeout(function () { d.remove(); }, 6000);
+    }
+    function copy(text) {
+      return (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text) : Promise.reject()).catch(function () {
+        var t = document.createElement("textarea");
+        t.value = text; t.setAttribute("style", "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0");
+        document.body.appendChild(t); t.select();
+        var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+        t.remove(); if (!ok) throw new Error("clipboard blocked");
+      });
+    }
+    var raw = prompt("RADAR GRAB - how many result pages to capture, starting with this one? (1-10)", "1");
+    if (raw === null) return;
+    var pages = Math.min(10, Math.max(1, parseInt(raw, 10) || 1));
+    var all = cards(document), seenIds = {};
+    var u = new URL(location.href), start = parseInt(u.searchParams.get("page"), 10) || 1, i = 1;
+    function step() {
+      if (i >= pages) return Promise.resolve();
+      u.searchParams.set("page", String(start + i)); i++;
+      toast("RADAR GRAB: reading page " + (start + i - 1) + " of " + (start + pages - 1) + "...");
+      return fetch(u.href, {credentials: "same-origin"}).then(function (r) { return r.text(); }).then(function (h) {
+        var more = cards(new DOMParser().parseFromString(h, "text/html"));
+        if (!more.length) { i = pages; return; }
+        all = all.concat(more);
+        return new Promise(function (ok) { setTimeout(ok, 500); }).then(step);
+      });
+    }
+    return step().then(function () {
+      var uniq = [];
+      all.forEach(function (h) { var m = h.match(ID); var k = m ? m[1] : h; if (!seenIds[k]) { seenIds[k] = 1; uniq.push(h); } });
+      if (!uniq.length) { toast("RADAR GRAB: no ads found on this page. Open a KP results page first.", true); return; }
+      return copy(uniq.join("\n")).then(function () {
+        toast("RADAR GRAB: " + uniq.length + " ads copied. Switch to RADAR and paste.");
+      });
+    }).catch(function (e) { toast("RADAR GRAB failed: " + (e && e.message ? e.message : "unknown"), true); });
+  }
+  const GRAB_HREF = "javascript:" + encodeURIComponent("(" + grabber.toString() + ")();void 0");
   function inputHtml(){
     const notes = UI.notes.length ? '<ul class="rd-notes">' + UI.notes.map(n => "<li>" + esc2(n) + "</li>").join("") + "</ul>" : "";
     return '<section class="rd-input">' +
       '<textarea data-rd-input spellcheck="false" placeholder="Paste a KP ad link, a KP search link, or a whole copied KP results page">' + esc2(UI.input) + "</textarea>" +
       '<div class="rd-side"><button type="button" class="rd-go" data-rd-go' + (UI.busy ? " disabled" : "") + ">" + (UI.busy ? "Sweeping…" : "Initiate sweep") + '</button><button type="button" class="rd-ghost" data-rd-clear>Clear</button></div>' +
       '<p class="rd-hint"><b>Best input:</b> open a KP results page, press Ctrl+A then Ctrl+C, and paste here. Copying from the page keeps every ad link. Links alone cannot be read by the browser, so they identify the ad but cannot price it.</p>' +
+      '<p class="rd-hint rd-grab"><b>One-click capture:</b> drag <a class="rd-grablink" data-rd-grab href="' + GRAB_HREF.replace(/"/g, "&quot;") + '" title="Drag this to your bookmarks bar">RADAR GRAB</a> to your bookmarks bar. On any KP results page, click it, choose how many pages, then paste here. It reads several pages in one go.</p>' +
       '<p class="rd-status ' + UI.statusTone + '" data-rd-status role="status">' + esc2(UI.status) + "</p>" + notes + "</section>";
   }
   function pageHtml(){
@@ -338,7 +415,7 @@
         }
       }
       UI.ads = parsed.ads; UI.mode = parsed.mode; UI.notes = parsed.notes || []; UI.at = new Date().toISOString();
-      if (!UI.ads.length) { UI.out = null; paintResults(); paintInputNotes(); setStatus("No advertisements recognised.", "is-bad"); persist(); return; }
+      if (!UI.ads.length) { UI.out = null; paintResults(); paintInputNotes(); setStatus(parsed.mode === "URLS" && parsed.listUrls && parsed.listUrls.length ? "A search link cannot be read from here. Use RADAR GRAB on that page, or copy the page and paste it." : "No advertisements recognised.", parsed.mode === "URLS" ? "is-warn" : "is-bad"); persist(); return; }
       UI.show = {GOD: true, S: true, A: true, B: true, UNRATED: true, JUNK: true};
       UI.cat = "ALL"; UI.q = ""; UI.sort = {key: "rank", dir: 1};
       analyzeNow(); persist();
@@ -409,7 +486,7 @@
   const idx = ROUTES.findIndex(r => r.key === "rigbuild");
   ROUTES.splice(idx >= 0 ? idx + 1 : ROUTES.length, 0, route);
   if (typeof NAV_ICON !== "undefined") NAV_ICON.radar = "assets/nav/radar.svg";
-  window.PN_RADAR_UI = UI;
+  window.PN_RADAR_UI = UI; UI.grabHref = GRAB_HREF;
 
   if (UI.ads.length) {
     const tryRestore = (n) => {
