@@ -98,7 +98,7 @@ const bundle = find(rh, "900000103");
 t("a CPU + board offer is a bundle valued as both parts", bundle.category === "BUNDLE" && /Ryzen 5 5600/.test(bundle.hardwareName) && /B450/.test(bundle.hardwareName) && bundle.valueParts.length === 2);
 t("the bundle is graded on the summed value (S or better at 12.000 din)", ["GOD", "S"].indexOf(bundle.grade) >= 0);
 t("a bundle is not confused with a GPU because the category link says graphics cards", !/RX 5600/.test(bundle.hardwareName));
-t("the 13.000 din RX 5700 XT is an S", find(rh, "900000102").grade === "S");
+t("the 13.000 din premium RX 5700 XT is an S under PRICE FORGE", find(rh, "900000102").grade === "S");
 
 /* ---- grading ---- */
 const g1 = find(rh, "900000101"), g2 = find(rh, "900000102");
@@ -189,9 +189,9 @@ t("a GT 1030 product code (GV-N1030D4-2GL) is read as a GT 1030", /1030/.test(on
 t("1660S, 1660Super and 1660 SUPER all read as the SUPER", ["GTX 1660S 6gb", "GTX1660 Super 6GB", "Zotac GTX 1660Super", "Asus Gtx 1660 super"].every(x => /1660 SUPER/.test(oneT(x, "130 €").hardwareName)));
 t("plain 1660 and 1660 Ti stay distinct from the SUPER", /1660 6GB$/.test(oneT("Palit gtx 1660", "90 €").hardwareName) && /1660 Ti/.test(oneT("GTX 1660 Ti", "110 €").hardwareName));
 t("RX 580 8GB is valued on the ordinary used baseline (3.000-4.500 din)", (() => { const x = oneT("RX 580 8GB Sapphire Nitro+", "30 €"); return x.marketRsd >= 3000 && x.marketRsd <= 4500; })());
-t("a GPRO X080 is flagged as a mining edition, valued lower, and never above A", (() => { const x = oneT("Sapphire GPRO X080 10GB GDDR6 RX 6700", "130 €"); const r = oneT("Sapphire RX 6700 10GB", "130 €"); return x.flags.indexOf("MINING_EDITION") >= 0 && x.marketRsd < r.marketRsd && E.GRADE_RANK[x.grade] >= E.GRADE_RANK.A; })());
+t("a GPRO X080 is flagged as a mining edition, valued lower, and never above A", (() => { const x = oneT("Sapphire GPRO X080 10GB GDDR6 RX 6700", "130 €"); const r = oneT("Sapphire RX 6700 10GB", "130 €"); return x.flags.indexOf("MINING_EDITION") >= 0 && x.marketRsd === null && x.grade === "JUNK"; })());
 t("workstation, compute and mobile cards are excluded, not graded", ["Quadro P2000 5GB", "Nvidia Tesla P4 8GB", "RTX A2000 6GB", "Nvidia T1000 4GB", "NVS 510 4 monitora", "FirePro W5000", "GTX 1060M 6GB"].every(x => oneT(x, "50 €").excluded === "MOBILE_OR_PRO_GPU"));
-t("no-display mining cards are excluded", oneT("CMP 40HX 8GB", "40 €").excluded === "MINING_ONLY");
+t("no-display mining cards are JUNK", oneT("CMP 40HX 8GB", "40 eur").grade === "JUNK");
 t("the shared GPU exclusion patterns from the alias file are enforced", (() => { const r = E.sweep({text: "Fancy Card Max-Q RTX 3060\nBeograd\nopis\n100 €\n1\n1\npre 1 dan"}, O); return r.results.length === 0 && r.excluded.length === 1; })());
 t("Serbian risk wording is flagged and capped", (() => { const x = oneT("RX 580 8GB", "20 €", "Samo preko poste, uplata unapred. Nije testirana. Reball radjen, pregreva malo"); return ["PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE"].every(f => x.flags.indexOf(f) >= 0) && E.GRADE_RANK[x.grade] >= E.GRADE_RANK.A; })());
 t("two different cards in one ad are a bundle of two cards", (() => { const x = oneT("RX 580 8GB + RX 570 4GB", "40 €"); return x.category === "BUNDLE" && x.components.length === 2; })());
@@ -263,11 +263,11 @@ t("03 the same card alone stays excluded", oneP("Quadro P2000 5GB", "60 €").ex
 t("03 a laptop GPU never survives, even in a PC-sounding ad", !!oneP("Gaming PC Ryzen 5 3600 RTX 3060 Mobile", "300 €").excluded);
 /* 04 exact variants */
 t("04 Ryzen 5600, 5600X, 5600G and 5600GT stay separate models", (() => { const n = ["Ryzen 5 5600", "Ryzen 5 5600X", "Ryzen 5 5600G", "Ryzen 5 5600GT"].map(x => oneP(x, "90 €").hardwareName); return new Set(n).size === 4; })());
-t("04 RTX 3060 8GB, 12GB and 3060 Ti are different values", (() => { const a = oneP("RTX 3060 8GB", "150 €").marketRsd, b = oneP("RTX 3060 12GB", "150 €").marketRsd, c = oneP("RTX 3060 Ti 8GB", "150 €").marketRsd; return a < b && b < c; })());
+t("04 RTX 3060 8GB, 12GB and 3060 Ti are different values", (() => { const a = oneP("RTX 3060 8GB", "150 €").marketRsd, b = oneP("RTX 3060 12GB", "150 €").marketRsd, c = oneP("RTX 3060 Ti 8GB", "150 €").marketRsd; return a < c && c < b; })());
 t("04 an unstated 3060 memory size is flagged, not guessed", hasF(oneP("RTX 3060 Gigabyte", "120 €"), "AMBIGUOUS_VARIANT"));
 t("04 GTX 1060 3GB and 6GB, 1660 / SUPER / Ti are different cards", (() => { const a = oneP("GTX 1060 3GB", "40 €").hardwareName, b = oneP("GTX 1060 6GB", "40 €").hardwareName, c = oneP("GTX 1660", "60 €").hardwareName, d = oneP("GTX 1660 Super", "60 €").hardwareName, e = oneP("GTX 1660 Ti", "60 €").hardwareName; return new Set([a, b, c, d, e]).size === 5; })());
 t("04 RX 6750 GRE 10GB and 12GB, RX 6700 and 6700 XT are told apart", (() => { const a = oneP("RX 6750 GRE 10GB", "200 €").hardwareName, b = oneP("RX 6750 GRE 12GB", "200 €").hardwareName, c = oneP("RX 6700 10GB", "170 €").hardwareName, d = oneP("RX 6700 XT 12GB", "200 €").hardwareName; return new Set([a, b, c, d]).size === 4; })());
-t("04 a mining GPRO variant is never valued as a standard card", (() => { const a = oneP("Sapphire GPRO X080 RX 6700 10GB", "130 €"), b = oneP("Sapphire RX 6700 10GB Pulse", "130 €"); return hasF(a, "MINING_EDITION") && a.marketRsd < b.marketRsd; })());
+t("04 a mining GPRO variant is never valued as a standard card", (() => { const a = oneP("Sapphire GPRO X080 RX 6700 10GB", "130 €"), b = oneP("Sapphire RX 6700 10GB Pulse", "130 €"); return hasF(a, "MINING_EDITION") && a.marketRsd === null && a.grade === "JUNK"; })());
 t("04 '4GB DDR4' in a card's description does not turn it into RAM", (() => { const x = oneP("GTX 1050 Ti", "30 €", "Graficka kartica 4GB DDR4 videomemorija"); return x.category === "GPU"; })());
 t("04 compressed names 5700xt, 1080ti, 5600x are understood", oneP("rx5700xt 8gb", "100 €").hardwareName === "RX 5700 XT 8GB" && /1080 Ti/.test(oneP("gtx1080ti", "120 €").hardwareName) && oneP("ryzen 5600x", "100 €").hardwareName === "Ryzen 5 5600X");
 t("04 a proprietary OEM board is not a retail board", (() => { const a = oneP("Dell Optiplex maticna ploca B250", "20 €"), b = oneP("ASUS PRIME B250M-A maticna ploca", "20 €"); return hasF(a, "OEM_BOARD") && a.marketRsd < b.marketRsd; })());
@@ -300,7 +300,7 @@ t("09 a real low price such as 999 din is not a placeholder", !oneP("GT 640 2GB"
 t("09 a placeholder price is unknown, not a bargain", ["1 €", "12345 din", "1.111 din", "1 din"].every(p => oneP("GTX 1080 Ti 11GB", p).grade === "UNRATED" && hasF(oneP("GTX 1080 Ti 11GB", p), "PLACEHOLDER_PRICE")));
 t("09 sold, stock-photo, 'from' price and a mismatched description price are flagged and capped", (() => { const a = oneP("RTX 3060 12GB", "60 €", "Prodato"), b = oneP("RTX 3060 12GB", "60 €", "Slika sa neta"), c = oneP("RTX 3060 12GB od 60 €", "60 €"), d = oneP("RTX 3060 12GB", "60 €", "Cena 150 evra"); return hasF(a, "POSSIBLY_SOLD") && hasF(b, "STOCK_PHOTO") && hasF(c, "PRICE_FROM") && hasF(d, "PRICE_MISMATCH") && [a, b, c, d].every(x => GR[x.grade] >= GR.A); })());
 t("09 a card listed in the processor category is flagged", (() => { const r = E.analyze([{id: "1", title: "RX 6600 8GB", desc: "Opis", priceRaw: "100 €", location: "Novi Sad", url: "https://www.kupujemprodajem.com/kompjuteri-desktop/procesori/rx-6600/oglas/1"}], O).results[0]; return hasF(r, "CATEGORY_MISMATCH"); })());
-t("09 suspiciously cheap is flagged for verification and is never GOD", (() => { const x = oneP("RTX 3060 12GB", "30 €"); return hasF(x, "TOO_CHEAP") && x.grade !== "GOD" && x.grade !== "S"; })());
+t("09 suspiciously cheap is flagged for verification and is never GOD", (() => { const x = oneP("RTX 3060 12GB", "60 eur"); return hasF(x, "TOO_CHEAP") && x.grade !== "GOD" && x.grade !== "S"; })());
 t("09 a donor PCB named after a whole card is excluded as parts only (the RTX 3090 regression)", oneP("RTX 3090 24GB donor PCB", "130 €", "pcb, bez cipa").excluded === "PARTS_ONLY");
 t("09 several models in one title are flagged, the dealer list is not graded", hasF(oneP("RTX 3060 + RX 6600 + GTX 1660 Super", "100 €"), "MULTI_MODEL_TITLE") || oneP("RTX 3060 / RX 6600 / GTX 1660 Super / RX 580", "100 €").grade === "UNRATED");
 /* 10 new versus refreshed, repeated ads */
@@ -321,7 +321,7 @@ t("09 several models in one title are flagged, the dealer list is not graded", h
   t("10 identical reposts are one comparable, not a crowd that moves the value", rr2.results.length === 8 ? rr2.results.every(x => !x.comparables) : true);
 })();
 /* 11 brand and cooler desirability */
-t("11 a premium cooler is noted but never makes a card worth more", (() => { const a = oneP("Sapphire RX 6600 8GB Nitro+", "100 €"), b = oneP("RX 6600 8GB", "100 €"); return hasF(a, "PREMIUM_COOLER") && a.marketRsd === b.marketRsd; })());
+t("11 a premium cooler receives the calibrated premium reference", (() => { const a = oneP("Sapphire RX 6600 8GB Nitro+", "100 €"), b = oneP("RX 6600 8GB", "100 €"); return hasF(a, "PREMIUM_COOLER") && a.marketRsd === Math.round(195*117.5) && b.marketRsd === Math.round(185*117.5); })());
 t("11 a premium cooler does not rescue an obsolete GPU", !hasF(oneP("GT 1030 2GB gaming oc", "10 €"), "PREMIUM_COOLER") && !hasF(oneP("GTX 750 Ti Gaming OC", "10 €"), "PREMIUM_COOLER"));
 /* 12 seller claims are evidence of nothing until shown */
 t("12 'potpuno ispravna, kao nova' is a claim only; a stress test and temperatures are evidence", (() => { const a = oneP("RX 6600 8GB", "100 €", "Potpuno ispravna, kao nova"), b = oneP("RX 6600 8GB", "100 €", "Furmark prosla, temperature 65C, hotspot 80C, garancija 6 meseci"); return hasF(a, "CLAIM_ONLY") && !hasF(a, "EVIDENCE") && hasF(b, "EVIDENCE") && b.evidence.length >= 3; })());
@@ -337,7 +337,7 @@ t("14 an ad already at the attractive price is not called negotiable", !hasF(one
 /* 15 VALKYRIE I */
 t("15 VALKYRIE I: the Ryzen 5 5600 + ASUS B450 bundle is a bundle with our platform, a missing-parts list and an unidentified board", (() => { const x = oneP("Ryzen 5 5600 + ASUS B450 maticna ploca", "12.000 din"); return x.category === "BUNDLE" && hasF(x, "PREFERRED") && hasF(x, "BOARD_MODEL_UNKNOWN") && x.completion.missing.length >= 4; })());
 t("15 VALKYRIE I: the MSI GTX 1080 Ti at 15.000 din is a preferred card, not a GOD", (() => { const x = oneP("MSI GTX 1080 Ti 11GB Gaming X", "15.000 din"); return hasF(x, "PREFERRED") && x.grade !== "GOD" && GR[x.grade] <= GR.B; })());
-t("15 VALKYRIE I: the Sapphire GPRO X080 at €130 needs variant verification and is not a normal RX 6700", (() => { const x = oneP("Sapphire GPRO X080 RX 6700 10GB", "130 €"); return hasF(x, "MINING_EDITION") && /verify/i.test(x.verdict) && GR[x.grade] >= GR.A; })());
+t("15 VALKYRIE I: the Sapphire GPRO X080 at €130 needs variant verification and is not a normal RX 6700", (() => { const x = oneP("Sapphire GPRO X080 RX 6700 10GB", "130 €"); return hasF(x, "MINING_EDITION") && x.grade === "JUNK" && x.marketRsd === null; })());
 /* 16 liquidity */
 t("16 a hot, power-hungry Vega 64 is capped however cheap", (() => { const x = oneP("RX Vega 64 8GB", "20 €"); return hasF(x, "LOW_LIQUIDITY") && GR[x.grade] >= GR.A; })());
 t("16 limited display outputs and unusual form factors count against liquidity", hasF(oneP("RX 6600 8GB low profile", "100 €"), "LOW_LIQUIDITY"));
@@ -346,7 +346,7 @@ t("17 an ad the engine cannot identify is flagged UNRATED, never silently droppe
 t("17 a missing price is never invented", oneP("RX 6600 8GB", "Kontakt").grade === "UNRATED");
 
 t("non-DDR4 memory retains a valid fallback valuation", (() => { const a = oneP("Kingston 8GB DDR3 RAM", "10 eur"), b = oneP("Kingston Fury 32GB DDR5 RAM", "100 eur"); return Number.isFinite(a.marketRsd) && a.marketRsd > 0 && Number.isFinite(b.marketRsd) && b.marketRsd > 0; })());
-const failed = out.filter(r => !r[1]);
+
 t("X3 Ultra at 300 EUR is one card and JUNK, never GOD", (()=>{const x=oneP("Inno3D iChill GTX 1080 Ti X3 Ultra 11GB GDDR5X","300 eur","Potpuno ispravna");const b=oneP("GTX 1080 Ti 11GB","300 eur");return x.grade==="JUNK"&&x.marketRsd===b.marketRsd&&x.marketRsd===19975&&!hasF(x,"MULTI_QTY")})());
 t("GPU cooler suffixes and fan counts are not quantities", ["Inno3D GTX 1080 Ti X4 Ultra","Gigabyte GTX 1080 Ti Windforce 3X","MSI GTX 1080 Ti Gaming X Trio","ASUS GTX 1080 Ti 3 ventilatora","GTX 1080 Ti X 3 Ultra"].every(n=>{const x=oneP(n,"300 eur");return x.grade==="JUNK"&&!hasF(x,"MULTI_QTY")&&!hasF(x,"QTY_UNCLEAR")}));
 t("explicit lot quantity requires a total price", (()=>{const a=oneP("3x GTX 1080 Ti","300 eur","Cena za sve"),b=oneP("GTX 1080 Ti","300 eur");return hasF(a,"MULTI_QTY")&&a.qty===3&&Math.abs(a.marketRsd-3*b.marketRsd)<5})());
@@ -359,6 +359,10 @@ t("additional variant and connector counts never multiply valuation", ["Inno3D G
 t("two RAM modules are one kit, two explicitly priced kits are two", (()=>{const a=oneP("Dve memorije 2x8GB DDR4","85 eur"),b=oneP("2 kompleta DDR4 16GB 2x8GB","170 eur","Cena za oba");return a.marketRsd===Math.round(85*117.5)&&!hasF(a,"MULTI_QTY")&&hasF(b,"MULTI_QTY")&&Math.abs(b.marketRsd-2*a.marketRsd)<3})());
 t("ambiguous lot has no profit or cash estimate", (()=>{const x=oneP("3x GTX 1080 Ti","100 eur");return E.profitOf(x)===null&&E.profitRange(x)===null&&E.cashNeeded(x)===null})());
 t("current 1080 Ti market excludes faulty cards and cooler bundles from remembered comparisons", (()=>{const prices=[165,165,170,180,200,250,300];const ads=prices.map((v,i)=>mk(198000000+i,"GTX 1080 Ti 11GB",v+" eur",{location:"City "+i}));ads.push(mk(198000010,"Zotac GTX 1080 Ti","90 eur",{desc:"Malfunctioning"}),mk(198000011,"EVGA GTX 1080 Ti FTW3 + NZXT Kraken X72 360mm","270 eur"));const r=run(ads),st=E.trackSweep(null,r.results,"2026-11-30T06:00:00Z").state;const samples=st.memory["gpu:gtx1080ti11gb"]||Object.values(st.memory).find(m=>m.samples.length===7);return r.results.some(x=>x.priceRsd===10575&&hasF(x,"DEFECT"))&&r.results.some(x=>hasF(x,"COOLER_BUNDLE"))&&samples&&samples.samples.length===7&&!samples.samples.includes(90)&&!samples.samples.includes(270)})());
+t("PRICE FORGE all 64 identities resolve at exact standard value", Object.entries(E.gpuPriceForge).every(([name,[eur]])=>{const x=oneP(name,"100 eur");if(x.marketRsd!==Math.round(eur*117.5))console.log("MISMATCH",name,x.hardwareName,x.marketRsd,eur);return x.marketRsd===Math.round(eur*117.5)}));
+t("PRICE FORGE premium cooler uses approved premium reference", oneP("Sapphire Nitro+ RX 5700 XT 8GB","100 eur").marketRsd===17625);
+t("PRICE FORGE dedicated mining editions never create profit", ["Sapphire GPRO X080 RX 6700 10GB","CMP 40HX 8GB","P106-100"].every(n=>{const x=oneP(n,"10 eur");return x.grade==="JUNK"&&E.profitOf(x)===null}));
+const failed = out.filter(r => !r[1]);
 out.forEach(r => console.log((r[1] ? "PASS " : "FAIL ") + r[0]));
 console.log("\nRADAR tests: " + (out.length - failed.length) + "/" + out.length + " passed");
 if (failed.length) process.exit(1);

@@ -154,6 +154,329 @@
     "gpu:rx5808gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
     "mobo:asrockb450mpro4r20":{rsd:5000,asOf:"2026-11",kind:"SOLD",note:"sold for 5.000 din after costing 5.700 din"}
   };
+  /* PRICE FORGE: user-approved methodology, Serbian asking-price estimates, not completed sales. M=moderate, L=low, E=extrapolated/very low. */
+  const GPU_PRICE_FORGE={
+    "RX 5700 XT 8GB": [
+      140,
+      150,
+      "M"
+    ],
+    "RX 6600 8GB": [
+      185,
+      195,
+      "M"
+    ],
+    "RX 6600 XT 8GB": [
+      230,
+      240,
+      "L"
+    ],
+    "RX 6650 XT 8GB": [
+      245,
+      255,
+      "E"
+    ],
+    "RX 6700 10GB": [
+      250,
+      260,
+      "E"
+    ],
+    "RX 6700 XT 12GB": [
+      290,
+      310,
+      "M"
+    ],
+    "RX 6750 XT 12GB": [
+      310,
+      330,
+      "E"
+    ],
+    "RX 7600 8GB": [
+      235,
+      250,
+      "L"
+    ],
+    "RX 6800 16GB": [
+      350,
+      370,
+      "M"
+    ],
+    "RX 6800 XT 16GB": [
+      410,
+      430,
+      "M"
+    ],
+    "RX 6900 XT 16GB": [
+      480,
+      500,
+      "M"
+    ],
+    "RX 6950 XT 16GB": [
+      520,
+      550,
+      "E"
+    ],
+    "RX 7600 XT 16GB": [
+      280,
+      295,
+      "E"
+    ],
+    "RX 7700 XT 12GB": [
+      400,
+      430,
+      "E"
+    ],
+    "RX 7800 XT 16GB": [
+      490,
+      520,
+      "L"
+    ],
+    "RX 7900 GRE 16GB": [
+      600,
+      630,
+      "E"
+    ],
+    "RX 7900 XT 20GB": [
+      750,
+      800,
+      "E"
+    ],
+    "RX 7900 XTX 24GB": [
+      950,
+      1000,
+      "E"
+    ],
+    "RX 9060 8GB": [
+      300,
+      315,
+      "L"
+    ],
+    "RX 9060 XT 8GB": [
+      400,
+      420,
+      "L"
+    ],
+    "RX 9060 XT 16GB": [
+      560,
+      590,
+      "L"
+    ],
+    "RX 9070 GRE 12GB": [
+      590,
+      620,
+      "E"
+    ],
+    "RX 9070 16GB": [
+      670,
+      710,
+      "L"
+    ],
+    "RX 9070 XT 16GB": [
+      930,
+      970,
+      "L"
+    ],
+    "GTX 1070 8GB": [
+      90,
+      95,
+      "M"
+    ],
+    "GTX 1070 Ti 8GB": [
+      105,
+      115,
+      "L"
+    ],
+    "GTX 1080 8GB": [
+      110,
+      120,
+      "L"
+    ],
+    "GTX 1080 Ti 11GB": [
+      170,
+      180,
+      "M"
+    ],
+    "RTX 2060 6GB": [
+      135,
+      145,
+      "M"
+    ],
+    "RTX 2060 12GB": [
+      160,
+      170,
+      "E"
+    ],
+    "RTX 2060 SUPER 8GB": [
+      185,
+      195,
+      "L"
+    ],
+    "RTX 2070 8GB": [
+      180,
+      190,
+      "L"
+    ],
+    "RTX 2070 SUPER 8GB": [
+      210,
+      220,
+      "L"
+    ],
+    "RTX 2080 8GB": [
+      225,
+      235,
+      "E"
+    ],
+    "RTX 2080 SUPER 8GB": [
+      245,
+      255,
+      "E"
+    ],
+    "RTX 2080 Ti 11GB": [
+      275,
+      290,
+      "E"
+    ],
+    "RTX 3060 8GB": [
+      245,
+      255,
+      "L"
+    ],
+    "RTX 3060 12GB": [
+      280,
+      295,
+      "M"
+    ],
+    "RTX 3060 Ti 8GB": [
+      270,
+      285,
+      "M"
+    ],
+    "RTX 3070 8GB": [
+      320,
+      340,
+      "M"
+    ],
+    "RTX 3070 Ti 8GB": [
+      350,
+      370,
+      "L"
+    ],
+    "RTX 3080 10GB": [
+      420,
+      450,
+      "M"
+    ],
+    "RTX 3080 12GB": [
+      470,
+      490,
+      "L"
+    ],
+    "RTX 3080 Ti 12GB": [
+      530,
+      550,
+      "M"
+    ],
+    "RTX 3090 24GB": [
+      850,
+      900,
+      "L"
+    ],
+    "RTX 3090 Ti 24GB": [
+      950,
+      1000,
+      "E"
+    ],
+    "RTX 4060 8GB": [
+      340,
+      350,
+      "L"
+    ],
+    "RTX 4060 Ti 8GB": [
+      410,
+      430,
+      "E"
+    ],
+    "RTX 4060 Ti 16GB": [
+      560,
+      580,
+      "L"
+    ],
+    "RTX 4070 12GB": [
+      570,
+      600,
+      "L"
+    ],
+    "RTX 4070 SUPER 12GB": [
+      720,
+      750,
+      "L"
+    ],
+    "RTX 4070 Ti 12GB": [
+      790,
+      830,
+      "L"
+    ],
+    "RTX 4070 Ti SUPER 16GB": [
+      950,
+      1000,
+      "E"
+    ],
+    "RTX 4080 16GB": [
+      1250,
+      1300,
+      "L"
+    ],
+    "RTX 4080 SUPER 16GB": [
+      1300,
+      1350,
+      "E"
+    ],
+    "RTX 4090 24GB": [
+      2500,
+      2700,
+      "E"
+    ],
+    "RTX 5050 8GB": [
+      315,
+      330,
+      "L"
+    ],
+    "RTX 5060 8GB": [
+      395,
+      415,
+      "L"
+    ],
+    "RTX 5060 Ti 8GB": [
+      480,
+      500,
+      "E"
+    ],
+    "RTX 5060 Ti 16GB": [
+      750,
+      790,
+      "L"
+    ],
+    "RTX 5070 12GB": [
+      800,
+      830,
+      "L"
+    ],
+    "RTX 5070 Ti 16GB": [
+      1250,
+      1300,
+      "L"
+    ],
+    "RTX 5080 16GB": [
+      1600,
+      1700,
+      "L"
+    ],
+    "RTX 5090 32GB": [
+      5000,
+      5300,
+      "L"
+    ]
+  };
   const RAM_EUR_PER_GB = {3:1.8,4:2.5,5:5};
   const REF_DDR4_16GB_EUR=85,REF_DDR4_ASOF="2026-11";
   function refAgeDays(asOf,now){
@@ -708,6 +1031,13 @@
     const key=comp.key;
     if(key&&user[key]!=null&&isFinite(Number(user[key])))return {eur:Number(user[key]),basis:"USER",quality:1};
     if(comp.chipKey&&user[comp.chipKey]!=null&&isFinite(Number(user[comp.chipKey])))return {eur:Number(user[comp.chipKey]),basis:"USER",quality:1};
+    const model=comp.entry&&String(comp.entry.model).replace(/^(RTX 3060 Ti 8GB) GDDR6X?$/i,"$1");
+    const calibrated=comp.cat==="GPU"&&GPU_PRICE_FORGE[model];
+    if(calibrated){
+      const premium=!!ctx.premiumGpu&& !comp.ambiguous && !comp.vramMismatch;
+      const eur=calibrated[premium?1:0], evidence=calibrated[2];
+      return {eur,basis:"REF",quality:evidence==="M"?0.8:evidence==="L"?0.65:0.55,ref:{rsd:round(eurToRsd(eur)),asOf:"2026-11",age:refAgeDays("2026-11",ctx.now),kind:"MANUAL",note:"PRICE FORGE: "+(premium?"premium":"standard")+" resale estimate; "+({M:"moderate",L:"low",E:"extrapolated / very low"}[evidence])+" evidence",evidence,premium}};
+    }
     const ref=key&&MANUAL_REFS[key];
     if(ref)return {eur:ref.rsd/FX_EUR_RSD,basis:"REF",quality:1,ref:Object.assign({age:refAgeDays(ref.asOf,ctx.now)},ref)};
     const sg=seedIndex();
@@ -808,7 +1138,7 @@
     const exRules=((ctx.gpuRules&&ctx.gpuRules.excluded_variant_patterns)||[]).map(x=>{try{return new RegExp(String(x).replace(/\\b/g,"\\b"),"i")}catch(_e){return null}}).filter(Boolean);
     const rawT=fold(title);
     const exGpu=EXCLUDED_GPU_RE.some(re=>re.test(t2))||exRules.some(re=>re.test(rawT))||/\b(quadro|tesla|rtx a\d{3,4}|max-?q|firepro|radeon pro)\b/.test(fold(desc).slice(0,160))&&/\b(grafi|gpu|kartic|vga)/.test(t1)&&!findGpuQuick(t2,cat);
-    const exMining=MINING_ONLY_RE.some(re=>re.test(t2));
+    const exMining=MINING_ONLY_RE.some(re=>re.test(t1)||re.test(t2));
     /* A workstation or mining card is excluded from a premium flipping rig, but inside a PC or bundle the rest still has value:
        the card gets a small donor value and the ad stays (brief 03). Laptop parts and plain card ads remain excluded. */
     let donorGpu=null;
@@ -1011,6 +1341,10 @@
       const {ad,price,idn}=r;
       const city=cityOf(ad.location);
       const base={id:ad.id||null,url:ad.url||"",title:ad.title||"",location:ad.location||"",age:ad.age||"",sponsored:!!ad.sponsored,priceRaw:ad.priceRaw||"",priceRsd:price&&price.rsd!=null?price.rsd:null,priceCurrency:price&&price.currency||null,flags:idn.flags.slice(),category:idn.category,duplicates:ad.duplicates||0,urlOnly:!!ad.urlOnly,city:city?city.name:"",localCity:city?city.local:null};
+      if(idn.excluded==="MINING_ONLY"||base.flags.includes("MINING_EDITION")){
+        if(!base.flags.includes("MINING_EDITION"))base.flags.push("MINING_EDITION");
+        Object.assign(base,{grade:"JUNK",hardwareName:ad.title||"Mining edition",marketRsd:null,ratio:null,saving:null,score:-1,verdict:"Dedicated mining edition. Not a BLOODWORKS acquisition."});results.push(base);return;
+      }
       if(idn.excluded){
         excluded.push(Object.assign(base,{grade:null,excluded:idn.excluded,verdict:excludeReason(idn.excluded)}));
         return;
@@ -1091,7 +1425,7 @@
       const parts=[];
       let marketEur=0,quality=1,valuedAll=comp.length>0,basisSet={};
       comp.forEach(c=>{
-        const v=valueComponent(c,ctx);
+        const v=valueComponent(c,Object.assign({},ctx,{premiumGpu:comp.length===1&&c.cat==="GPU"&&PREMIUM_COOLER_RE.test(fold(ad.title||""))&&!BASIC_COOLER_RE.test(fold(ad.title||""))}));
         if(!v){valuedAll=false;return}
         let eur=v.eur,basis=v.basis;
         const sw=comps[c.key];
@@ -1428,7 +1762,7 @@
     }catch(_e){return String(url)}
   }
 
-  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,emptyHunt,trackSweep,memoryView,profitOf,cashNeeded,profitRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,emptyHunt,trackSweep,memoryView,profitOf,cashNeeded,profitRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;

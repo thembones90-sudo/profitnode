@@ -83,7 +83,7 @@ window.__PN_SCRIPTS = [
   "hall_of_legends_extension.js?v=hall-progression-v3-20261021",
   "hall_of_legends_visual_v2.js?v=hall-campaign-v3-20261021",
   "catalog_picker_visual_v1.js?v=catalog-picker-v4-20261129",
-  "radar_engine_v1.js?v=radar-quantity-v6-20261130",
+  "radar_engine_v1.js?v=radar-priceforge-v8-20261130",
   "bloodworks_radar_v1.js?v=radar-claude-v7-20261130"
 ];
 
