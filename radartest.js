@@ -377,7 +377,7 @@ t("PRICE FORGE dedicated mining editions never create profit", ["Sapphire GPRO X
   t("deep: condition classes are exported in severity order", E.CONDITION_CLASSES.join(",") === "MALFUNCTION,CONTRADICTORY,UNTESTED,REPAIRED,WORKING_EVIDENCED,WORKING_CLAIMED,UNKNOWN");
   t("deep: a stated malfunction is JUNK with no offer", (() => { const x = oneP("RTX 3060 12GB", "60 €", "Ne daje sliku"); return x.conditionClass === "MALFUNCTION" && x.grade === "JUNK" && !x.offer && !hasF(x, "NEGOTIABLE") && /no offer/i.test(x.verdict); })());
   t("deep: untested hardware is capped at B however cheap", (() => { const x = oneP("RTX 3060 12GB", "120 €", "Nisam testirao"); return x.conditionClass === "UNTESTED" && x.grade === "B" && GR[x.offer.gradeAtAttractive] >= GR.B; })());
-  t("deep: a working claim beside a fault is a contradiction, UNRATED with no profit", (() => { const x = oneP("RTX 3060 12GB", "120 €", "Potpuno ispravna. Ne daje sliku na HDMI."); return x.conditionClass === "CONTRADICTORY" && x.grade === "UNRATED" && hasF(x, "CONDITION_CONFLICT") && !x.offer && E.profitOf(x, {}) === null; })());
+  t("deep: a working claim cannot override a fault, JUNK with no profit", (() => { const x = oneP("RTX 3060 12GB", "120 €", "Potpuno ispravna. Ne daje sliku na HDMI."); return x.conditionClass === "MALFUNCTION" && x.grade === "JUNK" && hasF(x, "DEFECT") && !x.offer && E.profitOf(x, {}) === null; })());
   t("deep: 'ispravna' while admitting it was never tested is a contradiction", oneP("RTX 3060 12GB", "120 €", "Ispravna, nisam testirao").conditionClass === "CONTRADICTORY");
   t("deep: claims with a stress test are evidenced, claims alone are claimed", oneP("RX 6600 8GB", "100 €", "Ispravna, Furmark prosla").conditionClass === "WORKING_EVIDENCED" && oneP("RX 6600 8GB", "100 €", "Ispravna").conditionClass === "WORKING_CLAIMED" && oneP("RX 6600 8GB", "100 €", "Opis").conditionClass === "UNKNOWN");
 
@@ -393,8 +393,8 @@ t("PRICE FORGE dedicated mining editions never create profit", ["Sapphire GPRO X
   /* official KP condition */
   t("deep: official KP condition is normalised, unknown wording is null", E.normalizeKpCondition("Korišćeno") === "USED" && E.normalizeKpCondition("Коришћено") === "USED" && E.normalizeKpCondition("Kao novo - nekorišćeno") === "LIKE_NEW" && E.normalizeKpCondition("Novo - neotpakovano") === "NEW" && E.normalizeKpCondition("Oštećeno") === "DAMAGED" && E.normalizeKpCondition("Neispravno") === "DEFECTIVE" && E.normalizeKpCondition("nesto drugo") === null && E.normalizeKpCondition("") === null);
   t("deep: an official 'Oštećeno' condition is a malfunction even with a clean description", (() => { const x = E.analyze([mk(199000900, "RTX 3060 12GB", "120 €", {kpCondition: "Oštećeno"})], O).results[0]; return x.conditionClass === "MALFUNCTION" && x.grade === "JUNK" && hasF(x, "KP_DEFECT") && !x.offer && x.kpCondition === "DAMAGED"; })());
-  t("deep: 'Kao novo' officially but 'ne radi' in the text is a contradiction", E.analyze([mk(199000901, "RTX 3060 12GB", "120 €", {kpCondition: "Kao novo", desc: "Ne radi"})], O).results[0].grade === "UNRATED");
-  t("deep: an official defect against 'potpuno ispravna' is a contradiction", E.analyze([mk(199000902, "RTX 3060 12GB", "120 €", {kpCondition: "Neispravno", desc: "Potpuno ispravna"})], O).results[0].conditionClass === "CONTRADICTORY");
+  t("deep: 'Kao novo' officially but 'ne radi' in the text is JUNK", E.analyze([mk(199000901, "RTX 3060 12GB", "120 €", {kpCondition: "Kao novo", desc: "Ne radi"})], O).results[0].grade === "JUNK");
+  t("deep: an official defect against 'potpuno ispravna' is malfunction", E.analyze([mk(199000902, "RTX 3060 12GB", "120 €", {kpCondition: "Neispravno", desc: "Potpuno ispravna"})], O).results[0].conditionClass === "MALFUNCTION");
 
   /* complete descriptions */
   t("deep: a fault at the end of a long description is read (text paste, no truncation)", (() => { const d = longDesc("Ne daje sliku."); const x = oneP("RX 6600 8GB", "100 €", d); return d.length > 2000 && hasF(x, "DEFECT") && x.grade === "JUNK"; })());
@@ -452,6 +452,7 @@ t("PRICE FORGE dedicated mining editions never create profit", ["Sapphire GPRO X
   })();
 })();
 
+t("real Zotac 197493383: full text is JUNK with no profit", (()=>{const x=oneP("GeForce GTX 1080 ti Zotac AMP EXTREME CORE EDITION","90 eur","Prodajem graficku karticu ZOTAC GTX 1080 Ti AMP! Extreme Core Edition sa 11 GB GDDR5X memorije i 352-bitnom magistralom. Kartica daje sliku i prepoznaje je Windows i radi skroz oke dok se gleda neki video ili bilo sta ali prilikom pokretanja igara dolazi do rusenja sistema(igrica se samo ugasi), ne znam da li je nesto do drajvera ili nesto drugo ne znam to da radim. Zamenja je termalna pasta u padovi pre 3 dana graficka se vodi zbog toga kao ne ispravna i bez prava na povracaj novca");return x.grade==="JUNK"&&x.conditionClass==="MALFUNCTION"&&E.profitOf(x)===null})());
 const failed = out.filter(r => !r[1]);
 out.forEach(r => console.log((r[1] ? "PASS " : "FAIL ") + r[0]));
 console.log("\nRADAR tests: " + (out.length - failed.length) + "/" + out.length + " passed");

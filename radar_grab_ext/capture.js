@@ -28,7 +28,7 @@ async function captureKP(options) {
         if (href) n.setAttribute('href',href);
       }
       // Preserve block structure because RADAR extracts price/location/age by lines.
-      result.push({id,html:clone.outerHTML});
+      result.push({id,html:clone.outerHTML,url:new URL(a.getAttribute("href"),url).href.split(/[?#]/)[0]});
     }
     return result;
   }
@@ -59,7 +59,7 @@ async function captureKP(options) {
       const sig=found.map(a=>a.id).join(',');
       if(signatures.has(sig)){warning='KP returned a repeated page.';break;}
       signatures.add(sig);pages++;
-      for(const a of found) if(!all.has(a.id)) all.set(a.id,a.html);
+      for(const a of found) if(!all.has(a.id)) all.set(a.id,a);
       if(i+1>=depth)break;
       // KP's fetched HTML can repeat page-one pagination even when the cards are from page two.
       // Use explicit numeric page links and the last advertised page, never a stale Next arrow.
@@ -74,8 +74,44 @@ async function captureKP(options) {
       await delay(500);
     } catch(e){ if(!all.size)throw e;warning='Partial capture: '+e.message;break; }
   }
-  const payload='<!--RADAR_SRC '+source.replace(/--/g,'-')+' -->\n'+[...all.values()].join('\n');
+  const payload='<!--RADAR_SRC '+source.replace(/--/g,'-')+' -->\n'+[...all.values()].map(a=>a.html).join('\n');
   if(payload.length>4000000)throw Error('Capture exceeds 4 MB. Try fewer pages.');
-  return {payload,count:all.size,pages,warning};
+  const deepScans=Object.create(null), queue=[...all.values()];
+  let cursor=0, verified=0, bytes=0, blocked=false;
+  async function scan(a){
+    const fail=error=>({v:1,status:"FAILED",adId:a.id,url:a.url,error});
+    const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),12000);
+    try{
+      const r=await fetch(a.url,{credentials:"same-origin",signal:ctl.signal});
+      if([403,429].includes(r.status)){blocked=true;return fail("KP access limited");}
+      const actual=new URL(r.url);
+      if(!r.ok||actual.origin!==origin||(actual.pathname.match(/\/oglas\/(\d+)(?:\/|$)/)||[])[1]!==a.id)return fail("Ad unavailable or redirected");
+      const d=new DOMParser().parseFromString(await r.text(),"text/html");
+      const sections=[...d.querySelectorAll('[class*="_sectionTitle"]')].filter(n=>n.textContent.trim()==="Opis oglasa");
+      const content=sections.length===1?sections[0].nextElementSibling:null;
+      const title=d.querySelector('h1[class*="_name"]')?.textContent.trim();
+      const priceRaw=d.querySelector('h2[class*="_price"] > span')?.textContent.trim();
+      const kpCondition=d.querySelector('[class*="_conditionAndAvailableAdHolder"] > div')?.textContent.trim();
+      if(!content||!String(content.className).includes("_sectionContent")||!title||!priceRaw||!kpCondition)return fail("Detail fields missing");
+      const copy=content.cloneNode(true);
+      copy.querySelectorAll("script,style,svg,[class*=_regNumberHolder]").forEach(n=>n.remove());
+      copy.querySelectorAll("br").forEach(n=>n.replaceWith("\n"));
+      copy.querySelectorAll("p,div,li").forEach(n=>n.append("\n"));
+      const description=copy.textContent.trim();
+      if(!description||description.length>50000||content.querySelector('[class*="readMore"],[class*="showMore"]'))return fail("Incomplete description");
+      return {v:1,status:"OK",adId:a.id,url:r.url,scannedAt:new Date().toISOString(),title,priceRaw,kpCondition,description,descriptionComplete:true};
+    }catch(e){return fail(String(e.message||e).slice(0,120))}finally{clearTimeout(timer)}
+  }
+  async function worker(){
+    while(cursor<queue.length&&!blocked){
+      const a=queue[cursor++],rec=await scan(a),size=JSON.stringify(rec).length;
+      if(bytes+size>2000000){blocked=true;break}
+      bytes+=size;deepScans[a.id]=rec;if(rec.status==="OK")verified++;
+      await delay(500);
+    }
+  }
+  await Promise.all([worker(),worker()]);
+  warning+=(warning?"\n":"")+"Full descriptions: "+verified+"/"+all.size+(blocked?" (scan stopped: limit reached)":"")+".";
+  return {payload,deepScans,count:all.size,pages,warning,verified};
 }
 if(typeof module!=='undefined')module.exports={captureKP};

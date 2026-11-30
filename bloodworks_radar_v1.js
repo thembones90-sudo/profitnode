@@ -720,7 +720,7 @@
     if (mount()) paintResults({keepControls: false});
   }
 
-  async function runSweep(){
+  async function runSweep(deepScans){
     if (UI.busy) return {ok: false, count: 0, error: "BUSY"};
     UI.busy = true; UI.notes = []; paintInputNotes(); setStatus("Reading the input…");
     try {
@@ -744,6 +744,7 @@
             : "KP does not let the browser read an ad link directly. The ad is identified from its link only; paste the page text to price it."]);
         }
       }
+      if(deepScans)for(const a of parsed.ads){if(a.id&&Object.prototype.hasOwnProperty.call(deepScans,String(a.id)))a.deep=deepScans[String(a.id)];}
       UI.ads = parsed.ads; UI.mode = parsed.mode; UI.notes = parsed.notes || []; UI.at = new Date().toISOString();
       if (!UI.ads.length) { UI.out = null; paintResults(); paintInputNotes(); setStatus(parsed.mode === "URLS" && parsed.listUrls && parsed.listUrls.length ? "A search link cannot be read from here. Use RADAR GRAB on that page, or copy the page and paste it." : "No advertisements recognised.", parsed.mode === "URLS" ? "is-warn" : "is-bad"); persist(); return {ok: false, count: 0, error: "NO_ADS"}; }
       UI.show = {GOD: true, S: true, A: true, B: true, UNRATED: true, JUNK: true};
@@ -796,7 +797,9 @@
     if (!GRAB_SRC.test(p)) return {id: data.id, error: "BAD_PAYLOAD"};
     if (!grabSanitized(p)) return {id: data.id, error: "UNSANITIZED"};
     if (!/\/oglas\/\d+/.test(p)) return {id: data.id, error: "NO_ADS"};
-    return {id: data.id, payload: p};
+    const scans=data.deepScans;
+    if(scans!=null&&(typeof scans!=="object"||Array.isArray(scans)||Object.keys(scans).length>900||JSON.stringify(scans).length>2200000))return {id:data.id,error:"BAD_DEEP_SCANS"};
+    return {id: data.id, payload: p, deepScans:scans||null};
   }
   function grabAck(id, ok, count, error){
     const origin = winOrigin();
@@ -823,7 +826,7 @@
     if (done) { grabAck(m.id, true, done.count, ""); return true; }
     if (GRAB.active === m.id || GRAB.queue.some(q => q.id === m.id)) return true;
     if (GRAB.queue.length >= GRAB.QMAX) { grabAck(m.id, false, 0, "QUEUE_FULL"); return true; }
-    GRAB.queue.push({id: m.id, payload: m.payload});
+    GRAB.queue.push({id: m.id, payload: m.payload,deepScans:m.deepScans});
     if (!UI.busy) setStatus("RADAR GRAB received. Preparing the sweep…");
     pumpGrab();
     return true;
@@ -848,7 +851,7 @@
       UI.input = q.payload; UI.html = "";
       if (typeof state !== "undefined" && state && state.route !== "radar") { state.route = "radar"; if (typeof render === "function") { try { render(); } catch (_e) {} } }
       const m = mount(), ta = m && m.querySelector("[data-rd-input]"); if (ta) ta.value = q.payload;
-      res = await runSweep();
+      res = await runSweep(q.deepScans);
       if (res && res.ok && !(UI.out && UI.out.summary && UI.out.summary.total === res.count)) res = {ok: false, count: 0, error: "SWEEP_FAILED"};
     } catch (_e) { res = {ok: false, count: 0, error: "SWEEP_FAILED"}; }
     finally { GRAB.active = ""; }

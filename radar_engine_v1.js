@@ -42,7 +42,7 @@
   };
   const MOBO_CHIPSET_EUR = {a320:25,a520:40,b350:30,b450:45,b550:75,x370:40,x470:60,x570:110,a620:70,b650:130,b840:90,b850:160,x670:210,x870:250,h61:12,h81:15,h110:22,b150:28,h170:35,z170:55,b250:35,z270:65,h310:28,b360:38,b365:40,h370:45,z370:60,z390:90,h410:35,b460:55,z490:100,h510:45,b560:70,z590:100,h610:55,b660:90,z690:120,b760:100,z790:170};
   const PSU_EUR = [[300,10],[400,15],[450,18],[500,22],[550,28],[600,32],[650,38],[700,45],[750,55],[850,70],[1000,100],[1200,140]];
-  
+
 
   const KEYWORDS = {
     defect: ["neispravn","ne radi","nije ispravn","pokvaren","kvar ","kvarom","za delove","donor","delovi","za deo","artefakt","ne pali","mrtv","bez slike","za popravku","za popravak","defekt","poluispravn","polu ispravn","ostecen","greska","ne prepoznaje","nema slike","lose","crni ekran","sa greskom","burned","spaljen","izgoreo","dead"],
@@ -93,7 +93,7 @@
   const NEG_IMMEDIATE={ne:1};
   const HEDGE_WORDS={ako:1,ukoliko:1,mozda:1,eventualno:1,slucaju:1,if:1};
   const COND={
-    defect:["malfunction","faulty","not working","doesnt work","does not work","broken","for parts","no display","no signal","no post","artifact","neispravn","neispravan","poluispravan","ne radi","nije ispravn","nije ispravan","pokvaren","kvar","za delove","za deo","donor","delovi","artefakt","ne pali","ne dize","ne podize","ne startuje","ne butuje","ne bootuje","nema post","mrtv","bez slike","nema slike","ne daje sliku","ne daje signal","nema signala","gubi sliku","gubi signal","nestaje slika","ne prolazi test","za popravku","za popravak","defekt","poluispravn","polu ispravn","ostecen","greska","sa greskom","ne prepoznaje","ne detektuje","crni ekran","plavi ekran","blue screen","bsod","pada drajver","puca drajver","driver crash","gasi se","restartuje","resetuje se","zamrzava","kocka se","pruge na ekranu","radi sve osim","sve radi osim","radi osim","burned","spaljen","izgoreo","izgorela","pregorel","pregoreo","pocrnel","kratak spoj","dead","lose"],
+    defect:["ne ispravna","ne ispravan","rusenja sistema","igrica se samo ugasi","ne da slike","ne baca sliku","malfunction","faulty","not working","doesnt work","does not work","broken","for parts","no display","no signal","no post","artifact","neispravn","neispravan","poluispravan","ne radi","nije ispravn","nije ispravan","pokvaren","kvar","za delove","za deo","donor","delovi","artefakt","ne pali","ne dize","ne podize","ne startuje","ne butuje","ne bootuje","nema post","mrtv","bez slike","nema slike","ne daje sliku","ne daje signal","nema signala","gubi sliku","gubi signal","nestaje slika","ne prolazi test","za popravku","za popravak","defekt","poluispravn","polu ispravn","ostecen","greska","sa greskom","ne prepoznaje","ne detektuje","crni ekran","plavi ekran","blue screen","bsod","pada drajver","puca drajver","driver crash","gasi se","restartuje","resetuje se","zamrzava","kocka se","pruge na ekranu","radi sve osim","sve radi osim","radi osim","burned","spaljen","izgoreo","izgorela","pregorel","pregoreo","pocrnel","kratak spoj","dead","lose"],
     untested:["nije testiran","netestiran","nisam testirao","nisam testirala","ne znam da li radi","kako je tako je","nemam mogucnost testiranja","nemam kako da testiram","nemam kako da proverim","ne mogu da testiram","bez testiranja","bez testa","nije proveren","neproveren","untested","not tested"],
     repaired:["reball","reflow","fenovan","peceno","pecena","u rerni","zamenjen cip","zamenjena memorija","popravljan","servisirana ploca","lemljen"],
     mining:["mining","rudaren","rudarila","rudario","rudarsk","miner"],
@@ -160,8 +160,8 @@
   function conditionClassOf(c,kp){
     const textFault=c.defect.length>0,kpFault=kp==="DAMAGED"||kp==="DEFECTIVE",kpPristine=kp==="NEW"||kp==="LIKE_NEW";
     const working=(c.functional||[]).length>0;
-    if((textFault||kpFault)&&working)return "CONTRADICTORY";
-    if(textFault&&kpPristine)return "CONTRADICTORY";
+    if(textFault||kpFault)return "MALFUNCTION";
+
     if(textFault||kpFault)return "MALFUNCTION";
     if(c.untested.length&&working)return "CONTRADICTORY";
     if(c.untested.length)return "UNTESTED";
@@ -1832,7 +1832,7 @@
   const GRADE_ORDER=["GOD","S","A","B"];
   /* Expected profit if resold at resalePct of the estimated value, less a fixed per-deal cost (fees, shipping, testing). */
   function profitOf(r,settings){
-    if(!r||r.marketRsd==null||r.priceRsd==null||!(r.marketRsd>0)||(r.flags||[]).includes("QTY_UNCLEAR")||(r.flags||[]).includes("CONDITION_CONFLICT"))return null;
+    if(!r||r.marketRsd==null||r.priceRsd==null||!(r.marketRsd>0)||(r.flags||[]).includes("QTY_UNCLEAR")||(r.flags||[]).includes("CONDITION_CONFLICT")||r.conditionClass==="MALFUNCTION")return null;
     const pct=settings&&settings.resalePct!=null?Number(settings.resalePct):90,cost=settings&&settings.costRsd!=null?Number(settings.costRsd):500;
     return Math.round(r.marketRsd*(pct/100)-r.priceRsd-cost-(r.postageRsd||0));
   }

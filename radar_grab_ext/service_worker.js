@@ -5,19 +5,19 @@ const isOrigin=(u,o)=>{try{return new URL(u).origin===o;}catch(_){return false;}
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 let running=false;
 async function save(job){await chrome.storage.session.set({[JOB]:job});}
-async function deliver(tabId,id,payload) {
+async function deliver(tabId,id,payload,deepScans) {
   // Isolated-world listener on the PROFITNODE tab, never on KP.
-  return (await chrome.scripting.executeScript({target:{tabId},func:(id,payload)=>{
+  return (await chrome.scripting.executeScript({target:{tabId},func:(id,payload,deepScans)=>{
     return new Promise(resolve=>{
       let timer,interval,finished=false;
       const done=result=>{if(finished)return;finished=true;clearTimeout(timer);clearInterval(interval);window.removeEventListener('message',receive);resolve(result);};
       const receive=e=>{const d=e.data;if(e.source!==window||e.origin!==location.origin||!d||d.type!=='PN_RADAR_GRAB_ACK'||d.v!==1||d.id!==id)return;done(d);};
-      const send=()=>window.postMessage({type:'PN_RADAR_GRAB',v:1,id,payload},location.origin);
+      const send=()=>window.postMessage({type:'PN_RADAR_GRAB',v:1,id,payload,deepScans},location.origin);
       window.addEventListener('message',receive);
       timer=setTimeout(()=>done({ok:false,error:'RADAR did not acknowledge. Sign in or update PROFITNODE, then retry.'}),25000);
       interval=setInterval(send,1200);send();
     });
-  },args:[id,payload]}))[0].result;
+  },args:[id,payload,deepScans||{}]}))[0].result;
 }
 async function targetTab(){
   const tabs=await chrome.tabs.query({url:PN+'/*'});
@@ -28,7 +28,7 @@ async function targetTab(){
 async function sendJob(job){
   job.status='delivering';await save(job);
   const tab=await targetTab();
-  const ack=await deliver(tab.id,job.id,job.payload);
+  const ack=await deliver(tab.id,job.id,job.payload,job.deepScans);
   if(!ack?.ok)throw Error(ack?.error==='SIGNED_OUT'?'Sign in to PROFITNODE and retry delivery.':ack?.error||'No successful RADAR acknowledgement.');
   job.status='done';job.sifted=ack.count;delete job.error;await save(job);
   await chrome.tabs.update(tab.id,{active:true});
