@@ -25,13 +25,13 @@
     UNKNOWN_MODEL: "model not in catalog", UNIDENTIFIED: "not recognised", UNPRICED: "no price", TOO_CHEAP: "too cheap?", PRICE_IMPLAUSIBLE: "price not credible",
     VRAM_MISMATCH: "memory mismatch", MULTI_MODEL_TITLE: "several models", BOX_ONLY: "box only", PRICE_IN_TEXT: "price from text", VARIANT_APPROX: "close variant",
     PARTIAL_VALUE: "partly valued", RAM_UNKNOWN: "ram not stated", STORAGE_UNKNOWN: "storage not stated", FREE: "free",
-    MINING_EDITION: "mining edition", PAY_FIRST: "pay first", SHIP_ONLY: "shipping only", UNTESTED: "untested", REPAIRED: "repaired", COOLING_ISSUE: "cooling issue", MULTI_QTY: "several units", RAM_GUESSED: "ram guessed", DEALER_LIST: "dealer list", CUT_DOWN: "cut-down variant", PER_UNIT: "price per unit",
+    MINING_EDITION: "mining edition", PAY_FIRST: "pay first", SHIP_ONLY: "shipping only", UNTESTED: "untested", REPAIRED: "repaired", COOLING_ISSUE: "cooling issue", MULTI_QTY: "several units", QTY_UNCLEAR: "verify lot price", COOLER_BUNDLE: "cooler included", RAM_GUESSED: "ram guessed", DEALER_LIST: "dealer list", CUT_DOWN: "cut-down variant", PER_UNIT: "price per unit",
     MINING_DENIED: "mining denied (claim)", POSSIBLY_SOLD: "maybe sold", STOCK_PHOTO: "stock photo?", EVIDENCE: "evidence shown", CLAIM_ONLY: "seller claim only", PRICE_FROM: "starting price?",
     PLACEHOLDER_PRICE: "placeholder price", PRICE_MISMATCH: "price differs in text", PRICE_PARTIAL: "price may be partial", CATEGORY_MISMATCH: "wrong category?", PREFERRED: "our platform",
     LOW_LIQUIDITY: "slow to resell", PREMIUM_COOLER: "premium cooler", BASIC_COOLER: "basic cooler", NEGOTIABLE: "negotiate", INCOMPLETE_BUILD: "incomplete build", PARTS_UNSTATED: "parts not stated",
     BOARD_MODEL_UNKNOWN: "board model unknown", BOARD_MODEL_UNCLEAR: "board model unclear", OEM_BOARD: "OEM board", LGA1700_DDR_VERIFY: "check DDR4/DDR5", DDR5_PLATFORM: "DDR5 platform", M2_SATA_ONLY: "M.2 SATA only", EXCLUDED_PART: "excluded part inside"
   };
-  const WARN_FLAGS = new Set(["DEFECT", "TOO_CHEAP", "PRICE_IMPLAUSIBLE", "VRAM_MISMATCH", "BOX_ONLY", "MINING_EDITION", "PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE", "POSSIBLY_SOLD", "STOCK_PHOTO", "PLACEHOLDER_PRICE", "PRICE_MISMATCH", "PRICE_PARTIAL", "PRICE_FROM", "CATEGORY_MISMATCH", "OEM_BOARD", "LOW_LIQUIDITY", "INCOMPLETE_BUILD"]);
+  const WARN_FLAGS = new Set(["QTY_UNCLEAR", "DEFECT", "TOO_CHEAP", "PRICE_IMPLAUSIBLE", "VRAM_MISMATCH", "BOX_ONLY", "MINING_EDITION", "PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE", "POSSIBLY_SOLD", "STOCK_PHOTO", "PLACEHOLDER_PRICE", "PRICE_MISMATCH", "PRICE_PARTIAL", "PRICE_FROM", "CATEGORY_MISMATCH", "OEM_BOARD", "LOW_LIQUIDITY", "INCOMPLETE_BUILD"]);
   const CATS = [["ALL", "All hardware"], ["GPU", "Graphics cards"], ["CPU", "Processors"], ["MOBO", "Motherboards"], ["RAM", "Memory"], ["STORAGE", "Storage"], ["PSU", "Power supplies"], ["BUNDLE", "Bundles"], ["FULL_PC", "Full PCs"], ["OTHER", "Other / unknown"]];
 
   const UI = {
@@ -300,6 +300,8 @@
     PAY_FIRST: "The seller asks for payment first. Grade capped at A.", SHIP_ONLY: "Shipping only, no chance to check it in person. Grade capped at A.",
     UNTESTED: "The seller did not test it. Grade capped at A.", REPAIRED: "Repaired or reflowed, so it may fail again. Grade capped at A.",
     COOLING_ISSUE: "A cooling problem is mentioned. Grade capped at A.",
+    COOLER_BUNDLE: "GPU and additional cooling equipment are offered together; excluded from standalone GPU market comparisons.",
+    QTY_UNCLEAR: "Quantity or price scope is unclear. The single-item reference is not multiplied.",
     MULTI_QTY: "Reads as several units; the value is multiplied and the asking price is treated as the total.",
     PER_UNIT: "Several units are for sale and the price is per unit.",
     DEALER_LIST: "A dealer listing many cards. The price is probably the cheapest, so it is not graded.",

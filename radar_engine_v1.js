@@ -92,7 +92,7 @@
   const NEG_WORDS={nije:1,nisu:1,nema:1,nemam:1,bez:1,nikad:1,nikada:1,nikako:1,ni:1,niti:1,nisam:1,nista:1,nece:1};
   const HEDGE_WORDS={ako:1,ukoliko:1,mozda:1,eventualno:1};
   const COND={
-    defect:["neispravn","ne radi","nije ispravn","pokvaren","kvar","za delove","za deo","donor","delovi","artefakt","ne pali","ne dize","mrtv","bez slike","nema slike","ne daje sliku","ne daje signal","nema signala","ne prolazi test","za popravku","za popravak","defekt","poluispravn","polu ispravn","ostecen","greska","sa greskom","ne prepoznaje","crni ekran","burned","spaljen","izgoreo","izgorela","pregorel","pregoreo","pocrnel","kratak spoj","dead","lose"],
+    defect:["malfunction","faulty","neispravn","ne radi","nije ispravn","pokvaren","kvar","za delove","za deo","donor","delovi","artefakt","ne pali","ne dize","mrtv","bez slike","nema slike","ne daje sliku","ne daje signal","nema signala","ne prolazi test","za popravku","za popravak","defekt","poluispravn","polu ispravn","ostecen","greska","sa greskom","ne prepoznaje","crni ekran","burned","spaljen","izgoreo","izgorela","pregorel","pregoreo","pocrnel","kratak spoj","dead","lose"],
     untested:["nije testiran","netestiran","nisam testirao","nisam testirala","ne znam da li radi","kako je tako je","nemam mogucnost testiranja","nemam kako da testiram","nemam kako da proverim","ne mogu da testiram","bez testiranja","bez testa","nije proveren","neproveren"],
     repaired:["reball","reflow","fenovan","peceno","pecena","u rerni","zamenjen cip","zamenjena memorija","popravljan","servisirana ploca","lemljen"],
     mining:["mining","rudaren","rudarila","rudario","rudarsk","miner"],
@@ -765,6 +765,32 @@
   }
 
   /* ---------- identification ---------- */
+  /* Quantity is an offer property, not a model suffix or a module/fan count.
+     Never multiply a component estimate without explicit evidence of a lot price. */
+  function offerQuantity(title,desc,component){
+    const text=fold(title+" "+desc), heading=fold(title);
+    const nouns={GPU:"(?:grafick\\w*\\s+kartic\\w*|grafick\\w*|kartic\\w*|gpu(?:s)?|graphics\\s+cards?)",CPU:"(?:procesor\\w*|cpu(?:s)?)",MOBO:"(?:maticn\\w*\\s+ploc\\w*|motherboards?)",STORAGE:"(?:ssd\\b|hdd\\b|nvme\\b|disk\\w*)",PSU:"(?:napajanj\\w*|psu(?:s)?)",RAM:"(?:kitov\\w*|kit(?:s)?|setov\\w*|set(?:s)?|komplet\\w*)"}[component.cat];
+    if(!nouns)return {};
+    const counts=new Set(), words={dva:2,dve:2,tri:3,cetiri:4,pet:5,sest:6,sedam:7,osam:8};
+    const add=m=>{const n=words[m[1]]||Number(m[1]);if(Number.isInteger(n)&&n>1&&n<=99)counts.add(n)};
+    const number="([2-9]|[1-9][0-9]|dva|dve|tri|cetiri|pet|sest|sedam|osam)";
+    for(const m of text.matchAll(new RegExp("\\b"+number+"\\s+"+nouns,"g")))add(m);
+    // Bare komada in descriptions can refer to fans, cables etc. Only accept
+    // a title-level terminal count, or a count directly tied to the product.
+    if(component.cat!=="RAM"){
+      for(const m of heading.matchAll(/\b([2-9]|[1-9][0-9])\s*(?:komada|kom)\.?\s*$/g))add(m);
+    }
+    // Count-first expressions only; X3, 3X, GDDR5X and Ryzen suffixes are not counts.
+    const modelLead={GPU:"(?:(?:nvidia|geforce|amd|radeon|msi|asus|gigabyte|zotac|inno3d|evga|sapphire|powercolor|palit|gainward|pny|xfx)\\s+)*(?:gtx|rtx|rx|gt|arc)\\s*\\d",CPU:"(?:(?:amd|intel)\\s+)?(?:ryzen|core|i[3579])\\b",MOBO:"(?:(?:asus|msi|gigabyte|asrock)\\s+)?(?:[abhxz]\\d{3}|maticn)",STORAGE:"(?:ssd|hdd|nvme)\\b",PSU:"(?:psu|napajanj)",RAM:"(?:kit|set)\\b"}[component.cat];
+    if(modelLead)for(const m of heading.matchAll(new RegExp("(?:^|\\s)([2-9]|[1-9][0-9])\\s*[xÃ—]\\s*(?="+modelLead+")","g")))add(m);
+    const perUnit=/\b(?:po\s+(?:komadu|kom\b|kartici|jednoj|jednom)|cena\s+po\b|svaka\b|svaku\b|pojedinacno|zasebno|each\b|per\s+unit)\b/.test(text)||/\/\s*(?:kom\b|komadu\b)/.test(text);
+    const lot=/\b(?:cena\s+(?:je\s+)?(?:za\s+)?(?:sve\b|obe\b|oba\b|ceo\s+lot\b|ceo\s+paket\b|komplet\b)|(?:sve|obe|oba)\s+zajedno\b|ukupna\s+cena\b|ukupno\s+\d[\d.,]*\s*(?:eur\b|din\b|rsd\b)|(?:lot|bundle)\s+price\b|price\s+for\s+all\b)\b/.test(text);
+    if(perUnit&&lot)return {unclear:true};
+    if(perUnit)return {perUnit:true};
+    if(counts.size!==1)return counts.size?{unclear:true}:{};
+    const count=Array.from(counts)[0];
+    return lot?{qty:count}:{unclear:true};
+  }
   function identify(ad,ctx){
     const title=String(ad.title||"");
     const desc=String(ad.desc||"");
@@ -812,10 +838,7 @@
     if(cond.evidence.length)flags.push("EVIDENCE");
     else if(cond.claims.length&&!cond.defect.length)flags.push("CLAIM_ONLY");
     if(/\b(vec od|cene od|cena od)\b/.test(fold(title+" "+desc))||/(?:^|\s)od \d[\d.]*\s?(?:€|eur|din|rsd)/.test(fold(title)))flags.push("PRICE_FROM");
-    {const q=t1.match(/(?:^|\s)([2-8]) ?x (?=[a-z])/)||t1.match(/\sx ?([2-8])\s/)||t1.match(/\b([2-8]) ?(?:kom|komada)\b/)||t1.match(/\b(dve|dva|tri|cetiri)\s+(?:kartic|graficn|graficke|rame|memorij)/);
-     if(q){const w={dve:2,dva:2,tri:3,cetiri:4}[q[1]];out.qty=w||Number(q[1])}
-     if(/\b(po komadu|po kom|po kartici|po jednoj|svaka|svaku|\/ ?kom|komad)\b/.test(f1)&&/\bpo (komadu|kom|kartici)\b|\bcena po\b|\bsvaka\b/.test(f1)){out.perUnit=true;out.qty=0}
-     if(/\b2048 ?sp\b/.test(f1+" "+f2))flags.push("CUT_DOWN")}
+    if(/\b2048 ?sp\b/.test(f1+" "+f2))flags.push("CUT_DOWN");
     if(hasAny(t1,KEYWORDS.swap.map(w=>" "+w)))flags.push("SWAP");
     if(/\b(kutij\w*)\b/.test(t1)&&/^ ?(kutij\w*|prazna kutija|box)\b/.test(t1))out.accessoryBox=true;
 
@@ -898,6 +921,8 @@
       if(hintCat){out.category="UNIDENTIFIED";out.hint=hintCat}
     }
     if(!comps.length&&gpu===null&&hint==="GPU")out.hint="GPU";
+    if(out.components.length===1&&out.category!=="FULL_PC"){const q=offerQuantity(title,desc,out.components[0]);if(q.qty)out.qty=q.qty;if(q.perUnit)out.perUnit=true;if(q.unclear)flags.push("QTY_UNCLEAR");}
+    if(out.category==="GPU"&&/\b(?:kraken\s*(?:g12|x\d{2,3}|z\d{2,3})|aio|vodeno\s+hladjenje|water\s+cooler)\b/.test(fold(title))&&/\+|\b(?:sa|with|uz|plus)\b/.test(fold(title)))flags.push("COOLER_BUNDLE");
     return out;
   }
   function idxFamilies(t2,cat){const idx=buildIndex(cat);return idx.gpuFamKeys.filter(f=>t2.indexOf(" "+f+" ")>=0&&!idx.gpuFamKeys.some(g=>g!==f&&g.length>f.length&&g.indexOf(f)>=0&&t2.indexOf(" "+g+" ")>=0))}
@@ -916,7 +941,7 @@
     return tierOf(rr&&rr.overall);
   }
 
-  const COMP_SKIP=["DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
+  const COMP_SKIP=["COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
   const RISK_CAP_FLAGS=["PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","MINING_EDITION","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","LOW_LIQUIDITY","CATEGORY_MISMATCH","PRICE_MISMATCH","PRICE_PARTIAL","OEM_BOARD"];
   /* Money amounts written in the description, to compare with the listed price (brief 09). */
   function descPrices(desc){
@@ -1109,6 +1134,7 @@
       if(base.flags.indexOf("MINING_EDITION")>=0)marketEur*=0.65;
       if(base.flags.indexOf("CUT_DOWN")>=0)marketEur*=0.85;
       if(idn.perUnit)base.flags.push("PER_UNIT");
+      if(idn.qty>1&&base.flags.indexOf("PRICE_MISMATCH")>=0){idn.qty=0;base.flags.push("QTY_UNCLEAR")}
       if(idn.qty>1&&comp.length===1&&idn.category!=="FULL_PC"){marketEur*=idn.qty;base.qty=idn.qty;base.flags.push("MULTI_QTY")}
       base.marketRsd=valuedAll&&parts.length?round(eurToRsd(marketEur)):null;
       if(base.completeRsd&&base.marketRsd){const k=base.marketRsd/Math.max(1,round(eurToRsd(parts.reduce((a,p)=>a+p.eur,0))));base.completeRsd=round(base.completeRsd*k)}
@@ -1129,6 +1155,7 @@
         base.verdict="Placeholder price ("+fmtRsd(base.priceRsd)+"). Not a real asking price: ask the seller what they want.";
         results.push(base);return;
       }
+      if(base.flags.indexOf("QTY_UNCLEAR")>=0){base.grade="UNRATED";base.ratio=null;base.saving=null;base.score=-0.5;base.verdict="Quantity or price scope unclear. Single-item reference only; verify whether the asking price is per unit or for the lot.";results.push(base);return;}
       if(unpriced||base.marketRsd==null||base.priceRsd==null||base.marketRsd<=0){
         base.grade="UNRATED";base.ratio=null;base.saving=null;base.score=-0.5;
         base.verdict=unpricedVerdict(base,unpriced);
@@ -1267,7 +1294,7 @@
   function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",resalePct:90,costRsd:500,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
-  const ANNOTATE_SKIP=["POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
+  const ANNOTATE_SKIP=["COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
   /* Records what a sweep saw and annotates every result with: new to RADAR, old-ad-refreshed, price change. Pure; returns a new state. */
   function trackSweep(state,results,nowIso,opts){
     const st=JSON.parse(JSON.stringify(state||emptyHunt()));
@@ -1332,13 +1359,13 @@
   const GRADE_ORDER=["GOD","S","A","B"];
   /* Expected profit if resold at resalePct of the estimated value, less a fixed per-deal cost (fees, shipping, testing). */
   function profitOf(r,settings){
-    if(!r||r.marketRsd==null||r.priceRsd==null||!(r.marketRsd>0))return null;
+    if(!r||r.marketRsd==null||r.priceRsd==null||!(r.marketRsd>0)||(r.flags||[]).includes("QTY_UNCLEAR"))return null;
     const pct=settings&&settings.resalePct!=null?Number(settings.resalePct):90,cost=settings&&settings.costRsd!=null?Number(settings.costRsd):500;
     return Math.round(r.marketRsd*(pct/100)-r.priceRsd-cost-(r.postageRsd||0));
   }
   /* Cash out of pocket now versus the full economic cost. Spare parts in stock cut the cash needed, but they are not free (brief 07). */
   function cashNeeded(r,settings){
-    if(!r||r.priceRsd==null)return null;
+    if(!r||r.priceRsd==null||(r.flags||[]).includes("QTY_UNCLEAR"))return null;
     const cost=settings&&settings.costRsd!=null?Number(settings.costRsd):500,stock=!!(settings&&settings.haveStock);
     const completion=(r.completion&&r.completion.estRsd)||0;
     const base=r.priceRsd+cost+(r.postageRsd||0);
