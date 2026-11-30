@@ -640,11 +640,11 @@
   function setStatus(msg, tone){ UI.status = msg; UI.statusTone = tone || ""; paintStatus(); }
 
   function analyzeNow(){
-    UI.out = E.analyze(UI.ads, {userPrices: UI.prices, gpuRules: UI.gpuRules, memory: E.memoryView(H)});
+    UI.out = E.analyze(UI.ads, {deepGate: true, userPrices: UI.prices, gpuRules: UI.gpuRules, memory: E.memoryView(H)});
     UI.out.results.forEach(r => { r.track = (r.id && UI.tracks[r.id]) || null; });
   }
   function persist(){
-    const ads = UI.ads.slice(0, 900).map(a => ({id: a.id, url: a.url, title: a.title, location: a.location, desc: String(a.desc || "").slice(0, 300), priceRaw: a.priceRaw, age: a.age, sponsored: a.sponsored, priceInline: a.priceInline, urlOnly: a.urlOnly, categoryHint: a.categoryHint, duplicates: a.duplicates}));
+    const ads = UI.ads.slice(0, 900).map(a => ({id: a.id, url: a.url, title: a.title, location: a.location, desc: String(a.desc || ""), deep: a.deep, priceRaw: a.priceRaw, age: a.age, sponsored: a.sponsored, priceInline: a.priceInline, urlOnly: a.urlOnly, categoryHint: a.categoryHint, duplicates: a.duplicates}));
     lsSet(LS_LAST, {ads, mode: UI.mode, at: UI.at, notes: UI.notes, tracks: UI.tracks, sweepNote: UI.sweepNote});
   }
   async function ensureRules(){

@@ -362,6 +362,96 @@ t("current 1080 Ti market excludes faulty cards and cooler bundles from remember
 t("PRICE FORGE all 64 identities resolve at exact standard value", Object.entries(E.gpuPriceForge).every(([name,[eur]])=>{const x=oneP(name,"100 eur");if(x.marketRsd!==Math.round(eur*117.5))console.log("MISMATCH",name,x.hardwareName,x.marketRsd,eur);return x.marketRsd===Math.round(eur*117.5)}));
 t("PRICE FORGE premium cooler uses approved premium reference", oneP("Sapphire Nitro+ RX 5700 XT 8GB","100 eur").marketRsd===17625);
 t("PRICE FORGE dedicated mining editions never create profit", ["Sapphire GPRO X080 RX 6700 10GB","CMP 40HX 8GB","P106-100"].every(n=>{const x=oneP(n,"10 eur");return x.grade==="JUNK"&&E.profitOf(x)===null}));
+/* ---- phase 1 Deep Scan: condition classes, official KP condition, comparisons, deepGate ---- */
+(function deepScanPhase1(){
+  const NOW = "2026-11-30T12:00:00Z";
+  const DG = extra => Object.assign({}, O, {deepGate: true, now: NOW}, extra || {});
+  const kpUrl = id => "https://www.kupujemprodajem.com/kompjuteri-desktop/graficke-kartice/x/oglas/" + id;
+  const listAd = (id, title, price, desc, extra) => Object.assign({id: String(id), url: kpUrl(id), title, location: "Novi Sad", desc: desc == null ? "Odlicno stanje" : desc, priceRaw: price, age: "danas", source: "html"}, extra || {});
+  const scan = (id, title, price, description, kp, extra) => Object.assign({v: 1, status: "OK", adId: String(id), url: kpUrl(id), scannedAt: "2026-11-30T06:00:00Z", title, priceRaw: price, description, descriptionComplete: true, kpCondition: kp == null ? "Korišćeno" : kp}, extra || {});
+  const deepRun = (ads, scans, extra) => E.analyze(ads, DG(Object.assign({deepScans: scans || {}}, extra || {})));
+  const longDesc = tail => "Prodajem graficku karticu iz licne kolekcije, uredno odrzavana i ociscena od prasine. ".repeat(25) + tail;
+  const top = g => GR[g] <= GR.S;
+
+  /* condition classes */
+  t("deep: condition classes are exported in severity order", E.CONDITION_CLASSES.join(",") === "MALFUNCTION,CONTRADICTORY,UNTESTED,REPAIRED,WORKING_EVIDENCED,WORKING_CLAIMED,UNKNOWN");
+  t("deep: a stated malfunction is JUNK with no offer", (() => { const x = oneP("RTX 3060 12GB", "60 €", "Ne daje sliku"); return x.conditionClass === "MALFUNCTION" && x.grade === "JUNK" && !x.offer && !hasF(x, "NEGOTIABLE") && /no offer/i.test(x.verdict); })());
+  t("deep: untested hardware is capped at B however cheap", (() => { const x = oneP("RTX 3060 12GB", "120 €", "Nisam testirao"); return x.conditionClass === "UNTESTED" && x.grade === "B" && GR[x.offer.gradeAtAttractive] >= GR.B; })());
+  t("deep: a working claim beside a fault is a contradiction, UNRATED with no profit", (() => { const x = oneP("RTX 3060 12GB", "120 €", "Potpuno ispravna. Ne daje sliku na HDMI."); return x.conditionClass === "CONTRADICTORY" && x.grade === "UNRATED" && hasF(x, "CONDITION_CONFLICT") && !x.offer && E.profitOf(x, {}) === null; })());
+  t("deep: 'ispravna' while admitting it was never tested is a contradiction", oneP("RTX 3060 12GB", "120 €", "Ispravna, nisam testirao").conditionClass === "CONTRADICTORY");
+  t("deep: claims with a stress test are evidenced, claims alone are claimed", oneP("RX 6600 8GB", "100 €", "Ispravna, Furmark prosla").conditionClass === "WORKING_EVIDENCED" && oneP("RX 6600 8GB", "100 €", "Ispravna").conditionClass === "WORKING_CLAIMED" && oneP("RX 6600 8GB", "100 €", "Opis").conditionClass === "UNKNOWN");
+
+  /* Serbian fault language and negation */
+  const cls = d => oneP("RX 6600 8GB", "100 €", d).conditionClass;
+  t("deep: 'nikada nije bila neispravna' is no fault", cls("Nikada nije bila neispravna") !== "MALFUNCTION" && !hasF(oneP("RX 6600 8GB", "100 €", "Nikada nije bila neispravna"), "DEFECT"));
+  t("deep: 'ne radi normalno' is a malfunction, not a working claim", cls("Ne radi normalno") === "MALFUNCTION");
+  t("deep: 'radi sve osim HDMI' is a partial fault", cls("Radi sve osim jednog HDMI izlaza") === "MALFUNCTION");
+  t("deep: 'u slucaju da ne radi, vracam novac' is a hedge, not a fault", !hasF(oneP("RX 6600 8GB", "100 €", "U slucaju da ne radi, vracam novac"), "DEFECT"));
+  t("deep: 'ne gasi se, ne restartuje' denies faults", !hasF(oneP("RX 6600 8GB", "100 €", "Ne gasi se, ne restartuje"), "DEFECT"));
+  t("deep: crash, signal-loss and English fault wording are faults", ["Gubi sliku posle pola sata", "Pada drajver u igrama", "Plavi ekran pod opterecenjem", "Not working, for parts", "Restartuje racunar", "Nije ispravan", "Neispravan izlaz"].every(d => cls(d) === "MALFUNCTION"));
+
+  /* official KP condition */
+  t("deep: official KP condition is normalised, unknown wording is null", E.normalizeKpCondition("Korišćeno") === "USED" && E.normalizeKpCondition("Коришћено") === "USED" && E.normalizeKpCondition("Kao novo - nekorišćeno") === "LIKE_NEW" && E.normalizeKpCondition("Novo - neotpakovano") === "NEW" && E.normalizeKpCondition("Oštećeno") === "DAMAGED" && E.normalizeKpCondition("Neispravno") === "DEFECTIVE" && E.normalizeKpCondition("nesto drugo") === null && E.normalizeKpCondition("") === null);
+  t("deep: an official 'Oštećeno' condition is a malfunction even with a clean description", (() => { const x = E.analyze([mk(199000900, "RTX 3060 12GB", "120 €", {kpCondition: "Oštećeno"})], O).results[0]; return x.conditionClass === "MALFUNCTION" && x.grade === "JUNK" && hasF(x, "KP_DEFECT") && !x.offer && x.kpCondition === "DAMAGED"; })());
+  t("deep: 'Kao novo' officially but 'ne radi' in the text is a contradiction", E.analyze([mk(199000901, "RTX 3060 12GB", "120 €", {kpCondition: "Kao novo", desc: "Ne radi"})], O).results[0].grade === "UNRATED");
+  t("deep: an official defect against 'potpuno ispravna' is a contradiction", E.analyze([mk(199000902, "RTX 3060 12GB", "120 €", {kpCondition: "Neispravno", desc: "Potpuno ispravna"})], O).results[0].conditionClass === "CONTRADICTORY");
+
+  /* complete descriptions */
+  t("deep: a fault at the end of a long description is read (text paste, no truncation)", (() => { const d = longDesc("Ne daje sliku."); const x = oneP("RX 6600 8GB", "100 €", d); return d.length > 2000 && hasF(x, "DEFECT") && x.grade === "JUNK"; })());
+  t("deep: a fault at the end of a long description is read (HTML paste, no truncation)", (() => { const card = (id, title, desc, price) => '<div><a href="/kompjuteri-desktop/graficke-kartice/x/oglas/' + id + '"><div>' + title + '</div></a><div>Novi Sad</div><div>' + desc + '</div><div><span>' + price + '</span></div><div>danas</div></div>'; const r = E.sweep({html: "<html><body>" + card(199300001, "RX 6600 8GB", longDesc("Ne daje sliku."), "100 €") + card(199300002, "RX 580 8GB", "Ispravna", "30 €") + "</body></html>"}, O); const x = r.results.find(y => y.id === "199300001"); return x && hasF(x, "DEFECT") && x.grade === "JUNK"; })());
+
+  /* comparisons are not bundles */
+  t("deep: false GOD #2 - 'jaca od GTX 1660 Super i RTX 2060' in a title is a comparison, not a second card", (() => { const x = oneP("Sapphire RX 6600 8GB Pulse, jaca od GTX 1660 Super i RTX 2060", "150 €"); return x.category === "GPU" && x.components.length === 1 && x.hardwareName === "RX 6600 8GB" && !hasF(x, "BUNDLE") && !hasF(x, "MULTI_MODEL_TITLE") && !top(x.grade); })());
+  t("deep: 'kao RTX 3070', 'vs', 'bolja od' in a description add no card and pick no variant", (() => { const a = oneP("RX 6700 XT 12GB", "200 €", "Performanse kao RTX 3070, bolja od RTX 3060 Ti"), b = oneP("RTX 3060 Gigabyte", "150 €", "Brza od RTX 3060 12GB? Nije, ovo je obicna"), c = oneP("RX 6600 8GB vs RTX 3060", "120 €"); return a.components.length === 1 && a.category === "GPU" && hasF(b, "AMBIGUOUS_VARIANT") && c.components.length === 1 && c.hardwareName === "RX 6600 8GB"; })());
+  t("deep: genuine two-card offers stay bundles; 'kao nova' is not a comparison", (() => { const a = oneP("RX 580 8GB i GTX 1060 6GB", "60 €"), b = oneP("Kao nova RX 6600 8GB", "150 €"); return a.category === "BUNDLE" && a.components.length === 2 && b.hardwareName === "RX 6600 8GB"; })());
+  t("deep: stripComparisons removes only clauses that name hardware", !/2060/.test(E.stripComparisons("RX 6600 jaca od RTX 2060")) && /kao sat/.test(E.stripComparisons("Radi kao sat")) && /rx 580/.test(E.stripComparisons("RX 580 kao nova")));
+
+  /* deepGate: false GOD #1, a malfunction hidden past the listing snippet */
+  const hid = listAd(199000001, "Zotac GTX 1080 Ti 11GB AMP", "90 €");
+  const hidScan = scan(199000001, "Zotac GTX 1080 Ti 11GB AMP", "90 €", longDesc("Kartica povremeno gubi sliku i restartuje racunar."));
+  t("deep: false GOD #1 - the listing alone reads GOD (the hazard)", E.analyze([hid], O).results[0].grade === "GOD");
+  t("deep: without a deep scan the grade is PROVISIONAL and capped at A", (() => { const x = deepRun([hid]).results[0]; return x.gradeStatus === "PROVISIONAL" && x.deepStatus === "MISSING" && x.grade === "A" && x.listingGrade === "GOD" && hasF(x, "DEEP_UNVERIFIED") && /Provisional/.test(x.verdict); })());
+  t("deep: the verified scan reads the fault deep in the description: FINAL JUNK, no offer", (() => { const x = deepRun([hid], {"199000001": hidScan}).results[0]; return x.gradeStatus === "FINAL" && x.deepStatus === "VERIFIED" && x.conditionClass === "MALFUNCTION" && x.grade === "JUNK" && !x.offer && x.deepScannedAt === hidScan.scannedAt; })());
+  t("deep: a verified scan with official 'Oštećeno' and a clean text is FINAL JUNK", (() => { const x = deepRun([hid], {"199000001": scan(199000001, "Zotac GTX 1080 Ti 11GB AMP", "90 €", "Lepo ocuvana", "Oštećeno")}).results[0]; return x.gradeStatus === "FINAL" && x.grade === "JUNK" && hasF(x, "KP_DEFECT"); })());
+  t("deep: false GOD #2 under deepGate - a verified comparison description stays one card", (() => { const a = listAd(199000002, "Sapphire RX 6600 8GB Pulse", "150 €"); const x = deepRun([a], {"199000002": scan(199000002, "Sapphire RX 6600 8GB Pulse", "150 €", "Jaca od GTX 1660 Super i RTX 2060. Ispravna.")}).results[0]; return x.gradeStatus === "FINAL" && x.components.length === 1 && x.category === "GPU" && !top(x.grade); })());
+  t("deep: a clean verified bargain can still be FINAL GOD", (() => { const a = listAd(199000003, "MSI GTX 1080 Ti 11GB Gaming X", "90 €"); const x = deepRun([a], {"199000003": scan(199000003, "MSI GTX 1080 Ti 11GB Gaming X", "90 €", "Ispravna, testirana u igrama. Furmark prosla.")}).results[0]; return x.gradeStatus === "FINAL" && x.grade === "GOD" && x.conditionClass === "WORKING_EVIDENCED" && x.offer; })());
+  t("deep: a truncated listing title binds to the full detail title", deepRun([listAd(199000004, "Zotac GTX 1080 Ti 11GB AMP...", "150 €")], {"199000004": scan(199000004, "Zotac GTX 1080 Ti 11GB AMP Extreme", "150 €", "Ispravna")}).results[0].gradeStatus === "FINAL");
+  t("deep: an address-only ad takes its price from the verified scan", (() => { const id = "178295990", r = E.sweep({text: "https://www.kupujemprodajem.com/kompjuteri-desktop/graficke-kartice/asrock-rx5700xt-phantom-gaming-8gb-rx-5700-xt-rx-5700xt/oglas/" + id}, DG({deepScans: {[id]: scan(id, "ASRock RX5700XT Phantom Gaming 8GB RX 5700 XT RX 5700XT", "120 €", "Ispravna")}})); const x = r.results[0]; return x.gradeStatus === "FINAL" && x.priceRsd === Math.round(120 * 117.5) && x.grade !== "UNRATED"; })());
+
+  /* fail closed */
+  const ok = hidScan, V = (rec, ad, now) => E.verifyDeepScan(ad || hid, rec, now || NOW).status;
+  t("deep: verifier statuses fail closed", V(ok) === "VERIFIED" && V(null) === "MISSING" && V(Object.assign({}, ok, {status: "FAILED", error: "HTTP 429"})) === "FAILED" && V(Object.assign({}, ok, {scannedAt: "2026-11-29T11:00:00Z"})) === "STALE" && V(Object.assign({}, ok, {scannedAt: "2026-11-30T13:00:00Z"})) === "SCHEMA" && V(Object.assign({}, ok, {scannedAt: "yesterday"})) === "SCHEMA" && V(Object.assign({}, ok, {adId: "199000009"})) === "ID_MISMATCH" && V(Object.assign({}, ok, {url: kpUrl(199000009)})) === "ID_MISMATCH" && V(Object.assign({}, ok, {url: "https://evil.example/oglas/199000001"})) === "ID_MISMATCH" && V(Object.assign({}, ok, {title: "RTX 4090 24GB"})) === "TITLE_MISMATCH" && V(Object.assign({}, ok, {priceRaw: "80 €"})) === "PRICE_MISMATCH" && V(Object.assign({}, ok, {descriptionComplete: false})) === "INCOMPLETE" && V(Object.assign({}, ok, {description: undefined})) === "INCOMPLETE" && V(Object.assign({}, ok, {kpCondition: "???"})) === "SCHEMA" && V(Object.assign({}, ok, {kpCondition: undefined})) === "SCHEMA" && V(Object.assign({}, ok, {v: 2})) === "SCHEMA" && V([ok]) === "SCHEMA" && V("ok") === "SCHEMA" && V(ok, Object.assign({}, hid, {id: undefined})) === "ID_MISMATCH");
+  t("deep: a failed or stale scan never yields a FINAL or top grade", ["FAILED", "STALE", "PRICE_MISMATCH"].every(k => { const rec = k === "FAILED" ? {v: 1, status: "FAILED", adId: "199000001", error: "timeout"} : k === "STALE" ? Object.assign({}, ok, {scannedAt: "2026-11-28T12:00:00Z"}) : Object.assign({}, ok, {priceRaw: "70 €"}); const x = deepRun([hid], {"199000001": rec}).results[0]; return x.gradeStatus === "PROVISIONAL" && x.deepStatus === k && !top(x.grade); }));
+  t("deep: a scan stored on the ad itself is honoured, the shared store wins when both exist", deepRun([Object.assign({}, hid, {deep: hidScan})]).results[0].gradeStatus === "FINAL" && deepRun([Object.assign({}, hid, {deep: hidScan})], {"199000001": Object.assign({}, ok, {status: "FAILED"})}).results[0].deepStatus === "FAILED");
+  t("deep: under deepGate a whole page without scans is PROVISIONAL and never GOD or S", (() => { const r = E.sweep({html: FX.htmlPage()}, DG()); return r.results.length > 0 && r.results.every(x => x.gradeStatus === "PROVISIONAL" && !top(x.grade)) && r.summary.provisional === r.results.length && r.summary.final === 0; })());
+  t("deep: deepGate is opt-in; ordinary sweeps carry no gradeStatus", one("RX 580 8GB", "30 €").gradeStatus === undefined && !sweepText(FX.textPage()).summary.hasOwnProperty("provisional"));
+
+  /* reload-safe data */
+  t("deep: scans reloaded from JSON give the same grades", (() => { const ads = [hid, listAd(199000003, "MSI GTX 1080 Ti 11GB Gaming X", "90 €")], scans = {"199000001": hidScan, "199000003": scan(199000003, "MSI GTX 1080 Ti 11GB Gaming X", "90 €", "Ispravna, Furmark prosla")}; const key = r => JSON.stringify(r.results.map(x => [x.id, x.grade, x.gradeStatus, x.deepStatus, x.marketRsd, x.conditionClass])); const a = deepRun(ads, scans), b = deepRun(JSON.parse(JSON.stringify(ads)), JSON.parse(JSON.stringify(scans))); return key(a) === key(b) && a.results.some(x => x.gradeStatus === "FINAL"); })());
+  t("deep: results survive a JSON round trip unchanged", (() => { const r = deepRun([hid, listAd(199000005, "RX 6600 8GB", "100 €")], {"199000001": hidScan}); const s = JSON.stringify(r); return s === JSON.stringify(JSON.parse(s)) && !/NaN|Infinity/.test(s); })());
+  t("deep: a stored scan is FINAL at 23 hours and STALE at 25 hours after reload", (() => { const st = JSON.parse(JSON.stringify({"199000001": hidScan})); const at23 = deepRun([hid], st, {now: "2026-12-01T05:00:00Z"}).results[0], at25 = deepRun([hid], st, {now: "2026-12-01T07:00:00Z"}).results[0]; return at23.gradeStatus === "FINAL" && at25.gradeStatus === "PROVISIONAL" && at25.deepStatus === "STALE"; })());
+
+  /* comparables and memory under deepGate */
+  (function deepComps(){
+    const ads = [], scans = {};
+    for (let i = 0; i < 8; i++) { const id = 199100000 + i, title = "RX 570 8GB sapphire " + i; ads.push(listAd(id, title, (20 + i) + " €", "Ispravna")); scans[id] = scan(id, title, (20 + i) + " €", "Ispravna"); }
+    const tid = 199100100; ads.push(listAd(tid, "RX 570 8GB sapphire X", "30 €", "Ispravna"));
+    const tScan = {[tid]: scan(tid, "RX 570 8GB sapphire X", "30 €", "Ispravna")};
+    const unverified = deepRun(ads, tScan).results.find(x => x.id === String(tid));
+    const verified = deepRun(ads, Object.assign({}, scans, tScan)).results.find(x => x.id === String(tid));
+    t("deep: unverified ads are not comparables under deepGate", unverified.gradeStatus === "FINAL" && !unverified.comparables && !/SWEEP/.test(unverified.valueBasis));
+    t("deep: verified ads are comparables under deepGate", verified.comparables >= 4 && /SWEEP/.test(verified.valueBasis));
+    const badScans = {};
+    for (let i = 0; i < 8; i++) { const id = 199100000 + i; badScans[id] = scan(id, "RX 570 8GB sapphire " + i, (20 + i) + " €", i % 2 ? "Nisam testirao" : "Lepo ocuvana", i % 2 ? "Korišćeno" : "Oštećeno"); }
+    const dirty = deepRun(ads, Object.assign({}, badScans, tScan)).results.find(x => x.id === String(tid));
+    t("deep: verified defective and untested ads are not comparables", !dirty.comparables && !/SWEEP/.test(dirty.valueBasis));
+    const memOf = r => (E.trackSweep(null, r.results, "2026-11-30T12:00:00Z").state.memory["gpu:rx5708gb"] || {samples: []}).samples;
+    t("deep: unverified ads never enter remembered prices", memOf(deepRun(ads, tScan)).length === 1);
+    t("deep: verified defective and untested ads never enter remembered prices", memOf(deepRun(ads, Object.assign({}, badScans, tScan))).length === 1);
+    t("deep: verified clean ads do enter remembered prices", memOf(deepRun(ads, Object.assign({}, scans, tScan))).length === 9);
+  })();
+})();
+
 const failed = out.filter(r => !r[1]);
 out.forEach(r => console.log((r[1] ? "PASS " : "FAIL ") + r[0]));
 console.log("\nRADAR tests: " + (out.length - failed.length) + "/" + out.length + " passed");

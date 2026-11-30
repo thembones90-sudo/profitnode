@@ -89,14 +89,16 @@
      Cues are read in context: a negation or a hedge just before the cue changes its meaning, so
      "nije popravljana" is not a repair, "nema artefakata" is not artifacting, and "ako ne radi vracam" is not a defect.
      A denial is kept as a seller claim, never as verified fact. */
-  const NEG_WORDS={nije:1,nisu:1,nema:1,nemam:1,bez:1,nikad:1,nikada:1,nikako:1,ni:1,niti:1,nisam:1,nista:1,nece:1};
-  const HEDGE_WORDS={ako:1,ukoliko:1,mozda:1,eventualno:1};
+  const NEG_WORDS={nije:1,nisu:1,nema:1,nemam:1,nemaju:1,bez:1,nikad:1,nikada:1,nikako:1,ni:1,niti:1,nisam:1,nista:1,nece:1,nikakav:1,nikakva:1,nikakve:1,nikakvih:1,nikakvog:1,nijedan:1,nijedna:1,nijednog:1,nijedne:1,not:1,never:1,without:1};
+  const NEG_IMMEDIATE={ne:1};
+  const HEDGE_WORDS={ako:1,ukoliko:1,mozda:1,eventualno:1,slucaju:1,if:1};
   const COND={
-    defect:["malfunction","faulty","neispravn","ne radi","nije ispravn","pokvaren","kvar","za delove","za deo","donor","delovi","artefakt","ne pali","ne dize","mrtv","bez slike","nema slike","ne daje sliku","ne daje signal","nema signala","ne prolazi test","za popravku","za popravak","defekt","poluispravn","polu ispravn","ostecen","greska","sa greskom","ne prepoznaje","crni ekran","burned","spaljen","izgoreo","izgorela","pregorel","pregoreo","pocrnel","kratak spoj","dead","lose"],
-    untested:["nije testiran","netestiran","nisam testirao","nisam testirala","ne znam da li radi","kako je tako je","nemam mogucnost testiranja","nemam kako da testiram","nemam kako da proverim","ne mogu da testiram","bez testiranja","bez testa","nije proveren","neproveren"],
+    defect:["malfunction","faulty","not working","doesnt work","does not work","broken","for parts","no display","no signal","no post","artifact","neispravn","neispravan","poluispravan","ne radi","nije ispravn","nije ispravan","pokvaren","kvar","za delove","za deo","donor","delovi","artefakt","ne pali","ne dize","ne podize","ne startuje","ne butuje","ne bootuje","nema post","mrtv","bez slike","nema slike","ne daje sliku","ne daje signal","nema signala","gubi sliku","gubi signal","nestaje slika","ne prolazi test","za popravku","za popravak","defekt","poluispravn","polu ispravn","ostecen","greska","sa greskom","ne prepoznaje","ne detektuje","crni ekran","plavi ekran","blue screen","bsod","pada drajver","puca drajver","driver crash","gasi se","restartuje","resetuje se","zamrzava","kocka se","pruge na ekranu","radi sve osim","sve radi osim","radi osim","burned","spaljen","izgoreo","izgorela","pregorel","pregoreo","pocrnel","kratak spoj","dead","lose"],
+    untested:["nije testiran","netestiran","nisam testirao","nisam testirala","ne znam da li radi","kako je tako je","nemam mogucnost testiranja","nemam kako da testiram","nemam kako da proverim","ne mogu da testiram","bez testiranja","bez testa","nije proveren","neproveren","untested","not tested"],
     repaired:["reball","reflow","fenovan","peceno","pecena","u rerni","zamenjen cip","zamenjena memorija","popravljan","servisirana ploca","lemljen"],
     mining:["mining","rudaren","rudarila","rudario","rudarsk","miner"],
-    claims:["potpuno ispravn","ispravn","kao nova","kao nov","nije otvaran","malo koriscen","testiran","ocuvan","radi savrseno","radi odlicno","radi bez problema"],
+    claims:["potpuno ispravn","ispravn","ispravan","kao nova","kao nov","nije otvaran","malo koriscen","testiran","ocuvan","radi savrseno","radi odlicno","radi bez problema","radi besprekorno","radi kako treba","radi normalno","bez kvara","bez greske","fully working","working perfectly"],
+    functional:["potpuno ispravn","ispravn","ispravan","testiran","radi savrseno","radi odlicno","radi bez problema","radi besprekorno","radi kako treba","radi normalno","bez kvara","bez greske","fully working","working perfectly"],
     sold:["prodato","prodata","rezervisan","vise nije dostupn","zauzeto"],
     stock:["slika sa interneta","slike sa interneta","slika sa neta","slike sa neta","sliku sa neta","ilustracija","ilustrativn","stock slika","reklamna slika","slika nije moja","fotografija sa neta"]
   };
@@ -114,6 +116,7 @@
     if(br>=0)pre=pre.slice(br+1);
     ["ali","samo","ipak","medjutim"].forEach(w=>{const k=pre.lastIndexOf(" "+w+" ");if(k>=0)pre=pre.slice(k+w.length+1)});
     const toks=pre.trim().split(/\s+/).filter(Boolean).slice(-3);
+    if(toks.length&&NEG_IMMEDIATE[toks[toks.length-1]])return "neg";
     for(let k=toks.length-1;k>=0;k--){if(NEG_WORDS[toks[k]])return "neg";if(HEDGE_WORDS[toks[k]])return "hedge"}
     return null;
   }
@@ -138,7 +141,50 @@
     if(m.denied.length)claims.push("not used for mining");
     if(d.denied.length&&!d.hits.length)claims.push("no fault");
     return {defect:d.hits,untested:u.hits,repaired:r.hits,mining:m.hits,miningDenied:m.denied.length>0,repairDenied:r.denied.length>0,claims:uniq(claims),evidence:uniq(evidence),
-      sold:condScan(t,COND.sold).hits.length>0,stock:condScan(t,COND.stock).hits.length>0};
+      functional:condScan(t,COND.functional).hits,sold:condScan(t,COND.sold).hits.length>0,stock:condScan(t,COND.stock).hits.length>0};
+  }
+  /* Official KP "Stanje" field. Unrecognised wording is null, never guessed. */
+  function normalizeKpCondition(raw){
+    const t=fold(raw).replace(/[^a-z ]+/g," ").replace(/\s+/g," ").trim();
+    if(!t)return null;
+    if(/\b(neispravn\w*|ne radi|za delove|pokvaren\w*|defekt\w*|defective)\b/.test(t))return "DEFECTIVE";
+    if(/\b(ostecen\w*|damaged)\b/.test(t))return "DAMAGED";
+    if(/\b(kao nov\w*|nekoriscen\w*|like new)\b/.test(t))return "LIKE_NEW";
+    if(/\b(koriscen\w*|polovn\w*|upotrebljavan\w*|used)\b/.test(t))return "USED";
+    if(/\b(nov[oa]?|neotpakovan\w*|new)\b/.test(t))return "NEW";
+    return null;
+  }
+  /* Condition classes (audit): one class per ad, strongest evidence first.
+     MALFUNCTION grades JUNK with no offer, UNTESTED is capped at B, CONTRADICTORY is UNRATED. */
+  const CONDITION_CLASSES=["MALFUNCTION","CONTRADICTORY","UNTESTED","REPAIRED","WORKING_EVIDENCED","WORKING_CLAIMED","UNKNOWN"];
+  function conditionClassOf(c,kp){
+    const textFault=c.defect.length>0,kpFault=kp==="DAMAGED"||kp==="DEFECTIVE",kpPristine=kp==="NEW"||kp==="LIKE_NEW";
+    const working=(c.functional||[]).length>0;
+    if((textFault||kpFault)&&working)return "CONTRADICTORY";
+    if(textFault&&kpPristine)return "CONTRADICTORY";
+    if(textFault||kpFault)return "MALFUNCTION";
+    if(c.untested.length&&working)return "CONTRADICTORY";
+    if(c.untested.length)return "UNTESTED";
+    if(c.repaired.length)return "REPAIRED";
+    if(c.evidence.length&&c.claims.length)return "WORKING_EVIDENCED";
+    if(c.claims.length)return "WORKING_CLAIMED";
+    return "UNKNOWN";
+  }
+  /* A comparison names other hardware without offering it: "jaca od GTX 1660", "kao RTX 3060", "vs RX 580".
+     The compared clause is removed before identification so it never becomes a second item or a variant hint. */
+  const CMP_MARK=/\b(?:(?:mnogo|dosta|malo|znatno|duplo)\s+)?(?:(?:jac|bolj|brz|slabij|sporij|losij|jeftinij|skuplj)[aeiou]?\s+(?:je\s+)?(?:od|nego)|(?:isto\s+|slicno\s+|ravno\s+|identicno\s+)?kao(?!\s+(?:i|nov\w*|sto|takv\w*|ispravn\w*|na\s+slic\w*|sa\s+slik\w*)\b)|poput|na\s+nivou|u\s+rangu|ranga|ravn[aeiou]\s+(?:sa|s)|uporediv\w*|pandan\w*|ekvivalent\w*|umesto|alternativ\w*|konkurent\w*|(?:menjam|zamena|u\s+zamenu)\s+za|vs\.?|versus|better\s+than|faster\s+than|slower\s+than|equivalent\s+to|comparable\s+to|similar\s+to|on\s+par\s+with|trade\s+for)(?=\s|$)/g;
+  const CMP_HW=/\b(?:gtx|rtx|rx|gt|arc|ryzen|i[3579]|core|radeon|geforce|vega|titan|intel|amd|nvidia)\b|\b\d{3,5}\b/;
+  function stripComparisons(s){
+    const t=fold(s);
+    let out="",last=0,m;
+    const re=new RegExp(CMP_MARK.source,"g");
+    while((m=re.exec(t))){
+      if(m.index<last)continue;
+      const from=m.index+m[0].length,e=t.slice(from).search(/[.,;:!?|()\[\]+\/\n]|\s-\s/);
+      const end=e<0?t.length:from+e;
+      if(CMP_HW.test(t.slice(m.index,end))){out+=t.slice(last,m.index)+" ";last=end;re.lastIndex=Math.max(end,m.index+1)}
+    }
+    return out+t.slice(last);
   }
 
   /* ---------- dated manual references (SKYNET brief 02) ----------
@@ -595,7 +641,7 @@
     const ads=[];
     order.forEach((o,i)=>{
       const next=order[i+1],end=next?next.first:Math.min(src.length,o.last+3500);
-      const region=src.slice(o.first,Math.min(end,o.last+6000));
+      const region=src.slice(o.first,end);
       const lines=htmlToLines(region);
       const title=o.texts.sort((a,b)=>b.length-a.length)[0]||o.titles[0]||slugTitle(o.href);
       const fields=extractFields(lines,title);
@@ -626,7 +672,7 @@
       const cand=body[0],f=fold(cand);
       if(cand.length<=40&&!/\d/.test(cand)&&!/\.\.\.$/.test(cand)&&body.length>=1&&!/(prodajem|ispravn|garancij|kontakt)/.test(f)){out.location=cand;body.shift()}
     }
-    out.desc=body.filter(l=>!/^kontakt$/i.test(l.trim())).join(" ").slice(0,1200);
+    out.desc=body.filter(l=>!/^kontakt$/i.test(l.trim())).join(" ");
     if(!out.priceRaw&&body.some(l=>/^kontakt$/i.test(l.trim())))out.priceRaw="Kontakt";
     return out;
   }
@@ -1122,8 +1168,9 @@
     return lot?{qty:count}:{unclear:true};
   }
   function identify(ad,ctx){
-    const title=String(ad.title||"");
-    const desc=String(ad.desc||"");
+    const rawTitle=String(ad.title||""),rawDesc=String(ad.desc||"");
+    const title=stripComparisons(rawTitle);
+    const desc=stripComparisons(rawDesc);
     const t1=n1(title),t2=n2(title);
     const d1=n1(desc),d2=n2(desc);
     const f1=t1+" "+d1,f2=t2+" "+d2;
@@ -1152,9 +1199,14 @@
     if(PARTS_ONLY_RE.some(re=>re.test(t1))&&(/\b(gpu|kartic|vga|geforce|radeon|rtx|gtx|rx|gt)\b/.test(t1)||findGpuQuick(t2,cat))){out.category="GPU";out.excluded="PARTS_ONLY";return out}
     if(hasAny(t1,KEYWORDS.service.map(w=>" "+w))&&!/\bkartica\b/.test(t1)&&!findGpuQuick(t2,cat)){out.category="SERVICE";out.excluded="SERVICE";return out}
 
-    const cond=interpretCondition(title+". "+desc);
+    const cond=interpretCondition(rawTitle+". "+rawDesc);
+    cond.kp=normalizeKpCondition(ad.kpCondition);
+    cond.cls=conditionClassOf(cond,cond.kp);
     out.cond=cond;
-    if(cond.defect.length)flags.push("DEFECT");
+    const kpFault=cond.kp==="DAMAGED"||cond.kp==="DEFECTIVE";
+    if(cond.defect.length||kpFault)flags.push("DEFECT");
+    if(kpFault)flags.push("KP_DEFECT");
+    if(cond.cls==="CONTRADICTORY")flags.push("CONDITION_CONFLICT");
     if(cond.mining.length)flags.push("MINING");
     else if(cond.miningDenied)flags.push("MINING_DENIED");
     if(hasAny(f1,KEYWORDS.miningEdition.map(w=>" "+w))||/\bgpro ?x0[2-9]0\b|\bsapphire\b.*\bx0[2-9]0\b|\bx0[2-9]0\b.*\bsapphire\b/.test(f2))flags.push("MINING_EDITION");
@@ -1271,7 +1323,7 @@
     return tierOf(rr&&rr.overall);
   }
 
-  const COMP_SKIP=["COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
+  const COMP_SKIP=["CONDITION_CONFLICT","COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
   const RISK_CAP_FLAGS=["PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","MINING_EDITION","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","LOW_LIQUIDITY","CATEGORY_MISMATCH","PRICE_MISMATCH","PRICE_PARTIAL","OEM_BOARD"];
   /* Money amounts written in the description, to compare with the listed price (brief 09). */
   function descPrices(desc){
@@ -1301,6 +1353,56 @@
     return ["1234","12345","123456","4321","54321"].indexOf(s)>=0;
   }
 
+  /* ---------- deep scan gate ----------
+     A deep scan is the ad's own detail page read in full: complete title, complete description, the asking price and the
+     official KP condition. With opts.deepGate a grade is FINAL only when a verified scan is bound to the listed ad by id,
+     address, title and price and is under 24 hours old. Anything else fails closed: PROVISIONAL, capped below S, and kept
+     out of comparables and remembered prices. Records are plain JSON so they survive storage and reloads unchanged.
+     record: {v:1, status:"OK"|"FAILED", adId, url, scannedAt (ISO), title, priceRaw, description, descriptionComplete:true, kpCondition, error?} */
+  const DEEP_SCHEMA_VERSION=1,DEEP_MAX_AGE_MS=24*3600*1000,DEEP_CLOCK_SKEW_MS=5*60*1000;
+  const PROVISIONAL_MAX_GRADE="A";
+  function deepTitleKey(s){return fold(s).replace(/(?:\.\.\.|…)\s*$/,"").replace(/[^a-z0-9]+/g," ").trim()}
+  function priceIdentity(p){if(!p||p.unpriced||p.amount==null)return "NONE";if(p.free)return "FREE";return "RSD:"+p.rsd}
+  function timeMs(v){if(v==null||v==="")return Date.now();if(typeof v==="number")return v;return Date.parse(v)}
+  function verifyDeepScan(ad,rec,now){
+    const bad=(status,reason)=>({ok:false,status,reason});
+    if(rec==null)return bad("MISSING","No deep scan for this ad.");
+    if(typeof rec!=="object"||Array.isArray(rec))return bad("SCHEMA","Deep scan record is not an object.");
+    if(rec.v!==DEEP_SCHEMA_VERSION)return bad("SCHEMA","Unsupported deep scan version.");
+    if(rec.status==="FAILED")return bad("FAILED","Deep scan failed"+(rec.error?": "+String(rec.error).slice(0,120):"")+".");
+    if(rec.status!=="OK")return bad("SCHEMA","Deep scan status is not OK.");
+    const id=ad&&ad.id!=null?String(ad.id):"";
+    if(!/^\d+$/.test(id))return bad("ID_MISMATCH","The ad has no KP id to bind a deep scan to.");
+    if(String(rec.adId)!==id)return bad("ID_MISMATCH","Deep scan belongs to another ad.");
+    if(typeof rec.url!=="string"||!/^https:\/\/(?:www\.)?kupujemprodajem\.com\//i.test(rec.url)||adIdFromUrl(rec.url)!==id)return bad("ID_MISMATCH","Deep scan address does not match the ad.");
+    const at=typeof rec.scannedAt==="string"?Date.parse(rec.scannedAt):NaN,nowMs=timeMs(now);
+    if(!isFinite(at)||!isFinite(nowMs))return bad("SCHEMA","Deep scan time is missing or invalid.");
+    if(at-nowMs>DEEP_CLOCK_SKEW_MS)return bad("SCHEMA","Deep scan time is in the future.");
+    if(nowMs-at>DEEP_MAX_AGE_MS)return bad("STALE","Deep scan is older than 24 hours.");
+    if(typeof rec.title!=="string"||!deepTitleKey(rec.title))return bad("SCHEMA","Deep scan has no title.");
+    if(typeof rec.description!=="string"||rec.descriptionComplete!==true)return bad("INCOMPLETE","Description was not captured in full.");
+    if(typeof rec.priceRaw!=="string")return bad("SCHEMA","Deep scan has no price field.");
+    const kp=typeof rec.kpCondition==="string"?normalizeKpCondition(rec.kpCondition):null;
+    if(!kp)return bad("SCHEMA","Official KP condition missing or not recognised.");
+    const dt=deepTitleKey(rec.title),lt=deepTitleKey(ad.title||"");
+    if(ad.urlOnly){
+      const have={};dt.split(" ").forEach(w=>have[w]=1);
+      if(!lt||!lt.split(" ").every(w=>have[w]))return bad("TITLE_MISMATCH","Deep scan title does not match the ad address.");
+    }else if(!lt||(dt!==lt&&!(lt.length>=8&&dt.indexOf(lt)===0)))return bad("TITLE_MISMATCH","Deep scan title does not match the listing.");
+    const dp=rec.priceRaw?parseMoney(rec.priceRaw):null;
+    if(rec.priceRsd!=null&&(!dp||dp.rsd!==Number(rec.priceRsd)))return bad("SCHEMA","Deep scan price fields disagree.");
+    if(!(ad.urlOnly&&!ad.priceRaw)){
+      const lp=ad.priceRaw?parseMoney(ad.priceRaw):null;
+      if(priceIdentity(lp)!==priceIdentity(dp))return bad("PRICE_MISMATCH","The price changed since the listing was captured.");
+    }
+    return {ok:true,status:"VERIFIED",reason:"",scannedAt:rec.scannedAt,ageHours:Math.round((nowMs-at)/360000)/10,kpCondition:kp};
+  }
+  function deepRecordFor(ad,opts){
+    const scans=opts.deepScans,id=ad&&ad.id!=null?String(ad.id):"";
+    if(scans&&typeof scans==="object"&&id&&Object.prototype.hasOwnProperty.call(scans,id))return scans[id];
+    return ad&&ad.deep!==undefined?ad.deep:null;
+  }
+
   /* ---------- analysis ---------- */
   function gradeFor(ratio,savingEur,tierName,opts){
     let g;
@@ -1319,14 +1421,23 @@
     const ads=Array.isArray(parsedOrAds)?parsedOrAds:(parsedOrAds&&parsedOrAds.ads)||[];
     const cat=catalogOf(opts);
     const ctx={catalog:cat,gpuRules:opts.gpuRules||null,userPrices:opts.userPrices||{},curves:buildCurves(cat),memory:opts.memory||null,now:opts.now||null};
-    const rows=ads.map(ad=>{
+    const deepGate=!!opts.deepGate;
+    const rows=ads.map(listing=>{
+      let ad=listing,deep=null;
+      if(deepGate){
+        const rec=deepRecordFor(listing,opts);
+        deep=verifyDeepScan(listing,rec,opts.now);
+        if(deep.ok)ad=Object.assign({},listing,{title:rec.title,desc:rec.description,kpCondition:rec.kpCondition,priceRaw:listing.priceRaw||rec.priceRaw});
+      }
       const price=ad.priceRaw?parseMoney(ad.priceRaw):null;
       const idn=identify(ad,ctx);
-      return {ad,price,idn};
+      return {ad,listing,price,idn,deep};
     });
     const comps={},compSigs={};
     rows.forEach(r=>{
       const idn=r.idn;
+      if(r.deep&&!r.deep.ok)return;
+      if(idn.cond&&/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(idn.cond.cls))return;
       if(idn.excluded||idn.components.length!==1)return;
       const c=idn.components[0];
       if(!c.key||!r.price||r.price.amount==null||!r.price.rsd||idn.accessoryBox)return;
@@ -1338,9 +1449,16 @@
     });
     const results=[],excluded=[];
     rows.forEach(r=>{
-      const {ad,price,idn}=r;
+      const {ad,price,idn,deep}=r;
       const city=cityOf(ad.location);
       const base={id:ad.id||null,url:ad.url||"",title:ad.title||"",location:ad.location||"",age:ad.age||"",sponsored:!!ad.sponsored,priceRaw:ad.priceRaw||"",priceRsd:price&&price.rsd!=null?price.rsd:null,priceCurrency:price&&price.currency||null,flags:idn.flags.slice(),category:idn.category,duplicates:ad.duplicates||0,urlOnly:!!ad.urlOnly,city:city?city.name:"",localCity:city?city.local:null};
+      const provisional=!!(deep&&!deep.ok);
+      if(deep){
+        base.gradeStatus=deep.ok?"FINAL":"PROVISIONAL";base.deepStatus=deep.status;base.deepReason=deep.reason||"";
+        base.deepScannedAt=deep.ok?deep.scannedAt:null;base.listingTitle=r.listing.title||"";
+        if(provisional)base.flags.push("DEEP_UNVERIFIED");
+      }
+      base.conditionClass=idn.cond?idn.cond.cls:"UNKNOWN";base.kpCondition=idn.cond?idn.cond.kp||null:null;
       if(idn.excluded==="MINING_ONLY"||base.flags.includes("MINING_EDITION")){
         if(!base.flags.includes("MINING_EDITION"))base.flags.push("MINING_EDITION");
         Object.assign(base,{grade:"JUNK",hardwareName:ad.title||"Mining edition",marketRsd:null,ratio:null,saving:null,score:-1,verdict:"Dedicated mining edition. Not a BLOODWORKS acquisition."});results.push(base);return;
@@ -1484,6 +1602,19 @@
         base.verdict="Dealer listing with "+idn.dealer+" different cards. The price is probably the cheapest one. Open the ad.";
         results.push(base);return;
       }
+      const cls=base.conditionClass,kpNote=base.kpCondition?" Official KP condition: "+base.kpCondition+".":"";
+      if(cls==="MALFUNCTION"){
+        const cue=(idn.cond&&idn.cond.defect[0])||"";
+        base.grade="JUNK";base.offer=null;base.score=-1;
+        if(!unpriced&&!placeholder&&base.marketRsd>0&&base.priceRsd!=null){base.ratio=base.priceRsd/base.marketRsd;base.saving=round(base.marketRsd-base.priceRsd)}else{base.ratio=null;base.saving=null}
+        base.verdict="Stated malfunction"+(cue?" (\""+cue+"\")":"")+"."+kpNote+" Not a working part: JUNK, no offer.";
+        results.push(base);return;
+      }
+      if(cls==="CONTRADICTORY"){
+        base.grade="UNRATED";base.ratio=null;base.saving=null;base.offer=null;base.score=-0.5;
+        base.verdict="Condition contradicts itself: a working claim beside a stated fault or an admission it was not tested."+kpNote+" Ask the seller before grading.";
+        results.push(base);return;
+      }
       if(placeholder&&!unpriced){
         base.grade="UNRATED";base.ratio=null;base.saving=null;base.score=-0.5;
         base.verdict="Placeholder price ("+fmtRsd(base.priceRsd)+"). Not a real asking price: ask the seller what they want.";
@@ -1508,15 +1639,20 @@
       }
       if(suspicious)base.flags.push("TOO_CHEAP");
       const riskCap=RISK_CAP_FLAGS.some(f=>base.flags.indexOf(f)>=0);
-      const gradeAt=(priceRsd,mRsd)=>{
+      const capTo=(g,max)=>GRADE_RANK[g]<GRADE_RANK[max]?max:g;
+      const condCap=g=>cls==="UNTESTED"?capTo(g,"B"):g;
+      const gateCap=g=>provisional?capTo(g,PROVISIONAL_MAX_GRADE):g;
+      const gradeRaw=(priceRsd,mRsd)=>{
         const rt=priceRsd/mRsd;
         let g=gradeFor(rt,(mRsd-priceRsd)/FX_EUR_RSD,tier,{suspicious:rt<0.35||riskCap});
         if(base.flags.indexOf("DEFECT")>=0&&GRADE_RANK[g]<GRADE_RANK.B)g="B";
         if(quality<0.6&&GRADE_RANK[g]<GRADE_RANK.A)g="A";
-        return g;
+        return condCap(g);
       };
+      const gradeAt=(priceRsd,mRsd)=>gateCap(gradeRaw(priceRsd,mRsd));
       const grade=gradeAt(base.priceRsd,base.marketRsd);
       base.grade=grade;
+      if(provisional)base.listingGrade=gradeRaw(base.priceRsd,base.marketRsd);
       if(base.completeRsd&&base.completeRsd>base.marketRsd){const cg=gradeAt(base.priceRsd,base.completeRsd);if(cg!==grade)base.completeGrade=cg}
       /* asking is not the final opportunity (brief 14): suggestions only, never an accepted offer */
       if(base.flags.indexOf("DEFECT")<0&&!placeholder){
@@ -1530,7 +1666,7 @@
         const altMarket=valueComponent(Object.assign({},best,{entry:best.alts[best.alts.length-1],key:null}),ctx);
         if(altMarket){
           const altRatio=base.priceRsd/(base.marketRsd+eurToRsd(altMarket.eur-(parts.find(p=>p.cat===best.cat)||{eur:0}).eur));
-          base.altGrade=gradeFor(altRatio,(base.marketRsd-base.priceRsd)/FX_EUR_RSD+(altMarket.eur-(parts.find(p=>p.cat===best.cat)||{eur:0}).eur),tierName(best.alts[best.alts.length-1],Number(best.alts[best.alts.length-1].overall),null)||tier,{suspicious:altRatio<0.35});
+          base.altGrade=gateCap(condCap(gradeFor(altRatio,(base.marketRsd-base.priceRsd)/FX_EUR_RSD+(altMarket.eur-(parts.find(p=>p.cat===best.cat)||{eur:0}).eur),tierName(best.alts[best.alts.length-1],Number(best.alts[best.alts.length-1].overall),null)||tier,{suspicious:altRatio<0.35})));
           base.altName=best.alts[best.alts.length-1].model;
         }
       }
@@ -1599,6 +1735,7 @@
     if(b.flags.indexOf("LOW_LIQUIDITY")>=0)s+=" May be slow to resell: "+b.liquidity+".";
     if(b.flags.indexOf("INCOMPLETE_BUILD")>=0&&b.completion&&b.completion.missing.length)s+=" Not a finished build: missing "+b.completion.missing.join(", ")+".";
     if(b.flags.indexOf("NEGOTIABLE")>=0&&b.offer)s+=" Worth an offer near "+fmtRsd(b.offer.attractiveRsd)+" (grade "+b.offer.gradeAtAttractive+" there). The grade at asking stays "+b.grade+".";
+    if(b.gradeStatus==="PROVISIONAL")s+=" Provisional: no verified deep scan ("+b.deepStatus+")"+(b.listingGrade&&b.listingGrade!==b.grade?", listing alone reads "+b.listingGrade:"")+".";
     return s;
   }
   function compareResults(a,b){
@@ -1610,8 +1747,10 @@
     const by={GOD:0,S:0,A:0,B:0,UNRATED:0,JUNK:0};
     results.forEach(r=>{by[r.grade]=(by[r.grade]||0)+1});
     const exBy={};excluded.forEach(e=>{exBy[e.excluded]=(exBy[e.excluded]||0)+1});
-    const flagged=results.filter(r=>r.flags.some(f=>["AMBIGUOUS_VARIANT","UNKNOWN_MODEL","UNIDENTIFIED","VRAM_MISMATCH","TOO_CHEAP","MULTI_MODEL_TITLE","PARTIAL_VALUE"].indexOf(f)>=0)).length;
-    return {total,graded:results.length,excluded:excluded.length,byGrade:by,excludedBy:exBy,flagged};
+    const flagged=results.filter(r=>r.flags.some(f=>["AMBIGUOUS_VARIANT","UNKNOWN_MODEL","UNIDENTIFIED","VRAM_MISMATCH","TOO_CHEAP","MULTI_MODEL_TITLE","PARTIAL_VALUE","CONDITION_CONFLICT"].indexOf(f)>=0)).length;
+    const s={total,graded:results.length,excluded:excluded.length,byGrade:by,excludedBy:exBy,flagged};
+    if(results.some(r=>r.gradeStatus)){s.final=results.filter(r=>r.gradeStatus==="FINAL").length;s.provisional=results.filter(r=>r.gradeStatus==="PROVISIONAL").length}
+    return s;
   }
 
   function sweep(input,opts){
@@ -1628,7 +1767,7 @@
   function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",resalePct:90,costRsd:500,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
-  const ANNOTATE_SKIP=["COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
+  const ANNOTATE_SKIP=["CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
   /* Records what a sweep saw and annotates every result with: new to RADAR, old-ad-refreshed, price change. Pure; returns a new state. */
   function trackSweep(state,results,nowIso,opts){
     const st=JSON.parse(JSON.stringify(state||emptyHunt()));
@@ -1660,7 +1799,7 @@
       const changed=!prev||prev.price!==r.priceRsd;
       st.seen[r.id]={first:prev?prev.first:now,last:now,price:r.priceRsd||0,priceAt:changed?now:(prev&&prev.priceAt)||now,low:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity)===Infinity?0:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity),n:(prev&&prev.n||0)+1};
       /* remembered market asks: only first sightings of clean single-part ads, so re-sweeping the same ads never skews it */
-      if(!prev&&r.priceRsd&&r.valueParts&&r.valueParts.length===1&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0)){
+      if(!prev&&r.priceRsd&&r.valueParts&&r.valueParts.length===1&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&r.gradeStatus!=="PROVISIONAL"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0)){
         const k=r.valueParts[0].key;
         if(k){
           const m=st.memory[k]||(st.memory[k]={samples:[],u:0});
@@ -1693,7 +1832,7 @@
   const GRADE_ORDER=["GOD","S","A","B"];
   /* Expected profit if resold at resalePct of the estimated value, less a fixed per-deal cost (fees, shipping, testing). */
   function profitOf(r,settings){
-    if(!r||r.marketRsd==null||r.priceRsd==null||!(r.marketRsd>0)||(r.flags||[]).includes("QTY_UNCLEAR"))return null;
+    if(!r||r.marketRsd==null||r.priceRsd==null||!(r.marketRsd>0)||(r.flags||[]).includes("QTY_UNCLEAR")||(r.flags||[]).includes("CONDITION_CONFLICT"))return null;
     const pct=settings&&settings.resalePct!=null?Number(settings.resalePct):90,cost=settings&&settings.costRsd!=null?Number(settings.costRsd):500;
     return Math.round(r.marketRsd*(pct/100)-r.priceRsd-cost-(r.postageRsd||0));
   }
@@ -1762,7 +1901,7 @@
     }catch(_e){return String(url)}
   }
 
-  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,emptyHunt,trackSweep,memoryView,profitOf,cashNeeded,profitRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,emptyHunt,trackSweep,memoryView,profitOf,cashNeeded,profitRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;
