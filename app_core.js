@@ -194,8 +194,8 @@ markRigSold(e){const t=Store.get("rigs",e);if(!t)return{ok:!1,error:"Rig not fou
 ;const a=rigDerived(t),r=t.expectedSalePrice||0,n=todayISO()
 ;RIG_SLOTS.forEach(e=>{rigInventoryItemIds(t.slots[e]).forEach(id=>{const item=Store.get("inventory",id);item&&Store.update("inventory",item.id,{status:"SOLD"})})})
 ;const s=Store.insert("sales",{projectId:null,inventoryItemId:null,itemName:t.family+" / "+t.variantName,saleDate:n,buyerPrice:r,originalInvestment:a.totalCost,
-additionalCosts:0,currency:t.currency,referenceStartDate:(t.createdAt||n).slice(0,10),notes:"Sold from RIG BUILD."})
-;return Timeline.log("SOLD",t.family+" / "+t.variantName+" SOLD","Investment: "+money(a.totalCost,t.currency)+" · Sale: "+money(r,t.currency),n,"sale",s.id),
+additionalCosts:0,currency:"RSD",referenceStartDate:(t.createdAt||n).slice(0,10),notes:"Sold from RIG BUILD."})
+;return Timeline.log("SOLD",t.family+" / "+t.variantName+" SOLD","Investment: "+rigMoney(a.totalCost)+" · Sale: "+rigMoney(r),n,"sale",s.id),
 Store.update("rigs",e,{status:"SOLD",salePrice:r,saleDate:n}),{ok:!0}},
 copySlotToFamily(e,t){const a=Store.get("rigs",e);if(!a)return{ok:!1,error:"Rig not found."}
 ;const r=a.slots[t]?JSON.parse(JSON.stringify(a.slots[t])):null,n=Store.all("rigs").filter(r=>r.id!==e&&r.family===a.family)

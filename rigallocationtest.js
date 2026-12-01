@@ -167,6 +167,27 @@ const results = vm.runInContext(`(function(){
     t("Builds list: Best profit of a EUR-tagged rig reads EUR 263.83, not EUR 31,000", html.indexOf("263.83") > -1 && html.indexOf("31,000") === -1);
     t("Builds list: an RSD-tagged rig reads the same EUR figure", (html.match(/-€263\.83/g) || []).length >= 2);
   })();
+  // ---- Rig Assembly EUR entry: RSD can be typed, EUR is what is kept on screen ----
+  const E = typeof PN_RIG_EUR !== "undefined" ? PN_RIG_EUR : null;
+  t("rig EUR entry layer is loaded", !!E && Object.isFrozen(E));
+  if (E){
+    const r = (x, c) => E.readEntry(x, c);
+    t("entry: plain number takes the box currency (EUR 105 = 12337.5 RSD)", r("105", "EUR").ok && Math.abs(r("105", "EUR").rsd - 12337.5) < 0.01);
+    t("entry: RSD selected, 12.500 reads as 12500 dinars", r("12.500", "RSD").rsd === 12500 && r("12.500", "RSD").cur === "RSD");
+    t("entry: typed currency wins over the switch", r("12000 RSD", "EUR").rsd === 12000 && r("100 EUR", "RSD").rsd === 11750 && r("€ 100", "RSD").cur === "EUR");
+    t("entry: mixed currencies and text are rejected", !r("5 EUR 5 RSD", "EUR").ok && !r("abc", "EUR").ok && !r("-5", "EUR").ok);
+    t("entry: empty or zero is a valid zero", r("", "EUR").rsd === 0 && r("0", "RSD").rsd === 0);
+    t("hint shows the euros while typing dinars and the dinars for a euro box", E.hintFor(r("15000 RSD", "EUR")).indexOf("127.66") > -1 && E.hintFor(r("100", "EUR")).indexOf("11") > -1);
+    t("box text for a stored RSD amount is EUR (12000 RSD = 102.13)", E.eurText(12000) === "102.13" && E.eurText(0) === "0");
+  }
+  t("the editor renderer is wrapped to print in EUR", renderRigEditor.__pnRigEur === true);
+  (function(){
+    const d = newRigDraft("SOLD CURRENCY"); d.currency = "EUR"; d.status = "LISTED";
+    d.slots.CPU = {kind:"PLANNED", label:"CPU", cost:12000, originalPrice:12000}; d.slots.GPU = {kind:"PLANNED", label:"GPU", cost:19000, originalPrice:19000}; d.expectedSalePrice = 40000;
+    state.rigDraft = d; const id = saveRigDraft(); state.rigDraft = null;
+    const res = Actions.markRigSold(id), sale = Store.all("sales").find(x => /SOLD CURRENCY/.test(x.itemName));
+    t("a sold rig is recorded in RSD, the unit its figures are in, even when the rig is tagged EUR", res && res.ok && sale && sale.currency === "RSD" && sale.buyerPrice === 40000 && sale.originalInvestment === 31000);
+  })();
   return out;
 })()`, sandbox);
 

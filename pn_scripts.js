@@ -70,6 +70,7 @@ window.__PN_SCRIPTS = [
   "rig_budget_allocation_v1.js?v=budget-allocation-seal-v4-20261201",
   "postage_costs_v1.js?v=postage-costs-v1-20261129",
   "rig_postage_v1.js?v=notice-autodismiss-v1-20261129",
+  "rig_eur_entry_v1.js?v=rig-eur-entry-v1-20261201",
   "parts_vault_workspace_v1.js?v=parts-vault-workspace-v1-20261128",
   "command_workspace_v1.js?v=command-workspace-v1-20261128",
   "war_chest_workspace_v1.js?v=war-chest-select-v1-20261129",
