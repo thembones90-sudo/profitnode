@@ -63,14 +63,16 @@
       if (p) planned[k] = p;
     });
     const profile = raw && PROFILES[raw.profile] ? raw.profile : (PURPOSE_PROFILE[rig && rig.purpose] || "GENERAL");
-    return {exists:!!raw, v:1, mode:raw && raw.mode === "SUGGESTED" ? "SUGGESTED" : "MANUAL", profile, alloc, planned, updatedAt:raw && raw.updatedAt || null};
+    const inputCurrency = {};
+    CAT_KEYS.forEach(k => { if (raw && raw.inputCurrency && (raw.inputCurrency[k] === "EUR" || raw.inputCurrency[k] === "RSD")) inputCurrency[k] = raw.inputCurrency[k]; });
+    return {exists:!!raw, v:1, mode:raw && raw.mode === "SUGGESTED" ? "SUGGESTED" : "MANUAL", profile, alloc, planned, inputCurrency, updatedAt:raw && raw.updatedAt || null};
   }
 
   // Writes only to the rig the caller owns (the editor draft). Never creates a plan on a read.
   function writePlan(rig, mutate){
     const plan = readPlan(rig);
     mutate(plan);
-    rig.budgetPlan = {v:1, mode:plan.mode, profile:plan.profile, alloc:plan.alloc, planned:plan.planned, updatedAt:nowISO()};
+    rig.budgetPlan = {v:1, mode:plan.mode, profile:plan.profile, alloc:plan.alloc, planned:plan.planned, inputCurrency:plan.inputCurrency, updatedAt:nowISO()};
     return rig.budgetPlan;
   }
 
@@ -168,8 +170,12 @@
   function parseEntry(raw, currency){
     const text = String(raw == null ? "" : raw).trim();
     if (!text) return {ok:true, rsd:0};
-    const r = B.parse(text, currency);
-    if (r.ok) return {ok:true, rsd:r.rsd};
+    const euros = /(?:\bEUR\b|€)/i.test(text), dinars = /(?:\bRSD\b|\bdin(?:ara)?\b|дин\.?)/i.test(text);
+    if (euros && dinars) return {ok:false, error:"Enter one currency: EUR or RSD."};
+    const entryCurrency = euros ? "EUR" : dinars ? "RSD" : currency;
+    const amount = text.replace(/\b(?:EUR|RSD|din(?:ara)?)\b|€|дин\.?/gi, "").trim();
+    const r = B.parse(amount, entryCurrency);
+    if (r.ok) return {ok:true, rsd:r.rsd, currency:entryCurrency};
     if (r.code === "ZERO") return {ok:true, rsd:0};
     const msg = {NONNUMERIC:"Enter a plain number, e.g. 105 or 12.500.", NEGATIVE:"An allocation can't be negative.", TOO_LARGE:"That amount is too large.", CURRENCY:"Choose EUR or RSD."};
     return {ok:false, error:msg[r.code] || msg.NONNUMERIC};
@@ -248,8 +254,8 @@
   }
 
   function rowHtml(rig, m, r, plan){
-    const c = m.currency, e = entryFor(rig, r.key);
-    const val = e ? e.raw : inputValue(r.allocated, c);
+    const c = m.currency, e = entryFor(rig, r.key), entryCurrency = plan.inputCurrency[r.key] || c;
+    const val = e ? e.raw : inputValue(r.allocated, entryCurrency);
     const sug = plan.mode === "SUGGESTED" && m.valid ? suggest(rig, plan.profile)[r.key] : null;
     const plannedTxt = r.plannedShown > 0 ? show(r.plannedShown, c) + (r.plannedWas ? '<em> was planned</em>' : r.reserve > 0 ? '<em> postage</em>' : "") : "—";
     const PG = globalThis.PN_RIG_POSTAGE, ps = PG && PG.catState && r.key !== "RESERVE" ? PG.catState(rig, r.key) : null;
@@ -259,7 +265,7 @@
     const meter = r.allocated > EPS || r.commit > EPS ? Math.min(100, r.usedPct).toFixed(1) : "0";
     return '<div class="pa-row is-' + r.tone + '" data-alloc-row="' + r.key + '" data-live-attrs="row:' + r.key + '">'
       + '<div class="pa-name"><i style="background:' + r.color + '"></i><span>' + escHtml(r.label) + '</span></div>'
-      + '<div class="pa-cell pa-in">' + postBtn + '<label class="pa-lab" for="pa-in-' + r.key + '">Allocated</label><input id="pa-in-' + r.key + '" type="text" inputmode="decimal" autocomplete="off" data-rig-alloc-input="' + r.key + '" aria-label="' + escAttr(r.label + " allocation in " + c) + '" placeholder="0" value="' + escAttr(val) + '"' + (e && e.error ? ' aria-invalid="true" aria-describedby="pa-err-' + r.key + '"' : "") + '>'
+      + '<div class="pa-cell pa-in">' + postBtn + '<label class="pa-lab" for="pa-in-' + r.key + '">Allocated</label><div class="pa-entry"><input id="pa-in-' + r.key + '" type="text" inputmode="decimal" autocomplete="off" data-rig-alloc-input="' + r.key + '" aria-label="' + escAttr(r.label + " allocation in " + entryCurrency) + '" placeholder="0" value="' + escAttr(val) + '"' + (e && e.error ? ' aria-invalid="true" aria-describedby="pa-err-' + r.key + '"' : "") + '><select data-rig-alloc-currency="' + r.key + '" aria-label="' + escAttr(r.label + " allocation entry currency") + '" title="Changing currency converts the displayed amount; it does not change the allocation"><option value="EUR"' + (entryCurrency === "EUR" ? " selected" : "") + '>EUR</option><option value="RSD"' + (entryCurrency === "RSD" ? " selected" : "") + '>RSD</option></select></div>'
         + (e && e.error ? '<p class="pa-err" id="pa-err-' + r.key + '" role="alert">' + escHtml(e.error) + '</p>' : "")
         + (sug != null && Math.abs(sug - r.allocated) > EPS ? '<button type="button" class="pa-use" data-rig-alloc-use="' + r.key + '" title="Use the suggested amount for this category only">Use ' + show(sug, c) + '</button>' : "") + '</div>'
       + '<div class="pa-cell"><span class="pa-lab">Planned</span><b data-live="' + r.key + ':planned">' + plannedTxt + '</b></div>'
@@ -305,7 +311,7 @@
     const help = plan.mode === "SUGGESTED"
       ? "Suggestions follow the build profile. They are only a proposal — nothing changes until you apply it or use a single row."
       : "You set every category yourself. Allocating is planning only: no money moves and nothing is marked purchased.";
-    return '<div class="pa-modebar"><div class="pa-seg" role="group" aria-label="Planning mode">' + seg("MANUAL", "Manual allocation") + seg("SUGGESTED", "Suggested allocation") + '</div>' + actions + '</div><p class="pa-help">' + help + '</p>';
+    return '<div class="pa-modebar"><div class="pa-seg" role="group" aria-label="Planning mode">' + seg("MANUAL", "Manual allocation") + seg("SUGGESTED", "Suggested allocation") + '</div>' + actions + '</div><p class="pa-help">' + help + ' Choose EUR or RSD beside each amount. Switching converts its display, never its saved value.</p>';
   }
 
   function panelHtml(rig){
@@ -417,18 +423,21 @@
     const rig = state.rigDraft;
     if (!inp || !rig) return;
     const key = inp.getAttribute("data-rig-alloc-input");
-    const res = parseEntry(inp.value, cur(rig));
+    const keyCurrency = readPlan(rig).inputCurrency[key] || cur(rig);
+    const res = parseEntry(inp.value, keyCurrency);
     if (res.ok){
       state.rigAllocEntry = null;
-      writePlan(rig, p => { p.alloc[key] = res.rsd; });
+      writePlan(rig, p => { p.alloc[key] = res.rsd; if (res.currency && res.currency !== keyCurrency) p.inputCurrency[key] = res.currency; });
+      const unit = inp.closest(".pa-entry").querySelector("[data-rig-alloc-currency]");
+      if (unit && res.currency) unit.value = res.currency;
       inp.removeAttribute("aria-invalid");
-      const err = inp.parentElement.querySelector(".pa-err");
+      const err = inp.closest(".pa-in").querySelector(".pa-err");
       if (err) err.remove();
     } else {
       state.rigAllocEntry = {rig, key, raw:inp.value, error:res.error};
       inp.setAttribute("aria-invalid", "true");
-      let err = inp.parentElement.querySelector(".pa-err");
-      if (!err){ err = document.createElement("p"); err.className = "pa-err"; err.setAttribute("role", "alert"); inp.insertAdjacentElement("afterend", err); }
+      let err = inp.closest(".pa-in").querySelector(".pa-err");
+      if (!err){ err = document.createElement("p"); err.className = "pa-err"; err.setAttribute("role", "alert"); inp.closest(".pa-entry").insertAdjacentElement("afterend", err); }
       err.textContent = res.error;
     }
     refreshLive();
@@ -441,7 +450,16 @@
     const inp = t.closest("[data-rig-alloc-input]");
     if (inp){
       const e = entryFor(rig, inp.getAttribute("data-rig-alloc-input"));
-      if (!e){ inp.value = inputValue(readPlan(rig).alloc[inp.getAttribute("data-rig-alloc-input")], cur(rig)); }
+      if (!e){ const plan = readPlan(rig), key = inp.getAttribute("data-rig-alloc-input"); inp.value = inputValue(plan.alloc[key], plan.inputCurrency[key] || cur(rig)); }
+      return;
+    }
+    const entryCurrency = t.closest("[data-rig-alloc-currency]");
+    if (entryCurrency){
+      const key = entryCurrency.getAttribute("data-rig-alloc-currency");
+      if (entryCurrency.value !== "EUR" && entryCurrency.value !== "RSD") return;
+      state.rigAllocEntry = null;
+      writePlan(rig, p => { p.inputCurrency[key] = entryCurrency.value; });
+      rerender();
       return;
     }
     const prof = t.closest("[data-rig-alloc-profile]");
@@ -515,7 +533,7 @@
     const src = Store.get("rigs", id);
     const copy = BASE_DUP.apply(this, arguments);
     if (!copy || !src || !src.budgetPlan) return copy;
-    const keep = {v:1, mode:src.budgetPlan.mode, profile:src.budgetPlan.profile, alloc:Object.assign({}, src.budgetPlan.alloc), planned:{}, updatedAt:nowISO()};
+    const keep = {v:1, mode:src.budgetPlan.mode, profile:src.budgetPlan.profile, alloc:Object.assign({}, src.budgetPlan.alloc), planned:{}, inputCurrency:Object.assign({}, src.budgetPlan.inputCurrency), updatedAt:nowISO()};
     return Store.update("rigs", copy.id, {budgetPlan:keep}) || Object.assign(copy, {budgetPlan:keep});
   };
 
@@ -546,8 +564,12 @@
     .pa-prof select,.pn-rig-alloc input{height:34px;padding:0 10px;border:1px solid var(--pa-line2);border-radius:6px;background:rgba(255,255,255,.035);color:var(--pa-text);font:400 14px/1 ${SANS};color-scheme:dark}
     .pa-prof select option{background:#181320;color:#f4f0f8}
     .pn-rig-alloc input{width:100%;font-variant-numeric:tabular-nums;text-align:right}
+    .pa-entry{display:flex;align-items:center;gap:4px;min-width:0}
+    .pa-entry input{flex:1 1 0;min-width:0;width:auto}
+    .pa-entry select{flex:0 0 51px;width:51px;height:34px;padding:0 3px;border:1px solid var(--pa-line2);border-radius:6px;background:rgba(255,255,255,.035);color:var(--pa-text);font:500 11px/1 ${SANS};color-scheme:dark;cursor:pointer}
+    .pa-entry select option{background:#181320;color:#f4f0f8}
     .pn-rig-alloc input::placeholder{color:#6f6779}
-    .pn-rig-alloc input:focus-visible,.pa-prof select:focus-visible,.pa-seg button:focus-visible,.pn-rig-alloc summary:focus-visible,.pa-use:focus-visible{outline:2px solid #ff5f79;outline-offset:1px}
+    .pn-rig-alloc input:focus-visible,.pa-prof select:focus-visible,.pa-entry select:focus-visible,.pa-seg button:focus-visible,.pn-rig-alloc summary:focus-visible,.pa-use:focus-visible{outline:2px solid #ff5f79;outline-offset:1px}
     .pn-rig-alloc input[aria-invalid=true]{border-color:var(--pa-bad)}
     .pa-confirm{display:inline-flex;align-items:center;flex-wrap:wrap;gap:8px;font:400 13px/1.3 ${SANS};color:var(--pa-dim)}
     .pa-help{margin:10px 0 0;font:400 13px/1.45 ${SANS};color:var(--pa-mute)}
