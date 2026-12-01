@@ -19,7 +19,7 @@
 
   const HOME = "EUR";
   const toEurNum = rsd => rsdToEur(Number(rsd) || 0);
-  const eurText = rsd => { const v = Math.round(toEurNum(rsd) * 100) / 100; return String(v); };
+  const eurText = rsd => { const v = Math.round(toEurNum(rsd) * 100) / 100; return Number.isInteger(v) ? String(v) : v.toFixed(2); };
   const rsdText = rsd => String(Math.round(Number(rsd) || 0));
 
   /* ---------- pure helpers (also used by the tests) ---------- */
@@ -80,7 +80,7 @@
     let e = entry || readEntry(inp.value, curOf(inp));
     // a sealed EUR box still stands for the exact RSD that is saved, so say that, not the rounded euros converted back
     const r = ref(inp);
-    if (e.ok && e.cur === HOME && r && String(e.amount) === eurText(r.get())) e = Object.assign({}, e, {rsd: r.get()});
+    if (e.ok && e.cur === HOME && r && Number(e.amount) === Number(eurText(r.get()))) e = Object.assign({}, e, {rsd: r.get()});
     h.textContent = e.ok ? hintFor(e) : e.error;
     h.classList.toggle("is-convert", !!e.ok && e.cur === "RSD" && e.rsd > 0);
     h.classList.toggle("is-error", !e.ok);
@@ -141,7 +141,13 @@
     const r = ref(inp), entry = readEntry(inp.value, curOf(inp));
     live = {inp, entry, before: r ? r.get() : 0, text: inp.value, from: inp.selectionStart, to: inp.selectionEnd, prevDebounced: typeof renderDebounced === "function" ? renderDebounced : null};
     inp.value = eurForCore(entry.ok ? entry.rsd : (r ? r.get() : 0));
-    if (live.prevDebounced) globalThis.renderDebounced = () => {};   // the sale price box re-rendered itself on every key; we render on Enter
+    // Plain euros typed into a euro box redraw live as before (the profit follows every key). Anything that needs converting
+    // (RSD selected, or a currency typed after the number) must not be redrawn mid-typing, so it waits for Enter.
+    const plainEuros = entry.ok && entry.cur === HOME && curOf(inp) === HOME && /^\d*(?:[.,]\d*)?$/.test(inp.value);
+    if (live.prevDebounced && !plainEuros) {
+      globalThis.renderDebounced = () => {};
+      try { clearTimeout(__pnRenderDebounceTimer); } catch (_e) {}   // a redraw queued by the previous keystroke would wipe what is being typed
+    }
   }, true);
 
   window.addEventListener("input", () => {
@@ -177,12 +183,48 @@
     if (isSale(inp) || Math.abs(was - entry.rsd) > 1e-6) { if (typeof render === "function") render(); }
   }, false);
 
+  /* ---------- a click that blurs an edited box must still land ----------
+     Clicking a button straight after typing blurs the box, which fires "change", which re-renders the editor. The page is
+     rebuilt between mouse-down and mouse-up, so the button the person pressed is gone and the click is lost. While the
+     mouse is held, renders caused by that change are postponed until the click has finished. */
+  let pointerDown = false, realRender = null, wantRender = false, safety = 0;
+  const flushRender = () => {
+    clearTimeout(safety);
+    if (!wantRender) return;
+    wantRender = false;
+    if (typeof render === "function") render();
+  };
+  const letGo = () => { pointerDown = false; setTimeout(flushRender, 0); };
+  window.addEventListener("pointerdown", () => { pointerDown = true; }, true);
+  window.addEventListener("pointerup", letGo, true);
+  window.addEventListener("pointercancel", letGo, true);
+  window.addEventListener("blur", () => { pointerDown = false; }, true);
+  window.addEventListener("change", ev => {
+    const t = ev.target;
+    if (!pointerDown || realRender || typeof render !== "function" || !t || !t.closest || !t.closest("input,select,textarea")) return;
+    realRender = render;
+    globalThis.render = function(){ wantRender = true; clearTimeout(safety); safety = setTimeout(flushRender, 1500); };
+  }, true);
+  window.addEventListener("change", () => {
+    if (!realRender) return;
+    globalThis.render = realRender;
+    realRender = null;
+  }, false);
+
   document.addEventListener("click", ev => {
     const b = ev.target && ev.target.closest ? ev.target.closest(".pn-cv-b") : null;
     const w = b && b.closest(".pn-cv");
-    const inp = w && w.__pnInp;
+    let inp = w && w.__pnInp;
     if (!inp) return;
     ev.preventDefault();
+    if (wantRender) {
+      // the box the person just edited is waiting to be re-drawn; draw it first, then apply the click to the fresh copy of the same box
+      const key = inp.getAttribute("data-rig-slot-field") || inp.getAttribute("data-rig-field");
+      flushRender();
+      decorate();
+      inp = Array.from(document.querySelectorAll(BOX_SEL)).find(x => (x.getAttribute("data-rig-slot-field") || x.getAttribute("data-rig-field")) === key) || null;
+      if (!inp || !inp.__pnCv) return;
+    }
     setCurrency(inp, b.getAttribute("data-cv-b"));
     try { inp.focus(); } catch (_e) {}
   });
@@ -202,13 +244,15 @@
     ".pn-cv-b[aria-pressed=true]{background:rgba(255,255,255,.12);color:var(--pa-text,#e8eaf2)}",
     ".pn-cv-b:focus-visible{outline:2px solid #7fb1ff;outline-offset:-2px}",
     ".pn-cv-hint{font-variant-numeric:tabular-nums;min-height:1em}",
+    ".pn-rsd-tip{cursor:help;text-decoration:underline dotted;text-decoration-color:rgba(255,255,255,.35);text-underline-offset:3px}",
     ".pn-cv-hint.is-convert{color:#f2c94c}",
     ".pn-cv-hint.is-error{color:#ff9a9a}",
     // the Paid / Original cell is a flex row: the switch and hint go below the box instead of squeezing it
     ".rig-slot-price:has(>.pn-cv){flex-wrap:wrap;align-content:flex-start}",
     ".rig-slot-price>input:has(+.pn-cv){flex:1 0 100%}",
-    ".pn-cv.is-slot{flex:1 0 100%}",
-    ".pn-cv.is-slot .pn-cv-hint{flex:1 0 100%;text-align:right}",
+    // the switch is one slim line; its hint floats just below it, inside the row's own padding, so rows keep their height
+    ".pn-cv.is-slot{flex:1 0 100%;position:relative;margin-top:3px;height:19px}",
+    ".pn-cv.is-slot .pn-cv-hint{position:absolute;right:0;top:100%;white-space:nowrap;line-height:1.25;pointer-events:none;z-index:2}",
     // Expected Sale Price: the switch replaces the workspace's fixed currency label, and sits under the box
     '.planner-kpi-input[data-rig-field="expectedSalePrice"]~.bw-unit{display:none}',
     ".kpi-value:has(>.pn-cv.is-sale){display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center}",

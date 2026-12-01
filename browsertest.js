@@ -326,7 +326,7 @@ async function main() {
       await delay(300);
       saleSteps.push(await evaluate(`(()=>{const x=document.querySelector('[data-rig-field="expectedSalePrice"]'),fresh=x!==window.__pnSaleNode;window.__pnSaleNode=x;return {value:x.value,start:x.selectionStart,end:x.selectionEnd,focused:document.activeElement===x,rerendered:fresh}})()`));
     }
-    const saleState=await evaluate(`({stored:state.rigDraft.expectedSalePrice,expected:displayValueToRsd(45000)})`);
+    const saleState=await evaluate(`({stored:state.rigDraft.expectedSalePrice,expected:eurToRsd(45000)})`);
     check("RIG BENCH Expected Sale Price keeps caret through live rerenders while typing 4,5,0,0,0",saleSteps.map(s=>s.value).join()==="4,45,450,4500,45000"&&saleSteps.map(s=>s.start).join()==="1,2,3,4,5"&&saleSteps.every(s=>s.start===s.end&&s.focused&&s.rerendered)&&saleState.stored===saleState.expected,JSON.stringify({saleSteps,saleState}));
     const formattedMoney=await evaluate(`(()=>{state.rigDraft.expectedSalePrice=45000;state.rigDraft.estimatedMarketValue=45000;render();const sale=document.querySelector('[data-rig-field="expectedSalePrice"]'),market=document.querySelector('[data-rig-field="estimatedMarketValue"]');sale.value='45.000 RSD';sale.dispatchEvent(new Event('input',{bubbles:true}));market.value='45.000';market.dispatchEvent(new Event('input',{bubbles:true}));return {sale:state.rigDraft.expectedSalePrice,market:state.rigDraft.estimatedMarketValue,expected:displayValueToRsd(45000)}})()`);
     check("RIG BENCH preserves canonical value when editing preformatted 45.000 RSD",formattedMoney.sale===formattedMoney.expected&&formattedMoney.market===formattedMoney.expected,JSON.stringify(formattedMoney));

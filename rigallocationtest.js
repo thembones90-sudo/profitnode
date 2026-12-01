@@ -188,6 +188,43 @@ const results = vm.runInContext(`(function(){
     const res = Actions.markRigSold(id), sale = Store.all("sales").find(x => /SOLD CURRENCY/.test(x.itemName));
     t("a sold rig is recorded in RSD, the unit its figures are in, even when the rig is tagged EUR", res && res.ok && sale && sale.currency === "RSD" && sale.buyerPrice === 40000 && sale.originalInvestment === 31000);
   })();
+  // EUR formatting and the RSD hover
+  (function(){
+    const prev = Store.load().meta.displayCurrency; Store.load().meta.displayCurrency = "EUR";
+    const a = formatMoney(276.6 * 117.5), b = formatMoney(1000 * 117.5), c = formatMoney(263.83 * 117.5);
+    Store.load().meta.displayCurrency = prev;
+    t("EUR amounts keep two decimals when they have cents (€276.60), whole euros stay plain", a === "€276.60" && b === "€1,000" && c === "€263.83");
+    const tip = rigMoneyTip(-31000);
+    t("rig money for screens carries the RSD amount as a hover", /class="pn-rsd-tip"/.test(tip) && tip.indexOf('title="-31.000 RSD"') > -1 && tip.indexOf("-€263.83") > -1);
+    t("rig money inside plain text (Timeline) stays plain", rigMoney(-31000) === "-€263.83");
+  })();
+
+  // old rig sales saved with an EUR label
+  (function(){
+    const R = typeof PN_RIG_SALE_REPAIR !== "undefined" ? PN_RIG_SALE_REPAIR : null;
+    t("rig sale repair module is loaded", !!R && Object.isFrozen(R));
+    if (!R) return;
+    const mk = o => Store.insert("sales", Object.assign({itemName:"X", saleDate:"2026-11-01", buyerPrice:0, originalInvestment:0, additionalCosts:0, currency:"EUR", saleState:"COMPLETED", platform:"TEST"}, o));
+    const bad = mk({itemName:"OLD RIG", buyerPrice:40000, originalInvestment:31000, rigId:"nonexistent", saleType:"RIG", saleSource:"RIG BUILD"});
+    const legacy = mk({itemName:"LEGACY RIG", buyerPrice:52000, notes:"SOLD FROM RIG BUILD"});
+    const small = mk({itemName:"SMALL RIG", buyerPrice:420, saleType:"RIG"});
+    const part = mk({itemName:"A GPU", buyerPrice:40000});
+    const okRig = mk({itemName:"RSD RIG", buyerPrice:40000, currency:"RSD", saleType:"RIG"});
+    const f = R.scan();
+    t("repair finds the EUR-labelled rig sales, leaves parts and RSD rigs alone, and skips ambiguous small ones", f.fix.length === 2 && f.skipped.length === 1 && f.repaired.length === 0);
+    let html = renderSales();
+    t("the Sales page offers the repair, showing what each sale reads as now and should read", html.indexOf("pn-rsl-card") > -1 && html.indexOf("40.000 RSD") > -1 && html.indexOf('data-pn-rsl="apply"') > -1);
+    const before = JSON.stringify([Store.get("sales", part.id), Store.get("sales", okRig.id), Store.get("sales", small.id)]);
+    const n = R.apply();
+    const a = Store.get("sales", bad.id), l = Store.get("sales", legacy.id);
+    t("applying relabels only those two sales and never touches an amount", n === 2 && a.currency === "RSD" && l.currency === "RSD" && a.buyerPrice === 40000 && a.originalInvestment === 31000 && l.buyerPrice === 52000);
+    t("parts, RSD rigs and the small EUR sale are untouched", before === JSON.stringify([Store.get("sales", part.id), Store.get("sales", okRig.id), Store.get("sales", small.id)]));
+    html = renderSales();
+    t("after the repair the card turns into a one-line undo", html.indexOf('data-pn-rsl="apply"') === -1 && html.indexOf('data-pn-rsl="undo"') > -1);
+    t("repairing twice changes nothing more", R.apply() === 0);
+    const u = R.undo();
+    t("undo restores the original EUR label", u === 2 && Store.get("sales", bad.id).currency === "EUR" && Store.get("sales", legacy.id).currency === "EUR" && R.scan().fix.length === 2);
+  })();
   return out;
 })()`, sandbox);
 
