@@ -418,6 +418,16 @@
   // ---------- events ----------
   function rerender(){ if (typeof render === "function") render(); }
 
+  // While a box holds an amount typed in the other currency, say what it comes to in the budget currency.
+  function paintConv(inp, text){
+    const host = inp.closest(".pa-in"), entry = inp.closest(".pa-entry");
+    if (!host || !entry) return;
+    let n = host.querySelector(".pa-conv");
+    if (!text){ if (n) n.remove(); return; }
+    if (!n){ n = document.createElement("small"); n.className = "pa-conv"; n.setAttribute("aria-live", "polite"); entry.insertAdjacentElement("afterend", n); }
+    n.textContent = "= " + text + " · press Enter to lock it in";
+  }
+
   document.addEventListener("input", ev => {
     const inp = ev.target && ev.target.closest && ev.target.closest("[data-rig-alloc-input]");
     const rig = state.rigDraft;
@@ -433,7 +443,9 @@
       inp.removeAttribute("aria-invalid");
       const err = inp.closest(".pa-in").querySelector(".pa-err");
       if (err) err.remove();
+      paintConv(inp, res.rsd > 0 && (res.currency || keyCurrency) !== cur(rig) ? show(res.rsd, cur(rig)) : "");
     } else {
+      paintConv(inp, "");
       state.rigAllocEntry = {rig, key, raw:inp.value, error:res.error};
       inp.setAttribute("aria-invalid", "true");
       let err = inp.closest(".pa-in").querySelector(".pa-err");
@@ -450,7 +462,18 @@
     const inp = t.closest("[data-rig-alloc-input]");
     if (inp){
       const e = entryFor(rig, inp.getAttribute("data-rig-alloc-input"));
-      if (!e){ const plan = readPlan(rig), key = inp.getAttribute("data-rig-alloc-input"); inp.value = inputValue(plan.alloc[key], plan.inputCurrency[key] || cur(rig)); }
+      if (!e){
+        // Enter / leaving the box seals the amount: an entry typed in the other currency is converted and shown in the budget currency.
+        const key = inp.getAttribute("data-rig-alloc-input"), home = cur(rig);
+        if (readPlan(rig).inputCurrency[key] && readPlan(rig).inputCurrency[key] !== home){
+          writePlan(rig, p => { delete p.inputCurrency[key]; });
+          const unit = inp.closest(".pa-entry").querySelector("[data-rig-alloc-currency]");
+          if (unit) unit.value = home;
+        }
+        inp.value = inputValue(readPlan(rig).alloc[key], home);
+        paintConv(inp, "");
+        refreshLive();
+      }
       return;
     }
     const entryCurrency = t.closest("[data-rig-alloc-currency]");
@@ -566,7 +589,8 @@
     .pn-rig-alloc input{width:100%;font-variant-numeric:tabular-nums;text-align:right}
     .pa-entry{display:flex;align-items:center;gap:4px;min-width:0}
     .pa-entry input{flex:1 1 0;min-width:0;width:auto}
-    .pa-entry select{flex:0 0 51px;width:51px;height:34px;padding:0 3px;border:1px solid var(--pa-line2);border-radius:6px;background:rgba(255,255,255,.035);color:var(--pa-text);font:500 11px/1 ${SANS};color-scheme:dark;cursor:pointer}
+    .pa-entry select{flex:0 0 66px;width:66px;height:34px;padding:0 4px;border:1px solid var(--pa-line2);border-radius:6px;background:rgba(255,255,255,.035);color:var(--pa-text);font:500 11px/1 ${SANS};color-scheme:dark;cursor:pointer}
+    .pa-conv{display:block;margin:3px 0 0;font:500 11.5px/1.3 ${SANS};color:#f2c94c;text-align:right;font-variant-numeric:tabular-nums}
     .pa-entry select option{background:#181320;color:#f4f0f8}
     .pn-rig-alloc input::placeholder{color:#6f6779}
     .pn-rig-alloc input:focus-visible,.pa-prof select:focus-visible,.pa-entry select:focus-visible,.pa-seg button:focus-visible,.pn-rig-alloc summary:focus-visible,.pa-use:focus-visible{outline:2px solid #ff5f79;outline-offset:1px}

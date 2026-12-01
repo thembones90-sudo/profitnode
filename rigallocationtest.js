@@ -156,6 +156,17 @@ const results = vm.runInContext(`(function(){
   const r1 = JSON.stringify(rigDerived(Store.get("rigs", savedId)).hardware);
   state.rigDraft = JSON.parse(JSON.stringify(Store.get("rigs", savedId))); alloc(state.rigDraft, "GPU", "500");
   t("15 hardware rating is unaffected by allocation edits", JSON.stringify(rigDerived(state.rigDraft).hardware) === r1);
+  // ---- Rig finals read in EUR: amounts are canonical RSD, never relabelled ----
+  t("rigMoney converts canonical RSD to EUR (31.000 RSD = EUR 263.83)", rigMoney(31000) === money(31000 / 117.5, "EUR") && /263\.83/.test(rigMoney(31000)));
+  t("rigMoney keeps the sign of a loss", /^-/.test(rigMoney(-44935)) && /382\.43/.test(rigMoney(-44935)));
+  t("rigMoney never prints a dinar amount as euros", !/44,935/.test(rigMoney(44935)));
+  (function(){
+    const mk = (name, cur) => { const d = newRigDraft(name); d.currency = cur; d.slots.CPU = {kind:"PLANNED", label:"CPU", cost:12000, originalPrice:12000}; d.slots.GPU = {kind:"PLANNED", label:"GPU", cost:19000, originalPrice:19000}; state.rigDraft = d; saveRigDraft(); state.rigDraft = null; };
+    mk("BP EUR RIG", "EUR"); mk("BP RSD RIG", "RSD");
+    const html = renderRigFamilyList();
+    t("Builds list: Best profit of a EUR-tagged rig reads EUR 263.83, not EUR 31,000", html.indexOf("263.83") > -1 && html.indexOf("31,000") === -1);
+    t("Builds list: an RSD-tagged rig reads the same EUR figure", (html.match(/-€263\.83/g) || []).length >= 2);
+  })();
   return out;
 })()`, sandbox);
 
