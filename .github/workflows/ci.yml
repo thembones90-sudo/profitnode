@@ -28,6 +28,14 @@ jobs:
       - run: node mailworkflowtest.js
       - run: node costintegritytest.js
       - run: node auditcorrectnesstest.js
-      - run: node manifestintegritytest.js
+      - run: node auditintegritytest.js
+      - run: node hall_of_legends_test.js
+      - run: node gpu_runtime_v4_test.js
+      - run: node gpu_registry_test.js
+      - run: node flicker_regression_test.js
+      - run: node cputest.js
+      - run: node postagetest.js
+      - run: node projectsaletest.js
+      - run: node rigallocationtest.js
       - run: node browsertest.js
       - run: node rigassemblycompactbrowsertest.js

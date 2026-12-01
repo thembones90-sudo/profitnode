@@ -8,7 +8,7 @@ function check(name,ok,detail){console.log((ok?"PASS":"FAIL")+" - "+name+(detail
 
 {
   const raw="{this is not valid json",sb=boot(raw);
-  const state=JSON.parse(run(sb,`JSON.stringify({corrupt:PN_STORE_HEALTH.corrupt,key:PN_STORE_HEALTH.backupKey,orig:localStorage.getItem(STORAGE_KEY),backup:localStorage.getItem(PN_STORE_HEALTH.backupKey),persist:Store.persist()})`));
+  const state=JSON.parse(run(sb,`JSON.stringify({corrupt:Store.error && Store.error.type === "CORRUPT_LEDGER",key:Store.error && Store.error.backupKey,orig:localStorage.getItem(STORAGE_KEY),backup:localStorage.getItem(Store.error && Store.error.backupKey),persist:Store.persist()})`));
   check("corrupt ledger is backed up and cannot be overwritten",state.corrupt&&state.orig===raw&&state.backup===raw&&state.persist===false,JSON.stringify(state));
 }
 

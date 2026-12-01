@@ -13,6 +13,7 @@ const env = require('./pn_test_env.js');
 
 const DIR = __dirname;
 const sandbox = env.createSandbox();
+vm.runInContext(fs.readFileSync(path.join(DIR, 'fx_rate_v1.js'), 'utf8'), sandbox, { filename: 'fx_rate_v1.js' });
 const code = fs.readFileSync(path.join(DIR, 'app_core.js'), 'utf8');
 vm.runInContext(code, sandbox, { filename: 'app_core.js' });
 

@@ -1,6 +1,7 @@
 "use strict";
 window.__PN_SCRIPTS = [
-  "app_core.js?v=rig-save-stay-v1-20261129",
+  "fx_rate_v1.js?v=fx-rate-v1-20261201",
+  "app_core.js?v=fx-single-rate-v1-20261201",
   "cpu_revaluation_extension.js?v=cpu-passmark-v5-hardening-20261004",
   "gpu_revaluation_extension.js?v=gpu-master-v4-hardening-20261005",
   "motherboard_revaluation_extension.js?v=v3-stack-20260912b",
@@ -24,7 +25,7 @@ window.__PN_SCRIPTS = [
   "roulette_extension.js?v=roulette-loss-reason-v1",
   "roulette_ui_extension.js?v=rig-assembly-nav-v1",
   "treasury_extension.js?v=wc-source-mark-legibility-v1",
-  "road_to_extension.js?v=roadto-eur-funds-v1",
+  "road_to_extension.js?v=roadto-single-rate-v1-20261201",
   "road_to_premium_extension.js?v=roadto-elevation-v1",
   "road_to_milestone_collision_v1.js?v=roadto-milestone-collision-v1",
   "my_rig_extension.js?v=bloodworks-electric-red-v1-20261104",
@@ -85,7 +86,7 @@ window.__PN_SCRIPTS = [
   "hall_of_legends_extension.js?v=hall-progression-v3-20261021",
   "hall_of_legends_visual_v2.js?v=hall-campaign-v3-20261021",
   "catalog_picker_visual_v1.js?v=catalog-picker-v4-20261129",
-  "radar_engine_v1.js?v=radar-deep-v10-20261130",
+  "radar_engine_v1.js?v=radar-profit-rate-v11-20261201",
   "bloodworks_radar_v1.js?v=radar-deep-v10-20261130"
 ];
 

@@ -11,7 +11,7 @@
  */
 (function installRadarEngineV1(root){
   const VERSION = "radar-engine-v1";
-  const FX_EUR_RSD = 117.5;
+  const FX_EUR_RSD = root.PN_FX ? root.PN_FX.EUR_RSD : require("./fx_rate_v1.js").EUR_RSD;
   const GRADES = ["GOD","S","A","B","UNRATED","JUNK"];
   const GRADE_RANK = {GOD:0,S:1,A:2,B:3,UNRATED:4,JUNK:5};
   const TIERS = ["POOR","COMMON","UNCOMMON","RARE","EPIC","LEGENDARY","ARTIFACT"];

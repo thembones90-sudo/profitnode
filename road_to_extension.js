@@ -13,7 +13,7 @@ function roadToReached(e){return(e.status==="ACTIVE"||e.status==="PAUSED")&&(e.t
 function roadToRemaining(e){return Math.max(0,(e.target||0)-(e.saved||0))}
 function roadToDate(e){const t=new Date(e+"T00:00:00");return(ROAD_TO_MONTHS[t.getMonth()]||"")+" "+t.getDate()}
 function roadToFundLine(e){return(e>0?"+":"")+money(e,"RSD")}
-function roadToRsdAmount(e,t){const a=Number(e)||0,r=String(t||"RSD").toUpperCase();if(r==="RSD")return Math.round(a);if(typeof convert==="function")return Math.round(convert(a,r,"RSD")||0);return r==="EUR"?Math.round(a*117.5):Math.round(a)}
+function roadToRsdAmount(e,t){const a=Number(e)||0,r=String(t||"RSD").toUpperCase();if(r==="RSD")return Math.round(a);if(typeof convert==="function")return Math.round(convert(a,r,"RSD")||0);return r==="EUR"?Math.round(a*PN_FX.EUR_RSD):Math.round(a)}
 function roadToFundHistoryLine(e){const t=String(e&&e.currency||"RSD").toUpperCase(),a=Number(e&&e.nativeAmount);if(t==="EUR"&&Number.isFinite(a)){const r=(a>0?"+":"")+money(a,"EUR");return r+"  ≈  "+roadToFundLine(Number(e.amount)||0)}return roadToFundLine(Number(e&&e.amount)||0)}
 function roadToBalanceBreakdown(e){const t=(e.history||[]).reduce((a,r)=>{const n=String(r.currency||"RSD").toUpperCase();if(n==="EUR"&&Number.isFinite(Number(r.nativeAmount))){a.eur+=Number(r.nativeAmount);a.eurRsd+=Number(r.amount)||0}return a},{eur:0,eurRsd:0}),a=(Number(e.saved)||0)-t.eurRsd;if(Math.abs(t.eur)<.005)return"";return '<small class="pn-roadto-breakdown">'+money(a,"RSD")+" + "+money(t.eur,"EUR")+" = "+money(Number(e.saved)||0,"RSD")+" TOTAL</small>"}
 function roadToStatusChip(e){return'<span class="chip '+ROAD_TO_STATUS_CHIP[e.status]+'">'+e.status+"</span>"}

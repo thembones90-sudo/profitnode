@@ -17,7 +17,7 @@ const manifestIndex = name => manifestNames.indexOf(name);
 const before = (a,b) => manifestIndex(a) >= 0 && manifestIndex(b) >= 0 && manifestIndex(a) < manifestIndex(b);
 checks.push(['manifest has a substantial runtime script set', entries.length >= 35]);
 checks.push(['manifest contains no duplicate runtime scripts', new Set(manifestNames).size === manifestNames.length]);
-checks.push(['first script is app_core.js', manifestNames[0] === 'app_core.js']);
+checks.push(['FX rate loads before app core', manifestNames[0] === 'fx_rate_v1.js' && manifestNames[1] === 'app_core.js']);
 checks.push(['critical extension dependency order is preserved',
   before('app_core.js','treasury_flow_extension.js') &&
   before('treasury_extension.js','treasury_flow_extension.js') &&
