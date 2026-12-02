@@ -2,7 +2,7 @@
 
 /*
   PROFITNODE — component icons v1
-  One line icon per component, drawn in the component colour: CPU brain (thinks), GPU flexed bicep (muscle),
+  One line icon per component, drawn in the component colour, with a small idle animation: CPU brain (thinks), GPU flexed bicep (muscle),
   RAM lightning (quick recall), Motherboard network (nervous system), PSU heart (pumps power), Case shield
   (armour), Cooler wind (breathing), Storage hard drive (long-term memory), Reserve piggy bank.
   Icon shapes: Lucide 1.86.0 (https://lucide.dev), ISC License, Copyright (c) Lucide Icons and Contributors.
@@ -22,10 +22,38 @@
 };
   const keyOf = k => /^STORAGE/.test(k) ? "STORAGE" : k;
   function svg(key, size){
-    const p = PATHS[keyOf(String(key || ""))];
+    const k = keyOf(String(key || "")), p = PATHS[k];
     if (!p) return "";
     const n = size || 16;
-    return '<svg class="pn-ico" viewBox="0 0 24 24" width="' + n + '" height="' + n + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + p + "</svg>";
+    return '<svg class="pn-ico" data-ico="' + k + '" viewBox="0 0 24 24" width="' + n + '" height="' + n + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + p + "</svg>";
+  }
+  /* Small, slow motion that fits each part: heartbeat for the PSU, a flex for the GPU, a flicker for RAM,
+     a drift for the cooler, a soft breath for the rest. Staggered so they never pulse together; still on
+     empty rows and for anyone who asks the system for reduced motion. */
+  if (typeof document !== "undefined" && document.head && !document.getElementById("pn-rig-icons-motion")) {
+    const st = document.createElement("style");
+    st.id = "pn-rig-icons-motion";
+    st.textContent = [
+      ".pn-ico{transform-box:fill-box;transform-origin:center;will-change:transform,opacity}",
+      "@keyframes pn-ico-breathe{0%,100%{transform:scale(1);opacity:.82}50%{transform:scale(1.08);opacity:1}}",
+      "@keyframes pn-ico-heart{0%,100%{transform:scale(1)}8%{transform:scale(1.14)}16%{transform:scale(1)}24%{transform:scale(1.1)}34%{transform:scale(1)}}",
+      "@keyframes pn-ico-flex{0%,100%{transform:scale(1) rotate(0)}45%{transform:scale(1.1) rotate(-6deg)}60%{transform:scale(1.1) rotate(-6deg)}}",
+      "@keyframes pn-ico-flicker{0%,100%,44%,56%{opacity:1}48%{opacity:.35}52%{opacity:.9}}",
+      "@keyframes pn-ico-drift{0%,100%{transform:translateX(0);opacity:.85}50%{transform:translateX(1.6px);opacity:1}}",
+      ".pn-ico[data-ico]{animation:pn-ico-breathe 3.4s ease-in-out infinite}",
+      ".pn-ico[data-ico=CPU]{animation-duration:3.2s;animation-delay:-.2s}",
+      ".pn-ico[data-ico=GPU]{animation:pn-ico-flex 3.6s ease-in-out infinite;animation-delay:-1.1s}",
+      ".pn-ico[data-ico=RAM]{animation:pn-ico-flicker 4.2s steps(1,end) infinite;animation-delay:-2.3s}",
+      ".pn-ico[data-ico=MOBO]{animation-duration:3.8s;animation-delay:-1.6s}",
+      ".pn-ico[data-ico=PSU]{animation:pn-ico-heart 2.2s ease-in-out infinite;animation-delay:-.7s}",
+      ".pn-ico[data-ico=CASE]{animation-duration:4.4s;animation-delay:-2.9s}",
+      ".pn-ico[data-ico=COOLER]{animation:pn-ico-drift 3s ease-in-out infinite;animation-delay:-1.3s}",
+      ".pn-ico[data-ico=STORAGE]{animation-duration:3.6s;animation-delay:-2.1s}",
+      ".pn-ico[data-ico=RESERVE]{animation-duration:4.8s;animation-delay:-3.4s}",
+      ".pn-row-empty .pn-ico{animation:none!important}",
+      "@media (prefers-reduced-motion:reduce){.pn-ico[data-ico]{animation:none!important}}"
+    ].join("\n");
+    document.head.appendChild(st);
   }
   globalThis.PN_RIG_ICONS = Object.freeze({svg, keys: Object.keys(PATHS)});
 })();
