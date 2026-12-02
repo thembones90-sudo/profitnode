@@ -55,4 +55,5 @@ Vercel static hosting, Vercel team `team_p26UJZ9MgenN71TjBdHzUeMo`. Only git-lin
 - Hardware catalogs are fetched at runtime from sibling JSON files, not bundled. They must be served alongside the HTML/JS.
 - Currencies are RSD and EUR. `fx_rate_v1.js` is the only production source for the fixed rate (117.5 RSD per EUR); load it before `app_core.js` and use `PN_FX.EUR_RSD` in every runtime conversion.
 - The app uses `crypto.randomUUID()` — tests shim this.
+- `_archive/` holds retired scripts (some were unsafe second money ledgers or one-off migrations). Never load or deploy them; `.vercelignore` excludes the folder.
 - No TypeScript, no linting, no formatter config exists. Match existing code style (compact, semicolons, `"use strict"`, no comments in production code).
