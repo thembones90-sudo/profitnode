@@ -394,6 +394,8 @@
       return /^\(select /i.test(t) ? "" : t;
     } catch (_e) { return ""; }
   }
+  // The editor reads in EUR whatever the sidebar says (rig_eur_entry_v1.js); amounts are canonical RSD.
+  function eurMoney(rsd){ const v = rsdToEur(Number(rsd) || 0), r = Math.round(v * 100) / 100; return "€" + r.toLocaleString("en-IE", {minimumFractionDigits: Number.isInteger(r) ? 0 : 2, maximumFractionDigits: 2}); }
   function listingLines(rig){
     if (!rig || !rig.slots) return [];
     return LISTING_ORDER.map(k => ({k, text: slotText(rig, k)})).filter(x => x.text);
@@ -406,7 +408,7 @@
     const head = [by("CPU"), by("GPU"), ramGb ? ramGb + "GB " + L.ram : ""].filter(Boolean).join(" / ");
     const out = [L.title + (head ? " – " + head : ""), ""];
     lines.forEach(x => out.push((x.k.startsWith("STORAGE") ? L.STORAGE : L[x.k]) + ": " + x.text));
-    if (Number(rig.expectedSalePrice) > 0) { out.push(""); out.push(L.price + ": " + formatMoney(Number(rig.expectedSalePrice))); }
+    if (Number(rig.expectedSalePrice) > 0) { out.push(""); out.push(L.price + ": " + eurMoney(Number(rig.expectedSalePrice))); }
     return out.join("\n");
   }
 
@@ -499,7 +501,7 @@
         const price = Math.round(m.suggested / 100) * 100 || Math.round(m.suggested), pct = Math.round((Number(m.suggestedMarginPct) || 0) * 10) / 10;
         prompt.setAttribute("data-bw-apply-sale", String(price));
         const v = prompt.querySelector(".kpi-value");
-        if (v) v.innerHTML = 'List at <b>' + escHtml(formatMoney(price)) + '</b> for about a ' + pct + '% margin · <u>Use this price</u>';
+        if (v) v.innerHTML = 'List at <b>' + escHtml(eurMoney(price)) + '</b> for about a ' + pct + '% margin · <u>Use this price</u>';
       }
     }
 
@@ -538,7 +540,7 @@
     if (modeSel && modeHelp && !modeSel.title) modeSel.title = modeHelp.textContent.trim();
 
     // Unit labels so the sale price is never ambiguous next to a budget in another currency.
-    const cur = typeof displayCurrency === "function" ? displayCurrency() : "RSD";
+    const cur = "EUR";
     const unit = (input, text) => {
       if (!input || !input.parentElement || input.parentElement.querySelector(".bw-unit")) return;
       const u = document.createElement("span"); u.className = "bw-unit"; u.setAttribute("aria-hidden", "true"); u.textContent = text;

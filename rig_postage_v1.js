@@ -19,8 +19,14 @@
 
   const esc = s => typeof escHtml === "function" ? escHtml(s) : String(s);
   const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
-  const toDisplay = rsd => typeof rsdToDisplayValue === "function" ? rsdToDisplayValue(rsd) : rsd;
-  const show = rsd => typeof formatMoney === "function" ? formatMoney(rsd) : String(rsd) + " RSD";
+  // The Rig Assembly editor reads in EUR whatever the sidebar says; postage follows it. Storage stays canonical RSD.
+  const toDisplay = rsd => { const v = Math.round(rsdToEur(num(rsd)) * 100) / 100; return Number.isInteger(v) ? String(v) : v.toFixed(2); };
+  const show = rsd => money(rsdToEur(num(rsd)), "EUR");
+  function readAmount(raw){
+    if (globalThis.PN_RIG_EUR) { const r = PN_RIG_EUR.readEntry(raw, "EUR"); return r.ok ? r.rsd : null; }
+    const n = Number(String(raw).replace(",", "."));
+    return Number.isFinite(n) ? eurToRsd(n) : null;
+  }
   const roundRsd = v => Math.round(num(v) * 100) / 100;
 
   function defaultRsd(){
@@ -34,7 +40,7 @@
     const landed = num(slot.cost) + (on ? num(slot.postage.amount) : 0);
     return '<div class="pn-rgpg' + (on ? " is-on" : "") + '" data-rig-postage="' + esc(key) + '">' +
       '<label class="pn-rgpg-t"><input type="checkbox" data-rig-postage-toggle="' + esc(key) + '"' + (on ? " checked" : "") + '><span>+ Postage</span></label>' +
-      (on ? '<input class="rig-price-input pn-rgpg-amt" type="number" step="0.01" min="0" inputmode="decimal" data-rig-postage-amount="' + esc(key) + '" aria-label="Estimated postage for ' + esc(key) + '" value="' + esc(amount) + '">' +
+      (on ? '<input class="rig-price-input pn-rgpg-amt" type="text" inputmode="decimal" title="Postage in EUR (type e.g. 600 RSD for dinars)" data-rig-postage-amount="' + esc(key) + '" aria-label="Estimated postage for ' + esc(key) + '" value="' + esc(amount) + '">' +
         '<small data-rig-postage-landed>Landed ' + esc(show(landed)) + '</small>' : "") +
       '</div>';
   }
@@ -191,8 +197,10 @@
     ev.stopPropagation();
     const slot = slotOf(inp.getAttribute("data-rig-postage-amount"));
     if (!slot) return;
-    const raw = inp.value;
-    slot.postage = {amount: raw === "" ? 0 : Math.max(0, roundRsd(displayValueToRsd(raw))), currency: "RSD", status: "ESTIMATED"};
+    const raw = inp.value.trim(), rsd = raw === "" ? 0 : readAmount(raw);
+    if (rsd == null) { inp.setAttribute("aria-invalid", "true"); return; }
+    inp.removeAttribute("aria-invalid");
+    slot.postage = {amount: Math.max(0, roundRsd(rsd)), currency: "RSD", status: "ESTIMATED"};
     const landed = inp.parentElement && inp.parentElement.querySelector("[data-rig-postage-landed]");
     if (landed) landed.textContent = "Landed " + show(num(slot.cost) + num(slot.postage.amount));
   }, true);

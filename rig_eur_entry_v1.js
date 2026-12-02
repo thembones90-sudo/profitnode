@@ -6,7 +6,7 @@
   Rig amounts are stored as canonical RSD. This layer changes only how the Rig Assembly editor shows and takes them:
 
     - Everything the editor prints (Total Paid, Expected Profit, ROI cards, ...) is rendered in EUR.
-    - The Paid, Original and Expected Sale Price boxes hold EUR. Under each one a small EUR | RSD switch lets you
+    - The Paid, Original, Expected Sale Price and Est. Market Value boxes hold EUR. Under each one a small EUR | RSD switch lets you
       type dinars instead: pick RSD, or type "12000 RSD" / "100 EUR" straight into the box. While you type, a line
       shows the converted amount; Enter (or leaving the box) converts it, seals the box in EUR and puts the switch
       back to EUR. The saved value is the exact RSD you typed (or the EUR amount converted at the app's fixed rate).
@@ -57,7 +57,7 @@
 
   /* ---------- the boxes ---------- */
   const SLOT_SEL = 'input[data-rig-slot-field$=".cost"], input[data-rig-slot-field$=".originalPrice"]';
-  const SALE_SEL = 'input[data-rig-field="expectedSalePrice"]';
+  const SALE_SEL = 'input[data-rig-field="expectedSalePrice"], input[data-rig-field="estimatedMarketValue"]';
   const BOX_SEL = SLOT_SEL + ", " + SALE_SEL;
   const isSale = inp => inp.matches(SALE_SEL);
   const draft = () => (typeof state !== "undefined" && state.rigDraft) || null;
@@ -65,7 +65,7 @@
   function ref(inp){
     const d = draft();
     if (!d) return null;
-    if (isSale(inp)) return {get: () => Number(d.expectedSalePrice) || 0, set: v => { d.expectedSalePrice = v; }};
+    if (isSale(inp)) { const f = inp.getAttribute("data-rig-field"); return {get: () => Number(d[f]) || 0, set: v => { d[f] = v; }}; }
     const [k, f] = inp.getAttribute("data-rig-slot-field").split(".");
     const slot = d.slots && d.slots[k];
     if (!slot) return null;
@@ -183,7 +183,7 @@
     const was = r.get();
     r.set(entry.rsd);
     // the editor's own handler already rendered with the EUR equivalent; render again only if that was not exact
-    // (and always for the sale price box, which has no change handler of its own)
+    // (and always for the sale price / market value boxes, which have no change handler of its own)
     if (isSale(inp) || Math.abs(was - entry.rsd) > 1e-6) { if (typeof render === "function") render(); }
   }, false);
 
@@ -258,7 +258,7 @@
     ".pn-cv.is-slot{flex:1 0 100%;position:relative;margin-top:3px;height:19px}",
     ".pn-cv.is-slot .pn-cv-hint{position:absolute;right:0;top:100%;white-space:nowrap;line-height:1.25;pointer-events:none;z-index:2}",
     // Expected Sale Price: the switch replaces the workspace's fixed currency label, and sits under the box
-    '.planner-kpi-input[data-rig-field="expectedSalePrice"]~.bw-unit{display:none}',
+    '.planner-kpi-input[data-rig-field="expectedSalePrice"]~.bw-unit,.planner-kpi-input[data-rig-field="estimatedMarketValue"]~.bw-unit{display:none}',
     ".kpi-value:has(>.pn-cv.is-sale){display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center}",
     ".pn-cv.is-sale{flex:1 0 100%;margin-top:4px}",
     ".rig-slot-price.is-secondary .pn-cv{opacity:0;transition:opacity .15s}",
