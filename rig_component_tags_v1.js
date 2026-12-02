@@ -23,7 +23,8 @@
 
   const esc = s => typeof escHtml === "function" ? escHtml(s) : String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
   const words = s => String(s || "").trim().toLowerCase().replace(/(^|[\s_-])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/_/g, " ");
-  const tierOf = el => { const m = el && String(el.className).match(/\bpn-tier-([a-z]+)\b/); return m && m[1] !== "unrated" ? m[1] : null; };
+  // only real gear tiers; "pn-tier-pill" / "pn-tier-card" are styling classes, not tiers
+  const tierOf = el => { const m = el && String(el.className).match(/\bpn-tier-(poor|common|uncommon|rare|epic|legendary|artifact)\b/); return m ? m[1] : null; };
 
   function scoreHtml(key, score, tier){
     const head = '<span class="pn-ctag-rating" data-rig-component-rating="' + esc(key) + '">';
