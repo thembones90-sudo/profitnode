@@ -270,6 +270,17 @@ const results = vm.runInContext(`(function(){
     const after = PN_BUDGET.rigModel(r);
     t("Vault postage takes €5 off the build budget as new cash; the part's own cost stays owned", Math.abs(after.available - (before.available - e2r(5))) < 1 && Math.abs(after.ownedBasis - before.ownedBasis) < 0.01 && Math.abs(after.totalBasis - (before.totalBasis + e2r(5))) < 1);
   }
+  // a Vault slot with no part picked yet still toggles postage (held on the category, moved onto the part once picked)
+  {
+    const r = newRigDraft("EMPTY VAULT SLOT"); r.budget = e2r(600); r.budgetCurrency = "EUR"; r.budgetMode = "NEW_CASH";
+    r.slots.COOLER = {kind:"INVENTORY", inventoryItemId:""};
+    const before = PN_BUDGET.rigModel(r).available;
+    const on = PN_RIG_POSTAGE.toggleCat(r, "COOLER") === true && PN_RIG_POSTAGE.catState(r, "COOLER").on;
+    const cut = Math.abs(PN_BUDGET.rigModel(r).available - (before - e2r(5))) < 1;
+    const c = inv({category:"COOLER", purchasePrice:1500}); r.slots.COOLER.inventoryItemId = c.id; PN_RIG_POSTAGE.migrateReserve(r);
+    const moved = !!(Store.get("inventory", c.id).postage && Store.get("inventory", c.id).postage.amount > 0) && PN_RIG_POSTAGE.reserveTotal(r) === 0;
+    t("an empty Vault slot toggles postage (€5 off the build budget once) and the postage moves onto the part when one is picked", on && cut && moved && Math.abs(PN_BUDGET.rigModel(r).available - (before - e2r(5))) < 1);
+  }
   // a part with no price yet is not "paid": its category keeps the allocation and shows no Left
   {
     const r = newRigDraft("UNPRICED"); r.budget = 320 * 117.5; r.budgetCurrency = "EUR";

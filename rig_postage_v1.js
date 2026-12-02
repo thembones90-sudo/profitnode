@@ -55,7 +55,20 @@
       set: rsd => { if (rsd == null) delete slot.postage; else slot.postage = {amount: Math.max(0, roundRsd(rsd)), currency: "RSD", status: "ESTIMATED"}; }
     };
     const items = vaultItems(slot);
-    if (!items.length) return null;
+    if (!items.length) {
+      // Vault chosen but no part picked yet: the postage waits on the category and moves onto the part when one is picked
+      const r = rig || state.rigDraft, cat = catOf(key);
+      return {
+        vault: false,
+        get: () => reserveRaw(r, cat) > 0 ? reserveRaw(r, cat) : null,
+        price: () => 0,
+        set: rsd => {
+          r.postageReserve = r.postageReserve || {};
+          if (rsd == null) delete r.postageReserve[cat]; else r.postageReserve[cat] = {amount: Math.max(0, roundRsd(rsd))};
+          if (!Object.keys(r.postageReserve).length) delete r.postageReserve;
+        }
+      };
+    }
     return {
       vault: true,
       get: () => items.some(it => it.postage && num(it.postage.amount) > 0) ? items.reduce((t, it) => t + itemPostageRsd(it), 0) : null,
@@ -102,8 +115,10 @@
      A category whose parts are all owned only reports the postage already inside their cost. */
   const catOf = k => k === "STORAGE" ? "STORAGE" : /^STORAGE\d+$/.test(k) ? "STORAGE_EXTRA" : k;
   const slotOn = slot => !!(slot && slot.postage && num(slot.postage.amount) >= 0 && slot.postage.enabled !== false);
+  const hasPart = slot => !!slot && (slot.kind !== "INVENTORY" || vaultItems(slot).length > 0);
   function catSlots(rig, cat){
-    return (typeof RIG_SLOTS !== "undefined" ? RIG_SLOTS : []).filter(k => catOf(k) === cat && rig && rig.slots && rig.slots[k]).map(k => ({key: k, slot: rig.slots[k]}));
+    // a Vault slot with no part chosen yet counts as "no part": its postage waits on the category
+    return (typeof RIG_SLOTS !== "undefined" ? RIG_SLOTS : []).filter(k => catOf(k) === cat && rig && rig.slots && hasPart(rig.slots[k])).map(k => ({key: k, slot: rig.slots[k]}));
   }
   function reserveRaw(rig, cat){
     const r = rig && rig.postageReserve && rig.postageReserve[cat];
@@ -167,12 +182,16 @@
     Object.keys(rig.postageReserve).forEach(cat => {
       const ss = catSlots(rig, cat);
       if (!ss.length) return;
-      const planned = ss.filter(x => x.slot.kind !== "INVENTORY");
+      const planned = ss.filter(x => x.slot.kind !== "INVENTORY"), owned = ss.filter(x => x.slot.kind === "INVENTORY");
+      const amount = roundRsd(rig.postageReserve[cat].amount);
       if (planned.length && !planned.some(x => slotOn(x.slot))) {
-        const amount = roundRsd(rig.postageReserve[cat].amount);
         planned[0].slot.postage = {amount, currency: "RSD", status: "ESTIMATED"};
         rig.postageMoved = rig.postageMoved || {};
         rig.postageMoved[cat] = {amount};
+      } else if (!planned.length && owned.length) {
+        // a Vault part was picked: the postage moves onto its Parts Vault record (unless it already carries postage)
+        const p = src(owned[0].key, rig);
+        if (p && p.get() == null) p.set(amount);
       }
       delete rig.postageReserve[cat];
     });
