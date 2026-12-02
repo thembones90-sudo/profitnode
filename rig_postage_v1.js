@@ -78,7 +78,10 @@
         // a slot with several items (RAM sticks) carries the change on its first item
         const first = items[0], others = items.slice(1).reduce((t, it) => t + itemPostageRsd(it), 0), c = first.currency || "RSD";
         const amount = Math.round(convert(Math.max(0, rsd - others), "RSD", c) * 100) / 100;
-        Actions.updateInventory(first.id, {postage: Object.assign({}, first.postage || {}, {amount, currency: c, status: (first.postage && first.postage.status) || "ESTIMATED"})});
+        // Postage set here belongs to this part. If the part shared a shipment (e.g. a bundle), that shipment's total
+        // would re-split it straight back (to €0 when the shared total is 0), so the part gets its own postage instead.
+        const prev = first.postage || {};
+        Actions.updateInventory(first.id, {postage: {amount, currency: c, status: prev.status === "CONFIRMED" ? "CONFIRMED" : "ESTIMATED", method: prev.method || ""}});
       }
     };
   }
@@ -227,7 +230,8 @@
     if (!b || b.disabled) return;
     ev.preventDefault(); ev.stopPropagation();
     const rig = state.rigDraft;
-    if (rig && toggleCat(rig, b.getAttribute("data-rig-alloc-post"))) render();
+    try { if (rig && toggleCat(rig, b.getAttribute("data-rig-alloc-post"))) render(); }
+    catch (err) { console.error("[PROFITNODE postage] allocation toggle failed for " + b.getAttribute("data-rig-alloc-post"), err); render(); }
   }, true);
 
   const prevRender = route.render;
@@ -276,11 +280,13 @@
     ev.preventDefault(); ev.stopPropagation();
     const key = b.getAttribute("data-rig-postage-add") || b.getAttribute("data-rig-postage-edit") || b.getAttribute("data-rig-postage-remove");
     const p = src(key);
-    if (!p) return;
+    if (!p) { console.error("[PROFITNODE postage] no postage source for " + key); return; }
+    try {
     if (b.hasAttribute("data-rig-postage-add")) { p.set(defaultRsd()); editKey = null; }
     else if (b.hasAttribute("data-rig-postage-remove")) { p.set(null); editKey = null; }
     else if (editKey === key) { commitPending(); editKey = null; editWas = null; }
     else { commitPending(); editKey = key; editWas = p.get(); }
+    } catch (err) { console.error("[PROFITNODE postage] toggle failed for " + key, err); editKey = null; }
     render();
     if (editKey) setTimeout(() => { const i = document.querySelector('[data-rig-postage-amount="' + key + '"]'); if (i) { i.focus(); try { i.select(); } catch (_e) {} } }, 0);
   }, true);

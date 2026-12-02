@@ -281,6 +281,18 @@ const results = vm.runInContext(`(function(){
     const moved = !!(Store.get("inventory", c.id).postage && Store.get("inventory", c.id).postage.amount > 0) && PN_RIG_POSTAGE.reserveTotal(r) === 0;
     t("an empty Vault slot toggles postage (€5 off the build budget once) and the postage moves onto the part when one is picked", on && cut && moved && Math.abs(PN_BUDGET.rigModel(r).available - (before - e2r(5))) < 1);
   }
+  // a part from a shared €0 shipment (a bundle) still takes the postage set in the rig
+  {
+    const r = newRigDraft("BUNDLE POSTAGE"); r.budget = e2r(600); r.budgetCurrency = "EUR"; r.budgetMode = "NEW_CASH";
+    const it = inv({category:"CPU", purchasePrice:12000, postage:{amount:0, currency:"RSD", status:"ESTIMATED", shipmentId:"BUNDLE-T", shipmentTotal:0}});
+    const mate = inv({category:"MOTHERBOARD", purchasePrice:8000, postage:{amount:0, currency:"RSD", status:"ESTIMATED", shipmentId:"BUNDLE-T", shipmentTotal:0}});
+    r.slots.CPU = {kind:"INVENTORY", inventoryItemId:it.id};
+    const before = PN_BUDGET.rigModel(r).available;
+    PN_RIG_POSTAGE.toggleCat(r, "CPU");
+    const on = PN_RIG_POSTAGE.catState(r, "CPU").on && Math.abs(PN_BUDGET.rigModel(r).available - (before - e2r(5))) < 1;
+    PN_RIG_POSTAGE.toggleCat(r, "CPU");
+    t("a bundle part on a shared €0 shipment toggles postage on and off from the rig", on && !PN_RIG_POSTAGE.catState(r, "CPU").on && Math.abs(PN_BUDGET.rigModel(r).available - before) < 1 && !!Store.get("inventory", mate.id));
+  }
   // a part with no price yet is not "paid": its category keeps the allocation and shows no Left
   {
     const r = newRigDraft("UNPRICED"); r.budget = 320 * 117.5; r.budgetCurrency = "EUR";
