@@ -684,7 +684,10 @@
     .pa-total>strong[data-live="total"]{text-align:right}
     .pa-head{padding:9px 16px;border-bottom:1px solid var(--pa-line);font:500 12.5px/1.3 ${SANS};color:var(--pa-mute)}
     .pa-head span:last-child{text-align:right}
-    .pa-row{padding:10px 16px;border-top:1px solid var(--pa-line);position:relative}
+    .pa-row{padding:6px 16px;border-top:1px solid var(--pa-line);position:relative}
+    .pa-row .pa-entry input{height:30px}
+    .pa-row .pa-post{top:4px;width:28px;height:28px}
+    .pa-row .pa-postage-add{margin-top:2px}
     .pa-head+.pa-row{border-top:0}
     .pa-row:hover{background:rgba(255,255,255,.02)}
     .pa-total{padding:14px 16px;border-top:1px solid var(--pa-line2);font:600 14px/1.3 ${SANS};color:var(--pa-text)}

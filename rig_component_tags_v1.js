@@ -46,6 +46,17 @@
   const noteText = t => /^0 matching \S+ — choose one above$/i.test(t) ? "Not in catalog" : /^generic profile or manual capabilities$/i.test(t) ? "use a generic profile or set capabilities" : t;
 
   /* ---------- quieter rows ---------- */
+  // Manufacturer part numbers (CMK16GX4M2B3200C16, WD5000AAKX-08U6AA0) say nothing at a glance: drop long
+  // tokens that keep switching between letters and digits. Model words (GTX1660SUPER, i5-12400F, DDR4-3200) stay.
+  function shortName(name){
+    const keep = String(name || "").split(/\s+/).filter(tok => {
+      const t = tok.replace(/^[(\[]+|[)\],]+$/g, "");
+      if (t.length < 8 || !/[A-Z]/i.test(t) || !/\d/.test(t) || /^(DDR\d|LPDDR|GDDR|PCIE|GEN\d)/i.test(t)) return true;
+      const flips = (t.replace(/[^A-Z0-9]/gi, "").match(/[A-Z]+|\d+/gi) || []).length - 1;
+      return flips < 4;
+    });
+    return keep.join(" ").replace(/\s+/g, " ").trim() || String(name || "");
+  }
   const eurLabel = rsd => { const v = Math.round(rsdToEur(Number(rsd) || 0) * 100) / 100; return "€" + v.toLocaleString("en-IE", {minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2}); };
   function tidy(row){
     const rig = state.rigDraft;
@@ -64,7 +75,8 @@
       const m = opt.textContent.match(/^(.*?) \(([^()]*)\)( — (.+))?$/);
       if (!m) return;
       const rsd = convert(Number(item.purchasePrice) || 0, item.currency || "RSD", "RSD");
-      opt.textContent = m[1] + (rsd > 0 ? " · " + eurLabel(rsd) : "") + (m[4] ? " · " + m[4].toLowerCase() : "");
+      opt.setAttribute("title", m[1]);
+      opt.textContent = shortName(m[1]) + (rsd > 0 ? " · " + eurLabel(rsd) : "") + (m[4] ? " · " + m[4].toLowerCase() : "");
     });
     const count = row.querySelector("select[data-rig-ram-count]");
     if (count){
@@ -77,7 +89,7 @@
       const name = b.textContent.replace(/^\s*\+\s*USE\s+/i, "").trim();
       b.setAttribute("title", "Use " + name + " from Parts Vault");
       b.setAttribute("aria-label", "Use " + name + " from Parts Vault");
-      b.innerHTML = '+ Use from Vault <span class="pn-qf-name">· ' + esc(name) + '</span>';
+      b.innerHTML = '+ Use from Vault <span class="pn-qf-name">· ' + esc(shortName(name)) + '</span>';
     });
     if (row.querySelector(".rig-empty-slot") && !row.querySelector(".rig-slot-price input")) row.classList.add("pn-row-empty");
     // Component icon before the name (icon + name share one line; a Build Check flag goes under them).
@@ -238,5 +250,5 @@
   `;
   document.head.appendChild(style);
 
-  globalThis.PN_RIG_TAGS = Object.freeze({__v1: true, arrange});
+  globalThis.PN_RIG_TAGS = Object.freeze({__v1: true, arrange, shortName});
 })();
