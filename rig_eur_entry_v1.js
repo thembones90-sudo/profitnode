@@ -140,10 +140,10 @@
     if (!inp || !inp.__pnCv) return;
     const r = ref(inp), entry = readEntry(inp.value, curOf(inp));
     live = {inp, entry, before: r ? r.get() : 0, text: inp.value, from: inp.selectionStart, to: inp.selectionEnd, prevDebounced: typeof renderDebounced === "function" ? renderDebounced : null};
-    inp.value = eurForCore(entry.ok ? entry.rsd : (r ? r.get() : 0));
-    // Plain euros typed into a euro box redraw live as before (the profit follows every key). Anything that needs converting
-    // (RSD selected, or a currency typed after the number) must not be redrawn mid-typing, so it waits for Enter.
+    // Decide from the text the user actually typed, before handing a converted number to the core handler.
+    // RSD entries must not schedule a redraw that destroys the field mid-edit.
     const plainEuros = entry.ok && entry.cur === HOME && curOf(inp) === HOME && /^\d*(?:[.,]\d*)?$/.test(inp.value);
+    inp.value = eurForCore(entry.ok ? entry.rsd : (r ? r.get() : 0));
     if (live.prevDebounced && !plainEuros) {
       globalThis.renderDebounced = () => {};
       try { clearTimeout(__pnRenderDebounceTimer); } catch (_e) {}   // a redraw queued by the previous keystroke would wipe what is being typed

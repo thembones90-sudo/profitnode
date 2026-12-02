@@ -41,7 +41,7 @@ const results = vm.runInContext(`(function(){
   rig.slots.GPU = {kind:"PLANNED", label:"RTX test", cost:e2r(120), currency:"RSD"};
   m = pnRigAllocationModel(rig);
   let g = m.rows.find(r => r.key === "GPU");
-  t("4 planned GPU €120 against €110 is €10 over", g.tone === "over" && near(g.remaining, -e2r(10)) && g.text === "GPU allocation exceeded by €10.00");
+  t("4 planned GPU €120 against €110 is €10 over", g.tone === "over" && near(g.remaining, -e2r(10)) && g.text === "GPU needs €10.00 more");
   t("exceeded category is listed in the over list and drives a flag", m.over.length === 1 && m.over[0].key === "GPU");
   // 5. planned 95 -> 15 available
   rig.slots.GPU.cost = e2r(95);

@@ -111,9 +111,9 @@
   function statusFor(def, a, c, x, label){
     if (def.key === "RESERVE") return {tone:a > EPS ? "reserve" : "none", text:a > EPS ? "Held in reserve" : ""};
     if (a <= EPS && c <= EPS) return {tone:"none", text:""};
-    if (a <= EPS) return {tone:"over", text:label + " has no allocation · " + "%C% assigned"};
+    if (a <= EPS) return {tone:"over", text:label + " needs an allocation · " + "%C% assigned"};
     if (c <= EPS) return {tone:"unassigned", text:"Unassigned · %A% available"};
-    if (c - a > EPS) return {tone:"over", text:label + " allocation exceeded by %O%"};
+    if (c - a > EPS) return {tone:"over", text:label + " needs %O% more"};
     if (c >= a - EPS) return {tone:"near", text:"On allocation"};
     return {tone:c >= a * 0.8 ? "near" : "ok", text:"%L% under " + label + " allocation"};
   }
@@ -229,7 +229,7 @@
     const f = [];
     if (!m.valid) f.push(["warn", "Set a build budget above to see how much is left to allocate."]);
     else if (m.overAllocated) f.push(["over", "The plan exceeds the total budget by " + show(m.allocated - m.limit, m.currency) + ". Reduce an allocation or raise the budget — nothing is changed for you."]);
-    m.over.forEach(r => f.push(["over", r.text]));
+    if (m.over.length) f.push(["warn", m.over.length + " categor" + (m.over.length === 1 ? "y needs" : "ies need") + " more allocation. " + (m.unallocated > EPS ? show(m.unallocated, m.currency) + " is free to distribute. " : "Adjust the amounts below. ") + "You can still edit and save this plan."]);
     if (!f.length && m.valid && m.hasPlan && m.allocated > EPS && m.unallocated > EPS) f.push(["info", show(m.unallocated, m.currency) + " is still unallocated."]);
     return f.map(x => '<li class="is-' + x[0] + '">' + escHtml(x[1]) + "</li>").join("");
   }
@@ -644,13 +644,13 @@
     .pa-pill:empty{display:none}
     .pa-pill.is-ok{border-color:rgba(62,207,126,.4);background:rgba(62,207,126,.09);color:#3ecf7e}
     .pa-pill.is-near{border-color:rgba(242,201,76,.4);background:rgba(242,201,76,.09);color:#f2c94c}
-    .pa-pill.is-over{border-color:rgba(255,107,107,.5);background:rgba(255,107,107,.1);color:#ff8585}
+    .pa-pill.is-over{border-color:rgba(242,201,76,.5);background:rgba(242,201,76,.09);color:#f2c94c}
     .pa-pill.is-unassigned{border-style:dashed;color:var(--pa-mute)}
     .pa-pill.is-reserve{color:var(--pa-dim)}
     .pa-meter{display:block;height:4px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
     .pa-meter>i{display:block;height:100%;border-radius:999px;background:var(--pa-ok);transition:width .3s ease}
-    .pa-row.is-near .pa-meter>i{background:var(--pa-warn)}.pa-row.is-over .pa-meter>i{background:var(--pa-bad)}.pa-row.is-none .pa-meter,.pa-row.is-reserve .pa-meter{opacity:.35}
-    .pa-row.is-over{background:rgba(255,107,107,.04)}
+    .pa-row.is-near .pa-meter>i{background:var(--pa-warn)}.pa-row.is-over .pa-meter>i{background:var(--pa-warn)}.pa-row.is-none .pa-meter,.pa-row.is-reserve .pa-meter{opacity:.35}
+    .pa-row.is-over{background:rgba(242,201,76,.025)}
     .pa-intel{margin-top:16px;border-top:1px solid var(--pa-line);padding-top:12px}
     .pa-intel>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none}
     .pa-intel>summary::-webkit-details-marker{display:none}
