@@ -77,6 +77,7 @@ window.__PN_SCRIPTS = [
   "rig_eur_entry_v1.js?v=rig-eur-vault-switch-v1-20261202",
   "rig_sale_label_repair_v1.js?v=rig-sale-label-repair-v1-20261201",
   "rig_component_tags_v1.js?v=rig-component-rows-v10-20261203",
+  "rig_backdrop_v1.js?v=rig-backdrop-v1-20261203",
   "rig_vault_price_edit_v1.js?v=rig-vault-price-edit-v3-20261202",
   "parts_vault_workspace_v1.js?v=parts-vault-workspace-v1-20261128",
   "command_workspace_v1.js?v=command-workspace-v1-20261128",
