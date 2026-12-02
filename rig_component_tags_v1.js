@@ -72,6 +72,14 @@
       if (span) span.textContent = "Modules";
       count.querySelectorAll("option").forEach(o => { o.textContent = o.textContent.trim().toLowerCase(); });
     }
+    // Vault shortcut: short label, the full part name stays available on hover / to screen readers.
+    row.querySelectorAll("[data-rig-slot-quickfill]").forEach(b => {
+      const name = b.textContent.replace(/^\s*\+\s*USE\s+/i, "").trim();
+      b.setAttribute("title", "Use " + name + " from Parts Vault");
+      b.setAttribute("aria-label", "Use " + name + " from Parts Vault");
+      b.innerHTML = '+ Use from Vault <span class="pn-qf-name">· ' + esc(name) + '</span>';
+    });
+    if (row.querySelector(".rig-empty-slot") && !row.querySelector(".rig-slot-price input")) row.classList.add("pn-row-empty");
     row.querySelectorAll(".pn-cap-details > summary").forEach(sm => {
       sm.textContent = /cooler/i.test(sm.textContent) ? "Cooler details" : "Case capabilities";
     });
@@ -175,6 +183,11 @@
     ${S} .rig-slot-price .pn-cv.is-slot{opacity:0;transition:opacity .15s}
     ${S} .rig-slot-row:hover .rig-slot-price .pn-cv.is-slot,${S} .rig-slot-price:focus-within .pn-cv.is-slot,${S} .rig-slot-price .pn-cv.is-slot:has(.pn-cv-hint.is-convert),${S} .rig-slot-price .pn-cv.is-slot:has(.pn-cv-hint.is-error){opacity:1}
     ${S} .rig-slot-price input.pn-orig-quiet:not(:focus){color:#5d5568!important}
+    /* empty rows step back until used */
+    ${S} .rig-slot-row.pn-row-empty>.rig-slot-label,${S} .rig-slot-row.pn-row-empty .rig-slot-control>select,${S} .rig-slot-row.pn-row-empty .rig-empty-slot{opacity:.5;transition:opacity .15s}
+    ${S} .rig-slot-row.pn-row-empty:hover>.rig-slot-label,${S} .rig-slot-row.pn-row-empty:focus-within>.rig-slot-label,${S} .rig-slot-row.pn-row-empty:hover .rig-slot-control>select,${S} .rig-slot-row.pn-row-empty:focus-within .rig-slot-control>select,${S} .rig-slot-row.pn-row-empty:hover .rig-empty-slot,${S} .rig-slot-row.pn-row-empty:focus-within .rig-empty-slot{opacity:1}
+    ${S} [data-rig-slot-quickfill]{display:inline-flex!important;align-items:center;max-width:100%;min-width:0;white-space:nowrap;overflow:hidden;font:500 12.5px/1 'IBM Plex Sans',system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important}
+    ${S} [data-rig-slot-quickfill] .pn-qf-name{display:inline-block;max-width:260px;margin-left:4px;overflow:hidden;text-overflow:ellipsis;color:#9b92a6}
     /* RAM picker and advanced panels speak the same sans as the other rows */
     ${S} .rig-ram-vault-picker>label>span{font:500 12px/1.3 'IBM Plex Sans',system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:#9b92a6!important}
     ${S} .rig-ram-vault-picker select,${S} .rig-ram-vault-picker option,${S} .rig-slot-detail select option{font:400 14px 'IBM Plex Sans',system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important}

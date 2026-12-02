@@ -228,6 +228,8 @@
     const v = fromRsd(rsd, c);
     return c === "EUR" ? v.toLocaleString("en-IE", {maximumFractionDigits:2}) : v.toLocaleString("en-US", {maximumFractionDigits:0}).replace(/,/g, ".");
   }
+  // One entry currency for the whole panel; a single box can still take the other one by typing "600 RSD".
+  const panelCur = rig => state.rigAllocCur === "EUR" || state.rigAllocCur === "RSD" ? state.rigAllocCur : cur(rig);
   const entryFor = (rig, key) => {
     const e = state.rigAllocEntry;
     return e && e.rig === rig && e.key === key ? e : null;
@@ -277,7 +279,7 @@
   }
 
   function rowHtml(rig, m, r, plan){
-    const c = m.currency, e = entryFor(rig, r.key), entryCurrency = plan.inputCurrency[r.key] || c;
+    const c = m.currency, e = entryFor(rig, r.key), entryCurrency = plan.inputCurrency[r.key] || panelCur(rig);
     const val = e ? e.raw : inputValue(r.allocated, entryCurrency);
     const sug = plan.mode === "SUGGESTED" && m.valid ? suggest(rig, plan.profile)[r.key] : null;
     const PG = globalThis.PN_RIG_POSTAGE, ps = PG && PG.catState && r.key !== "RESERVE" ? PG.catState(rig, r.key) : null;
@@ -286,7 +288,7 @@
       + '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5 12 13l8.5-6.5"/></svg></button>' : "";
     return '<div class="pa-row" data-alloc-row="' + r.key + '" data-live-attrs="row:' + r.key + '">'
       + '<div class="pa-name"><i style="background:' + r.color + '"></i><span>' + escHtml(r.label) + '</span></div>'
-      + '<div class="pa-cell pa-in">' + postBtn + '<label class="pa-lab" for="pa-in-' + r.key + '">Allocated</label><div class="pa-entry"><input id="pa-in-' + r.key + '" type="text" inputmode="decimal" autocomplete="off" data-rig-alloc-input="' + r.key + '" aria-label="' + escAttr(r.label + " allocation in " + entryCurrency) + '" placeholder="0" value="' + escAttr(val) + '"' + (e && e.error ? ' aria-invalid="true" aria-describedby="pa-err-' + r.key + '"' : "") + '><select data-rig-alloc-currency="' + r.key + '" aria-label="' + escAttr(r.label + " allocation entry currency") + '" title="Changing currency converts the displayed amount; it does not change the allocation"><option value="EUR"' + (entryCurrency === "EUR" ? " selected" : "") + '>EUR</option><option value="RSD"' + (entryCurrency === "RSD" ? " selected" : "") + '>RSD</option></select></div>'
+      + '<div class="pa-cell pa-in">' + postBtn + '<label class="pa-lab" for="pa-in-' + r.key + '">Allocated</label><div class="pa-entry"><input id="pa-in-' + r.key + '" type="text" inputmode="decimal" autocomplete="off" data-rig-alloc-input="' + r.key + '" aria-label="' + escAttr(r.label + " allocation in " + entryCurrency) + '" placeholder="0" value="' + escAttr(val) + '"' + (e && e.error ? ' aria-invalid="true" aria-describedby="pa-err-' + r.key + '"' : "") + '><span class="pa-unit" aria-hidden="true">' + entryCurrency + '</span></div>'
         + (e && e.error ? '<p class="pa-err" id="pa-err-' + r.key + '" role="alert">' + escHtml(e.error) + '</p>' : "")
         + (r.postage ? '<small class="pa-postage-add">+ ' + show(r.postage, c) + ' postage</small>' : '')
         + (sug != null && Math.abs(sug - r.allocated) > EPS ? '<button type="button" class="pa-use" data-rig-alloc-use="' + r.key + '" title="Use the suggested amount for this category only">Use ' + show(sug, c) + '</button>' : "") + '</div>'
@@ -334,10 +336,12 @@
       if (confirm === "clear") actions += '<span class="pa-confirm">Clear every allocation? <button type="button" class="btn btn-sm btn-primary" data-rig-alloc-clear-confirm>Clear</button><button type="button" class="btn btn-sm" data-rig-alloc-cancel>Keep</button></span>';
       else if (!confirm) actions += '<button type="button" class="btn btn-sm" data-rig-alloc-clear>Clear all</button>';
     }
+    const pc = panelCur(rig);
+    actions += '<span class="pa-curs" role="group" aria-label="Amounts entered in"><span>Amounts in</span>' + ["EUR", "RSD"].map(k => '<button type="button" data-rig-alloc-panelcur="' + k + '" aria-pressed="' + (pc === k) + '"' + (pc === k ? ' class="is-on"' : "") + '>' + k + '</button>').join("") + '</span>';
     const help = plan.mode === "SUGGESTED"
-      ? "Suggestions follow the build profile. They are only a proposal — nothing changes until you apply it or use a single row."
-      : "You set every category yourself. Allocating is planning only: no money moves and nothing is marked purchased.";
-    return '<div class="pa-modebar"><div class="pa-seg" role="group" aria-label="Planning mode">' + seg("MANUAL", "Manual allocation") + seg("SUGGESTED", "Suggested allocation") + '</div>' + actions + '</div><p class="pa-help">' + help + ' Choose EUR or RSD beside each amount. Switching converts its display, never its saved value.</p>';
+      ? "Suggestions follow the build profile; nothing changes until you apply one."
+      : "Planning only: no money moves and nothing is marked purchased.";
+    return '<div class="pa-modebar"><div class="pa-seg" role="group" aria-label="Planning mode">' + seg("MANUAL", "Manual allocation") + seg("SUGGESTED", "Suggested allocation") + '</div>' + actions + '</div><p class="pa-help">' + help + '</p>';
   }
 
   function panelHtml(rig){
@@ -458,13 +462,13 @@
     const rig = state.rigDraft;
     if (!inp || !rig) return;
     const key = inp.getAttribute("data-rig-alloc-input");
-    const keyCurrency = readPlan(rig).inputCurrency[key] || cur(rig);
+    const keyCurrency = readPlan(rig).inputCurrency[key] || panelCur(rig);
     const res = parseEntry(inp.value, keyCurrency);
     if (res.ok){
       state.rigAllocEntry = null;
       writePlan(rig, p => { p.alloc[key] = res.rsd; if (res.currency && res.currency !== keyCurrency) p.inputCurrency[key] = res.currency; });
-      const unit = inp.closest(".pa-entry").querySelector("[data-rig-alloc-currency]");
-      if (unit && res.currency) unit.value = res.currency;
+      const unit = inp.closest(".pa-entry").querySelector(".pa-unit");
+      if (unit && res.currency) unit.textContent = res.currency;
       inp.removeAttribute("aria-invalid");
       const err = inp.closest(".pa-in").querySelector(".pa-err");
       if (err) err.remove();
@@ -480,6 +484,19 @@
     refreshLive();
   }, true);
 
+  document.addEventListener("click", ev => {
+    const b = ev.target && ev.target.closest ? ev.target.closest("[data-rig-alloc-panelcur]") : null;
+    const rig = state.rigDraft;
+    if (!b || !rig) return;
+    ev.preventDefault();
+    const v = b.getAttribute("data-rig-alloc-panelcur");
+    if (v !== "EUR" && v !== "RSD") return;
+    state.rigAllocCur = v;
+    state.rigAllocEntry = null;
+    if (Object.keys(readPlan(rig).inputCurrency).length) writePlan(rig, p => { p.inputCurrency = {}; });
+    rerender();
+  }, true);
+
   document.addEventListener("change", ev => {
     const t = ev.target;
     const rig = state.rigDraft;
@@ -489,11 +506,11 @@
       const e = entryFor(rig, inp.getAttribute("data-rig-alloc-input"));
       if (!e){
         // Enter / leaving the box seals the amount: an entry typed in the other currency is converted and shown in the budget currency.
-        const key = inp.getAttribute("data-rig-alloc-input"), home = cur(rig);
+        const key = inp.getAttribute("data-rig-alloc-input"), home = panelCur(rig);
         if (readPlan(rig).inputCurrency[key] && readPlan(rig).inputCurrency[key] !== home){
           writePlan(rig, p => { delete p.inputCurrency[key]; });
-          const unit = inp.closest(".pa-entry").querySelector("[data-rig-alloc-currency]");
-          if (unit) unit.value = home;
+          const unit = inp.closest(".pa-entry").querySelector(".pa-unit");
+          if (unit) unit.textContent = home;
         }
         inp.value = inputValue(readPlan(rig).alloc[key], home);
         paintConv(inp, "");
@@ -667,8 +684,21 @@
     .pa-in{position:relative}
     .pa-post{position:absolute;left:-40px;top:5px;width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.14);border-radius:8px;background:transparent;color:var(--pa-mute);cursor:pointer;transition:color .15s,border-color .15s,background .15s}
     .pa-post:hover:not(:disabled){color:var(--pa-text);border-color:rgba(255,255,255,.3)}
+    .pa-post:not(.is-on){opacity:0;transition:opacity .15s}
+    .pa-row:hover .pa-post:not(:disabled),.pa-row:focus-within .pa-post:not(:disabled),.pa-post:focus-visible{opacity:1}
+    @media (hover:none){.pa-post:not(.is-on):not(:disabled){opacity:1}}
+    .pa-curs{display:inline-flex;align-items:center;gap:0;margin-left:auto;font:500 12px/1 ${SANS};color:var(--pa-mute)}
+    .pa-curs>span{margin-right:8px}
+    .pa-curs button{appearance:none;margin:0;padding:6px 10px;border:1px solid rgba(255,255,255,.14);background:transparent;color:var(--pa-mute);font:600 11.5px/1 ${SANS};letter-spacing:.04em;cursor:pointer}
+    .pa-curs button:first-of-type{border-radius:6px 0 0 6px}.pa-curs button:last-of-type{border-radius:0 6px 6px 0;border-left:0}
+    .pa-curs button.is-on{background:rgba(255,255,255,.1);color:var(--pa-text)}
+    .pa-curs button:focus-visible{outline:2px solid #7fb1ff;outline-offset:-2px}
+    .pa-unit{flex:none;min-width:34px;text-align:left;color:var(--pa-mute);font:500 12px/1 ${SANS}}
+    .pa-total>strong{font:600 14px/1.3 ${SANS}!important}
     .pa-post.is-on{color:#ff9fb0;border-color:#ff2349;background:rgba(255,35,73,.14)}
     .pa-post:disabled{cursor:default;opacity:.55}
+    .pa-post:disabled:not(.is-on){opacity:0}
+    .pa-row:hover .pa-post:disabled:not(.is-on){opacity:.4}
     .pa-post:focus-visible{outline:2px solid #ff7f95;outline-offset:2px}
     .pa-use{display:block;margin:4px 0 0 auto;padding:0;border:0;background:none;font:500 12px/1.3 ${SANS};color:#ff7f95;cursor:pointer;font-variant-numeric:tabular-nums}
     .pa-use:hover{text-decoration:underline}

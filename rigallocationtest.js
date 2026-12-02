@@ -248,6 +248,19 @@ const results = vm.runInContext(`(function(){
     const ownedBefore = A.model(d);
     t("owned-part postage cannot be charged again through the allocation toggle", PG.catState(d,"GPU").mode === "owned" && PG.toggleCat(d,"GPU") === false && near(A.model(d).allocated, ownedBefore.allocated));
   })();
+  // postage reserve follows a part out again when that part is removed
+  {
+    const P = PN_RIG_POSTAGE, mk = () => { const r = newRigDraft("RESERVE RETURN"); r.budget = 320 * 117.5; r.budgetCurrency = "EUR"; P.toggleCat(r, "GPU"); return r; };
+    const part = () => ({kind:"PLANNED", label:"RTX 3060", cost:15000, originalPrice:0, currency:"RSD"});
+    let r = mk(); r.slots.GPU = part(); P.migrateReserve(r);
+    t("reserve postage moves onto the chosen part once", near(r.slots.GPU.postage.amount, 587.5) && P.reserveTotal(r) === 0);
+    delete r.slots.GPU; P.migrateReserve(r);
+    t("removing that part returns the postage to the category reserve", near(P.reserveTotal(r), 587.5) && !r.postageMoved);
+    r = mk(); r.slots.GPU = part(); P.migrateReserve(r); delete r.slots.GPU.postage; P.migrateReserve(r); delete r.slots.GPU; P.migrateReserve(r);
+    t("postage switched off on the part stays off after the part is removed", P.reserveTotal(r) === 0);
+    r = mk(); r.slots.GPU = part(); P.migrateReserve(r); P.migrateReserve(r); P.migrateReserve(r);
+    t("repeated redraws never count reserve postage twice", P.reserveTotal(r) === 0 && near(r.slots.GPU.postage.amount, 587.5));
+  }
   return out;
 })()`, sandbox);
 

@@ -102,13 +102,31 @@
     return true;
   }
   // a part chosen for a category that held a reserve takes the postage over, so it is never counted twice
+  // ...and goes back to the category if that part is removed again (rig.postageMoved remembers it until then).
   function migrateReserve(rig){
-    if (!rig || !rig.postageReserve) return;
+    if (!rig) return;
+    if (rig.postageMoved) {
+      Object.keys(rig.postageMoved).forEach(cat => {
+        const ss = catSlots(rig, cat), planned = ss.filter(x => x.slot.kind !== "INVENTORY");
+        if (!ss.length) {
+          rig.postageReserve = rig.postageReserve || {};
+          if (!(reserveRaw(rig, cat) > 0)) rig.postageReserve[cat] = {amount: roundRsd(rig.postageMoved[cat].amount)};
+          delete rig.postageMoved[cat];
+        } else if (!planned.length || !planned.some(x => slotOn(x.slot))) delete rig.postageMoved[cat];   // owned part, or postage switched off
+      });
+      if (!Object.keys(rig.postageMoved).length) delete rig.postageMoved;
+    }
+    if (!rig.postageReserve) return;
     Object.keys(rig.postageReserve).forEach(cat => {
       const ss = catSlots(rig, cat);
       if (!ss.length) return;
       const planned = ss.filter(x => x.slot.kind !== "INVENTORY");
-      if (planned.length && !planned.some(x => slotOn(x.slot))) planned[0].slot.postage = {amount: roundRsd(rig.postageReserve[cat].amount), currency: "RSD", status: "ESTIMATED"};
+      if (planned.length && !planned.some(x => slotOn(x.slot))) {
+        const amount = roundRsd(rig.postageReserve[cat].amount);
+        planned[0].slot.postage = {amount, currency: "RSD", status: "ESTIMATED"};
+        rig.postageMoved = rig.postageMoved || {};
+        rig.postageMoved[cat] = {amount};
+      }
       delete rig.postageReserve[cat];
     });
     if (!Object.keys(rig.postageReserve).length) delete rig.postageReserve;
