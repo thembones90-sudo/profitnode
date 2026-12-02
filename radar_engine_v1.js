@@ -1404,6 +1404,13 @@
   }
 
   /* ---------- analysis ---------- */
+  const PROFIT_FLOORS_EUR=Object.freeze({GOD:40,S:25,A:15});
+  function profitCappedGrade(grade,projectedRsd){
+    if(projectedRsd==null||!Number.isFinite(projectedRsd))return grade;
+    const eur=projectedRsd/FX_EUR_RSD;
+    const max=eur<PROFIT_FLOORS_EUR.A?"B":eur<PROFIT_FLOORS_EUR.S?"A":eur<PROFIT_FLOORS_EUR.GOD?"S":"GOD";
+    return GRADE_RANK[grade]<GRADE_RANK[max]?max:grade;
+  }
   function gradeFor(ratio,savingEur,tierName,opts){
     let g;
     if(ratio<=0.60)g="GOD";else if(ratio<=0.75)g="S";else if(ratio<=0.90)g="A";else if(ratio<=1.12)g="B";else g="JUNK";
@@ -1647,6 +1654,9 @@
         let g=gradeFor(rt,(mRsd-priceRsd)/FX_EUR_RSD,tier,{suspicious:rt<0.35||riskCap});
         if(base.flags.indexOf("DEFECT")>=0&&GRADE_RANK[g]<GRADE_RANK.B)g="B";
         if(quality<0.6&&GRADE_RANK[g]<GRADE_RANK.A)g="A";
+        // A grade needs real resale margin after the default 90% resale estimate and fixed deal costs.
+        const projected=profitOf({marketRsd:mRsd,priceRsd,postageRsd:base.postageRsd,flags:base.flags,conditionClass:base.conditionClass},opts.profitSettings);
+        g=profitCappedGrade(g,projected);
         return condCap(g);
       };
       const gradeAt=(priceRsd,mRsd)=>gateCap(gradeRaw(priceRsd,mRsd));
@@ -1795,9 +1805,11 @@
       if(t.published)sum.publishedCount++;
       if(t.refreshed&&(!prev))sum.refreshedCount++;
       if(t.drop)sum.dropCount++;if(t.rise)sum.riseCount++;
+      t.inspected=r.gradeStatus==="FINAL";
+      t.clean=!!(t.inspected&&r.conditionClass==="WORKING_EVIDENCED"&&!RISK_CAP_FLAGS.some(f=>(r.flags||[]).includes(f)));
       r.track=t;
       const changed=!prev||prev.price!==r.priceRsd;
-      st.seen[r.id]={first:prev?prev.first:now,last:now,price:r.priceRsd||0,priceAt:changed?now:(prev&&prev.priceAt)||now,low:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity)===Infinity?0:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity),n:(prev&&prev.n||0)+1};
+      st.seen[r.id]={first:prev?prev.first:now,last:now,price:r.priceRsd||0,priceAt:changed?now:(prev&&prev.priceAt)||now,low:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity)===Infinity?0:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity),n:(prev&&prev.n||0)+1,inspected:t.inspected,clean:t.clean,conditionClass:r.conditionClass||"UNKNOWN",assessedAt:now};
       /* remembered market asks: only first sightings of clean single-part ads, so re-sweeping the same ads never skews it */
       if(!prev&&r.priceRsd&&r.valueParts&&r.valueParts.length===1&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&r.gradeStatus!=="PROVISIONAL"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0)){
         const k=r.valueParts[0].key;
@@ -1901,7 +1913,7 @@
     }catch(_e){return String(url)}
   }
 
-  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,emptyHunt,trackSweep,memoryView,profitOf,cashNeeded,profitRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,PROFIT_FLOORS_EUR,profitCappedGrade,emptyHunt,trackSweep,memoryView,profitOf,cashNeeded,profitRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;

@@ -5,7 +5,7 @@
   const KEY="sb_publishable__tkOfCLkhpkz4BtvSXNQTg_FAmNF3CO";
   const LEDGER_KEY="profitnode_ledger_v1",ROW_ID="primary",SYNC_KEY="profitnode_cloud_sync_v3",QUEUE_KEY="profitnode_cloud_queue_v1";
   const COLLECTIONS=["projects","inventory","deals","sales","timeline","plans","repairs","rigs","roadTo","mail"];
-  let client=null,user=null,cloudRevision=0,saveTimer=null,wrapped=false,phase="BOOTING",channel=null,checking=false,lastCloudFingerprint="",hydrated=false,localWorkspace=false;
+  let client=null,user=null,cloudRevision=0,saveTimer=null,wrapped=false,phase="BOOTING",channel=null,checking=false,lastCloudFingerprint="",hydrated=false,localWorkspace=false,lastAuthRefresh=0;
 
   function parse(raw){try{return JSON.parse(raw||"null")}catch(_){return null}}
   function localLedger(){return parse(localStorage.getItem(LEDGER_KEY))}
@@ -276,8 +276,32 @@
     if(wrapped||typeof Store==="undefined")return;wrapped=true;const old=Store.persist.bind(Store);
     Store.persist=function(){const ok=old();if(ok&&user&&hydrated&&!localWorkspace&&phase!=="CONFLICT"&&queueLedger(Store.load()))scheduleSave();return ok};
   }
-  function handleOffline(error){
+  function isAuthExpired(error){
+    const detail=String(error&&error.message||error||"");
+    return /jwt expired|expired jwt|token has expired|access token expired/i.test(detail);
+  }
+  function requireSignIn(){
+    user=null;hydrated=false;setPhase("SIGNED_OUT");
+    badgeMsg("SESSION EXPIRED · SIGN IN","warn");
+    closeGate();wireGate();
+    message("Your session expired. Sign in again to resume cloud sync. The browser ledger and queued edits have been kept.",true);
+    const retry=document.getElementById("pn-cloud-retry");if(retry)retry.hidden=true;
+  }
+  function recoverExpiredSession(){
+    if(!client||!client.auth||typeof client.auth.refreshSession!=="function"||Date.now()-lastAuthRefresh<60000){requireSignIn();return}
+    lastAuthRefresh=Date.now();
+    badgeMsg("SESSION EXPIRED · REFRESHING","warn");
+    Promise.resolve().then(()=>client.auth.refreshSession()).then(result=>{
+      if(result.error||!result.data||!result.data.session)throw result.error||new Error("Session refresh failed");
+      user=result.data.user||result.data.session.user||user;
+      return reconcileOnBoot();
+    }).catch(error=>{
+      if(isAuthExpired(error)||/refresh token|session refresh/i.test(String(error&&error.message||error)))requireSignIn();
+      else handleOffline(error);
+    });
+  }  function handleOffline(error){
     const detail=String(error&&error.message||error||"Unknown synchronization error").slice(0,300);
+    if(isAuthExpired(error)){recoverExpiredSession();return}
     const isOffline=navigator.onLine===false||/failed to fetch|network|offline/i.test(detail);
     setPhase(isOffline?"OFFLINE":"ERROR");
     badgeMsg(isOffline?"OFFLINE · CHANGES QUEUED":"SYNC ERROR · RETRY","bad");
@@ -308,12 +332,12 @@
   function wireAuthenticated(){closeGate();syncBadge();wrapPersist();badgeMsg("CLOUD Â· CONNECTING","warn")}
   async function signIn(){
     const email=document.getElementById("pn-cloud-email").value.trim(),password=document.getElementById("pn-cloud-pass").value;message("Signing in...");
-    const result=await client.auth.signInWithPassword({email,password});if(result.error)throw result.error;user=result.data.user;wireAuthenticated();await reconcileOnBoot();
+    const result=await client.auth.signInWithPassword({email,password});if(result.error)throw result.error;user=result.data.user;lastAuthRefresh=0;wireAuthenticated();await reconcileOnBoot();
   }
   async function signUp(){
     const email=document.getElementById("pn-cloud-email").value.trim(),password=document.getElementById("pn-cloud-pass").value;message("Creating account...");
     const result=await client.auth.signUp({email,password,options:{emailRedirectTo:location.origin}});if(result.error)throw result.error;
-    if(result.data.session){user=result.data.user;wireAuthenticated();await reconcileOnBoot()}else message("Account created. Confirm the email, then return here and sign in.");
+    if(result.data.session){user=result.data.user;lastAuthRefresh=0;wireAuthenticated();await reconcileOnBoot()}else message("Account created. Confirm the email, then return here and sign in.");
   }
   function wireGate(){
     shell();const signin=document.getElementById("pn-cloud-signin"),signup=document.getElementById("pn-cloud-signup");
@@ -363,7 +387,7 @@
       else if(session&&session.user&&!user){user=session.user;wireAuthenticated();reconcileOnBoot().catch(handleOffline)}
     });
   }
-  window.__PN_CLOUD_SYNC_TEST__={authorityDecision,strictLocalDescendant,fingerprint,meaningful,recoveryCoreFingerprint,isAuditedRecovery};
+  window.__PN_CLOUD_SYNC_TEST__={authorityDecision,strictLocalDescendant,fingerprint,meaningful,recoveryCoreFingerprint,isAuditedRecovery,isAuthExpired};
   const style=document.createElement("style");style.textContent='#pn-cloud-gate{position:fixed;inset:0;z-index:9999;background:rgba(5,3,9,.92);display:grid;place-items:center;padding:20px}.pn-cloud-card{width:min(470px,100%);background:#15111c;border:1px solid #7e22ce;box-shadow:0 0 40px rgba(168,85,247,.25);padding:24px;font-family:IBM Plex Mono,monospace}.pn-cloud-kicker{font-size:10px;letter-spacing:.16em;color:#a855f7}.pn-cloud-card h2{margin:6px 0 8px;font:700 24px Oswald,sans-serif}.pn-cloud-card p{color:#c6bbd3;min-height:34px}.pn-cloud-card input{margin:5px 0}.pn-cloud-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.pn-cloud-card button{background:#261e32;color:#fff;border:1px solid #4a3760;padding:9px;cursor:pointer;font:600 11px Oswald,sans-serif;letter-spacing:.05em}.pn-cloud-card button:hover{border-color:#a855f7}#pn-cloud-badge{position:fixed;right:14px;bottom:14px;z-index:9998;background:#15111c;border:1px solid #4a3760;padding:8px 10px;font:600 10px IBM Plex Mono,monospace;display:flex;gap:8px;align-items:center;color:#c6bbd3}#pn-cloud-badge button{background:#261e32;color:#fff;border:1px solid #4a3760;padding:4px 8px;cursor:pointer;font:600 10px Oswald,sans-serif}#pn-cloud-badge button:hover{border-color:#a855f7}';document.head.appendChild(style);
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>boot().catch(handleOffline));else boot().catch(handleOffline);
 })();

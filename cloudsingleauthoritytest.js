@@ -8,7 +8,7 @@ const base={projects:[{id:"p1",name:"existing"}],inventory:[{id:"item1",status:"
 let checks=0;const check=(condition,text)=>{assert.ok(condition,text);checks++};
 const sleep=t=>new Promise(r=>setTimeout(r,t));
 function fakeBrowser(db,initial={},options={}){
- const data={...initial},dom=new Map();let ready=null;
+ const data={...initial},dom=new Map();let ready=null,expired=!!options.expireOnce,refreshes=0;
  function element(id){
   return {id,style:{},hidden:false,textContent:"",children:{},set innerHTML(html){this.html=html;
     for(const m of html.matchAll(/id="([^"]+)"/g)){if(!dom.has(m[1]))dom.set(m[1],element(m[1]));this.children[m[1]]=dom.get(m[1]);}
@@ -26,6 +26,7 @@ function fakeBrowser(db,initial={},options={}){
     update(value){this.method="update";this.value=value;return this;},
     maybeSingle:async function(){
       if(table!=="profitnode_ledger")return {data:null,error:{message:"unknown table"}};
+      if(expired){expired=false;return {data:null,error:{message:"JWT expired"}};}
       if(this.method==="update"){
         if(this.filter.revision!==db.row.revision)return {data:null,error:null};
         db.row={...db.row,...clone(this.value)};return {data:clone(db.row),error:null};
@@ -43,7 +44,7 @@ function fakeBrowser(db,initial={},options={}){
   };return q;
  }
  const user={id:"test-account"};
- const client={auth:{getUser:async()=>({data:{user}}),onAuthStateChange(){}},from:builder};
+ const client={auth:{getUser:async()=>({data:{user}}),refreshSession:async()=>{refreshes++;return options.failRefresh?{data:null,error:{message:"refresh token invalid"}}:{data:{session:{user},user},error:null}},onAuthStateChange(){}},from:builder};
  const win={supabase:{createClient(){return client}},URL:{createObjectURL(){return "blob:test"},revokeObjectURL(){}}};
  const store={persist(){return true},load(){return JSON.parse(data[LEDGER]||"null")},_data:null};
  const sandbox={window:win,document,Store:store,localStorage:{
@@ -55,7 +56,7 @@ function fakeBrowser(db,initial={},options={}){
  Blob:function(){}};
  vm.runInNewContext(source,sandbox,{filename:"cloud_sync_extension.js"});
  async function boot(){ready();await sleep(30);}
- return {boot,data,dom,db,sandbox,api:win.__PN_CLOUD_SYNC_TEST__};
+ return {boot,data,dom,db,sandbox,api:win.__PN_CLOUD_SYNC_TEST__,auth:{get refreshes(){return refreshes}}};
 }
 (async()=>{
  let db={row:{id:"primary",revision:2488,ledger:clone(base)},recovery:[]};
@@ -100,5 +101,10 @@ function fakeBrowser(db,initial={},options={}){
  await f.boot();
  check(db5.row.revision===2489&&db5.row.ledger.rigs.length===1,"safe strictly additive rig is promoted to central database");
  check(db5.recovery.length===0,"safe additive promotion needs no conflicting recovery entry");
- console.log("CLOUD SINGLE AUTHORITY E2E: "+checks+" assertions passed");
+ let db6={row:{id:"primary",revision:2488,ledger:clone(base)},recovery:[]};
+ let g=fakeBrowser(db6,{},{expireOnce:true});await g.boot();await sleep(70);
+ check(g.auth.refreshes===1&&!g.dom.has("pn-cloud-gate")&&g.dom.get("pn-cloud-badge-text").textContent.includes("SYNCED"),"expired JWT refreshes once and reconciles without losing cloud access");
+ let db7={row:{id:"primary",revision:2488,ledger:clone(base)},recovery:[]};
+ let h=fakeBrowser(db7,{[LEDGER]:JSON.stringify(base)},{expireOnce:true,failRefresh:true});await h.boot();await sleep(70);
+ check(h.auth.refreshes===1&&h.dom.has("pn-cloud-gate")&&h.dom.get("pn-cloud-msg").textContent.includes("Sign in again")&&JSON.parse(h.data[LEDGER]).projects[0].id==="p1","failed refresh prompts sign-in and preserves browser ledger"); console.log("CLOUD SINGLE AUTHORITY E2E: "+checks+" assertions passed");
 })().catch(error=>{console.error(error);process.exitCode=1});

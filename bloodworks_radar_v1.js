@@ -201,6 +201,9 @@
     [data-bw-radar] .rd-badge.is-drop{border-color:rgba(62,207,126,.55);color:var(--rd-ok)}
     [data-bw-radar] .rd-badge.is-rise{border-color:rgba(242,201,76,.5);color:var(--rd-amber)}
     [data-bw-radar] .rd-badge.is-old{color:var(--rd-mute)}
+    [data-bw-radar] .rd-badge.is-scanned{border-color:rgba(87,166,238,.5);color:#88bff0}
+    [data-bw-radar] .rd-badge.is-clean{border-color:rgba(62,207,126,.55);color:var(--rd-ok)}
+    [data-bw-radar] .rd-badge.is-caution{border-color:rgba(242,201,76,.5);color:var(--rd-amber)}
     [data-bw-radar] span.rd-name[data-rd-expand]{cursor:pointer}
     [data-bw-radar] .rd-detail td{padding:0 12px 14px!important;background:rgba(255,255,255,.02)}
     [data-bw-radar] .rd-why{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:8px 28px;padding:12px 14px;border:1px solid var(--rd-line);border-radius:8px;background:var(--rd-card);font:400 12.5px/1.55 ${SANS};color:var(--rd-dim)}
@@ -343,6 +346,9 @@
     else if (t.isNew) b.push('<span class="rd-badge" title="First time RADAR has met this ad. It was already there before your last sweep, so it was not necessarily published recently">First seen</span>');
     if (t.refreshed) b.push('<span class="rd-badge is-old" title="Old ad number. It was probably refreshed, not newly published.">Old ad, refreshed</span>');
     if (t.drop) b.push('<span class="rd-badge is-drop" title="Was ' + esc2(money(t.drop.fromRsd)) + ' when RADAR last saw it">↓ ' + t.drop.pct + '% price drop</span>');
+    if (t.inspected) b.push('<span class="rd-badge is-scanned" title="The full listing text was scanned and matched to this ad; hardware has not been physically inspected">Full ad scanned</span>');
+    if (t.clean) b.push('<span class="rd-badge is-clean" title="The scanned listing mentions checkable working evidence; verify it with the seller">Working evidence</span>');
+    else if (t.inspected) b.push('<span class="rd-badge is-caution" title="The full scan did not establish checkable working evidence">Condition unverified</span>');
     if (t.rise) b.push('<span class="rd-badge is-rise" title="Was ' + esc2(money(t.rise.fromRsd)) + '">↑ ' + t.rise.pct + '%</span>');
     return b.length ? '<div class="rd-badges">' + b.join("") + "</div>" : "";
   }
@@ -369,17 +375,19 @@
     const parts = (r.valueParts || []).map(p => "<tr><td>" + esc2(p.name) + '<span class="rd-src">' + esc2(basisText(p.basis)) + (p.ref ? " · " + esc2(refLine(p.ref)) : "") + "</span></td><td>" + money(p.rsd) + "</td></tr>").join("") + adj;
     const pct = r.ratio == null ? null : Math.round(r.ratio * 100);
     const prof = E.profitOf(r, cfg), cash = E.cashNeeded(r, cfg);
+    const floors = E.PROFIT_FLOORS_EUR;
+    const floorNote = floors && prof != null ? p2("Grade profit floors.", "GOD needs €" + floors.GOD + ", S needs €" + floors.S + ", A needs €" + floors.A + " projected profit. The grade uses the resale and deal-cost settings above; a thin margin caps it even if the asking-to-value ratio looks attractive.") : "";
     const flagLines = (r.flags || []).filter(f => FLAG_WHY[f] && f !== "NEGOTIABLE" && f !== "INCOMPLETE_BUILD").map(f => "<p><b>" + esc2(FLAG_LABEL[f] || f) + ".</b> " + esc2(FLAG_WHY[f]) + (f === "LOW_LIQUIDITY" && r.liquidity ? " (" + esc2(r.liquidity) + ")" : "") + "</p>").join("");
     const seen = r.id && H.seen[r.id] ? H.seen[r.id] : null;
     const hist = r.id && H.watch[r.id] && H.watch[r.id].history && H.watch[r.id].history.length ? "<p><b>Price history.</b> " + H.watch[r.id].history.map(h => money(h[1]) + " (" + ago(h[0]) + ")").join(" → ") + "</p>" : "";
-    const lvl = r.level != null ? p2("Hardware level.", r.level + "/100" + (r.tier ? ", " + esc2(r.tier) + " tier" : "") + ". Level and tier describe the hardware, not the deal. The grade comes only from asking price against value, condition and risk, so strong hardware can still be a poor buy.") : "";
+    const lvl = r.level != null ? p2("Hardware level.", r.level + "/100" + (r.tier ? ", " + esc2(r.tier) + " tier" : "") + ". Level and tier describe the hardware, not the deal. The grade uses asking price, estimated resale profit, condition and risk, so strong hardware can still be a poor buy.") : "";
     const claims = (r.claims || []).length ? p2("Seller claims.", esc2(r.claims.join(", ")) + ". A claim is the seller's word, not verification.") : "";
     const evid = (r.evidence || []).length ? p2("Evidence mentioned.", esc2(r.evidence.join(", ")) + ". Ask to see it.") : (r.condition !== "DEFECT" && (r.category === "GPU" || r.category === "CPU") ? p2("Evidence.", "None mentioned (no stress test, temperatures, warranty or receipt).") : "");
     const board = (r.components || []).filter(c => c.cat === "MOBO").map(c => c.modelKnown ? p2("Board.", esc2(c.name) + " is in the catalog" + (c.form ? " (" + esc2(c.form) + ")" : "") + (c.vrm != null ? ", power-delivery rating " + c.vrm : "") + ". DIMM count and whether M.2 is NVMe are not assumed: check the ad.") : "").join("");
     const o = r.offer;
     const offer = o && r.grade !== "UNRATED" ? p2("Offer ideas (suggestions only).", "At asking " + esc2(money(r.priceRsd)) + " the grade is " + esc2(GRADE_LABEL[r.grade]) + ". " + (o.alreadyAttractive ? "Asking is already at the attractive level." : "An attractive price is about " + esc2(money(o.attractiveRsd)) + " (grade " + esc2(GRADE_LABEL[o.gradeAtAttractive]) + "); the most that still makes sense is about " + esc2(money(o.maxRsd)) + " (grade " + esc2(GRADE_LABEL[o.gradeAtMax]) + ").") + " Nothing here assumes an offer was accepted.") : "";
     const where = r.city ? p2("Location.", esc2(r.city) + (r.localCity ? ": you can inspect and test in person, which keeps the cost down." : ": not Novi Sad. Allow about " + esc2(money(r.postageRsd || 0)) + " to ship or travel and ask about testing. Distance never lowers the grade.")) : (r.postageRsd ? p2("Shipping.", "Allow about " + esc2(money(r.postageRsd)) + " for postage.") : "");
-    const left = '<div><h4>How the grade was reached</h4>' + lvl +
+    const left = '<div><h4>How the grade was reached</h4>' + lvl + floorNote +
       (pct == null ? "<p>" + esc2(r.verdict) + "</p>" :
         "<p>Asking " + esc2(money(r.priceRsd)) + " is " + pct + "% of the estimated value " + esc2(money(r.marketRsd)) + ". Grades by that share: GOD up to 60%, S up to 75%, A up to 90%, B up to 112%, above that JUNK. Small savings are capped (under €10 → B, under €25 → A, under €50 → S) and a POOR-tier part cannot beat B unless the saving is large.</p>") +
       claims + evid + flagLines + (r.altGrade && r.altGrade !== r.grade ? "<p><b>If it is the " + esc2(r.altName) + ":</b> grade " + esc2(GRADE_LABEL[r.altGrade]) + ".</p>" : "") + offer + "</div>";
@@ -640,7 +648,7 @@
   function setStatus(msg, tone){ UI.status = msg; UI.statusTone = tone || ""; paintStatus(); }
 
   function analyzeNow(){
-    UI.out = E.analyze(UI.ads, {deepGate: true, userPrices: UI.prices, gpuRules: UI.gpuRules, memory: E.memoryView(H)});
+    UI.out = E.analyze(UI.ads, {deepGate: true, userPrices: UI.prices, gpuRules: UI.gpuRules, memory: E.memoryView(H), profitSettings: SET()});
     UI.out.results.forEach(r => { r.track = (r.id && UI.tracks[r.id]) || null; });
   }
   function persist(){
@@ -926,8 +934,8 @@
     if (t.matches("[data-rd-input]")) { UI.input = t.value; if (!ev.inputType || ev.inputType !== "insertFromPaste") { if (!t.value) UI.html = ""; } return; }
     if (t.matches("[data-rd-q]")) { UI.q = t.value; paintResults({keepControls: true, keepCal: true, keepPanels: true}); return; }
     if (t.matches("[data-rd-maxeur]")) { const v = t.value.trim(); SET().maxEur = v === "" || !isFinite(Number(v)) ? null : Number(v); touchSettings(); paintResults({keepControls: true, keepCal: true, keepPanels: true}); return; }
-    if (t.matches("[data-rd-resale]")) { const v = Number(t.value); if (isFinite(v) && v > 0 && v <= 150) { SET().resalePct = v; touchSettings(); paintResults({keepControls: true, keepCal: true, keepPanels: true}); } return; }
-    if (t.matches("[data-rd-cost]")) { const v = Number(t.value); if (isFinite(v) && v >= 0) { SET().costRsd = v; touchSettings(); paintResults({keepControls: true, keepCal: true, keepPanels: true}); } return; }
+    if (t.matches("[data-rd-resale]")) { const v = Number(t.value); if (isFinite(v) && v > 0 && v <= 150) { SET().resalePct = v; touchSettings(); if (UI.out) analyzeNow(); paintResults({keepControls: true, keepCal: true, keepPanels: true}); } return; }
+    if (t.matches("[data-rd-cost]")) { const v = Number(t.value); if (isFinite(v) && v >= 0) { SET().costRsd = v; touchSettings(); if (UI.out) analyzeNow(); paintResults({keepControls: true, keepCal: true, keepPanels: true}); } return; }
   });
   document.addEventListener("change", ev => {
     const t = ev.target;

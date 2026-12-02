@@ -98,11 +98,11 @@ const bundle = find(rh, "900000103");
 t("a CPU + board offer is a bundle valued as both parts", bundle.category === "BUNDLE" && /Ryzen 5 5600/.test(bundle.hardwareName) && /B450/.test(bundle.hardwareName) && bundle.valueParts.length === 2);
 t("the bundle is graded on the summed value (S or better at 12.000 din)", ["GOD", "S"].indexOf(bundle.grade) >= 0);
 t("a bundle is not confused with a GPU because the category link says graphics cards", !/RX 5600/.test(bundle.hardwareName));
-t("the 13.000 din premium RX 5700 XT is an S under PRICE FORGE", find(rh, "900000102").grade === "S");
+t("the 13.000 din RX 5700 XT is capped at B by the €15 profit floor", (()=>{const x=find(rh,"900000102");return x.grade==="B"&&E.profitOf(x,{})<15*117.5})());
 
 /* ---- grading ---- */
 const g1 = find(rh, "900000101"), g2 = find(rh, "900000102");
-t("a cheaper identical card grades better", E.GRADE_RANK[g2.grade] < E.GRADE_RANK[g1.grade]);
+t("a cheaper identical card has better economics even at the same capped grade", g2.saving>g1.saving&&g2.score>g1.score&&E.GRADE_RANK[g2.grade]<=E.GRADE_RANK[g1.grade]);
 t("ratio is asking over estimated value", Math.abs(g2.ratio - g2.priceRsd / g2.marketRsd) < 1e-9);
 t("saving is value minus asking", g2.saving === g2.marketRsd - g2.priceRsd);
 t("overpriced hardware is JUNK", one("RTX 4070 12GB Gigabyte", "80.000 din").grade === "JUNK");
@@ -142,7 +142,8 @@ t("unknowns rank above junk so they get seen", (() => { const u = rh.results.fin
   t("a pinned value is labelled as such", /USER/.test(pinned.valueBasis));
 })();
 
-/* ---- URLs ---- */
+t("approved RADAR profit floors cap GOD/S/A at €40/€25/€15", (()=>{const f=E.PROFIT_FLOORS_EUR,c=E.profitCappedGrade,r=117.5;return f.GOD===40&&f.S===25&&f.A===15&&c("GOD",40*r)==="GOD"&&c("GOD",39*r)==="S"&&c("S",24*r)==="A"&&c("A",14*r)==="B"})());
+t("profit floor responds to resale and deal-cost settings", (()=>{const source={html:FX.htmlPage()},low=E.sweep(source,Object.assign({},O,{profitSettings:{resalePct:90,costRsd:500}})),high=E.sweep(source,Object.assign({},O,{profitSettings:{resalePct:100,costRsd:0}}));const a=find(low,"900000102"),b=find(high,"900000102");return a.grade==="B"&&E.GRADE_RANK[b.grade]<E.GRADE_RANK[a.grade]})());/* ---- URLs ---- */
 const urlOnly = E.sweep({text: "https://www.kupujemprodajem.com/kompjuteri-desktop/graficke-kartice/asrock-rx5700xt-phantom-gaming-8gb-rx-5700-xt-rx-5700xt/oglas/178295990\nhttps://www.kupujemprodajem.com/pretraga?keywords=rx+5700+xt&so=1"}, O);
 t("an ad link is identified from its address and its id kept", urlOnly.mode === "URLS" && urlOnly.results.length === 1 && urlOnly.results[0].id === "178295990" && urlOnly.results[0].hardwareName === "RX 5700 XT 8GB");
 t("an ad link without a price is UNRATED and says how to price it", urlOnly.results[0].grade === "UNRATED" && /paste/i.test(urlOnly.results[0].verdict));
@@ -417,7 +418,7 @@ t("PRICE FORGE dedicated mining editions never create profit", ["Sapphire GPRO X
   t("deep: the verified scan reads the fault deep in the description: FINAL JUNK, no offer", (() => { const x = deepRun([hid], {"199000001": hidScan}).results[0]; return x.gradeStatus === "FINAL" && x.deepStatus === "VERIFIED" && x.conditionClass === "MALFUNCTION" && x.grade === "JUNK" && !x.offer && x.deepScannedAt === hidScan.scannedAt; })());
   t("deep: a verified scan with official 'Oštećeno' and a clean text is FINAL JUNK", (() => { const x = deepRun([hid], {"199000001": scan(199000001, "Zotac GTX 1080 Ti 11GB AMP", "90 €", "Lepo ocuvana", "Oštećeno")}).results[0]; return x.gradeStatus === "FINAL" && x.grade === "JUNK" && hasF(x, "KP_DEFECT"); })());
   t("deep: false GOD #2 under deepGate - a verified comparison description stays one card", (() => { const a = listAd(199000002, "Sapphire RX 6600 8GB Pulse", "150 €"); const x = deepRun([a], {"199000002": scan(199000002, "Sapphire RX 6600 8GB Pulse", "150 €", "Jaca od GTX 1660 Super i RTX 2060. Ispravna.")}).results[0]; return x.gradeStatus === "FINAL" && x.components.length === 1 && x.category === "GPU" && !top(x.grade); })());
-  t("deep: a clean verified bargain can still be FINAL GOD", (() => { const a = listAd(199000003, "MSI GTX 1080 Ti 11GB Gaming X", "90 €"); const x = deepRun([a], {"199000003": scan(199000003, "MSI GTX 1080 Ti 11GB Gaming X", "90 €", "Ispravna, testirana u igrama. Furmark prosla.")}).results[0]; return x.gradeStatus === "FINAL" && x.grade === "GOD" && x.conditionClass === "WORKING_EVIDENCED" && x.offer; })());
+  t("deep: seen ads store current scan and working-evidence state", (()=>{const ad=listAd(199000003,"MSI GTX 1080 Ti 11GB Gaming X","90 €"),sc={"199000003":scan(199000003,"MSI GTX 1080 Ti 11GB Gaming X","90 €","Ispravna, testirana u igrama. Furmark prosla.")};const good=deepRun([ad],sc).results,first=E.trackSweep(null,good,"2026-12-01T08:00:00Z"),old=deepRun([ad],{}).results,second=E.trackSweep(first.state,old,"2026-12-02T08:00:00Z");return good[0].track.inspected&&good[0].track.clean&&first.state.seen[ad.id].clean&&!old[0].track.inspected&&!second.state.seen[ad.id].clean})());  t("deep: a clean verified bargain can still be FINAL GOD", (() => { const a = listAd(199000003, "MSI GTX 1080 Ti 11GB Gaming X", "90 €"); const x = deepRun([a], {"199000003": scan(199000003, "MSI GTX 1080 Ti 11GB Gaming X", "90 €", "Ispravna, testirana u igrama. Furmark prosla.")}).results[0]; return x.gradeStatus === "FINAL" && x.grade === "GOD" && x.conditionClass === "WORKING_EVIDENCED" && x.offer; })());
   t("deep: a truncated listing title binds to the full detail title", deepRun([listAd(199000004, "Zotac GTX 1080 Ti 11GB AMP...", "150 €")], {"199000004": scan(199000004, "Zotac GTX 1080 Ti 11GB AMP Extreme", "150 €", "Ispravna")}).results[0].gradeStatus === "FINAL");
   t("deep: an address-only ad takes its price from the verified scan", (() => { const id = "178295990", r = E.sweep({text: "https://www.kupujemprodajem.com/kompjuteri-desktop/graficke-kartice/asrock-rx5700xt-phantom-gaming-8gb-rx-5700-xt-rx-5700xt/oglas/" + id}, DG({deepScans: {[id]: scan(id, "ASRock RX5700XT Phantom Gaming 8GB RX 5700 XT RX 5700XT", "120 €", "Ispravna")}})); const x = r.results[0]; return x.gradeStatus === "FINAL" && x.priceRsd === Math.round(120 * 117.5) && x.grade !== "UNRATED"; })());
 
