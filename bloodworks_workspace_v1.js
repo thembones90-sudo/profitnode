@@ -93,6 +93,11 @@
     ${S} .rig-slot-label .pn-bw-dot{position:static!important;transform:none!important;width:7px!important;height:7px!important;margin-left:2px;border-radius:50%!important;flex:0 0 auto}
     ${S} .rig-slot-control>select{height:36px!important;border-radius:var(--ws-rf)!important;color:var(--ws-dim)!important;font:400 13px ${SANS}!important;letter-spacing:0!important;word-spacing:normal!important;text-transform:none!important}
     ${S} .rig-slot-detail input[type=text],${S} .rig-slot-detail>select,${S} .rig-slot-detail .rig-catalog-fields select{height:36px;font:400 14px ${SANS}!important}
+    ${S} .rig-component-rating{display:flex;align-items:center;gap:7px;min-height:21px;margin-top:5px;font:600 10px/1.2 var(--mono);letter-spacing:.035em}
+    ${S} .rig-component-score{color:var(--ws-dim)}
+    ${S} .rig-component-score b{color:#e9e2ed;font-size:11px}
+    ${S} .rig-component-tier{padding:2px 6px;border:1px solid var(--tier-color,#51495b);border-radius:4px;background:var(--tier-wash,transparent);color:var(--tier-color,#b7aebf);font-weight:800;letter-spacing:.08em}
+    ${S} .rig-component-unrated{color:var(--ws-mute);font-weight:500}
     ${S} .rig-slot-price input{height:36px!important;font:500 14px var(--mono)!important}
     ${S} .rig-slot-price.is-secondary input{color:var(--ws-mute)!important}
     ${S} .rig-slot-price{display:flex;align-items:center;justify-content:flex-end;min-height:36px;color:var(--ws-mute)}

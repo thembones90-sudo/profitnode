@@ -8544,6 +8544,14 @@ function renderRigSlotRow(e, t) {
         : "");
   }
   const i = rigSlotResolved(a, t.currency, e),
+    performance = i && i.pn && Number(i.pn.performance),
+    rating = i
+      ? '<div class="rig-component-rating" data-rig-component-rating="' + e + '">' +
+        (Number.isFinite(performance) && i.pn && i.pn.tier && i.pn.tier !== "UNRATED"
+          ? '<span class="rig-component-score">Performance <b>' + Math.round(performance) + '/100</b></span><span class="rig-component-tier ' + pnTierClass(i.pn.tier) + '">' + escHtml(i.pn.tier) + '</span>'
+          : '<span class="rig-component-unrated">Performance unrated</span>') +
+        '</div>'
+      : "",
     priceInput = (field, label) =>
       a
         ? '<input class="rig-price-input" type="number" step="0.01" min="0" aria-label="' +
@@ -8574,6 +8582,7 @@ function renderRigSlotRow(e, t) {
     l +
     '<div class="rig-slot-detail">' +
     o +
+    rating +
     '</div></div><div class="rig-slot-price" data-label="PAID PRICE">' +
     priceInput("cost", "Paid price") +
     '</div><div class="rig-slot-price is-secondary" data-label="ORIGINAL PRICE">' +

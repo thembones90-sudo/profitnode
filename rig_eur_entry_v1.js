@@ -104,8 +104,12 @@
     document.querySelectorAll("input.rig-price-input[readonly]").forEach(inp => {
       if (inp.__pnRigEur || inp.classList.contains("pn-bw-unset-original") || inp.hasAttribute("data-rig-postage-amount")) return;
       inp.__pnRigEur = true;
-      const rsd = Number(inp.value);
-      if (inp.value !== "" && Number.isFinite(rsd)){ inp.type = "text"; inp.value = rsd > 0 ? eurText(rsd) : "0"; }
+      const displayed = Number(inp.value);
+      // Inventory prices are rendered in the rig's currency; EUR rigs are already converted by the core.
+      if (inp.value !== "" && Number.isFinite(displayed)){
+        inp.type = "text";
+        inp.value = displayed > 0 ? (draft().currency === "EUR" ? (Math.round(displayed * 100) / 100).toFixed(2) : eurText(displayed)) : "0";
+      }
     });
     document.querySelectorAll(BOX_SEL).forEach(inp => {
       if (inp.__pnCv || inp.readOnly) return;

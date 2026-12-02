@@ -1,7 +1,7 @@
 "use strict";
 window.__PN_SCRIPTS = [
   "fx_rate_v1.js?v=fx-rate-v1-20261201",
-  "app_core.js?v=formatted-core-v1-20261202",
+  "app_core.js?v=rig-component-rating-v1-20261202",
   "cpu_revaluation_extension.js?v=cpu-passmark-v5-hardening-20261004",
   "gpu_revaluation_extension.js?v=gpu-master-v4-hardening-20261005",
   "motherboard_revaluation_extension.js?v=v3-stack-20260912b",
@@ -66,12 +66,12 @@ window.__PN_SCRIPTS = [
   "bloodworks_original_price_mute_v1.js?v=bloodworks-original-price-mute-v1-20261105",
   "bloodworks_header_polish_v1.js?v=bloodworks-header-polish-v4-20261105",
   "bloodworks_sold_archive_v1.js?v=bloodworks-sold-archive-v1-20261108",
-  "bloodworks_workspace_v1.js?v=bloodworks-workspace-v1-20261129d",
+  "bloodworks_workspace_v1.js?v=rig-component-rating-v1-20261202",
   "bloodworks_workspace_lists_v1.js?v=bloodworks-workspace-lists-v2-20261129",
   "rig_budget_allocation_v1.js?v=budget-allocation-edit-v5-20261202",
   "postage_costs_v1.js?v=postage-costs-v1-20261129",
   "rig_postage_v1.js?v=notice-autodismiss-v1-20261129",
-  "rig_eur_entry_v1.js?v=rig-eur-entry-v2-20261202",
+  "rig_eur_entry_v1.js?v=rig-vault-currency-v1-20261202",
   "rig_sale_label_repair_v1.js?v=rig-sale-label-repair-v1-20261201",
   "parts_vault_workspace_v1.js?v=parts-vault-workspace-v1-20261128",
   "command_workspace_v1.js?v=command-workspace-v1-20261128",
