@@ -58,13 +58,21 @@
   /* ---------- the boxes ---------- */
   const SLOT_SEL = 'input[data-rig-slot-field$=".cost"], input[data-rig-slot-field$=".originalPrice"]';
   const SALE_SEL = 'input[data-rig-field="expectedSalePrice"], input[data-rig-field="estimatedMarketValue"]';
-  const BOX_SEL = SLOT_SEL + ", " + SALE_SEL;
+  // Vault parts' Paid / Original (rig_vault_price_edit_v1.js): same switch, saved to the Parts Vault record on commit
+  const VAULT_SEL = "input[data-rig-vault-field]";
+  const BOX_SEL = SLOT_SEL + ", " + SALE_SEL + ", " + VAULT_SEL;
+  const isVault = inp => inp.matches(VAULT_SEL);
   const isSale = inp => inp.matches(SALE_SEL);
   const draft = () => (typeof state !== "undefined" && state.rigDraft) || null;
 
   function ref(inp){
     const d = draft();
     if (!d) return null;
+    if (isVault(inp)) {
+      const [k, f] = inp.getAttribute("data-rig-vault-field").split(".");
+      if (!globalThis.PN_RIG_VAULT_EDIT) return null;
+      return {get: () => PN_RIG_VAULT_EDIT.total(k, f), set: () => {}, commit: v => PN_RIG_VAULT_EDIT.save(k, f, v)};
+    }
     if (isSale(inp)) { const f = inp.getAttribute("data-rig-field"); return {get: () => Number(d[f]) || 0, set: v => { d[f] = v; }}; }
     const [k, f] = inp.getAttribute("data-rig-slot-field").split(".");
     const slot = d.slots && d.slots[k];
@@ -121,7 +129,7 @@
       inp.removeAttribute("step"); inp.removeAttribute("min");
       inp.value = rsd > 0 ? eurText(rsd) : (isSale(inp) ? "" : "0");
       const w = document.createElement("span");
-      w.className = "pn-cv " + (isSale(inp) ? "is-sale" : "is-slot");
+      w.className = "pn-cv " + (isSale(inp) ? "is-sale" : "is-slot") + (isVault(inp) ? " is-vault" : "");
       w.setAttribute("data-cv-cur", HOME);
       w.setAttribute("role", "group");
       w.setAttribute("aria-label", "Entry currency");
@@ -180,6 +188,7 @@
     const {inp, entry, r, before} = sealing;
     sealing = null;
     if (!entry.ok || !r) { if (r) r.set(before); if (typeof render === "function") render(); return; }
+    if (r.commit) { r.commit(entry.rsd); if (typeof render === "function") render(); return; }
     const was = r.get();
     r.set(entry.rsd);
     // the editor's own handler already rendered with the EUR equivalent; render again only if that was not exact

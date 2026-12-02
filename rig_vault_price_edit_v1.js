@@ -11,7 +11,8 @@
     - Original is the part's estimated market value.
     - A slot that holds several Vault items (RAM sticks) splits the new total in proportion to their current
       amounts, or evenly when they have none.
-  Entry is EUR like the rest of the editor ("3000 RSD" still works). Storage follows each item's own currency.
+  Entry uses the same per-box EUR | RSD switch as every other price box (RSD converts to EUR automatically).
+  Storage follows each item's own currency.
 */
 (function installRigVaultPriceEditV1(){
   if (typeof document === "undefined" || typeof ROUTES === "undefined" || globalThis.PN_RIG_VAULT_EDIT) return;
@@ -73,15 +74,11 @@
       inp.setAttribute("data-rig-vault-field", key + "." + (original ? "original" : "cost"));
       inp.classList.add("pn-vault-edit");
       inp.classList.remove("pn-bw-unset-original");
-      inp.setAttribute("value", rsd > EPS ? eur(rsd) : "");
+      inp.setAttribute("value", rsd > EPS ? String(Math.round(rsd * 100) / 100) : "0");
       inp.setAttribute("placeholder", original ? "—" : "0");
       const what = original ? "estimated market value" : "purchase price" + (extras > EPS ? " (keeps €" + eur(extras) + " repairs/postage/shipping)" : "");
       inp.setAttribute("title", "Saves to Parts Vault: " + what + (items.length > 1 ? ", split across " + items.length + " items" : "") + ". Type e.g. 3000 RSD for dinars.");
       inp.setAttribute("aria-label", (original ? "Original price" : "Paid") + " for " + key + ", saves to Parts Vault");
-      const note = document.createElement("small");
-      note.className = "pn-vault-note";
-      note.textContent = "Saves to Parts Vault";
-      inp.insertAdjacentElement("afterend", note);
     });
   }
 
@@ -97,6 +94,12 @@
     } catch (_e) { return html; }
   };
 
+  function total(key, field){
+    const slot = state.rigDraft && state.rigDraft.slots && state.rigDraft.slots[key];
+    const items = itemsOf(slot);
+    return field === "original" ? items.reduce((t, it) => t + market(it), 0) : items.reduce((t, it) => t + fullCost(it), 0);
+  }
+
   function commit(inp){
     const [key, field] = String(inp.getAttribute("data-rig-vault-field")).split(".");
     const raw = inp.value.trim();
@@ -110,16 +113,13 @@
     if (save(key, field, rsd)) render();
   }
 
-  document.addEventListener("input", ev => {
-    const inp = ev.target && ev.target.closest ? ev.target.closest("[data-rig-vault-field]") : null;
-    if (inp) ev.stopPropagation();
-  }, true);
+  // typing, the EUR | RSD switch and saving run through the shared entry in rig_eur_entry_v1.js;
+  // this only covers a box that entry has not taken over (no switch attached)
   document.addEventListener("change", ev => {
     const inp = ev.target && ev.target.closest ? ev.target.closest("[data-rig-vault-field]") : null;
-    if (!inp) return;
-    ev.stopPropagation();
+    if (!inp || inp.__pnCv) return;
     commit(inp);
-  }, true);
+  }, false);
   document.addEventListener("keydown", ev => {
     const inp = ev.target && ev.target.closest ? ev.target.closest("[data-rig-vault-field]") : null;
     if (inp && ev.key === "Enter") { ev.preventDefault(); inp.blur(); }
@@ -130,11 +130,10 @@
   style.id = "pn-rig-vault-edit-v1";
   style.textContent = `
     ${S} .rig-slot-price{position:relative}
-    ${S} .pn-vault-note{position:absolute;right:2px;top:calc(100% + 3px);font:500 11px/1.2 'IBM Plex Sans',system-ui,sans-serif;color:#9b92a6;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s}
-    ${S} .rig-slot-price:focus-within .pn-vault-note{opacity:1}
+    ${S} .rig-slot-price:focus-within .pn-cv.is-vault .pn-cv-hint::after{content:"Saves to Parts Vault";display:block;margin-top:2px;color:#9b92a6}
     ${S} input.pn-vault-edit[aria-invalid=true]{border-color:#ff6b6b!important}
   `;
   document.head.appendChild(style);
 
-  globalThis.PN_RIG_VAULT_EDIT = Object.freeze({__v1: true, save, spread});
+  globalThis.PN_RIG_VAULT_EDIT = Object.freeze({__v1: true, save, spread, total});
 })();

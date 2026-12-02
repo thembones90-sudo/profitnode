@@ -38,18 +38,53 @@
   // On: highlighted, the hover text gives the amount and landed cost; a click opens a small editor with ×.
   let editKey = null, editWas = null;
   const ENVELOPE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5 12 13l8.5-6.5"/></svg>';
-  function controlHtml(key, slot){
-    const on = !!(slot.postage && num(slot.postage.amount) >= 0 && slot.postage.enabled !== false);
+  // Where a row's postage lives: a planned part keeps it on the rig slot (canonical RSD); a Vault part keeps it
+  // on its own Parts Vault record (inventory.postage, already inside that part's cost) — still one record each.
+  function vaultItems(slot){
+    const ids = Array.isArray(slot.inventoryItemIds) && slot.inventoryItemIds.length ? slot.inventoryItemIds : [slot.inventoryItemId];
+    return ids.map(id => id && Store.get("inventory", id)).filter(Boolean);
+  }
+  const itemPostageRsd = it => it && it.postage && num(it.postage.amount) > 0 ? convert(num(it.postage.amount), it.postage.currency || it.currency || "RSD", "RSD") : 0;
+  function src(key){
+    const slot = slotOf(key);
+    if (!slot) return null;
+    if (slot.kind !== "INVENTORY") return {
+      vault: false,
+      get: () => slotOn(slot) ? num(slot.postage.amount) : null,
+      price: () => num(slot.cost),
+      set: rsd => { if (rsd == null) delete slot.postage; else slot.postage = {amount: Math.max(0, roundRsd(rsd)), currency: "RSD", status: "ESTIMATED"}; }
+    };
+    const items = vaultItems(slot);
+    if (!items.length) return null;
+    return {
+      vault: true,
+      get: () => items.some(it => it.postage && num(it.postage.amount) > 0) ? items.reduce((t, it) => t + itemPostageRsd(it), 0) : null,
+      price: () => items.reduce((t, it) => t + convert(num(it.purchasePrice), it.currency || "RSD", "RSD"), 0),
+      set: rsd => {
+        if (rsd == null) { items.forEach(it => { if (it.postage) Actions.updateInventory(it.id, {postage: null}); }); return; }
+        // a slot with several items (RAM sticks) carries the change on its first item
+        const first = items[0], others = items.slice(1).reduce((t, it) => t + itemPostageRsd(it), 0), c = first.currency || "RSD";
+        const amount = Math.round(convert(Math.max(0, rsd - others), "RSD", c) * 100) / 100;
+        Actions.updateInventory(first.id, {postage: Object.assign({}, first.postage || {}, {amount, currency: c, status: (first.postage && first.postage.status) || "ESTIMATED"})});
+      }
+    };
+  }
+
+  function controlHtml(key){
+    const p = src(key);
+    if (!p) return "";
+    const cur = p.get(), on = cur != null;
     const k = esc(key);
     if (!on) {
       const tip = "Add postage (" + show(defaultRsd()).replace(/\.00$/, "") + ")";
       return '<div class="pn-rgpg" data-rig-postage="' + k + '"><button type="button" class="pn-rgpg-ico" data-rig-postage-add="' + k + '" aria-pressed="false" title="' + esc(tip) + '" aria-label="' + esc(tip + " for " + key) + '">' + ENVELOPE + '</button></div>';
     }
-    const amount = show(num(slot.postage.amount)).replace(/\.00$/, ""), landed = "Landed " + show(num(slot.cost) + num(slot.postage.amount));
-    const icon = '<button type="button" class="pn-rgpg-ico is-on" data-rig-postage-edit="' + k + '" aria-pressed="true" title="' + esc("Postage " + amount + " · " + landed + " · click to change") + '" aria-label="' + esc("Postage " + amount + " for " + key + ", " + landed + ". Change postage") + '">' + ENVELOPE + '</button>';
+    const amount = show(cur).replace(/\.00$/, ""), landed = "Landed " + show(p.price() + cur);
+    const where = p.vault ? " · saved to Parts Vault" : "";
+    const icon = '<button type="button" class="pn-rgpg-ico is-on" data-rig-postage-edit="' + k + '" aria-pressed="true" title="' + esc("Postage " + amount + " · " + landed + where + " · click to change") + '" aria-label="' + esc("Postage " + amount + " for " + key + ", " + landed + ". Change postage") + '">' + ENVELOPE + '</button>';
     if (editKey !== key) return '<div class="pn-rgpg is-on" data-rig-postage="' + k + '">' + icon + '</div>';
     return '<div class="pn-rgpg is-on is-edit" data-rig-postage="' + k + '">' + icon + '<span class="pn-rgpg-cur">€</span>' +
-      '<input class="rig-price-input pn-rgpg-amt" type="text" inputmode="decimal" title="Postage in EUR (type e.g. 600 RSD for dinars)" data-rig-postage-amount="' + k + '" aria-label="Estimated postage for ' + k + ' in EUR" value="' + esc(toDisplay(num(slot.postage.amount))) + '">' +
+      '<input class="rig-price-input pn-rgpg-amt" type="text" inputmode="decimal" title="Postage in EUR (type e.g. 600 RSD for dinars)" data-rig-postage-amount="' + k + '" aria-label="Estimated postage for ' + k + ' in EUR" value="' + esc(toDisplay(cur)) + '">' +
       '<small data-rig-postage-landed>' + esc(landed) + '</small>' +
       '<button type="button" class="pn-rgpg-x" data-rig-postage-remove="' + k + '" aria-label="Remove postage" title="Remove postage">×</button></div>';
   }
@@ -189,16 +224,16 @@
           cost.setAttribute("value", String(num(slot.cost)));
           const detail = row.querySelector(".rig-slot-detail");
           if (!detail) return;
-          (detail.querySelector(".rig-catalog-meta") || detail).insertAdjacentHTML("beforeend", controlHtml(key, slot));
+          (detail.querySelector(".rig-catalog-meta") || detail).insertAdjacentHTML("beforeend", controlHtml(key));
           touched = true;
         } else if (ro){
           const label = row.querySelector(".rig-slot-label");
           const key = (RIG_SLOTS || []).find(k => RIG_SLOT_LABELS && RIG_SLOT_LABELS[k] === (label && label.textContent.trim()));
           const slot = key && rig.slots[key];
           if (!slot || slot.kind !== "INVENTORY") return;
-          const note = ownedNoteHtml(rigSlotResolved(slot, "RSD", key));
+          const control = controlHtml(key);
           const detail = row.querySelector(".rig-slot-detail");
-          if (note && detail){ (detail.querySelector(".rig-catalog-meta") || detail).insertAdjacentHTML("beforeend", note); touched = true; }
+          if (control && detail){ (detail.querySelector(".rig-catalog-meta") || detail).insertAdjacentHTML("beforeend", control); touched = true; }
         }
       });
       return touched ? tpl.innerHTML : html;
@@ -206,18 +241,20 @@
   };
 
   function slotOf(key){ return state.rigDraft && state.rigDraft.slots ? state.rigDraft.slots[key] : null; }
+  let pending = null;
+  function commitPending(){ if (!pending) return; const p = src(pending.key), v = pending.rsd; pending = null; if (p) p.set(v); }
 
   document.addEventListener("click", ev => {
     const b = ev.target && ev.target.closest ? ev.target.closest("[data-rig-postage-add],[data-rig-postage-edit],[data-rig-postage-remove]") : null;
     if (!b) return;
     ev.preventDefault(); ev.stopPropagation();
     const key = b.getAttribute("data-rig-postage-add") || b.getAttribute("data-rig-postage-edit") || b.getAttribute("data-rig-postage-remove");
-    const slot = slotOf(key);
-    if (!slot) return;
-    if (b.hasAttribute("data-rig-postage-add")) { slot.postage = {amount: defaultRsd(), currency: "RSD", status: "ESTIMATED"}; editKey = null; }
-    else if (b.hasAttribute("data-rig-postage-remove")) { delete slot.postage; editKey = null; }
-    else if (editKey === key) { editKey = null; editWas = null; }
-    else { editKey = key; editWas = slot.postage ? Object.assign({}, slot.postage) : null; }
+    const p = src(key);
+    if (!p) return;
+    if (b.hasAttribute("data-rig-postage-add")) { p.set(defaultRsd()); editKey = null; }
+    else if (b.hasAttribute("data-rig-postage-remove")) { p.set(null); editKey = null; }
+    else if (editKey === key) { commitPending(); editKey = null; editWas = null; }
+    else { commitPending(); editKey = key; editWas = p.get(); }
     render();
     if (editKey) setTimeout(() => { const i = document.querySelector('[data-rig-postage-amount="' + key + '"]'); if (i) { i.focus(); try { i.select(); } catch (_e) {} } }, 0);
   }, true);
@@ -225,16 +262,17 @@
     const inp = ev.target && ev.target.closest ? ev.target.closest("[data-rig-postage-amount]") : null;
     if (!inp || !editKey) return;
     const key = editKey;
-    setTimeout(() => { if (editKey === key && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("[data-rig-postage]"))) { editKey = null; render(); } }, 0);
+    setTimeout(() => { if (editKey === key && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("[data-rig-postage]"))) { commitPending(); editKey = null; render(); } }, 0);
   }, true);
   document.addEventListener("keydown", ev => {
     const inp = ev.target && ev.target.closest ? ev.target.closest("[data-rig-postage-amount]") : null;
     if (!inp) return;
-    if (ev.key === "Enter") { ev.preventDefault(); editKey = null; render(); }
+    if (ev.key === "Enter") { ev.preventDefault(); commitPending(); editKey = null; render(); }
     if (ev.key === "Escape") {
       ev.preventDefault();
-      const slot = slotOf(editKey);
-      if (slot && editWas) slot.postage = editWas;   // Escape puts back what was there before editing
+      pending = null;
+      const p = src(editKey);
+      if (p && editWas != null) p.set(editWas);   // Escape puts back what was there before editing
       editKey = null; editWas = null; render();
     }
   }, true);
@@ -254,20 +292,22 @@
     const inp = ev.target && ev.target.closest ? ev.target.closest("[data-rig-postage-amount]") : null;
     if (!inp) return;
     ev.stopPropagation();
-    const slot = slotOf(inp.getAttribute("data-rig-postage-amount"));
-    if (!slot) return;
+    const key = inp.getAttribute("data-rig-postage-amount"), p = src(key);
+    if (!p) return;
     const raw = inp.value.trim(), rsd = raw === "" ? 0 : readAmount(raw);
     if (rsd == null) { inp.setAttribute("aria-invalid", "true"); return; }
     inp.removeAttribute("aria-invalid");
-    slot.postage = {amount: Math.max(0, roundRsd(rsd)), currency: "RSD", status: "ESTIMATED"};
+    // a planned part updates as you type; a Vault record is written once, when the edit is finished
+    if (p.vault) pending = {key, rsd}; else p.set(rsd);
     const landed = inp.parentElement && inp.parentElement.querySelector("[data-rig-postage-landed]");
-    if (landed) landed.textContent = "Landed " + show(num(slot.cost) + num(slot.postage.amount));
+    if (landed) landed.textContent = "Landed " + show(p.price() + Math.max(0, rsd));
   }, true);
 
   document.addEventListener("change", ev => {
     const inp = ev.target && ev.target.closest ? ev.target.closest("[data-rig-postage-amount]") : null;
     if (!inp) return;
     ev.stopPropagation();
+    commitPending();
     editKey = null;
     render();
   }, true);
