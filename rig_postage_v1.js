@@ -34,19 +34,24 @@
     return roundRsd(convert(d.amount, d.currency, "RSD"));
   }
 
-  // Off: a quiet "+ Postage" link. On: a "+ €5 postage" tag (landed cost on hover); click it to edit, × removes it.
+  // The same envelope icon as the budget allocation panel. Off: outline, a click adds the default postage.
+  // On: highlighted, the hover text gives the amount and landed cost; a click opens a small editor with ×.
   let editKey = null, editWas = null;
+  const ENVELOPE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5 12 13l8.5-6.5"/></svg>';
   function controlHtml(key, slot){
     const on = !!(slot.postage && num(slot.postage.amount) >= 0 && slot.postage.enabled !== false);
     const k = esc(key);
-    if (!on) return '<div class="pn-rgpg" data-rig-postage="' + k + '"><button type="button" class="pn-rgpg-add" data-rig-postage-add="' + k + '">+ Postage</button></div>';
-    const landed = "Landed " + show(num(slot.cost) + num(slot.postage.amount));
-    if (editKey === key) return '<div class="pn-rgpg is-on is-edit" data-rig-postage="' + k + '"><span class="pn-rgpg-cur">€</span>' +
+    if (!on) {
+      const tip = "Add postage (" + show(defaultRsd()).replace(/\.00$/, "") + ")";
+      return '<div class="pn-rgpg" data-rig-postage="' + k + '"><button type="button" class="pn-rgpg-ico" data-rig-postage-add="' + k + '" aria-pressed="false" title="' + esc(tip) + '" aria-label="' + esc(tip + " for " + key) + '">' + ENVELOPE + '</button></div>';
+    }
+    const amount = show(num(slot.postage.amount)).replace(/\.00$/, ""), landed = "Landed " + show(num(slot.cost) + num(slot.postage.amount));
+    const icon = '<button type="button" class="pn-rgpg-ico is-on" data-rig-postage-edit="' + k + '" aria-pressed="true" title="' + esc("Postage " + amount + " · " + landed + " · click to change") + '" aria-label="' + esc("Postage " + amount + " for " + key + ", " + landed + ". Change postage") + '">' + ENVELOPE + '</button>';
+    if (editKey !== key) return '<div class="pn-rgpg is-on" data-rig-postage="' + k + '">' + icon + '</div>';
+    return '<div class="pn-rgpg is-on is-edit" data-rig-postage="' + k + '">' + icon + '<span class="pn-rgpg-cur">€</span>' +
       '<input class="rig-price-input pn-rgpg-amt" type="text" inputmode="decimal" title="Postage in EUR (type e.g. 600 RSD for dinars)" data-rig-postage-amount="' + k + '" aria-label="Estimated postage for ' + k + ' in EUR" value="' + esc(toDisplay(num(slot.postage.amount))) + '">' +
-      '<small data-rig-postage-landed>' + esc(landed) + '</small></div>';
-    return '<div class="pn-rgpg is-on" data-rig-postage="' + k + '"><span class="pn-rgpg-chip">' +
-      '<button type="button" class="pn-rgpg-edit" data-rig-postage-edit="' + k + '" title="' + esc(landed) + ' · click to change" data-rig-postage-landed-title="' + esc(landed) + '">+ ' + esc(show(num(slot.postage.amount)).replace(/\.00$/, "")) + ' postage</button>' +
-      '<button type="button" class="pn-rgpg-x" data-rig-postage-remove="' + k + '" aria-label="Remove postage" title="Remove postage">×</button></span></div>';
+      '<small data-rig-postage-landed>' + esc(landed) + '</small>' +
+      '<button type="button" class="pn-rgpg-x" data-rig-postage-remove="' + k + '" aria-label="Remove postage" title="Remove postage">×</button></div>';
   }
 
   function ownedNoteHtml(r){
@@ -211,6 +216,7 @@
     if (!slot) return;
     if (b.hasAttribute("data-rig-postage-add")) { slot.postage = {amount: defaultRsd(), currency: "RSD", status: "ESTIMATED"}; editKey = null; }
     else if (b.hasAttribute("data-rig-postage-remove")) { delete slot.postage; editKey = null; }
+    else if (editKey === key) { editKey = null; editWas = null; }
     else { editKey = key; editWas = slot.postage ? Object.assign({}, slot.postage) : null; }
     render();
     if (editKey) setTimeout(() => { const i = document.querySelector('[data-rig-postage-amount="' + key + '"]'); if (i) { i.focus(); try { i.select(); } catch (_e) {} } }, 0);
@@ -270,6 +276,11 @@
   style.id = "pn-rig-postage-v1";
   style.textContent = `
     .pn-rgpg{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:8px}
+    .pn-rgpg-ico{appearance:none;flex:none;width:28px;height:24px;margin:0;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.14);border-radius:6px;background:transparent;color:#9b92a6;cursor:pointer}
+    .pn-rgpg-ico:hover,.pn-rgpg-ico:focus-visible{color:#f4f0f8;border-color:rgba(255,255,255,.3)}
+    .pn-rgpg-ico.is-on{color:#ff9fb0;border-color:#ff2349;background:rgba(255,35,73,.14)}
+    .pn-rgpg-ico:focus-visible{outline:2px solid #ff7f95;outline-offset:2px}
+    .pn-rgpg.is-edit .pn-rgpg-x{border:1px solid rgba(255,255,255,.14);border-radius:6px;height:24px;padding:0 8px}
     .pn-rgpg-add{appearance:none;border:0;background:none;padding:0;color:#9b92a6;font:500 12px/1.3 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;white-space:nowrap}
     .pn-rgpg-add:hover,.pn-rgpg-add:focus-visible{color:#f4f0f8}
     .pn-rgpg-chip{display:inline-flex;align-items:center;height:22px;border:1px solid rgba(255,255,255,.14);border-radius:5px;overflow:hidden;white-space:nowrap}

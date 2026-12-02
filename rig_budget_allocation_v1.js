@@ -141,7 +141,8 @@
       const savings = x > 0 ? a - x : 0;
       // Paid vs allocated: once a category has a part, what it costs replaces the allocation in the budget.
       // Under is money back to free funds; over comes out of them. Reserve is never "paid".
-      const isPaid = k !== "RESERVE" && by[k].parts > 0;
+      // a part with no price yet (€0) is not "paid": the category keeps its allocation until a price is entered
+      const isPaid = k !== "RESERVE" && by[k].parts > 0 && commit - shipping > EPS;
       const paid = isPaid ? Math.max(0, commit - shipping) : 0;
       const left = isPaid ? envelope - commit : null;
       const basis = k === "RESERVE" ? a : isPaid ? commit : envelope;
@@ -287,7 +288,7 @@
       + ' aria-label="' + escAttr('Postage for ' + r.label) + '" title="' + escAttr(ps.mode === "owned" ? (ps.on ? "Postage already included in the owned part's cost" : "Owned part, nothing to ship") : ps.on ? "Postage " + show(ps.amount, c) + " is added to " + r.label + " · click to remove" : "Add postage (" + show(PG.defaultRsd(), c) + ") to " + r.label) + '">'
       + '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5 12 13l8.5-6.5"/></svg></button>' : "";
     return '<div class="pa-row" data-alloc-row="' + r.key + '" data-live-attrs="row:' + r.key + '">'
-      + '<div class="pa-name"><i style="background:' + r.color + '"></i><span>' + escHtml(r.label) + '</span></div>'
+      + '<div class="pa-name">' + (globalThis.PN_RIG_ICONS && PN_RIG_ICONS.svg(r.key) ? '<b class="pa-ico" style="color:' + r.color + '">' + PN_RIG_ICONS.svg(r.key, 16) + '</b>' : '<i style="background:' + r.color + '"></i>') + '<span>' + escHtml(r.label) + '</span></div>'
       + '<div class="pa-cell pa-in">' + postBtn + '<label class="pa-lab" for="pa-in-' + r.key + '">Allocated</label><div class="pa-entry"><input id="pa-in-' + r.key + '" type="text" inputmode="decimal" autocomplete="off" data-rig-alloc-input="' + r.key + '" aria-label="' + escAttr(r.label + " allocation in " + entryCurrency) + '" placeholder="0" value="' + escAttr(val) + '"' + (e && e.error ? ' aria-invalid="true" aria-describedby="pa-err-' + r.key + '"' : "") + '><span class="pa-unit" aria-hidden="true">' + entryCurrency + '</span></div>'
         + (e && e.error ? '<p class="pa-err" id="pa-err-' + r.key + '" role="alert">' + escHtml(e.error) + '</p>' : "")
         + (r.postage ? '<small class="pa-postage-add">+ ' + show(r.postage, c) + ' postage</small>' : '')
@@ -302,7 +303,8 @@
     const tone = r.left > EPS ? "is-under" : r.left < -EPS ? "is-overrun" : "is-even";
     const text = r.left > EPS ? "+" + show(r.left, c) : r.left < -EPS ? "−" + show(-r.left, c) : "On budget";
     const tip = r.left > EPS ? show(r.left, c) + " under the allocation, back in free funds" : r.left < -EPS ? show(-r.left, c) + " over the allocation, taken from free funds" : "Paid exactly what was allocated";
-    return '<div class="pa-left ' + tone + '" data-live="left:' + r.key + '" title="' + escAttr(tip) + '">' + text + '</div>';
+    const cover = r.left < -EPS ? '<button type="button" class="pa-cover" data-rig-alloc-cover="' + r.key + '" title="' + escAttr("Raise the " + r.label + " allocation by " + show(-r.left, c) + " so it covers what was paid") + '">Cover</button>' : "";
+    return '<div class="pa-left ' + tone + '" data-live="left:' + r.key + '" title="' + escAttr(tip) + '">' + cover + text + '</div>';
   }
   function money3(v, c){ return v == null ? "—" : (v < 0 ? "−" : "") + show(Math.abs(v), c); }
   function intelHtml(m){
@@ -484,6 +486,19 @@
     refreshLive();
   }, true);
 
+  // Cover: the category's allocation grows by exactly its overspend (free funds already counted it).
+  document.addEventListener("click", ev => {
+    const b = ev.target && ev.target.closest ? ev.target.closest("[data-rig-alloc-cover]") : null;
+    const rig = state.rigDraft;
+    if (!b || !rig) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const key = b.getAttribute("data-rig-alloc-cover"), row = model(rig).rows.find(r => r.key === key);
+    if (!row || !(row.left < -EPS)) return;
+    state.rigAllocEntry = null;
+    writePlan(rig, p => { p.alloc[key] = (Number(p.alloc[key]) || 0) + (-row.left); });
+    rerender();
+  }, true);
+
   document.addEventListener("click", ev => {
     const b = ev.target && ev.target.closest ? ev.target.closest("[data-rig-alloc-panelcur]") : null;
     const rig = state.rigDraft;
@@ -663,6 +678,9 @@
     .pa-total .pa-paid,.pa-total .pa-left{font-weight:600;font-size:14px}
     .pa-left.is-under{color:#3ecf7e}.pa-left.is-overrun{color:#ff6b6b}.pa-left.is-even{color:var(--pa-mute)}
     .pa-dash{color:var(--pa-mute);opacity:.6}
+    .pa-ico{display:inline-flex;align-items:center;flex:none;font-weight:inherit}
+    .pa-cover{appearance:none;margin:0 8px 0 0;padding:2px 7px;border:1px solid rgba(255,255,255,.16);border-radius:5px;background:transparent;color:var(--pa-mute);font:500 11px/1.3 ${SANS};cursor:pointer;vertical-align:1px}
+    .pa-cover:hover,.pa-cover:focus-visible{color:var(--pa-text);border-color:rgba(255,255,255,.32)}
     .pa-total>strong[data-live="total"]{text-align:right}
     .pa-head{padding:9px 16px;border-bottom:1px solid var(--pa-line);font:500 12.5px/1.3 ${SANS};color:var(--pa-mute)}
     .pa-head span:last-child{text-align:right}

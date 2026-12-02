@@ -85,6 +85,7 @@
         ambiguous: new Set((aliasDoc.do_not_auto_alias || []).map(policyKey)),
         excluded: (aliasDoc.excluded_variant_patterns || []).map(pattern => new RegExp(pattern, "i"))
       };
+      globalThis.PN_GPU_ALIAS_POLICY = { isExcluded: isExcludedVariant, isAmbiguous: isAmbiguousIdentity, key: policyKey };
       const masterMap = new Map((master.entries || []).map(x => [modelKey(x.model), x]));
       const aliasIndex = aliasesByCanonical(aliasDoc);
       const seen = new Set();

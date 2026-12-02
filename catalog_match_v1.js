@@ -1,0 +1,95 @@
+"use strict";
+
+/*
+  PROFITNODE — catalog matching for listing-style part names v1
+
+  catalogFind() only recognises a part when the catalog's model appears as an exact phrase, so the way
+  parts are actually named on KupujemProdajem ("ASUS Dual GTX 1660 Super EVO OC 6GB", "MSI RTX 3060
+  Ventus 2X 12G OC", "Western Digital WD Blue WD5000AAKX 500GB SATA HDD") came back unrated.
+
+  When the exact lookup finds nothing, this fallback matches on words instead:
+    - every word of the catalog model must appear in the name (any order, extra words allowed);
+    - a size typed in the name (6GB, 12G, 1TB) must agree with the entry's size;
+    - GPU tier words in the name (Ti, Super, XT, XTX, GRE) must be in the entry too, so a 1660 Super never
+      lands on a plain 1660;
+    - a model number, or a size the name states, must match, so generic words alone never match;
+    - the GPU policy still applies: laptop/pro variants never match, and a name the policy calls ambiguous
+      (e.g. "RTX 3060" with no memory size) stays unmatched;
+    - if two entries fit equally well, nothing is picked.
+  The exact lookup always wins; RAM keeps its own configuration flow.
+*/
+(function installCatalogMatchV1(){
+  if (typeof catalogFind !== "function" || typeof catalogEntriesForSlot !== "function" || globalThis.PN_CATALOG_MATCH) return;
+  const baseFind = catalogFind;
+  const GPU_SUFFIX = new Set(["TI", "SUPER", "XT", "XTX", "GRE"]);
+  const VENDOR = new Set(["NVIDIA", "AMD", "INTEL", "GEFORCE", "RADEON"]);
+  const SIZE = /^\d+(?:GB|TB)$/;
+
+  function words(text){
+    const raw = pnNorm(text).split(" ").filter(Boolean), out = [];
+    for (let i = 0; i < raw.length; i++){
+      let t = raw[i];
+      if (/^\d+$/.test(t) && (raw[i + 1] === "GB" || raw[i + 1] === "TB" || raw[i + 1] === "G")) { t = t + (raw[i + 1] === "G" ? "GB" : raw[i + 1]); i++; }
+      else if (/^\d+G$/.test(t)) t = t + "B";
+      out.push(t);
+    }
+    return out;
+  }
+
+  const modelWords = new WeakMap();
+  function entryWords(entry, slot){
+    let w = modelWords.get(entry);
+    if (!w){
+      w = words(entry.model || entry.series || "").filter(t => slot !== "GPU" || !VENDOR.has(t));
+      modelWords.set(entry, w);
+    }
+    return w;
+  }
+
+  const memo = new Map();
+  let memoSig = "";
+  function fuzzy(slot, label){
+    if (slot === "RAM" || !label) return null;
+    const list = catalogEntriesForSlot(slot) || [];
+    const sig = slot + ":" + list.length;
+    if (memoSig !== HardwareCatalog.status + "|" + (HardwareCatalog.gpus || []).length + "|" + (HardwareCatalog.storage || []).length) { memo.clear(); memoSig = HardwareCatalog.status + "|" + (HardwareCatalog.gpus || []).length + "|" + (HardwareCatalog.storage || []).length; }
+    const key = sig + "|" + label;
+    if (memo.has(key)) return memo.get(key);
+    const result = compute(slot, label, list);
+    memo.set(key, result);
+    return result;
+  }
+
+  function compute(slot, label, list){
+    const policy = globalThis.PN_GPU_ALIAS_POLICY;
+    if (slot === "GPU" && policy && policy.isExcluded(label)) return null;
+    const have = new Set(words(label));
+    const sizes = Array.from(have).filter(t => SIZE.test(t));
+    let best = [], bestScore = 0;
+    list.forEach(entry => {
+      if (!entry || entry.availability_status === "DOCUMENTED_UNRELEASED") return;
+      const w = entryWords(entry, slot);
+      const core = w.filter(t => !SIZE.test(t)), size = w.filter(t => SIZE.test(t));
+      if (!core.length || !core.every(t => have.has(t))) return;
+      if (size.length && sizes.length && !size.every(t => have.has(t))) return;
+      // something distinctive must match: a model number, or a size the name states
+      if (!core.some(t => /\d/.test(t)) && !(size.length && sizes.length)) return;
+      if (slot === "GPU") for (const t of have) if (GPU_SUFFIX.has(t) && !core.includes(t)) return;
+      const score = core.length * 2 + (size.length && sizes.length ? 1 : 0);
+      if (score > bestScore) { bestScore = score; best = [entry]; }
+      else if (score === bestScore) best.push(entry);
+    });
+    if (best.length !== 1) return null;
+    const hit = best[0];
+    // a name the GPU policy marks ambiguous needs its memory size before it may match
+    if (slot === "GPU" && policy && !sizes.length && policy.isAmbiguous(entryWords(hit, slot).filter(t => !SIZE.test(t)).join(" "))) return null;
+    return hit;
+  }
+
+  catalogFind = function catalogFindListingNames(slot, label){
+    const exact = baseFind.apply(this, arguments);
+    if (exact) return exact;
+    try { return fuzzy(slot, label); } catch (_e) { return null; }
+  };
+  globalThis.PN_CATALOG_MATCH = Object.freeze({__v1: true, words, fuzzy: (slot, label) => fuzzy(slot, label)});
+})();

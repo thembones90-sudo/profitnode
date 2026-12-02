@@ -248,6 +248,14 @@ const results = vm.runInContext(`(function(){
     const ownedBefore = A.model(d);
     t("owned-part postage cannot be charged again through the allocation toggle", PG.catState(d,"GPU").mode === "owned" && PG.toggleCat(d,"GPU") === false && near(A.model(d).allocated, ownedBefore.allocated));
   })();
+  // a part with no price yet is not "paid": its category keeps the allocation and shows no Left
+  {
+    const r = newRigDraft("UNPRICED"); r.budget = 320 * 117.5; r.budgetCurrency = "EUR";
+    A.writePlan(r, p => { p.alloc.MOBO = 32 * 117.5; });
+    r.slots.MOBO = {kind:"PLANNED", label:"ASUS PRIME B450M-K II", cost:0, originalPrice:0, currency:"RSD"};
+    const m = pnRigAllocationModel(r), row = m.rows.find(x => x.key === "MOBO");
+    t("an unpriced part leaves its category unpaid, allocation intact", !row.isPaid && row.left === null && near(m.free, (320 - 32) * 117.5));
+  }
   // postage reserve follows a part out again when that part is removed
   {
     const P = PN_RIG_POSTAGE, mk = () => { const r = newRigDraft("RESERVE RETURN"); r.budget = 320 * 117.5; r.budgetCurrency = "EUR"; P.toggleCat(r, "GPU"); return r; };

@@ -80,6 +80,34 @@
       b.innerHTML = '+ Use from Vault <span class="pn-qf-name">· ' + esc(name) + '</span>';
     });
     if (row.querySelector(".rig-empty-slot") && !row.querySelector(".rig-slot-price input")) row.classList.add("pn-row-empty");
+    // Component icon before the name (icon + name share one line; a Build Check flag goes under them).
+    const lab = row.querySelector(".rig-slot-label"), mode = row.querySelector("select[data-rig-slot-mode]");
+    if (lab && mode && globalThis.PN_RIG_ICONS && !lab.querySelector(".pn-slot-name")) {
+      const icon = PN_RIG_ICONS.svg(mode.getAttribute("data-rig-slot-mode"), 16);
+      if (icon) {
+        const name = document.createElement("span");
+        name.className = "pn-slot-name";
+        Array.from(lab.childNodes).filter(n => n.nodeType === 3 && n.textContent.trim()).forEach(n => name.appendChild(n));
+        name.insertAdjacentHTML("afterbegin", icon);
+        lab.insertBefore(name, lab.firstChild);
+      }
+    }
+    // Build Check beside the name: only problems get a mark, and it says what it is.
+    row.querySelectorAll(".rig-slot-label .pn-bw-dot").forEach(dot => {
+      const lv = dot.getAttribute("data-bw-bay-status");
+      if (lv !== "WARN" && lv !== "FAIL") { dot.remove(); return; }
+      const flag = document.createElement("span");
+      flag.className = "pn-bc-flag " + (lv === "FAIL" ? "is-fail" : "is-warn");
+      flag.setAttribute("data-bw-bay-status", lv);
+      const detail = (dot.getAttribute("title") || "").replace(/^(WARNING|FAIL)\s*·\s*/, "");
+      const tip = "Build Check: " + (lv === "FAIL" ? "conflict" : "review") + (detail ? " — " + detail.toLowerCase() : "") + " · open Build Check for details";
+      flag.setAttribute("title", tip);
+      flag.setAttribute("role", "img");
+      flag.setAttribute("aria-label", tip);
+      // the word is drawn by CSS so the label's own text stays exactly the component name other code reads
+      flag.setAttribute("data-flag", lv === "FAIL" ? "Conflict" : "Review");
+      dot.replaceWith(flag);
+    });
     row.querySelectorAll(".pn-cap-details > summary").forEach(sm => {
       sm.textContent = /cooler/i.test(sm.textContent) ? "Cooler details" : "Case capabilities";
     });
@@ -159,7 +187,8 @@
     ${S} .pn-ctag-main{display:flex;align-items:center;gap:12px;flex:1 1 auto;min-width:0;flex-wrap:nowrap;overflow:hidden}
     ${S} .pn-ctag-main>*{flex:none}
     ${S} .pn-ctag-side{display:flex;align-items:center;gap:10px;flex:none;margin-left:auto}
-    ${S} .pn-ctag-side .pn-rgpg{margin:0!important;padding:0!important;height:auto!important;flex-wrap:nowrap}
+    ${S} .pn-ctag-side .pn-rgpg{margin:0!important;padding:0!important;height:auto!important;flex-wrap:nowrap;gap:6px}
+    ${S} .pn-ctag-side input.pn-rgpg-amt{flex:none!important;width:64px!important;min-width:0!important;height:24px!important;min-height:0!important;padding:0 6px!important;font-size:12px!important;text-align:right}
     ${S} .pn-ctag-side .pn-rgpg-note{margin:0!important}
     ${S} .pn-ctag-rating{display:inline-flex;align-items:center;gap:8px;flex:none;margin:0!important;font:inherit!important;letter-spacing:0!important}
     ${S} .pn-ctag-score{color:#9b92a6!important;font:500 12px/1 inherit!important;white-space:nowrap}
@@ -183,6 +212,15 @@
     ${S} .rig-slot-price .pn-cv.is-slot{opacity:0;transition:opacity .15s}
     ${S} .rig-slot-row:hover .rig-slot-price .pn-cv.is-slot,${S} .rig-slot-price:focus-within .pn-cv.is-slot,${S} .rig-slot-price .pn-cv.is-slot:has(.pn-cv-hint.is-convert),${S} .rig-slot-price .pn-cv.is-slot:has(.pn-cv-hint.is-error){opacity:1}
     ${S} .rig-slot-price input.pn-orig-quiet:not(:focus){color:#5d5568!important}
+    /* component icon */
+    ${S} .pn-slot-name{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+    ${S} .pn-slot-name .pn-ico{flex:none;opacity:.9}
+    ${S} .rig-slot-label:has(.pn-bc-flag) .pn-bc-flag{margin-left:24px}
+    /* Build Check flag under the component name */
+    ${S} .rig-slot-label:has(.pn-bc-flag){flex-direction:column!important;align-items:flex-start!important;justify-content:center;gap:3px!important}
+    ${S} .pn-bc-flag{display:inline-block;font:600 11px/1.2 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:.01em;cursor:help;white-space:nowrap}
+    ${S} .pn-bc-flag::after{content:attr(data-flag)}
+    ${S} .pn-bc-flag.is-warn{color:#f2c94c}${S} .pn-bc-flag.is-fail{color:#ff6b6b}
     /* empty rows step back until used */
     ${S} .rig-slot-row.pn-row-empty>.rig-slot-label,${S} .rig-slot-row.pn-row-empty .rig-slot-control>select,${S} .rig-slot-row.pn-row-empty .rig-empty-slot{opacity:.5;transition:opacity .15s}
     ${S} .rig-slot-row.pn-row-empty:hover>.rig-slot-label,${S} .rig-slot-row.pn-row-empty:focus-within>.rig-slot-label,${S} .rig-slot-row.pn-row-empty:hover .rig-slot-control>select,${S} .rig-slot-row.pn-row-empty:focus-within .rig-slot-control>select,${S} .rig-slot-row.pn-row-empty:hover .rig-empty-slot,${S} .rig-slot-row.pn-row-empty:focus-within .rig-empty-slot{opacity:1}
