@@ -260,6 +260,16 @@ const results = vm.runInContext(`(function(){
     const back = Store.get("inventory", owned.id).postage;
     t("Vault-part postage toggles on its Parts Vault record from the allocation panel, counted once in Paid", offOk && back && Math.abs(convert(back.amount, back.currency, "RSD") - e2r(5)) < 1 && Math.abs(gpuPaid() - paidOn) < 1 && near(A.model(d).allocated, ownedBefore.allocated));
   })();
+  // postage paid on a Vault part is new cash for the build: it comes off the build budget, the part stays owned
+  {
+    const r = newRigDraft("VAULT POSTAGE CASH"); r.budget = e2r(600); r.budgetCurrency = "EUR"; r.budgetMode = "NEW_CASH";
+    const it = inv({category:"CPU", purchasePrice:12000});
+    r.slots.CPU = {kind:"INVENTORY", inventoryItemId:it.id};
+    const before = PN_BUDGET.rigModel(r);
+    PN_RIG_POSTAGE.toggleCat(r, "CPU");
+    const after = PN_BUDGET.rigModel(r);
+    t("Vault postage takes €5 off the build budget as new cash; the part's own cost stays owned", Math.abs(after.available - (before.available - e2r(5))) < 1 && Math.abs(after.ownedBasis - before.ownedBasis) < 0.01 && Math.abs(after.totalBasis - (before.totalBasis + e2r(5))) < 1);
+  }
   // a part with no price yet is not "paid": its category keeps the allocation and shows no Left
   {
     const r = newRigDraft("UNPRICED"); r.budget = 320 * 117.5; r.budgetCurrency = "EUR";

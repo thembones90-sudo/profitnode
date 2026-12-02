@@ -99,7 +99,7 @@ const results = vm.runInContext(`(function(){
   const rs2 = rigSlotResolved(rig.slots.GPU, "RSD", "GPU");
   t("7 a planned slot's postage lands in its category cost", rs2.cost === 5585 && rs2.priceOnly === 5000 && rs2.postage === 585);
   const m = PN_BUDGET.rigModel(rig);
-  t("7 NEW_CASH counts only the planned slot (with postage); owned basis is economic only", m.plannedCash === 5585 && m.ownedBasis === 3085 && m.totalBasis === 8670 && m.committed === 5585);
+  t("7 NEW_CASH counts the planned slot (with postage) plus postage paid on the owned part; the owned price stays basis", m.plannedCash === 6170 && m.ownedBasis === 2500 && m.totalBasis === 8670 && m.committed === 6170);
   const m2 = PN_BUDGET.rigModel(Object.assign({}, rig, {budgetMode:"TOTAL_COST"}));
   t("7 TOTAL_COST counts postage for owned and planned parts", m2.committed === 8670);
   const al = pnRigAllocationModel(rig);
