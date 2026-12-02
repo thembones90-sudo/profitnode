@@ -46,7 +46,7 @@ Run all suites. They test the exact unminified code that deploys. `browsertest.j
 
 ## Deploy
 
-Vercel static hosting, Vercel team `team_p26UJZ9MgenN71TjBdHzUeMo`. Only git-linked deployments persist; API file-upload deploys get garbage-collected. See `HANDOFF.md` for full deployment history and blockers.
+Vercel static hosting, Vercel team `team_p26UJZ9MgenN71TjBdHzUeMo`. Only git-linked deployments persist; API file-upload deploys get garbage-collected. See `docs/HANDOFF.md` for full deployment history and blockers.
 
 ## Gotchas
 
