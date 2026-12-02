@@ -76,7 +76,8 @@
       if (!m) return;
       const rsd = convert(Number(item.purchasePrice) || 0, item.currency || "RSD", "RSD");
       opt.setAttribute("title", m[1]);
-      opt.textContent = shortName(m[1]) + (rsd > 0 ? " · " + eurLabel(rsd) : "") + (m[4] ? " · " + m[4].toLowerCase() : "");
+      // the chosen part shows its name only (Paid already shows the price); the others keep it to help choose
+      opt.textContent = shortName(m[1]) + (!opt.selected && rsd > 0 ? " · " + eurLabel(rsd) : "") + (!opt.selected && m[4] ? " · " + m[4].toLowerCase() : "");
     });
     const count = row.querySelector("select[data-rig-ram-count]");
     if (count){
