@@ -377,9 +377,7 @@
       "model": "AMD Stock Cooler",
       "confidence": "MEDIUM",
       "qualityScore": 35,
-      "coolerSubtype": "STOCK_OEM",
-      "pn_score": 30,
-      "quality": "COMMON",
+      "coolerSubtype": "STOCK_AMD",
       "aliases": [
         "stock cooler",
         "stock",
@@ -407,8 +405,6 @@
       "confidence": "HIGH",
       "qualityScore": 32,
       "coolerSubtype": "STOCK_AMD",
-      "pn_score": 28,
-      "quality": "COMMON",
       "aliases": [
         "wraith stealth",
         "stealth",
@@ -435,8 +431,6 @@
       "confidence": "HIGH",
       "qualityScore": 48,
       "coolerSubtype": "STOCK_AMD",
-      "pn_score": 42,
-      "quality": "UNCOMMON",
       "aliases": [
         "wraith spire",
         "spire",
@@ -463,8 +457,6 @@
       "confidence": "HIGH",
       "qualityScore": 50,
       "coolerSubtype": "STOCK_AMD",
-      "pn_score": 44,
-      "quality": "UNCOMMON",
       "aliases": [
         "wraith spire",
         "spire",
@@ -492,8 +484,6 @@
       "confidence": "HIGH",
       "qualityScore": 64,
       "coolerSubtype": "STOCK_AMD",
-      "pn_score": 57,
-      "quality": "RARE",
       "aliases": [
         "wraith max",
         "stock cooler"
@@ -519,8 +509,6 @@
       "confidence": "HIGH",
       "qualityScore": 68,
       "coolerSubtype": "STOCK_AMD",
-      "pn_score": 60,
-      "quality": "RARE",
       "aliases": [
         "wraith prism",
         "prism",
@@ -547,8 +535,6 @@
       "confidence": "MEDIUM",
       "qualityScore": 25,
       "coolerSubtype": "STOCK_OEM",
-      "pn_score": 22,
-      "quality": "POOR",
       "aliases": [
         "stock cooler",
         "stock",
@@ -573,8 +559,6 @@
       "confidence": "HIGH",
       "qualityScore": 32,
       "coolerSubtype": "STOCK_INTEL",
-      "pn_score": 30,
-      "quality": "COMMON",
       "aliases": [
         "E97379-001",
         "E97379 001",
@@ -607,8 +591,6 @@
       "confidence": "HIGH",
       "qualityScore": 28,
       "coolerSubtype": "STOCK_INTEL",
-      "pn_score": 24,
-      "quality": "POOR",
       "aliases": [
         "laminar rs1",
         "laminar",
@@ -635,8 +617,6 @@
       "confidence": "HIGH",
       "qualityScore": 38,
       "coolerSubtype": "STOCK_INTEL",
-      "pn_score": 32,
-      "quality": "COMMON",
       "aliases": [
         "laminar rm1",
         "laminar",
@@ -663,8 +643,6 @@
       "confidence": "HIGH",
       "qualityScore": 60,
       "coolerSubtype": "STOCK_INTEL",
-      "pn_score": 52,
-      "quality": "UNCOMMON",
       "aliases": [
         "laminar rh1",
         "laminar",

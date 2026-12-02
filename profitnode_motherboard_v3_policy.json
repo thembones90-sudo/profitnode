@@ -1,7 +1,7 @@
 {
   "version": "PN_MOTHERBOARD_V3_2026",
   "auditDate": "2026-09-12",
-  "expectedExistingBoards": 1362,
+  "expectedExistingBoards": 1363,
   "method": {
     "formula": "round(0.35 * vrm_power + 0.25 * feature_score + 0.40 * platform_score)",
     "philosophy": "Global 2026 motherboard capability/quality score. Price, brand prestige and historical flagship status are excluded.",

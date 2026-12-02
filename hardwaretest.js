@@ -46,7 +46,7 @@ const results = env.run(sandbox, `(() => {
   const out=[];
   out.push(['canonical CPU count is 279', HardwareCatalog.cpus.length===279]);
   out.push(['canonical GPU MASTER V4 count is 193', HardwareCatalog.gpus.length===193]);
-  out.push(['canonical motherboard count is 1362 (936 legacy + ASUS + MSI + Gigabyte + ASRock + NZXT + Biostar + Colorful AM5 registries)', HardwareCatalog.boards.length===1362]);
+  out.push(['canonical motherboard count is 1363 (936 legacy + ASUS + MSI + Gigabyte + ASRock + NZXT + Biostar + Colorful AM5 registries + B550 EAGLE WIFI6)', HardwareCatalog.boards.length===1363]);
   const tb250=catalogFind('MOBO','Biostar TB250-BTC');
   out.push(['BIOSTAR TB250-BTC is added to the canonical B250 roster as a functional desktop board', tb250&&tb250.brand==='Biostar'&&tb250.model==='TB250-BTC'&&tb250.chipset==='B250'&&tb250.socket==='LGA1151-v1'&&tb250.form_factor==='ATX'&&tb250.overall===49&&PN_GEAR_TIERS[motherboardGearTier(tb250)]==='UNCOMMON']);
   out.push(['BIOSTAR TB250-BTC is not conflated with any TB250 mining-variant submodel', (function(){const all=canonicalBoards.boards.filter(x=>/^TB250/i.test(x.model||''));return all.length===1&&all[0].model==='TB250-BTC'})()]);
@@ -357,7 +357,7 @@ const results = env.run(sandbox, `(() => {
 
   HardwareCatalog.cases = canonicalCases.cases;
   HardwareCatalog.coolers = canonicalCoolers.coolers;
-  out.push(['canonical case catalog is loaded with 24 entries', HardwareCatalog.cases.length === 24]);
+  out.push(['canonical case catalog is loaded with 25 entries (24 + UGD Amadeus 3721)', HardwareCatalog.cases.length === 25]);
   out.push(['canonical cooler catalog is loaded with 45 entries (44 base + Noctua NH-D15 / NH-D15S additions)', HardwareCatalog.coolers.length === 45]);
   out.push(['case catalog searches brand + model', catalogSearch('CASE','Lancool 216').some(e => e.brand === 'Lian Li' && e.model === 'Lancool 216')]);
   out.push(['cooler catalog searches brand + model', catalogSearch('COOLER','NH-D15').some(e => e.brand === 'Noctua' && e.caps.type === 'DUAL TOWER')]);
@@ -377,13 +377,16 @@ const results = env.run(sandbox, `(() => {
 
   const stockSpec=[["AMD Stock Cooler",30,"COMMON"],["Wraith Stealth",28,"COMMON"],["Wraith Spire",42,"UNCOMMON"],["Wraith Spire RGB",44,"UNCOMMON"],["Wraith Max",57,"RARE"],["Wraith Prism",60,"RARE"],["Intel Stock Cooler",22,"POOR"],["Laminar RS1",24,"POOR"],["Laminar RM1",32,"COMMON"],["Laminar RH1",52,"UNCOMMON"]];
   const coolerByModel=m=>HardwareCatalog.coolers.find(e=>e.model===m);
-  out.push(['every boxed stock cooler carries an explicit COOLER-category score and quality', stockSpec.every(([m,s,q])=>{const e=coolerByModel(m);return e&&e.pn_score===s&&e.quality===q})]);
+  out.push(['every boxed stock cooler is in the catalog and scored by the shared cooler method (no hand-set pn_score)', stockSpec.every(([m])=>{const e=coolerByModel(m);return e&&e.pn_score===undefined&&Number.isFinite(catalogPerformance('COOLER',e))})]);
   out.push(['stock cooler scores resolve through COOLER-specific thresholds, never CPU/GPU ones', catalogTier('COOLER',{model:'x',pn_score:28})===1&&cpuGearTier({model:'x',pn_score:28})===0&&catalogTier('COOLER',{model:'x',pn_score:42})===2&&motherboardGearTier({model:'x',pn_score:42})===1&&catalogTier('COOLER',{model:'x',pn_score:57})===3&&motherboardGearTier({model:'x',pn_score:57})===2]);
-  out.push(['stock origin never forces POOR — Wraith Prism and Wraith Max rate RARE', catalogTier('COOLER',coolerByModel('Wraith Prism'))===3&&catalogTier('COOLER',coolerByModel('Wraith Max'))===3&&catalogTier('COOLER',coolerByModel('Wraith Stealth'))===1]);
-  out.push(['boxed cooler scores follow the AMD and Intel capability ladders', coolerByModel('Wraith Prism').pn_score>coolerByModel('Wraith Max').pn_score&&coolerByModel('Wraith Max').pn_score>coolerByModel('Wraith Spire RGB').pn_score&&coolerByModel('Wraith Spire RGB').pn_score>=coolerByModel('Wraith Spire').pn_score&&coolerByModel('Wraith Spire').pn_score>coolerByModel('AMD Stock Cooler').pn_score&&coolerByModel('AMD Stock Cooler').pn_score>coolerByModel('Wraith Stealth').pn_score&&coolerByModel('Laminar RH1').pn_score>coolerByModel('Laminar RM1').pn_score&&coolerByModel('Laminar RM1').pn_score>coolerByModel('Laminar RS1').pn_score&&coolerByModel('Laminar RS1').pn_score>coolerByModel('Intel Stock Cooler').pn_score]);
+  out.push(['stock origin never forces POOR — every boxed cooler rates at least COMMON and Wraith Max rates RARE', HardwareCatalog.coolers.filter(c=>/^STOCK/.test(c.coolerSubtype)).every(c=>catalogTier('COOLER',c)>=1)&&catalogTier('COOLER',coolerByModel('Wraith Max'))===3&&catalogTier('COOLER',coolerByModel('Wraith Stealth'))===1]);
+  const cp=m=>catalogPerformance('COOLER',coolerByModel(m));
+  out.push(['boxed cooler scores follow the AMD and Intel capability ladders under the shared cooler method', cp('Wraith Max')>cp('Wraith Spire RGB')&&cp('Wraith Spire RGB')>=cp('Wraith Spire')&&cp('Wraith Spire')>cp('AMD Stock Cooler')&&cp('AMD Stock Cooler')>cp('Wraith Stealth')&&cp('Wraith Prism')>cp('Wraith Stealth')&&cp('Laminar RH1')>cp('Laminar RM1')&&cp('Laminar RM1')>cp('Laminar RS1')&&cp('Laminar RS1')>=cp('Intel Stock Cooler')]);
+  out.push(['every catalog cooler and case gets a Performance /100 score and a tier', HardwareCatalog.coolers.every(c=>Number.isFinite(catalogPerformance('COOLER',c))&&catalogTier('COOLER',c)!=null)&&HardwareCatalog.cases.every(c=>Number.isFinite(catalogPerformance('CASE',c))&&catalogTier('CASE',c)!=null)]);
+  out.push(['cooler method ranks aftermarket over boxed and dual tower over single tower', cp('NH-D15')>cp('NH-U12S')&&cp('NH-U12S')>cp('Hyper 212 Evo')&&cp('Hyper 212 Evo')>cp('Wraith Max')&&cp('NH-D15')===88&&cp('Wraith Stealth')===33]);
   out.push(['stock-class search terms surface the boxed cooler family', ["stock","wraith","stealth","spire","prism","max","laminar","rs1","rm1","rh1","amd stock","intel stock"].every(t=>catalogSearch('COOLER',t).length>=1)&&catalogSearch('COOLER','stock',20).length===12]);
-  out.push(['scored boxed coolers render a tier pill and glow in the rig slot row', (function(){const r=goodRig();r.slots.COOLER={kind:'CATALOG',catalogType:'COOLER',label:'AMD Wraith Prism',cost:0,originalPrice:0,currency:'RSD'};const h=renderRigSlotRow('COOLER',r);return h.includes('pn-tier-rare')&&h.includes('Tier')&&h.includes('FIT:')})()]);
-  out.push(['uncataloged coolers stay UNRATED with no tier pill', (function(){const r=goodRig();r.slots.COOLER={kind:'CATALOG',catalogType:'COOLER',label:'Arctic Liquid Freezer III 240',cost:0,originalPrice:0,currency:'RSD'};const h=renderRigSlotRow('COOLER',r);return !(/\bTier\b/.test(h))})()]);
+  out.push(['scored boxed coolers render a tier pill and glow in the rig slot row', (function(){const r=goodRig();r.slots.COOLER={kind:'CATALOG',catalogType:'COOLER',label:'AMD Wraith Prism',cost:0,originalPrice:0,currency:'RSD'};const h=renderRigSlotRow('COOLER',r);return h.includes('data-rating-state="rated"')&&h.includes('Performance <b>48/100</b>')&&h.includes('pn-tier-uncommon')&&h.includes('FIT:')})()]);
+  out.push(['uncataloged coolers say Not in catalog with no tier pill', (function(){const r=goodRig();r.slots.COOLER={kind:'CATALOG',catalogType:'COOLER',label:'Mystery Frost XT-900',cost:0,originalPrice:0,currency:'RSD'};const h=renderRigSlotRow('COOLER',r);return !(/\bTier\b/.test(h))&&h.includes('data-rating-state="missing"')&&h.includes('Not in catalog')})()]);
 
   function cat2(type,label){ return {kind:'CATALOG',catalogType:type,label,cost:0,originalPrice:0,currency:'RSD'}; }
   function goodRig(){

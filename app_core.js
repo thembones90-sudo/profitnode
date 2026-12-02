@@ -735,6 +735,16 @@ function catalogTier(e, t) {
           ? storageGearTier(t)
           : null;
 }
+/* Performance /100 for a catalog entry. Category modules (PSU, case, cooler) override this the same way
+   they override catalogTier. Returns null when the entry exists but has no assessment. */
+function catalogPerformance(e, t) {
+  if (!t) return null;
+  if ("CPU" === e) {
+    const v = t.overall;
+    return null != v && Number.isFinite(Number(v)) ? Number(v) : null;
+  }
+  return isStorageSlot(e) ? Number(t.overall_score != null ? t.overall_score : t.overall) || 0 : Number(t.overall) || 0;
+}
 function catalogFind(e, t) {
   const a = pnNorm(t);
   if (!a) return null;
@@ -2714,6 +2724,40 @@ function rigInventoryItemIds(slot) {
     ids.push(slot.inventoryItemId);
   return ids;
 }
+function rigPnFor(slotKey, entry) {
+  if (!entry) return null;
+  const performance = catalogPerformance(slotKey, entry);
+  if (null == performance || !Number.isFinite(Number(performance))) return null;
+  const tierIndex = catalogTier(slotKey, entry);
+  return {
+    type: slotKey,
+    data: entry,
+    performance: Number(performance),
+    tierIndex: tierIndex,
+    tier: pnTier(tierIndex),
+  };
+}
+/* The one rating line every component row shows, whatever module draws the row:
+   rated     -> Performance n/100 + tier
+   unrated   -> the part is recognised but has no assessment
+   missing   -> the part is not in the catalog
+   Empty slots and unnamed planned parts get no line. */
+function rigComponentRatingState(e) {
+  if (!e) return null;
+  const p = e.pn, perf = p && Number(p.performance);
+  if (p && Number.isFinite(perf) && p.tier && "UNRATED" !== p.tier) return "rated";
+  if (e.catalogEntry || e.ratedFromCaps || (e.items && e.items.length)) return "unrated";
+  if (e.planned && !e.catalog && /^\((?:select planned part|unnamed part|select RAM family)\)/.test(String(e.label || "").trim())) return null;
+  return "missing";
+}
+function rigComponentRatingHtml(slotKey, e) {
+  const state = rigComponentRatingState(e);
+  if (!state) return "";
+  const head = '<div class="rig-component-rating" data-rig-component-rating="' + escAttr(slotKey) + '" data-rating-state="' + state + '">';
+  if ("rated" === state)
+    return head + '<span class="rig-component-score">Performance <b>' + Math.round(Number(e.pn.performance)) + '/100</b></span><span class="rig-component-tier ' + pnTierClass(e.pn.tier) + '">' + escHtml(e.pn.tier) + "</span></div>";
+  return head + '<span class="rig-component-unrated' + ("missing" === state ? " is-missing" : "") + '">' + ("missing" === state ? "Not in catalog" : "Unrated") + "</span></div>";
+}
 function rigSlotResolved(e, a, b) {
   if (!e) return null;
   const st = b || ("RSD" !== a && "EUR" !== a ? a : null);
@@ -2812,19 +2856,8 @@ function rigSlotResolved(e, a, b) {
       condition: r.condition,
       status: r.status,
       item: r,
-      pn:
-        l &&
-        ("CPU" !== s ||
-          (null != l.overall && Number.isFinite(Number(l.overall))))
-          ? {
-              type: s,
-              data: l,
-              performance:
-                "CPU" === s ? Number(l.overall) : Number(l.overall) || 0,
-              tierIndex: catalogTier(s, l),
-              tier: pnTier(catalogTier(s, l)),
-            }
-          : null,
+      catalogEntry: l || null,
+      pn: rigPnFor(s, l),
     };
   }
   if ("CATALOG" === e.kind || ("PLANNED" === e.kind && e.catalogType)) {
@@ -2876,24 +2909,14 @@ function rigSlotResolved(e, a, b) {
             : null,
       };
     }
-    const s = n ? catalogTier(r, n) : null,
-      l = n && isStorageSlot(r) ? n.overall_score : n && n.overall;
     return {
       label: e.label || "(select planned part)",
       cost: e.cost || 0,
       originalPrice: e.originalPrice || 0,
       planned: !0,
       catalog: !!n,
-      pn:
-        n && ("CPU" !== r || (null != l && Number.isFinite(Number(l))))
-          ? {
-              type: r,
-              data: n,
-              performance: "CPU" === r ? Number(l) : Number(l) || 0,
-              tierIndex: s,
-              tier: pnTier(s),
-            }
-          : null,
+      catalogEntry: n || null,
+      pn: rigPnFor(r, n),
     };
   }
   return {
@@ -8544,14 +8567,7 @@ function renderRigSlotRow(e, t) {
         : "");
   }
   const i = rigSlotResolved(a, t.currency, e),
-    performance = i && i.pn && Number(i.pn.performance),
-    rating = i
-      ? '<div class="rig-component-rating" data-rig-component-rating="' + e + '">' +
-        (Number.isFinite(performance) && i.pn && i.pn.tier && i.pn.tier !== "UNRATED"
-          ? '<span class="rig-component-score">Performance <b>' + Math.round(performance) + '/100</b></span><span class="rig-component-tier ' + pnTierClass(i.pn.tier) + '">' + escHtml(i.pn.tier) + '</span>'
-          : '<span class="rig-component-unrated">Performance unrated</span>') +
-        '</div>'
-      : "",
+    rating = rigComponentRatingHtml(e, i),
     priceInput = (field, label) =>
       a
         ? '<input class="rig-price-input" type="number" step="0.01" min="0" aria-label="' +

@@ -358,7 +358,7 @@ renderRigSlotRow = function(slotKey,rig){
   const copyBtn=rig.id?'<button type="button" class="btn btn-sm btn-ghost" data-rig-copy-slot-to-family="PSU" title="Copy this slot to every other variant in this family">→ FAMILY</button>':"";
 
   return '<div class="rig-slot-row'+rigSlotTierClass(resolved)+'"><div class="rig-slot-label">PSU</div><div class="rig-slot-control">'+modeSelect+
-    '<div class="rig-slot-detail">'+detail+'</div></div>'+
+    '<div class="rig-slot-detail">'+detail+rigComponentRatingHtml("PSU",resolved)+'</div></div>'+
     '<div class="rig-slot-price" data-label="PAID PRICE">'+priceInput("cost","Paid price")+'</div>'+
     '<div class="rig-slot-price is-secondary" data-label="ORIGINAL PRICE">'+priceInput("originalPrice","Original price")+'</div>'+
     '<div class="rig-slot-actions">'+copyBtn+'</div></div>';

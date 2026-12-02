@@ -17,6 +17,11 @@
       (e.g. "RTX 3060" with no memory size) stays unmatched;
     - if two entries fit equally well, nothing is picked.
   The exact lookup always wins; RAM keeps its own configuration flow.
+
+  PSUs: some brands fold the wattage into the model name ("MSI MAG A650BN" is the catalog's series
+  "MAG A-BN" at 650 W, "MAG A750GL PCIE5" is "MAG A-GL PCIE5" at 750 W). A name like that is matched
+  when the brand, the series letters around the number and the wattage all agree, and only if exactly
+  one catalog entry fits.
 */
 (function installCatalogMatchV1(){
   if (typeof catalogFind !== "function" || typeof catalogEntriesForSlot !== "function" || globalThis.PN_CATALOG_MATCH) return;
@@ -86,10 +91,26 @@
     return hit;
   }
 
+  const compact = t => pnNorm(t).replace(/ /g, "");
+  function psuFolded(label){
+    const n = pnNorm(label), m = n.match(/(?:^| )([A-Z]{1,3})(\d{3,4})([A-Z]{1,4})(?= |$)/);
+    if (!m) return null;
+    const watts = Number(m[2]), at = m.index + (m[0][0] === " " ? 1 : 0);
+    const before = n.slice(0, at).trim(), after = n.slice(at + m[0].trim().length).replace(/(?:^| )\d{3,4} ?W(?= |$)/g, " ").trim();
+    const hits = (catalogEntriesForSlot("PSU") || []).filter(e => {
+      if (!e || Number(e.wattage_w) !== watts) return false;
+      const brand = pnNorm(e.brand);
+      if (!brand || !(before === brand || before.startsWith(brand + " "))) return false;
+      const series = before.slice(brand.length).trim() + " " + m[1] + m[3] + " " + after;
+      return compact(series) === compact(e.series || "");
+    });
+    return hits.length === 1 ? hits[0] : null;
+  }
+
   catalogFind = function catalogFindListingNames(slot, label){
     const exact = baseFind.apply(this, arguments);
     if (exact) return exact;
-    try { return fuzzy(slot, label); } catch (_e) { return null; }
+    try { return (slot === "PSU" && psuFolded(label)) || fuzzy(slot, label); } catch (_e) { return null; }
   };
-  globalThis.PN_CATALOG_MATCH = Object.freeze({__v1: true, words, fuzzy: (slot, label) => fuzzy(slot, label)});
+  globalThis.PN_CATALOG_MATCH = Object.freeze({__v1: true, words, fuzzy: (slot, label) => fuzzy(slot, label), psuFolded});
 })();

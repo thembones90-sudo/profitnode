@@ -227,8 +227,15 @@ function caseCapabilities(slot,resolvedLabel){
   return null;
 }
 
+function coolerEntryCaps(entry){
+  return normalizeCoolerCaps(Object.assign({},entry.caps||{},entry.coolerSubtype?{coolerSubtype:entry.coolerSubtype}:{}));
+}
 function coolerCapabilities(slot,resolvedLabel){
   if(!slot) return null;
+  if(slot.source==="CATALOG"&&slot.catalogKey){
+    const known=(HardwareCatalog.coolers||[]).find(e=>catalogKey("COOLER",e)===slot.catalogKey);
+    if(known){ slot.caps=coolerEntryCaps(known); return slot.caps; }
+  }
   if(slot.caps&&!isEmptyCoolerCaps(slot.caps)) return normalizeCoolerCaps(slot.caps);
   if(slot.source==="MANUAL") return normalizeCoolerCaps(slot.caps);
   let entry=null;
@@ -238,7 +245,7 @@ function coolerCapabilities(slot,resolvedLabel){
     if(label) entry=catalogFind("COOLER",label);
   }
   if(entry){
-    slot.caps=normalizeCoolerCaps(entry.caps||{});
+    slot.caps=coolerEntryCaps(entry);
     slot.source="CATALOG";
     slot.catalogKey=catalogKey("COOLER",entry);
     return slot.caps;
@@ -863,7 +870,7 @@ renderRigSlotRow=function(slotKey,rig){
     ' value="'+escAttr(resolved?resolved[field]:slot[field]||0)+'">':"—";
   const copyBtn=rig.id?'<button type="button" class="btn btn-sm btn-ghost" data-rig-copy-slot-to-family="'+slotKey+'" title="Copy this slot to every other variant in this family">→ FAMILY</button>':"";
   return '<div class="rig-slot-row'+rigSlotTierClass(resolved)+'"><div class="rig-slot-label pn-cat-label '+categoryColorClass(RIG_SLOT_CATEGORY[slotKey])+'">'+RIG_SLOT_LABELS[slotKey]+'</div><div class="rig-slot-control">'+modeSelect+
-    '<div class="rig-slot-detail">'+detail+'</div></div>'+
+    '<div class="rig-slot-detail">'+detail+rigComponentRatingHtml(slotKey,resolved)+'</div></div>'+
     '<div class="rig-slot-price" data-label="PAID PRICE">'+priceInput("cost","Paid price")+'</div>'+
     '<div class="rig-slot-price is-secondary" data-label="ORIGINAL PRICE">'+priceInput("originalPrice","Original price")+'</div>'+
     '<div class="rig-slot-actions">'+copyBtn+'</div></div>';

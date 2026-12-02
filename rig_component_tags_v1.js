@@ -5,12 +5,13 @@
 
   Every component row gets one tag line in the same place, under the part:
     Performance 47/100 · Uncommon · <facts> · <spec details> ............ + Postage
-  - The core rating (data-rig-component-rating) is the single source for score and tier; the catalog
-    meta's duplicate Performance/Tier chips are dropped. When the core has no score but the catalog does,
-    the catalog score is kept instead, so nothing that was rated becomes unrated.
+  - The core rating (rigComponentRatingHtml, data-rig-component-rating) is the single source for score and
+    tier in all eight categories; it reads "Performance n/100 · Tier", "Performance Unrated" (recognised,
+    no assessment) or "Performance Not in catalog". The catalog meta's duplicate Performance/Tier chips
+    (and the PSU Quality/Rating/Class chips, which are the same number) are dropped.
   - Other catalog chips (PSU Quality/Class/Safety, Case Form/Airflow/Panel, Cooler Tier) become quiet
     "label value" facts in the same line.
-  - Postage stays on the right of the line.
+  - Postage stays on the right of the line on every row, whether or not the row has catalog facts.
   - Quieter rows: the EUR | RSD switch shows when a row is in use, Original is faint when it repeats Paid,
     Vault pickers list prices in EUR, and RAM / Case / Cooler labels use sentence case.
   Nothing here reads or writes money; it only reshapes the rendered rows.
@@ -26,9 +27,10 @@
   // only real gear tiers; "pn-tier-pill" / "pn-tier-card" are styling classes, not tiers
   const tierOf = el => { const m = el && String(el.className).match(/\bpn-tier-(poor|common|uncommon|rare|epic|legendary|artifact)\b/); return m ? m[1] : null; };
 
-  function scoreHtml(key, score, tier){
-    const head = '<span class="pn-ctag-rating" data-rig-component-rating="' + esc(key) + '">';
-    if (score == null) return head + '<span class="rig-component-unrated pn-ctag-unrated">Performance unrated</span></span>';
+  function scoreHtml(key, score, tier, stateName){
+    const st = score == null ? (stateName === "missing" ? "missing" : "unrated") : "rated";
+    const head = '<span class="pn-ctag-rating" data-rig-component-rating="' + esc(key) + '" data-rating-state="' + st + '">';
+    if (score == null) return head + '<span class="rig-component-unrated pn-ctag-unrated">Performance <em>' + (st === "missing" ? "Not in catalog" : "Unrated") + '</em></span></span>';
     return head + '<span class="rig-component-score pn-ctag-score">Performance <b>' + esc(score) + '</b><i>/100</i></span>' +
       (tier ? '<span class="rig-component-tier pn-ctag-tier pn-tier-' + esc(tier) + '">' + esc(words(tier)) + '</span>' : "") + '</span>';
   }
@@ -39,11 +41,13 @@
     const tone = /pn-psu-reject/.test(cls) ? "bad" : /pn-psu-caution/.test(cls) ? "warn" : /pn-psu-approved/.test(cls) ? "ok" : "";
     const tier = tierOf(pill);
     if (tier) return '<span class="pn-ctag-tier pn-tier-' + esc(tier) + '">' + esc(words(tier)) + '</span>';
-    return '<span class="pn-ctag-fact"' + (tone ? ' data-tone="' + tone + '"' : "") + '><span>' + esc(label ? label.textContent.trim() : "") + '</span><b>' + esc(value ? words(value.textContent) : "") + '</b></span>';
+    const name = label ? label.textContent.trim() : "", raw = value ? value.textContent.trim() : "";
+    const shown = /^form$/i.test(name) ? raw.split("/").map(f => ({MATX: "mATX", EATX: "E-ATX"})[f.toUpperCase()] || f.toUpperCase()).join("/") : words(raw);
+    return '<span class="pn-ctag-fact"' + (tone ? ' data-tone="' + tone + '"' : "") + '><span>' + esc(name) + '</span><b>' + esc(shown) + '</b></span>';
   }
 
   // "0 matching parts — choose one above" for a fully typed name reads as a dead end; say what it means.
-  const noteText = t => /^0 matching \S+ — choose one above$/i.test(t) ? "Not in catalog" : /^generic profile or manual capabilities$/i.test(t) ? "use a generic profile or set capabilities" : t;
+  const noteText = t => /^0 matching \S+ — choose one above$/i.test(t) ? "Not in catalog" : /^No catalog match — /i.test(t) ? t.replace(/^No catalog match — /i, "").replace(/^./, c => c.toUpperCase()) : /^generic profile or manual capabilities$/i.test(t) ? "use a generic profile or set capabilities" : t;
 
   /* ---------- quieter rows ---------- */
   // Manufacturer part numbers (CMK16GX4M2B3200C16, WD5000AAKX-08U6AA0) say nothing at a glance: drop long
@@ -135,6 +139,7 @@
 
     // score + tier: the core rating first, the catalog chips only if the core has nothing
     let score = null, tier = null, key = rating ? rating.getAttribute("data-rig-component-rating") : "";
+    const ratingState = rating ? rating.getAttribute("data-rating-state") : null;
     if (rating){
       const s = rating.querySelector(".rig-component-score b"), t = rating.querySelector(".rig-component-tier");
       if (s){ score = parseInt(s.textContent, 10); if (!Number.isFinite(score)) score = null; }
@@ -148,13 +153,22 @@
     const rated = rating || perfPill;
 
     const parts = [];
-    if (rated) parts.push(scoreHtml(key, score, score == null ? null : tier));
+    if (rated) parts.push(scoreHtml(key, score, score == null ? null : tier, ratingState));
+    const sameAsRating = n => {
+      const label = ((n.querySelector("span") || {}).textContent || "").trim().toUpperCase();
+      return /^(QUALITY|RATING|CLASS|TIER)$/.test(label) && (n.matches(".pn-psu-quality") || label === "CLASS" || label === "TIER" || label === "RATING");
+    };
     const tail = [];
     if (meta){
       Array.from(meta.childNodes).forEach(n => {
-        if (n.nodeType === 3){ if (n.textContent.trim()) parts.push('<span class="pn-ctag-note">' + esc(noteText(n.textContent.trim())) + '</span>'); return; }
+        if (n.nodeType === 3){
+          const t = noteText(n.textContent.trim());
+          if (t && !(rated && t === "Not in catalog")) parts.push('<span class="pn-ctag-note">' + esc(t) + '</span>');
+          return;
+        }
         if (n.nodeType !== 1) return;
-        if (n.matches(".pn-bw-unmatched")) n.textContent = "Not in catalog";
+        if (n.matches(".pn-bw-unmatched")){ if (rated) return; n.textContent = "Not in catalog"; }
+        if (rated && n.matches(".pn-meta-pill") && sameAsRating(n)) return;
         if (n.matches(".pn-cooler-fit")) n.textContent = words(n.textContent.replace(/:/g, ""));
         if (n.matches(".pn-performance-pill")) return;
         if (n.matches(".pn-tier-pill")){ if (!rated) parts.push(factHtml(n)); return; }
@@ -169,7 +183,12 @@
       });
     }
     // an owned part's postage note may sit straight in the detail when there is no catalog line
-    detail.querySelectorAll(":scope > .pn-rgpg-note").forEach(n => { tail.push(n.outerHTML); n.remove(); });
+    detail.querySelectorAll(":scope > .pn-rgpg-note, :scope > .pn-rgpg").forEach(n => { tail.push(n.outerHTML); n.remove(); });
+    // where a case/cooler profile came from: a plain catalog match goes without saying; generic/manual is worth a word
+    detail.querySelectorAll(":scope > .pn-cap-source").forEach(n => {
+      if (!/catalog match/i.test(n.textContent)) parts.splice(rated ? 1 : 0, 0, factHtml(n));
+      n.remove();
+    });
 
     const line = document.createElement("div");
     line.className = "rig-catalog-meta pn-ctag" + (meta && meta.classList.contains("rig-catalog-help") ? " rig-catalog-help" : "");
@@ -207,7 +226,8 @@
     ${S} .pn-ctag-score{color:#9b92a6!important;font:500 12px/1 inherit!important;white-space:nowrap}
     ${S} .pn-ctag-score b{margin-left:4px;color:#f4f0f8;font:600 13px/1 'IBM Plex Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
     ${S} .pn-ctag-score i{font-style:normal;color:#6f6779;font:400 11px/1 'IBM Plex Mono',ui-monospace,monospace}
-    ${S} .pn-ctag-unrated{color:#7f768a!important;font:400 12px/1 inherit!important;white-space:nowrap}
+    ${S} .pn-ctag-unrated{color:#9b92a6!important;font:500 12px/1 inherit!important;white-space:nowrap}
+    ${S} .pn-ctag-unrated em{margin-left:4px;font-style:normal;color:#7f768a;font-weight:400}
     ${S} .pn-ctag-tier{--t:#c9c1d2;display:inline-flex;align-items:center;height:20px;padding:0 8px;border:1px solid color-mix(in srgb,var(--t) 45%,transparent);border-radius:5px;background:color-mix(in srgb,var(--t) 9%,transparent);color:var(--t)!important;font:600 11px/1 'IBM Plex Sans',system-ui,sans-serif!important;letter-spacing:.02em!important;text-transform:none!important;box-shadow:none!important;white-space:nowrap}
     ${S} .pn-ctag-tier::before,${S} .pn-ctag-tier::after{content:none!important;display:none!important}
     ${S} .pn-ctag .pn-tier-poor{--t:#9d9d9d}${S} .pn-ctag .pn-tier-common{--t:#c9c1d2}${S} .pn-ctag .pn-tier-uncommon{--t:#3ecf7e}

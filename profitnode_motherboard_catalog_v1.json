@@ -4027,6 +4027,22 @@
     },
     {
       "brand": "Gigabyte",
+      "model": "B550 EAGLE WIFI6",
+      "chipset": "B550",
+      "socket": "AM4",
+      "form_factor": "ATX",
+      "vrm_power": 64,
+      "features": 74,
+      "upgrade_headroom": 81,
+      "overall": 72,
+      "source_url": "https://www.gigabyte.com/Motherboard/B550-EAGLE-WIFI6",
+      "rating_method": "PN heuristic v1: exact-series tier + chipset capability + form factor/features",
+      "confidence": "medium",
+      "aliases": ["B550 EAGLE WIFI 6", "B550 EAGLE WI-FI6", "B550 EAGLE WI-FI 6"],
+      "pn_notes": "Verified on gigabyte.com: 10+3 digital VRM (5+5 parallel, Ppak), 4-layer PCB, VRM Thermal Armor Advanced, PCIe 4.0 x16 + 4x PCIe x1, 2x M.2 (1x PCIe 4.0, 1x PCIe 3.0), Wi-Fi 6, GbE, 1x USB 3.2 Gen2, USB-C 3.2 Gen1, 4x SATA. Same 10+3 power stage class as B550 GAMING X V2; scored a step below it on VRM (Ppak, no DrMOS) and above it on features (Wi-Fi 6)."
+    },
+    {
+      "brand": "Gigabyte",
       "model": "B550 VISION D",
       "chipset": "B550",
       "socket": "AM4",
