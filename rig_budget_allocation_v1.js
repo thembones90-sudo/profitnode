@@ -135,16 +135,29 @@
       const remembered = plan.planned[k] || 0;
       const plannedShown = p > 0 ? p : (x > 0 ? remembered : 0);
       const commit = x + p;
-      const remaining = a - commit;
+      // A part's postage sits inside its resolved cost and is also added to the allocation, so compare both with it.
+      const envelope = a + shipping;
+      const remaining = envelope - commit;
       const savings = x > 0 ? a - x : 0;
-      const s = statusFor(def, a, commit, x, def.label);
-      const text = s.text.replace("%C%", show(commit, c)).replace("%A%", show(a, c)).replace("%O%", show(commit - a, c)).replace("%L%", show(Math.max(0, a - commit), c));
+      // Paid vs allocated: once a category has a part, what it costs replaces the allocation in the budget.
+      // Under is money back to free funds; over comes out of them. Reserve is never "paid".
+      const isPaid = k !== "RESERVE" && by[k].parts > 0;
+      const paid = isPaid ? Math.max(0, commit - shipping) : 0;
+      const left = isPaid ? envelope - commit : null;
+      const basis = k === "RESERVE" ? a : isPaid ? commit : envelope;
+      const s = statusFor(def, envelope, commit, x, def.label);
+      const text = s.text.replace("%C%", show(commit, c)).replace("%A%", show(envelope, c)).replace("%O%", show(commit - envelope, c)).replace("%L%", show(Math.max(0, envelope - commit), c));
       allocated += a + shipping; baseAllocated += a; postage += shipping; actual += x; pending += p;
       return {key:k, label:def.label, color:def.color, allocated:a, planned:p, plannedShown, plannedWas:p <= 0 && x > 0 && remembered > 0,
         actual:x, market:by[k].market, parts:by[k].parts, reserve:by[k].reserve || 0, postage:shipping, commit, remaining, savings, tone:s.tone, text,
+        isPaid, paid, left, basis,
         usedPct:a > 0 ? commit / a * 100 : (commit > 0 ? 100 : 0)};
     });
     const unallocated = limit - allocated;
+    const paidTotal = rows.reduce((t, r) => t + r.paid, 0);
+    const saved = rows.reduce((t, r) => t + (r.left > EPS ? r.left : 0), 0);
+    const overspent = rows.reduce((t, r) => t + (r.left < -EPS ? -r.left : 0), 0);
+    const free = limit - rows.reduce((t, r) => t + r.basis, 0);   // = unallocated + saved - overspent
     const over = rows.filter(r => r.tone === "over");
     const unused = rows.filter(r => r.key !== "RESERVE" && r.allocated > EPS && r.commit > EPS && r.allocated - r.commit > EPS);
 
@@ -168,6 +181,7 @@
     return {
       currency:c, mode:plan.mode, profile:plan.profile, hasPlan:plan.exists, budgetMode:bm.mode,
       limit, valid:limit > 0, allocated, baseAllocated, postage, unallocated, overAllocated:limit > 0 && allocated - limit > EPS,
+      paid:paidTotal, saved, overspent, free, overBudget:limit > 0 && free < -EPS,
       actual, pending, remaining:bm.available, usedPct:bm.usedPct, tone:bm.tone,
       rows, over, unused, intel
     };
@@ -224,11 +238,12 @@
   }
 
   function barHtml(m){
-    const scale = Math.max(m.limit, m.allocated, 1);
-    const segs = m.rows.filter(r => r.allocated + r.postage > EPS).map(r =>
-      '<i style="width:' + ((r.allocated + r.postage) / scale * 100).toFixed(3) + '%;background:' + r.color + '" title="' + escAttr(r.label + ": " + show(r.allocated + r.postage, m.currency) + (r.postage ? " including " + show(r.postage, m.currency) + " postage" : "")) + '"></i>').join("");
-    const free = m.valid && m.unallocated > EPS ? '<i class="pa-free" style="width:' + (m.unallocated / scale * 100).toFixed(3) + '%" title="' + escAttr("Unallocated: " + show(m.unallocated, m.currency)) + '"></i>' : "";
-    const tick = m.valid && m.overAllocated ? '<b class="pa-limit" style="left:' + (m.limit / scale * 100).toFixed(3) + '%" title="Budget limit"></b>' : "";
+    const used = m.rows.reduce((t, r) => t + r.basis, 0);
+    const scale = Math.max(m.limit, used, 1);
+    const segs = m.rows.filter(r => r.basis > EPS).map(r =>
+      '<i style="width:' + (r.basis / scale * 100).toFixed(3) + '%;background:' + r.color + '" title="' + escAttr(r.label + ": " + (r.isPaid ? "paid " + show(r.paid, m.currency) + " of " + show(r.allocated, m.currency) : show(r.allocated + r.postage, m.currency)) + (r.postage ? " + " + show(r.postage, m.currency) + " postage" : "")) + '"></i>').join("");
+    const free = m.valid && m.free > EPS ? '<i class="pa-free" style="width:' + (m.free / scale * 100).toFixed(3) + '%" title="' + escAttr("Free: " + show(m.free, m.currency)) + '"></i>' : "";
+    const tick = m.valid && (m.overAllocated || m.overBudget) ? '<b class="pa-limit" style="left:' + (m.limit / scale * 100).toFixed(3) + '%" title="Budget limit"></b>' : "";
     return segs + free + tick;
   }
 
@@ -236,24 +251,28 @@
     const f = [];
     if (!m.valid) f.push(["warn", "Set a build budget above to see how much is left to allocate."]);
     else if (m.overAllocated) f.push(["over", "The plan exceeds the total budget by " + show(m.allocated - m.limit, m.currency) + ". Reduce an allocation or raise the budget — nothing is changed for you."]);
-    if (m.over.length) f.push(["warn", m.over.length + " categor" + (m.over.length === 1 ? "y needs" : "ies need") + " more allocation. " + (m.unallocated > EPS ? show(m.unallocated, m.currency) + " is free to distribute. " : "Adjust the amounts below. ") + "You can still edit and save this plan."]);
-    if (!f.length && m.valid && m.hasPlan && m.allocated > EPS && m.unallocated > EPS) f.push(["info", show(m.unallocated, m.currency) + " is still unallocated."]);
+    if (m.over.length) f.push(["warn", m.over.length + " categor" + (m.over.length === 1 ? "y needs" : "ies need") + " more allocation. " + (m.free > EPS ? show(m.free, m.currency) + " is free to distribute. " : "Adjust the amounts below. ") + "You can still edit and save this plan."]);
+    if (!f.length && m.valid && m.hasPlan && m.allocated > EPS && m.free > EPS) f.push(["info", show(m.free, m.currency) + " is still free."]);
     return f.map(x => '<li class="is-' + x[0] + '">' + escHtml(x[1]) + "</li>").join("");
   }
 
   function summaryText(m){
     if (!m.valid) return "Set a build budget to start planning";
     if (m.allocated <= EPS) return "Nothing allocated yet · " + show(m.limit, m.currency) + " to place";
-    return show(m.allocated, m.currency) + " of " + show(m.limit, m.currency) + " allocated" + (m.overAllocated ? " · over by " + show(m.allocated - m.limit, m.currency) : m.unallocated > EPS ? " · " + show(m.unallocated, m.currency) + " free" : "");
+    return show(m.allocated, m.currency) + " of " + show(m.limit, m.currency) + " allocated" + (m.overAllocated ? " · over by " + show(m.allocated - m.limit, m.currency) : m.overBudget ? " · " + show(-m.free, m.currency) + " over budget" : m.free > EPS ? " · " + show(m.free, m.currency) + " free" : "");
   }
 
   function statsHtml(m){
     const c = m.currency;
-    const un = !m.valid ? "—" : m.overAllocated ? "−" + show(m.allocated - m.limit, c) : show(m.unallocated, c);
+    const un = !m.valid ? "—" : m.free < -EPS ? "−" + show(-m.free, c) : show(Math.max(0, m.free), c);
+    const why = [];
+    if (m.valid && Math.abs(m.unallocated) > EPS) why.push(m.unallocated > 0 ? show(m.unallocated, c) + " unallocated" : show(-m.unallocated, c) + " over-allocated");
+    if (m.saved > EPS) why.push("+" + show(m.saved, c) + " saved");
+    if (m.overspent > EPS) why.push("−" + show(m.overspent, c) + " overspent");
     return '<div class="pa-stats">'
       + statLine("Total build budget", m.valid ? show(m.limit, c) : "Not set", "", "", "s:limit")
       + statLine("Allocated incl. postage", show(m.allocated, c), (m.valid && m.limit > 0 ? pct(m.allocated / m.limit * 100) + " of budget" : "") + (m.postage ? " · " + show(m.postage, c) + " postage" : ""), "", "s:alloc")
-      + statLine(m.overAllocated ? "Over-allocated" : "Unallocated", un, "", m.overAllocated ? "is-over" : m.valid ? "is-free" : "", "s:free")
+      + statLine(m.free < -EPS ? "Over budget" : "Free funds", un, m.saved > EPS || m.overspent > EPS ? why.join(" · ") : "", m.free < -EPS ? "is-over" : m.valid ? "is-free" : "", "s:free")
       + "</div>";
   }
 
@@ -271,9 +290,18 @@
         + (e && e.error ? '<p class="pa-err" id="pa-err-' + r.key + '" role="alert">' + escHtml(e.error) + '</p>' : "")
         + (r.postage ? '<small class="pa-postage-add">+ ' + show(r.postage, c) + ' postage</small>' : '')
         + (sug != null && Math.abs(sug - r.allocated) > EPS ? '<button type="button" class="pa-use" data-rig-alloc-use="' + r.key + '" title="Use the suggested amount for this category only">Use ' + show(sug, c) + '</button>' : "") + '</div>'
+      + '<div class="pa-paid" data-live="paid:' + r.key + '">' + (r.isPaid ? show(r.paid, c) : '<span class="pa-dash">—</span>') + '</div>'
+      + leftHtml(r, c)
       + '</div>';
   }
 
+  function leftHtml(r, c){
+    if (r.left == null) return '<div class="pa-left" data-live="left:' + r.key + '"><span class="pa-dash">—</span></div>';
+    const tone = r.left > EPS ? "is-under" : r.left < -EPS ? "is-overrun" : "is-even";
+    const text = r.left > EPS ? "+" + show(r.left, c) : r.left < -EPS ? "−" + show(-r.left, c) : "On budget";
+    const tip = r.left > EPS ? show(r.left, c) + " under the allocation, back in free funds" : r.left < -EPS ? show(-r.left, c) + " over the allocation, taken from free funds" : "Paid exactly what was allocated";
+    return '<div class="pa-left ' + tone + '" data-live="left:' + r.key + '" title="' + escAttr(tip) + '">' + text + '</div>';
+  }
   function money3(v, c){ return v == null ? "—" : (v < 0 ? "−" : "") + show(Math.abs(v), c); }
   function intelHtml(m){
     const c = m.currency, i = m.intel;
@@ -321,8 +349,8 @@
       + '<div data-live="stats">' + statsHtml(m) + '</div>'
       + '<div class="pa-bar" role="img" aria-label="' + escAttr("Budget distribution across categories") + '" data-live="bar">' + barHtml(m) + '</div>'
       + '<ul class="pa-flags" role="status" aria-live="polite" data-live="flags">' + (m.overAllocated ? '<li class="is-over">Allocations exceed the total budget by ' + show(m.allocated - m.limit, m.currency) + '.</li>' : '') + '</ul>'
-      + '<div class="pa-rows"><div class="pa-head"><span>Category</span><span>Allocated</span></div>'
-      + m.rows.map(r => rowHtml(rig, m, r, plan)).join("") + '<div class="pa-total"><span>Total allocated</span><strong data-live="total">' + show(m.allocated, m.currency) + '</strong></div></div>'
+      + '<div class="pa-rows"><div class="pa-head"><span>Category</span><span>Allocated</span><span>Paid</span><span>Left</span></div>'
+      + m.rows.map(r => rowHtml(rig, m, r, plan)).join("") + '<div class="pa-total"><span>Total</span><strong data-live="total">' + show(m.allocated, m.currency) + '</strong><strong class="pa-paid" data-live="total:paid">' + (m.paid > EPS ? show(m.paid, m.currency) : '<span class="pa-dash">—</span>') + '</strong><strong class="pa-left ' + (m.saved - m.overspent > EPS ? "is-under" : m.saved - m.overspent < -EPS ? "is-overrun" : "is-even") + '" data-live="total:left">' + (m.saved > EPS || m.overspent > EPS ? (m.saved - m.overspent >= 0 ? "+" : "−") + show(Math.abs(m.saved - m.overspent), m.currency) : '<span class="pa-dash">—</span>') + '</strong></div></div>'
       + '</div></details>';
   }
 
@@ -612,13 +640,19 @@
     .pa-flags li.is-over{border-color:rgba(255,107,107,.5);background:rgba(255,107,107,.08);color:#ff9a9a}
     .pa-flags li.is-warn{border-color:rgba(242,201,76,.45);background:rgba(242,201,76,.07);color:#f2c94c}
     .pa-rows{margin-top:16px;border:1px solid var(--pa-line);border-radius:8px;overflow:hidden}
-    .pa-head,.pa-row{display:grid;grid-template-columns:minmax(150px,1fr) minmax(190px,240px);gap:12px;align-items:center}
+    .pa-head,.pa-row,.pa-total{display:grid;grid-template-columns:minmax(150px,1fr) minmax(190px,240px) minmax(84px,110px) minmax(84px,110px);gap:12px;align-items:center}
+    .pa-head span:nth-child(n+3){text-align:right}
+    .pa-paid,.pa-left{text-align:right;font:500 13px/1.3 ${SANS};font-variant-numeric:tabular-nums;color:var(--pa-text,#e8eaf2);white-space:nowrap}
+    .pa-total .pa-paid,.pa-total .pa-left{font-weight:600;font-size:14px}
+    .pa-left.is-under{color:#3ecf7e}.pa-left.is-overrun{color:#ff6b6b}.pa-left.is-even{color:var(--pa-mute)}
+    .pa-dash{color:var(--pa-mute);opacity:.6}
+    .pa-total>strong[data-live="total"]{text-align:right}
     .pa-head{padding:9px 16px;border-bottom:1px solid var(--pa-line);font:500 12.5px/1.3 ${SANS};color:var(--pa-mute)}
     .pa-head span:last-child{text-align:right}
     .pa-row{padding:10px 16px;border-top:1px solid var(--pa-line);position:relative}
     .pa-head+.pa-row{border-top:0}
     .pa-row:hover{background:rgba(255,255,255,.02)}
-    .pa-total{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-top:1px solid var(--pa-line2);font:600 14px/1.3 ${SANS};color:var(--pa-text)}
+    .pa-total{padding:14px 16px;border-top:1px solid var(--pa-line2);font:600 14px/1.3 ${SANS};color:var(--pa-text)}
     .pa-total strong{font:700 17px/1.2 ${SANS};font-variant-numeric:tabular-nums}
     .pa-name{display:flex;align-items:center;gap:10px;min-width:0;font:500 14px/1.3 ${SANS}}
     .pa-name i{width:10px;height:10px;border-radius:3px;flex:none}
@@ -694,12 +728,17 @@
       .pa-lab{display:block}
       .pa-cell{text-align:left}.pa-in{text-align:right}
       .pa-icols{grid-template-columns:minmax(0,1fr)}
+      .pa-total{grid-template-columns:minmax(0,1fr) minmax(190px,240px)}
+      .pa-row>.pa-paid,.pa-total>.pa-paid{text-align:left}
+      .pa-row>.pa-paid::before,.pa-total>.pa-paid::before{content:"Paid ";color:var(--pa-mute);font-weight:400}
+      .pa-row>.pa-left::before,.pa-total>.pa-left::before{content:"Left ";color:var(--pa-mute);font-weight:400}
     }
     @media (max-width:620px){
       .pa-stats{grid-template-columns:1fr}
       .pa-stat:nth-child(n){border-right:0;border-top:1px solid var(--pa-line)}.pa-stat:first-child{border-top:0}
-      .pa-row{grid-template-columns:minmax(0,1fr)}
-      .pa-row .pa-in{grid-column:1;text-align:left}
+      .pa-row,.pa-total{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+      .pa-row>.pa-name,.pa-row .pa-in,.pa-total>span,.pa-total>strong[data-live="total"]{grid-column:1/-1}
+      .pa-row .pa-in{text-align:left}
       .pa-post{position:static;flex:0 0 30px}
       .pa-in{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
       .pa-entry{flex:1 1 180px}
