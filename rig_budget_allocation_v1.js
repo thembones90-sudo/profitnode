@@ -247,9 +247,6 @@
       + statLine("Total build budget", m.valid ? show(m.limit, c) : "Not set", "", "", "s:limit")
       + statLine("Allocated", show(m.allocated, c), m.valid && m.limit > 0 ? pct(m.allocated / m.limit * 100) + " of budget" : "", "", "s:alloc")
       + statLine(m.overAllocated ? "Over-allocated" : "Unallocated", un, "", m.overAllocated ? "is-over" : m.valid ? "is-free" : "", "s:free")
-      + statLine("Actual spending", show(m.actual, c), m.pending > EPS ? "+ " + show(m.pending, c) + " planned" : "owned parts at cost", "", "s:actual")
-      + statLine("Remaining funds", m.valid ? (m.remaining < 0 ? "−" : "") + show(Math.abs(m.remaining), c) : "—", m.budgetMode === "NEW_CASH" ? "new-cash mode · owned parts are sunk" : "total-cost mode", m.remaining < 0 ? "is-over" : "is-ok", "s:remain")
-      + statLine("Budget utilization", m.valid ? pct(m.usedPct) : "—", "", m.tone === "over" ? "is-over" : m.tone === "warn" ? "is-warn" : "", "s:used")
       + "</div>";
   }
 
@@ -257,22 +254,15 @@
     const c = m.currency, e = entryFor(rig, r.key), entryCurrency = plan.inputCurrency[r.key] || c;
     const val = e ? e.raw : inputValue(r.allocated, entryCurrency);
     const sug = plan.mode === "SUGGESTED" && m.valid ? suggest(rig, plan.profile)[r.key] : null;
-    const plannedTxt = r.plannedShown > 0 ? show(r.plannedShown, c) + (r.plannedWas ? '<em> was planned</em>' : r.reserve > 0 ? '<em> postage</em>' : "") : "—";
     const PG = globalThis.PN_RIG_POSTAGE, ps = PG && PG.catState && r.key !== "RESERVE" ? PG.catState(rig, r.key) : null;
     const postBtn = ps ? '<button type="button" class="pa-post' + (ps.on ? ' is-on' : '') + '" data-rig-alloc-post="' + r.key + '" aria-pressed="' + (ps.on ? "true" : "false") + '"' + (ps.mode === "owned" ? ' disabled' : '')
       + ' aria-label="' + escAttr('Postage for ' + r.label) + '" title="' + escAttr(ps.mode === "owned" ? (ps.on ? "Postage already included in the owned part's cost" : "Owned part, nothing to ship") : ps.on ? "Postage " + show(ps.amount, c) + " is added to " + r.label + " · click to remove" : "Add postage (" + show(PG.defaultRsd(), c) + ") to " + r.label) + '">'
       + '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5 12 13l8.5-6.5"/></svg></button>' : "";
-    const meter = r.allocated > EPS || r.commit > EPS ? Math.min(100, r.usedPct).toFixed(1) : "0";
-    return '<div class="pa-row is-' + r.tone + '" data-alloc-row="' + r.key + '" data-live-attrs="row:' + r.key + '">'
+    return '<div class="pa-row" data-alloc-row="' + r.key + '" data-live-attrs="row:' + r.key + '">'
       + '<div class="pa-name"><i style="background:' + r.color + '"></i><span>' + escHtml(r.label) + '</span></div>'
       + '<div class="pa-cell pa-in">' + postBtn + '<label class="pa-lab" for="pa-in-' + r.key + '">Allocated</label><div class="pa-entry"><input id="pa-in-' + r.key + '" type="text" inputmode="decimal" autocomplete="off" data-rig-alloc-input="' + r.key + '" aria-label="' + escAttr(r.label + " allocation in " + entryCurrency) + '" placeholder="0" value="' + escAttr(val) + '"' + (e && e.error ? ' aria-invalid="true" aria-describedby="pa-err-' + r.key + '"' : "") + '><select data-rig-alloc-currency="' + r.key + '" aria-label="' + escAttr(r.label + " allocation entry currency") + '" title="Changing currency converts the displayed amount; it does not change the allocation"><option value="EUR"' + (entryCurrency === "EUR" ? " selected" : "") + '>EUR</option><option value="RSD"' + (entryCurrency === "RSD" ? " selected" : "") + '>RSD</option></select></div>'
         + (e && e.error ? '<p class="pa-err" id="pa-err-' + r.key + '" role="alert">' + escHtml(e.error) + '</p>' : "")
         + (sug != null && Math.abs(sug - r.allocated) > EPS ? '<button type="button" class="pa-use" data-rig-alloc-use="' + r.key + '" title="Use the suggested amount for this category only">Use ' + show(sug, c) + '</button>' : "") + '</div>'
-      + '<div class="pa-cell"><span class="pa-lab">Planned</span><b data-live="' + r.key + ':planned">' + plannedTxt + '</b></div>'
-      + '<div class="pa-cell"><span class="pa-lab">Actual</span><b data-live="' + r.key + ':actual">' + (r.actual > 0 ? show(r.actual, c) : "—") + '</b></div>'
-      + '<div class="pa-cell"><span class="pa-lab">Remaining</span><b data-live="' + r.key + ':remain" class="' + (r.remaining < -EPS ? "neg" : r.remaining > EPS && r.commit > EPS ? "pos" : "") + '">' + (r.allocated > EPS || r.commit > EPS ? (r.remaining < -EPS ? "−" : "") + show(Math.abs(r.remaining), c) : "—") + '</b>'
-        + (r.savings > EPS ? '<small data-live="' + r.key + ':save">saved ' + show(r.savings, c) + '</small>' : '<small data-live="' + r.key + ':save"></small>') + '</div>'
-      + '<div class="pa-status"><span class="pa-pill is-' + r.tone + '" data-live="' + r.key + ':status">' + escHtml(r.text) + '</span><span class="pa-meter" aria-hidden="true"><i data-live-attrs="meter:' + r.key + '" style="width:' + meter + '%"></i></span></div>'
       + '</div>';
   }
 
@@ -322,10 +312,9 @@
       + '<div class="pa-body">' + modeBar(rig, m, plan)
       + '<div data-live="stats">' + statsHtml(m) + '</div>'
       + '<div class="pa-bar" role="img" aria-label="' + escAttr("Budget distribution across categories") + '" data-live="bar">' + barHtml(m) + '</div>'
-      + '<ul class="pa-flags" role="status" aria-live="polite" data-live="flags">' + flagsHtml(m) + '</ul>'
-      + '<div class="pa-rows"><div class="pa-head"><span>Category</span><span>Allocated</span><span>Planned</span><span>Actual</span><span>Remaining</span><span>Status</span></div>'
-      + m.rows.map(r => rowHtml(rig, m, r, plan)).join("") + '</div>'
-      + '<details class="pa-intel" data-rig-fold="alloc-intel"' + (foldState("alloc-intel", false) ? " open" : "") + '><summary><b>Financial read-out</b><span>forecast, profit, ROI and opportunity cost</span></summary><div data-live="intel">' + intelHtml(m) + '</div></details>'
+      + '<ul class="pa-flags" role="status" aria-live="polite" data-live="flags">' + (m.overAllocated ? '<li class="is-over">Allocations exceed the total budget by ' + show(m.allocated - m.limit, m.currency) + '.</li>' : '') + '</ul>'
+      + '<div class="pa-rows"><div class="pa-head"><span>Category</span><span>Allocated</span></div>'
+      + m.rows.map(r => rowHtml(rig, m, r, plan)).join("") + '<div class="pa-total"><span>Total allocated</span><strong data-live="total">' + show(m.allocated, m.currency) + '</strong></div></div>'
       + '</div></details>';
   }
 
@@ -334,7 +323,7 @@
     return '<div class="pn-alloc-chip" data-rig-alloc-chip><div class="pc-head"><b>Budget allocation</b><button type="button" class="btn btn-sm" data-rig-alloc-open>Open planner</button></div>'
       + '<div class="pa-bar" aria-hidden="true" data-live="chip:bar">' + barHtml(m) + '</div>'
       + '<div class="pc-line" data-live="chip:line">' + escHtml(summaryText(m)) + '</div>'
-      + '<div class="pc-warn" data-live="chip:warn">' + (m.over.length || m.overAllocated ? escHtml((m.overAllocated ? "Plan exceeds the budget" : m.over[0].text) + (m.over.length > 1 ? " · +" + (m.over.length - 1) + " more" : "")) : "") + '</div></div>';
+      + '<div class="pc-warn" data-live="chip:warn">' + (m.overAllocated ? 'Allocations exceed the total budget' : '') + '</div></div>';
   }
 
   function foldState(key, fallback){
@@ -597,7 +586,7 @@
     .pn-rig-alloc input[aria-invalid=true]{border-color:var(--pa-bad)}
     .pa-confirm{display:inline-flex;align-items:center;flex-wrap:wrap;gap:8px;font:400 13px/1.3 ${SANS};color:var(--pa-dim)}
     .pa-help{margin:10px 0 0;font:400 13px/1.45 ${SANS};color:var(--pa-mute)}
-    .pa-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;margin-top:16px;border:1px solid var(--pa-line);border-radius:8px}
+    .pa-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:16px;border:1px solid var(--pa-line);border-radius:8px}
     .pa-stat{min-width:0;padding:12px 14px;border-right:1px solid var(--pa-line)}
     .pa-stat:last-child{border-right:0}
     .pa-stat>span{display:block;font:400 12.5px/1.3 ${SANS};color:var(--pa-mute)}
@@ -614,12 +603,14 @@
     .pa-flags li.is-over{border-color:rgba(255,107,107,.5);background:rgba(255,107,107,.08);color:#ff9a9a}
     .pa-flags li.is-warn{border-color:rgba(242,201,76,.45);background:rgba(242,201,76,.07);color:#f2c94c}
     .pa-rows{margin-top:16px;border:1px solid var(--pa-line);border-radius:8px;overflow:hidden}
-    .pa-head,.pa-row{display:grid;grid-template-columns:minmax(150px,1.1fr) 150px 112px 112px 132px minmax(190px,1.4fr);gap:12px;align-items:center}
+    .pa-head,.pa-row{display:grid;grid-template-columns:minmax(150px,1fr) minmax(190px,240px);gap:12px;align-items:center}
     .pa-head{padding:9px 16px;border-bottom:1px solid var(--pa-line);font:500 12.5px/1.3 ${SANS};color:var(--pa-mute)}
-    .pa-head span:nth-child(n+2):nth-child(-n+5){text-align:right}
+    .pa-head span:last-child{text-align:right}
     .pa-row{padding:10px 16px;border-top:1px solid var(--pa-line);position:relative}
     .pa-head+.pa-row{border-top:0}
     .pa-row:hover{background:rgba(255,255,255,.02)}
+    .pa-total{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-top:1px solid var(--pa-line2);font:600 14px/1.3 ${SANS};color:var(--pa-text)}
+    .pa-total strong{font:700 17px/1.2 ${SANS};font-variant-numeric:tabular-nums}
     .pa-name{display:flex;align-items:center;gap:10px;min-width:0;font:500 14px/1.3 ${SANS}}
     .pa-name i{width:10px;height:10px;border-radius:3px;flex:none}
     .pa-cell{min-width:0;text-align:right}
@@ -690,15 +681,19 @@
     }
     @media (max-width:1000px){
       .pa-head{display:none}
-      .pa-row{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:8px}
-      .pa-row .pa-name{grid-column:1/3}.pa-row .pa-in{grid-column:3}.pa-row .pa-status{grid-column:1/-1}
+      .pa-row{grid-template-columns:minmax(0,1fr) minmax(190px,240px);row-gap:8px}
       .pa-lab{display:block}
       .pa-cell{text-align:left}.pa-in{text-align:right}
       .pa-icols{grid-template-columns:minmax(0,1fr)}
     }
     @media (max-width:620px){
-      .pa-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-      .pa-stat:nth-child(n){border-right:0;border-top:1px solid var(--pa-line)}.pa-stat:nth-child(-n+2){border-top:0}.pa-stat:nth-child(odd){border-right:1px solid var(--pa-line)}
+      .pa-stats{grid-template-columns:1fr}
+      .pa-stat:nth-child(n){border-right:0;border-top:1px solid var(--pa-line)}.pa-stat:first-child{border-top:0}
+      .pa-row{grid-template-columns:minmax(0,1fr)}
+      .pa-row .pa-in{grid-column:1;text-align:left}
+      .pa-post{position:static;flex:0 0 30px}
+      .pa-in{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .pa-entry{flex:1 1 180px}
       .pa-ifacts{grid-template-columns:minmax(0,1fr)}
       .pn-rig-alloc>summary{flex-wrap:wrap}.pn-rig-alloc>summary span{flex-basis:100%;order:3;white-space:normal}
     }
