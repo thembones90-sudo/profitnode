@@ -225,6 +225,29 @@ const results = vm.runInContext(`(function(){
     const u = R.undo();
     t("undo restores the original EUR label", u === 2 && Store.get("sales", bad.id).currency === "EUR" && Store.get("sales", legacy.id).currency === "EUR" && R.scan().fix.length === 2);
   })();
+  // Active postage consumes budget once, while the editable category amounts stay unchanged.
+  (function(){
+    const PG = PN_RIG_POSTAGE, d = newRigDraft("POSTAGE ALLOCATION TEST");
+    d.currency = "EUR"; d.budget = e2r(320); d.budgetCurrency = "EUR";
+    A.writePlan(d, p => { p.alloc.CPU = e2r(22); p.alloc.GPU = e2r(90); });
+    const before = A.model(d), defaultIsFive = near(PG.defaultRsd(), e2r(5));
+    PG.toggleCat(d, "CPU");
+    const reserved = A.model(d), cpu = reserved.rows.find(r => r.key === "CPU");
+    t("postage toggle reserves €5 from the free budget without editing the CPU amount", defaultIsFive && near(reserved.allocated, before.allocated + e2r(5)) && near(reserved.unallocated, before.unallocated - e2r(5)) && near(cpu.postage, e2r(5)) && near(d.budgetPlan.alloc.CPU, e2r(22)));
+    t("suggested allocations leave room for active postage", near(Object.values(A.suggest(d, "GAMING")).reduce((sum, v) => sum + v, 0), d.budget - e2r(5)));
+    PG.toggleCat(d, "CPU");
+    t("turning postage off releases the €5 reserve", near(A.model(d).allocated, before.allocated) && near(A.model(d).unallocated, before.unallocated));
+    d.slots.GPU = {kind:"PLANNED", label:"Test GPU", cost:e2r(90)};
+    PG.toggleCat(d, "GPU");
+    const planned = A.model(d);
+    t("postage on a planned part counts once in the allocation summary", near(planned.allocated, before.allocated + e2r(5)) && near(planned.rows.find(r => r.key === "GPU").postage, e2r(5)) && near(d.budgetPlan.alloc.GPU, e2r(90)));
+    PG.toggleCat(d, "GPU");
+    t("turning planned-part postage off restores the summary", near(A.model(d).allocated, before.allocated));
+    const owned = inv({purchasePrice:e2r(90),postage:{amount:e2r(5),currency:"RSD",status:"CONFIRMED"}});
+    d.slots.GPU = {kind:"INVENTORY",inventoryItemId:owned.id};
+    const ownedBefore = A.model(d);
+    t("owned-part postage cannot be charged again through the allocation toggle", PG.catState(d,"GPU").mode === "owned" && PG.toggleCat(d,"GPU") === false && near(A.model(d).allocated, ownedBefore.allocated));
+  })();
   return out;
 })()`, sandbox);
 

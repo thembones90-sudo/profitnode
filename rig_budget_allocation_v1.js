@@ -53,6 +53,13 @@
   const fromRsd = (v, c) => B.fromRsd(v, c);
   const show = (rsd, c) => money(fromRsd(rsd, c), c);
   const clean = n => Number.isFinite(Number(n)) && Number(n) > 0 ? Math.min(MAX_RSD, Number(n)) : 0;
+  // Owned parts already include postage in their acquisition cost; only new postage reserves budget here.
+  const postageFor = (rig, key) => {
+    const PG = globalThis.PN_RIG_POSTAGE;
+    const st = PG && PG.catState && key !== "RESERVE" ? PG.catState(rig, key) : null;
+    return st && st.mode !== "owned" && st.on ? clean(st.amount) : 0;
+  };
+  const postageTotal = rig => CAT_KEYS.reduce((sum, key) => sum + postageFor(rig, key), 0);
 
   function readPlan(rig){
     const raw = rig && rig.budgetPlan && typeof rig.budgetPlan === "object" ? rig.budgetPlan : null;
@@ -122,9 +129,9 @@
     rig = rig || {};
     const c = cur(rig), plan = readPlan(rig), bm = B.rigModel(rig), by = costs(rig);
     const limit = bm.limit;
-    let allocated = 0, actual = 0, pending = 0;
+    let allocated = 0, baseAllocated = 0, postage = 0, actual = 0, pending = 0;
     const rows = CATS.map(def => {
-      const k = def.key, a = plan.alloc[k], x = by[k].actual, p = by[k].planned;
+      const k = def.key, a = plan.alloc[k], x = by[k].actual, p = by[k].planned, shipping = postageFor(rig, k);
       const remembered = plan.planned[k] || 0;
       const plannedShown = p > 0 ? p : (x > 0 ? remembered : 0);
       const commit = x + p;
@@ -132,9 +139,9 @@
       const savings = x > 0 ? a - x : 0;
       const s = statusFor(def, a, commit, x, def.label);
       const text = s.text.replace("%C%", show(commit, c)).replace("%A%", show(a, c)).replace("%O%", show(commit - a, c)).replace("%L%", show(Math.max(0, a - commit), c));
-      allocated += a; actual += x; pending += p;
+      allocated += a + shipping; baseAllocated += a; postage += shipping; actual += x; pending += p;
       return {key:k, label:def.label, color:def.color, allocated:a, planned:p, plannedShown, plannedWas:p <= 0 && x > 0 && remembered > 0,
-        actual:x, market:by[k].market, parts:by[k].parts, reserve:by[k].reserve || 0, commit, remaining, savings, tone:s.tone, text,
+        actual:x, market:by[k].market, parts:by[k].parts, reserve:by[k].reserve || 0, postage:shipping, commit, remaining, savings, tone:s.tone, text,
         usedPct:a > 0 ? commit / a * 100 : (commit > 0 ? 100 : 0)};
     });
     const unallocated = limit - allocated;
@@ -160,7 +167,7 @@
     };
     return {
       currency:c, mode:plan.mode, profile:plan.profile, hasPlan:plan.exists, budgetMode:bm.mode,
-      limit, valid:limit > 0, allocated, unallocated, overAllocated:limit > 0 && allocated - limit > EPS,
+      limit, valid:limit > 0, allocated, baseAllocated, postage, unallocated, overAllocated:limit > 0 && allocated - limit > EPS,
       actual, pending, remaining:bm.available, usedPct:bm.usedPct, tone:bm.tone,
       rows, over, unused, intel
     };
@@ -187,7 +194,7 @@
     const out = {};
     CAT_KEYS.forEach(k => { out[k] = 0; });
     if (!(limit > 0)) return out;
-    const total = fromRsd(limit, c), step = c === "EUR" ? 1 : 100;
+    const total = fromRsd(Math.max(0, limit - postageTotal(rig)), c), step = c === "EUR" ? 1 : 100;
     let used = 0;
     CAT_KEYS.forEach(k => {
       if (k === "RESERVE") return;
@@ -218,8 +225,8 @@
 
   function barHtml(m){
     const scale = Math.max(m.limit, m.allocated, 1);
-    const segs = m.rows.filter(r => r.allocated > EPS).map(r =>
-      '<i style="width:' + (r.allocated / scale * 100).toFixed(3) + '%;background:' + r.color + '" title="' + escAttr(r.label + ": " + show(r.allocated, m.currency)) + '"></i>').join("");
+    const segs = m.rows.filter(r => r.allocated + r.postage > EPS).map(r =>
+      '<i style="width:' + ((r.allocated + r.postage) / scale * 100).toFixed(3) + '%;background:' + r.color + '" title="' + escAttr(r.label + ": " + show(r.allocated + r.postage, m.currency) + (r.postage ? " including " + show(r.postage, m.currency) + " postage" : "")) + '"></i>').join("");
     const free = m.valid && m.unallocated > EPS ? '<i class="pa-free" style="width:' + (m.unallocated / scale * 100).toFixed(3) + '%" title="' + escAttr("Unallocated: " + show(m.unallocated, m.currency)) + '"></i>' : "";
     const tick = m.valid && m.overAllocated ? '<b class="pa-limit" style="left:' + (m.limit / scale * 100).toFixed(3) + '%" title="Budget limit"></b>' : "";
     return segs + free + tick;
@@ -236,7 +243,7 @@
 
   function summaryText(m){
     if (!m.valid) return "Set a build budget to start planning";
-    if (!m.hasPlan || m.allocated <= EPS) return "Nothing allocated yet · " + show(m.limit, m.currency) + " to place";
+    if (m.allocated <= EPS) return "Nothing allocated yet · " + show(m.limit, m.currency) + " to place";
     return show(m.allocated, m.currency) + " of " + show(m.limit, m.currency) + " allocated" + (m.overAllocated ? " · over by " + show(m.allocated - m.limit, m.currency) : m.unallocated > EPS ? " · " + show(m.unallocated, m.currency) + " free" : "");
   }
 
@@ -245,7 +252,7 @@
     const un = !m.valid ? "—" : m.overAllocated ? "−" + show(m.allocated - m.limit, c) : show(m.unallocated, c);
     return '<div class="pa-stats">'
       + statLine("Total build budget", m.valid ? show(m.limit, c) : "Not set", "", "", "s:limit")
-      + statLine("Allocated", show(m.allocated, c), m.valid && m.limit > 0 ? pct(m.allocated / m.limit * 100) + " of budget" : "", "", "s:alloc")
+      + statLine("Allocated incl. postage", show(m.allocated, c), (m.valid && m.limit > 0 ? pct(m.allocated / m.limit * 100) + " of budget" : "") + (m.postage ? " · " + show(m.postage, c) + " postage" : ""), "", "s:alloc")
       + statLine(m.overAllocated ? "Over-allocated" : "Unallocated", un, "", m.overAllocated ? "is-over" : m.valid ? "is-free" : "", "s:free")
       + "</div>";
   }
@@ -262,6 +269,7 @@
       + '<div class="pa-name"><i style="background:' + r.color + '"></i><span>' + escHtml(r.label) + '</span></div>'
       + '<div class="pa-cell pa-in">' + postBtn + '<label class="pa-lab" for="pa-in-' + r.key + '">Allocated</label><div class="pa-entry"><input id="pa-in-' + r.key + '" type="text" inputmode="decimal" autocomplete="off" data-rig-alloc-input="' + r.key + '" aria-label="' + escAttr(r.label + " allocation in " + entryCurrency) + '" placeholder="0" value="' + escAttr(val) + '"' + (e && e.error ? ' aria-invalid="true" aria-describedby="pa-err-' + r.key + '"' : "") + '><select data-rig-alloc-currency="' + r.key + '" aria-label="' + escAttr(r.label + " allocation entry currency") + '" title="Changing currency converts the displayed amount; it does not change the allocation"><option value="EUR"' + (entryCurrency === "EUR" ? " selected" : "") + '>EUR</option><option value="RSD"' + (entryCurrency === "RSD" ? " selected" : "") + '>RSD</option></select></div>'
         + (e && e.error ? '<p class="pa-err" id="pa-err-' + r.key + '" role="alert">' + escHtml(e.error) + '</p>' : "")
+        + (r.postage ? '<small class="pa-postage-add">+ ' + show(r.postage, c) + ' postage</small>' : '')
         + (sug != null && Math.abs(sug - r.allocated) > EPS ? '<button type="button" class="pa-use" data-rig-alloc-use="' + r.key + '" title="Use the suggested amount for this category only">Use ' + show(sug, c) + '</button>' : "") + '</div>'
       + '</div>';
   }
@@ -294,7 +302,7 @@
       if (confirm === "apply") actions += '<span class="pa-confirm">Replace your current allocations with the suggestion? <button type="button" class="btn btn-sm btn-primary" data-rig-alloc-apply-confirm>Replace</button><button type="button" class="btn btn-sm" data-rig-alloc-cancel>Keep mine</button></span>';
       else actions += '<button type="button" class="btn btn-sm" data-rig-alloc-apply' + (m.valid ? "" : " disabled") + '>Apply suggestion</button>';
     }
-    if (m.allocated > EPS){
+    if (m.baseAllocated > EPS){
       if (confirm === "clear") actions += '<span class="pa-confirm">Clear every allocation? <button type="button" class="btn btn-sm btn-primary" data-rig-alloc-clear-confirm>Clear</button><button type="button" class="btn btn-sm" data-rig-alloc-cancel>Keep</button></span>';
       else if (!confirm) actions += '<button type="button" class="btn btn-sm" data-rig-alloc-clear>Clear all</button>';
     }
@@ -580,6 +588,7 @@
     .pa-entry input{flex:1 1 0;min-width:0;width:auto}
     .pa-entry select{flex:0 0 66px;width:66px;height:34px;padding:0 4px;border:1px solid var(--pa-line2);border-radius:6px;background:rgba(255,255,255,.035);color:var(--pa-text);font:500 11px/1 ${SANS};color-scheme:dark;cursor:pointer}
     .pa-conv{display:block;margin:3px 0 0;font:500 11.5px/1.3 ${SANS};color:#f2c94c;text-align:right;font-variant-numeric:tabular-nums}
+    .pa-postage-add{display:block;margin:4px 0 0;font:500 11.5px/1.3 ${SANS};color:#ff9fb0;text-align:right;font-variant-numeric:tabular-nums}
     .pa-entry select option{background:#181320;color:#f4f0f8}
     .pn-rig-alloc input::placeholder{color:#6f6779}
     .pn-rig-alloc input:focus-visible,.pa-prof select:focus-visible,.pa-entry select:focus-visible,.pa-seg button:focus-visible,.pn-rig-alloc summary:focus-visible,.pa-use:focus-visible{outline:2px solid #ff5f79;outline-offset:1px}
