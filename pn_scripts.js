@@ -73,6 +73,7 @@ window.__PN_SCRIPTS = [
   "rig_postage_v1.js?v=notice-autodismiss-v1-20261129",
   "rig_eur_entry_v1.js?v=rig-vault-currency-v1-20261202",
   "rig_sale_label_repair_v1.js?v=rig-sale-label-repair-v1-20261201",
+  "rig_component_tags_v1.js?v=rig-component-tags-v1-20261202",
   "parts_vault_workspace_v1.js?v=parts-vault-workspace-v1-20261128",
   "command_workspace_v1.js?v=command-workspace-v1-20261128",
   "war_chest_workspace_v1.js?v=war-chest-select-v1-20261129",
