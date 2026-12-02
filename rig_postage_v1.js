@@ -81,8 +81,9 @@
     }
     const amount = show(cur).replace(/\.00$/, ""), landed = "Landed " + show(p.price() + cur);
     const where = p.vault ? " · saved to Parts Vault" : "";
-    const icon = '<button type="button" class="pn-rgpg-ico is-on" data-rig-postage-edit="' + k + '" aria-pressed="true" title="' + esc("Postage " + amount + " · " + landed + where + " · click to change") + '" aria-label="' + esc("Postage " + amount + " for " + key + ", " + landed + ". Change postage") + '">' + ENVELOPE + '</button>';
-    if (editKey !== key) return '<div class="pn-rgpg is-on" data-rig-postage="' + k + '">' + icon + '</div>';
+    const icon = '<button type="button" class="pn-rgpg-ico is-on" data-rig-postage-remove="' + k + '" data-rig-postage-on="' + k + '" aria-pressed="true" title="' + esc("Postage " + amount + " paid · " + landed + where + " · click to turn off") + '" aria-label="' + esc("Postage " + amount + " paid for " + key + ". Turn off postage") + '">' + ENVELOPE + '</button>';
+    const amt = '<button type="button" class="pn-rgpg-amtbtn" data-rig-postage-edit="' + k + '" title="Change the postage amount" aria-label="' + esc("Change postage amount for " + key + ", now " + amount) + '">' + esc(amount) + '</button>';
+    if (editKey !== key) return '<div class="pn-rgpg is-on" data-rig-postage="' + k + '">' + icon + amt + '</div>';
     return '<div class="pn-rgpg is-on is-edit" data-rig-postage="' + k + '">' + icon + '<span class="pn-rgpg-cur">€</span>' +
       '<input class="rig-price-input pn-rgpg-amt" type="text" inputmode="decimal" title="Postage in EUR (type e.g. 600 RSD for dinars)" data-rig-postage-amount="' + k + '" aria-label="Estimated postage for ' + k + ' in EUR" value="' + esc(toDisplay(cur)) + '">' +
       '<small data-rig-postage-landed>' + esc(landed) + '</small>' +
@@ -325,6 +326,8 @@
     .pn-rgpg-ico{appearance:none;flex:none;width:28px;height:24px;margin:0;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.14);border-radius:6px;background:transparent;color:#9b92a6;cursor:pointer}
     .pn-rgpg-ico:hover,.pn-rgpg-ico:focus-visible{color:#f4f0f8;border-color:rgba(255,255,255,.3)}
     .pn-rgpg-ico.is-on{color:#ff9fb0;border-color:#ff2349;background:rgba(255,35,73,.14)}
+    .pn-rgpg-amtbtn{appearance:none;margin:0;padding:2px 4px;border:0;border-radius:4px;background:none;color:#ff9fb0;font:600 12px/1 'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap}
+    .pn-rgpg-amtbtn:hover,.pn-rgpg-amtbtn:focus-visible{background:rgba(255,35,73,.12);color:#ffd0d8}
     .pn-rgpg-ico:focus-visible{outline:2px solid #ff7f95;outline-offset:2px}
     .pn-rgpg.is-edit .pn-rgpg-x{border:1px solid rgba(255,255,255,.14);border-radius:6px;height:24px;padding:0 8px}
     .pn-rgpg-add{appearance:none;border:0;background:none;padding:0;color:#9b92a6;font:500 12px/1.3 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;white-space:nowrap}
