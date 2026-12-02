@@ -1,7 +1,7 @@
 "use strict";
 window.__PN_SCRIPTS = [
   "fx_rate_v1.js?v=fx-rate-v1-20261201",
-  "app_core.js?v=fx-single-rate-v1-20261201",
+  "app_core.js?v=formatted-core-v1-20261202",
   "cpu_revaluation_extension.js?v=cpu-passmark-v5-hardening-20261004",
   "gpu_revaluation_extension.js?v=gpu-master-v4-hardening-20261005",
   "motherboard_revaluation_extension.js?v=v3-stack-20260912b",
