@@ -17,8 +17,8 @@ const results = vm.runInContext(`(function(){
   function B(){ return PN_BUDGET; }
   const others = () => JSON.stringify(Object.keys(Store.load()).filter(k => k !== "rigs" && k !== "meta").sort().map(k => [k, Store.load()[k]]));
 
-  t("allocation module is loaded and exposes the model", !!A && typeof pnRigAllocationModel === "function" && A.CATS.length === 10);
-  t("ten categories in the specified order", A.CATS.map(c => c.key).join() === "CPU,GPU,RAM,MOBO,PSU,CASE,COOLER,STORAGE,STORAGE_EXTRA,RESERVE");
+  t("allocation module is loaded and exposes the model", !!A && typeof pnRigAllocationModel === "function" && A.CATS.length === 9);
+  t("nine part categories in the specified order, no reserve category", A.CATS.map(c => c.key).join() === "CPU,GPU,RAM,MOBO,PSU,CASE,COOLER,STORAGE,STORAGE_EXTRA");
   t("storage slots map to primary and additional storage", A.catOfSlot("STORAGE") === "STORAGE" && A.catOfSlot("STORAGE2") === "STORAGE_EXTRA" && A.catOfSlot("STORAGE8") === "STORAGE_EXTRA" && A.catOfSlot("MOBO") === "MOBO");
 
   // 1. new EUR 320 build
@@ -105,7 +105,7 @@ const results = vm.runInContext(`(function(){
   t("10 legacy build without allocation data does not break", !threw && legacyModel && !legacyModel.valid && !legacyModel.hasPlan && legacyModel.rows.every(r => r.allocated === 0));
   t("10 legacy rig is not modified by viewing it", Store.get("rigs", legacy.id).budgetPlan === undefined);
   const noBudget = newRigDraft("NOBUDGET");
-  t("model copes with a draft without any budget", pnRigAllocationModel(noBudget).valid === false && pnRigAllocationModel(null).rows.length === 10);
+  t("model copes with a draft without any budget", pnRigAllocationModel(noBudget).valid === false && pnRigAllocationModel(null).rows.length === 9);
 
   // 11. no financial effect from allocating
   state.rigDraft = JSON.parse(JSON.stringify(Store.get("rigs", savedId)));
@@ -127,7 +127,7 @@ const results = vm.runInContext(`(function(){
   t("12 allocation savings show €15 (allocated 110, actual 95)", near(g.savings, e2r(15)));
   t("12 the planned price is remembered once an owned part takes its place", near(rd.budgetPlan.planned.GPU, plannedBefore) && near(g.plannedShown, plannedBefore) && g.plannedWas);
   t("12 purchasing never rewrote the allocation", near(rd.budgetPlan.alloc.GPU, e2r(110)));
-  t("renders the planner, the summary chip and ten rows", html.indexOf("data-rig-alloc") > 0 && html.indexOf("data-rig-alloc-chip") > 0 && (html.match(/data-alloc-row=/g) || []).length === 10);
+  t("renders the planner, the summary chip and nine rows", html.indexOf("data-rig-alloc") > 0 && html.indexOf("data-rig-alloc-chip") > 0 && (html.match(/data-alloc-row=/g) || []).length === 9);
   t("renders both planning modes and the 'Budget allocation' label", html.indexOf("Manual allocation") > 0 && html.indexOf("Suggested allocation") > 0 && html.indexOf("Budget allocation") > 0);
   t("12 no flip/profit figure treats allocation as an expense", near(pnRigBudgetModel(rd).committed, pnRigBudgetModel(rd).committed) && !pnRigBudgetModel(rd).parts.some(p => /alloc/i.test(String(p.label))));
 
@@ -135,7 +135,13 @@ const results = vm.runInContext(`(function(){
   const planUntouched = JSON.stringify(rd.budgetPlan);
   const sug = A.suggest(rd, "GAMING");
   const sum = Object.keys(sug).reduce((s, k) => s + sug[k], 0);
-  t("13 suggestions sum to exactly the build budget", near(sum, rd.budget));
+  t("13 suggestions use part categories only; at most rounding is left as remaining budget", sum <= rd.budget + 0.01 && rd.budget - sum < e2r(9) + 1 && !("RESERVE" in sug));
+  {
+    const old = newRigDraft("OLD RESERVE"); old.budget = e2r(600); old.budgetCurrency = "EUR";
+    old.budgetPlan = {alloc:{CPU:e2r(100), RESERVE:e2r(94.68)}};
+    const om = A.model(old);
+    t("an old plan's reserve amount simply shows as remaining budget", near(om.allocated, e2r(100)) && near(om.free, e2r(500)) && !om.rows.some(r => r.key === "RESERVE"));
+  }
   t("13 gaming favours the GPU and office has none", sug.GPU > sug.CPU && A.suggest(rd, "OFFICE").GPU === 0);
   t("13 suggestions never write to the rig", JSON.stringify(rd.budgetPlan) === planUntouched);
   t("13 no budget yields no suggestion", Object.values(A.suggest({budget:null, budgetCurrency:"EUR"}, "GAMING")).every(v => v === 0));
@@ -234,7 +240,8 @@ const results = vm.runInContext(`(function(){
     PG.toggleCat(d, "CPU");
     const reserved = A.model(d), cpu = reserved.rows.find(r => r.key === "CPU");
     t("postage toggle reserves €5 from the free budget without editing the CPU amount", defaultIsFive && near(reserved.allocated, before.allocated + e2r(5)) && near(reserved.unallocated, before.unallocated - e2r(5)) && near(cpu.postage, e2r(5)) && near(d.budgetPlan.alloc.CPU, e2r(22)));
-    t("suggested allocations leave room for active postage", near(Object.values(A.suggest(d, "GAMING")).reduce((sum, v) => sum + v, 0), d.budget - e2r(5)));
+    const sugSum = Object.values(A.suggest(d, "GAMING")).reduce((sum, v) => sum + v, 0);
+    t("suggested allocations leave room for active postage", sugSum <= d.budget - e2r(5) + 0.01 && d.budget - e2r(5) - sugSum < e2r(9) + 1);
     PG.toggleCat(d, "CPU");
     t("turning postage off releases the €5 reserve", near(A.model(d).allocated, before.allocated) && near(A.model(d).unallocated, before.unallocated));
     d.slots.GPU = {kind:"PLANNED", label:"Test GPU", cost:e2r(90)};
@@ -246,7 +253,12 @@ const results = vm.runInContext(`(function(){
     const owned = inv({purchasePrice:e2r(90),postage:{amount:e2r(5),currency:"RSD",status:"CONFIRMED"}});
     d.slots.GPU = {kind:"INVENTORY",inventoryItemId:owned.id};
     const ownedBefore = A.model(d);
-    t("owned-part postage cannot be charged again through the allocation toggle", PG.catState(d,"GPU").mode === "owned" && PG.toggleCat(d,"GPU") === false && near(A.model(d).allocated, ownedBefore.allocated));
+    const gpuPaid = () => A.model(d).rows.find(r => r.key === "GPU").paid;
+    const paidOn = gpuPaid(), toggledOff = PG.catState(d,"GPU").mode === "owned" && PG.catState(d,"GPU").on && PG.toggleCat(d,"GPU") === true;
+    const offOk = toggledOff && !Store.get("inventory", owned.id).postage && Math.abs(gpuPaid() - (paidOn - e2r(5))) < 1;
+    PG.toggleCat(d,"GPU");
+    const back = Store.get("inventory", owned.id).postage;
+    t("Vault-part postage toggles on its Parts Vault record from the allocation panel, counted once in Paid", offOk && back && Math.abs(convert(back.amount, back.currency, "RSD") - e2r(5)) < 1 && Math.abs(gpuPaid() - paidOn) < 1 && near(A.model(d).allocated, ownedBefore.allocated));
   })();
   // a part with no price yet is not "paid": its category keeps the allocation and shows no Left
   {

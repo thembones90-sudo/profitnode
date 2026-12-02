@@ -45,8 +45,8 @@
     return ids.map(id => id && Store.get("inventory", id)).filter(Boolean);
   }
   const itemPostageRsd = it => it && it.postage && num(it.postage.amount) > 0 ? convert(num(it.postage.amount), it.postage.currency || it.currency || "RSD", "RSD") : 0;
-  function src(key){
-    const slot = slotOf(key);
+  function src(key, rig){
+    const slot = rig ? (rig.slots && rig.slots[key]) : slotOf(key);
     if (!slot) return null;
     if (slot.kind !== "INVENTORY") return {
       vault: false,
@@ -129,7 +129,13 @@
   }
   function toggleCat(rig, cat){
     const st = catState(rig, cat);
-    if (st.mode === "owned") return false;
+    if (st.mode === "owned"){
+      // Vault parts: the same postage the component row shows, kept on the Parts Vault record
+      const owned = catSlots(rig, cat).filter(x => x.slot.kind === "INVENTORY");
+      if (st.on) owned.forEach(x => { const p = src(x.key, rig); if (p) p.set(null); });
+      else { const p = owned.length && src(owned[0].key, rig); if (p) p.set(defaultRsd()); }
+      return true;
+    }
     if (st.mode === "slot"){
       catSlots(rig, cat).filter(x => x.slot.kind !== "INVENTORY").forEach(x => {
         if (st.on) delete x.slot.postage; else x.slot.postage = {amount: defaultRsd(), currency: "RSD", status: "ESTIMATED"};

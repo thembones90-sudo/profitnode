@@ -33,9 +33,10 @@
     {key:"CASE",          label:"Case",             color:"#9aa4b2"},
     {key:"COOLER",        label:"CPU cooler",       color:"#2dd4bf"},
     {key:"STORAGE",       label:"Primary storage",  color:"#fb923c"},
-    {key:"STORAGE_EXTRA", label:"Additional storage", color:"#f472b6"},
-    {key:"RESERVE",       label:"Misc / reserve",   color:"#7c8494"}
+    {key:"STORAGE_EXTRA", label:"Additional storage", color:"#f472b6"}
   ];
+  // Money not given to a part category is simply "Remaining budget" — there is no reserve category. Old plans that
+  // stored alloc.RESERVE are read without it, so that amount shows as remaining.
   const CAT_KEYS = CATS.map(c => c.key);
   const catOfSlot = slot => slot === "STORAGE" ? "STORAGE" : /^STORAGE\d+$/.test(slot) ? "STORAGE_EXTRA" : slot;
 
@@ -140,7 +141,7 @@
       const remaining = envelope - commit;
       const savings = x > 0 ? a - x : 0;
       // Paid vs allocated: once a category has a part, what it costs replaces the allocation in the budget.
-      // Under is money back to free funds; over comes out of them. Reserve is never "paid".
+      // Under is money back to the remaining budget; over comes out of it. Reserve is never "paid".
       // a part with no price yet (€0) is not "paid": the category keeps its allocation until a price is entered
       const isPaid = k !== "RESERVE" && by[k].parts > 0 && commit - shipping > EPS;
       const paid = isPaid ? Math.max(0, commit - shipping) : 0;
@@ -210,13 +211,10 @@
     CAT_KEYS.forEach(k => { out[k] = 0; });
     if (!(limit > 0)) return out;
     const total = fromRsd(Math.max(0, limit - postageTotal(rig)), c), step = c === "EUR" ? 1 : 100;
-    let used = 0;
+    const weight = CAT_KEYS.reduce((t, k) => t + (profile.w[k] || 0), 0) || 1;
     CAT_KEYS.forEach(k => {
-      if (k === "RESERVE") return;
-      const units = Math.floor(total * (profile.w[k] || 0) / 100 / step) * step;
-      out[k] = units; used += units;
+      out[k] = Math.floor(total * (profile.w[k] || 0) / weight / step) * step;   // rounding leftover stays as remaining budget
     });
-    out.RESERVE = Math.max(0, Math.round((total - used) * 100) / 100); // the remainder is the reserve, so the plan sums to the budget
     CAT_KEYS.forEach(k => { out[k] = toRsd(out[k], c); });
     return out;
   }
@@ -245,7 +243,7 @@
     const scale = Math.max(m.limit, used, 1);
     const segs = m.rows.filter(r => r.basis > EPS).map(r =>
       '<i style="width:' + (r.basis / scale * 100).toFixed(3) + '%;background:' + r.color + '" title="' + escAttr(r.label + ": " + (r.isPaid ? "paid " + show(r.paid, m.currency) + " of " + show(r.allocated, m.currency) : show(r.allocated + r.postage, m.currency)) + (r.postage ? " + " + show(r.postage, m.currency) + " postage" : "")) + '"></i>').join("");
-    const free = m.valid && m.free > EPS ? '<i class="pa-free" style="width:' + (m.free / scale * 100).toFixed(3) + '%" title="' + escAttr("Free: " + show(m.free, m.currency)) + '"></i>' : "";
+    const free = m.valid && m.free > EPS ? '<i class="pa-free" style="width:' + (m.free / scale * 100).toFixed(3) + '%" title="' + escAttr("Remaining budget: " + show(m.free, m.currency)) + '"></i>' : "";
     const tick = m.valid && (m.overAllocated || m.overBudget) ? '<b class="pa-limit" style="left:' + (m.limit / scale * 100).toFixed(3) + '%" title="Budget limit"></b>' : "";
     return segs + free + tick;
   }
@@ -254,15 +252,15 @@
     const f = [];
     if (!m.valid) f.push(["warn", "Set a build budget above to see how much is left to allocate."]);
     else if (m.overAllocated) f.push(["over", "The plan exceeds the total budget by " + show(m.allocated - m.limit, m.currency) + ". Reduce an allocation or raise the budget — nothing is changed for you."]);
-    if (m.over.length) f.push(["warn", m.over.length + " categor" + (m.over.length === 1 ? "y needs" : "ies need") + " more allocation. " + (m.free > EPS ? show(m.free, m.currency) + " is free to distribute. " : "Adjust the amounts below. ") + "You can still edit and save this plan."]);
-    if (!f.length && m.valid && m.hasPlan && m.allocated > EPS && m.free > EPS) f.push(["info", show(m.free, m.currency) + " is still free."]);
+    if (m.over.length) f.push(["warn", m.over.length + " categor" + (m.over.length === 1 ? "y needs" : "ies need") + " more allocation. " + (m.free > EPS ? show(m.free, m.currency) + " of the budget remains. " : "Adjust the amounts below. ") + "You can still edit and save this plan."]);
+    if (!f.length && m.valid && m.hasPlan && m.allocated > EPS && m.free > EPS) f.push(["info", show(m.free, m.currency) + " of the budget remains."]);
     return f.map(x => '<li class="is-' + x[0] + '">' + escHtml(x[1]) + "</li>").join("");
   }
 
   function summaryText(m){
     if (!m.valid) return "Set a build budget to start planning";
     if (m.allocated <= EPS) return "Nothing allocated yet · " + show(m.limit, m.currency) + " to place";
-    return show(m.allocated, m.currency) + " of " + show(m.limit, m.currency) + " allocated" + (m.overAllocated ? " · over by " + show(m.allocated - m.limit, m.currency) : m.overBudget ? " · " + show(-m.free, m.currency) + " over budget" : m.free > EPS ? " · " + show(m.free, m.currency) + " free" : "");
+    return show(m.allocated, m.currency) + " of " + show(m.limit, m.currency) + " allocated" + (m.overAllocated ? " · over by " + show(m.allocated - m.limit, m.currency) : m.overBudget ? " · " + show(-m.free, m.currency) + " over budget" : m.free > EPS ? " · " + show(m.free, m.currency) + " remaining" : "");
   }
 
   function statsHtml(m){
@@ -275,7 +273,7 @@
     return '<div class="pa-stats">'
       + statLine("Total build budget", m.valid ? show(m.limit, c) : "Not set", "", "", "s:limit")
       + statLine("Allocated incl. postage", show(m.allocated, c), (m.valid && m.limit > 0 ? pct(m.allocated / m.limit * 100) + " of budget" : "") + (m.postage ? " · " + show(m.postage, c) + " postage" : ""), "", "s:alloc")
-      + statLine(m.free < -EPS ? "Over budget" : "Free funds", un, m.saved > EPS || m.overspent > EPS ? why.join(" · ") : "", m.free < -EPS ? "is-over" : m.valid ? "is-free" : "", "s:free")
+      + statLine(m.free < -EPS ? "Over budget" : "Remaining budget", un, m.saved > EPS || m.overspent > EPS ? why.join(" · ") : "", m.free < -EPS ? "is-over" : m.valid ? "is-free" : "", "s:free")
       + "</div>";
   }
 
@@ -284,8 +282,8 @@
     const val = e ? e.raw : inputValue(r.allocated, entryCurrency);
     const sug = plan.mode === "SUGGESTED" && m.valid ? suggest(rig, plan.profile)[r.key] : null;
     const PG = globalThis.PN_RIG_POSTAGE, ps = PG && PG.catState && r.key !== "RESERVE" ? PG.catState(rig, r.key) : null;
-    const postBtn = ps ? '<button type="button" class="pa-post' + (ps.on ? ' is-on' : '') + '" data-rig-alloc-post="' + r.key + '" aria-pressed="' + (ps.on ? "true" : "false") + '"' + (ps.mode === "owned" ? ' disabled' : '')
-      + ' aria-label="' + escAttr('Postage for ' + r.label) + '" title="' + escAttr(ps.mode === "owned" ? (ps.on ? "Postage already included in the owned part's cost" : "Owned part, nothing to ship") : ps.on ? "Postage " + show(ps.amount, c) + " is added to " + r.label + " · click to remove" : "Add postage (" + show(PG.defaultRsd(), c) + ") to " + r.label) + '">'
+    const postBtn = ps ? '<button type="button" class="pa-post' + (ps.on ? ' is-on' : '') + '" data-rig-alloc-post="' + r.key + '" aria-pressed="' + (ps.on ? "true" : "false") + '"'
+      + ' aria-label="' + escAttr('Postage for ' + r.label) + '" title="' + escAttr(ps.mode === "owned" ? (ps.on ? "Postage " + show(ps.amount, c) + " is in the Vault part's cost (Parts Vault) · click to remove" : "Add postage (" + show(PG.defaultRsd(), c) + ") to the Vault part · saved to Parts Vault") : ps.on ? "Postage " + show(ps.amount, c) + " is added to " + r.label + " · click to remove" : "Add postage (" + show(PG.defaultRsd(), c) + ") to " + r.label) + '">'
       + '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5 12 13l8.5-6.5"/></svg></button>' : "";
     return '<div class="pa-row" data-alloc-row="' + r.key + '" data-live-attrs="row:' + r.key + '">'
       + '<div class="pa-name">' + (globalThis.PN_RIG_ICONS && PN_RIG_ICONS.svg(r.key) ? '<b class="pa-ico" style="color:' + r.color + '">' + PN_RIG_ICONS.svg(r.key, 16) + '</b>' : '<i style="background:' + r.color + '"></i>') + '<span>' + escHtml(r.label) + '</span></div>'
@@ -302,7 +300,7 @@
     if (r.left == null) return '<div class="pa-left" data-live="left:' + r.key + '"><span class="pa-dash">—</span></div>';
     const tone = r.left > EPS ? "is-under" : r.left < -EPS ? "is-overrun" : "is-even";
     const text = r.left > EPS ? "+" + show(r.left, c) : r.left < -EPS ? "−" + show(-r.left, c) : "On budget";
-    const tip = r.left > EPS ? show(r.left, c) + " under the allocation, back in free funds" : r.left < -EPS ? show(-r.left, c) + " over the allocation, taken from free funds" : "Paid exactly what was allocated";
+    const tip = r.left > EPS ? show(r.left, c) + " under the allocation, back in the remaining budget" : r.left < -EPS ? show(-r.left, c) + " over the allocation, taken from the remaining budget" : "Paid exactly what was allocated";
     const cover = r.left < -EPS ? '<button type="button" class="pa-cover" data-rig-alloc-cover="' + r.key + '" title="' + escAttr("Raise the " + r.label + " allocation by " + show(-r.left, c) + " so it covers what was paid") + '">Cover</button>' : "";
     return '<div class="pa-left ' + tone + '" data-live="left:' + r.key + '" title="' + escAttr(tip) + '">' + cover + text + '</div>';
   }
@@ -314,7 +312,6 @@
     const overLine = m.over.length ? m.over.map(r => escHtml(r.label) + " +" + show(Math.max(0, r.commit - r.allocated), c)).join(" · ") : "None";
     return '<div class="pa-intel-body"><div class="pa-ifacts">'
       + '<div><span>Forecast expenditure</span><b>' + show(i.forecast, c) + '</b><small>assigned parts at cost, the rest at their allocation</small></div>'
-      + '<div><span>Reserve held</span><b>' + show(i.reserve, c) + '</b><small>not part of the forecast</small></div>'
       + '<div><span>Projected resale</span><b>' + (i.sale > 0 ? show(i.sale, c) : "Not set") + '</b><small>' + (i.sale > 0 ? "expected sale price" : "set it under Pricing") + '</small></div>'
       + '<div><span>Over allocation</span><b>' + overLine + '</b><small>categories above their allocation</small></div>'
       + '<div><span>Unused allocation</span><b>' + unusedLine + '</b><small>flexibility left in assigned categories</small></div></div>'
@@ -486,7 +483,7 @@
     refreshLive();
   }, true);
 
-  // Cover: the category's allocation grows by exactly its overspend (free funds already counted it).
+  // Cover: the category's allocation grows by exactly its overspend (the remaining budget already counted it).
   document.addEventListener("click", ev => {
     const b = ev.target && ev.target.closest ? ev.target.closest("[data-rig-alloc-cover]") : null;
     const rig = state.rigDraft;
@@ -705,9 +702,6 @@
     .pa-in{position:relative}
     .pa-post{position:absolute;left:-40px;top:5px;width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.14);border-radius:8px;background:transparent;color:var(--pa-mute);cursor:pointer;transition:color .15s,border-color .15s,background .15s}
     .pa-post:hover:not(:disabled){color:var(--pa-text);border-color:rgba(255,255,255,.3)}
-    .pa-post:not(.is-on){opacity:0;transition:opacity .15s}
-    .pa-row:hover .pa-post:not(:disabled),.pa-row:focus-within .pa-post:not(:disabled),.pa-post:focus-visible{opacity:1}
-    @media (hover:none){.pa-post:not(.is-on):not(:disabled){opacity:1}}
     .pa-curs{display:inline-flex;align-items:center;gap:0;margin-left:auto;font:500 12px/1 ${SANS};color:var(--pa-mute)}
     .pa-curs>span{margin-right:8px}
     .pa-curs button{appearance:none;margin:0;padding:6px 10px;border:1px solid rgba(255,255,255,.14);background:transparent;color:var(--pa-mute);font:600 11.5px/1 ${SANS};letter-spacing:.04em;cursor:pointer}
@@ -718,8 +712,6 @@
     .pa-total>strong{font:600 14px/1.3 ${SANS}!important}
     .pa-post.is-on{color:#ff9fb0;border-color:#ff2349;background:rgba(255,35,73,.14)}
     .pa-post:disabled{cursor:default;opacity:.55}
-    .pa-post:disabled:not(.is-on){opacity:0}
-    .pa-row:hover .pa-post:disabled:not(.is-on){opacity:.4}
     .pa-post:focus-visible{outline:2px solid #ff7f95;outline-offset:2px}
     .pa-use{display:block;margin:4px 0 0 auto;padding:0;border:0;background:none;font:500 12px/1.3 ${SANS};color:#ff7f95;cursor:pointer;font-variant-numeric:tabular-nums}
     .pa-use:hover{text-decoration:underline}
