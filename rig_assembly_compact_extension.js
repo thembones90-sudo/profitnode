@@ -21,7 +21,10 @@
   saveRigDraft = function(){
     const draft = state.rigDraft;
     if (draft && !draft.id && B.rigRequiresBudget(draft) && !B.isValid(draft.budget)) return null;
-    return baseSaveRigDraft.apply(this, arguments);
+    if (Store._writeLocked) { setRigNotice("err", "Rig not saved. " + (Store.error && Store.error.message || "Ledger writes are locked. Reload this tab before editing.")); return null; }
+    const id = baseSaveRigDraft.apply(this, arguments);
+    if (!id || Store.error || !Store.get("rigs", id)) { setRigNotice("err", "Rig not saved. " + (Store.error && Store.error.message || "The rig record could not be found. Reload and try again.")); return null; }
+    return id;
   };
 
   const BUDGET_FIELDS = ["budget","budgetMode","budgetCurrency","budgetRequired","targetMarginPct"];
@@ -197,6 +200,13 @@
     const root = document.getElementById("root");
     if (!root) return;
     const SAVE_TRIGGERS = "[data-rig-save],[data-assemble-rig],[data-disassemble-rig],[data-mark-rig-sold]";
+    document.addEventListener("pointerdown", e => {
+      if (!e.target || !e.target.closest || !e.target.closest(SAVE_TRIGGERS)) return;
+      // A budget keystroke may have queued a redraw that would replace the button before pointerup.
+      if (typeof __pnRenderDebounceTimer !== "undefined" && __pnRenderDebounceTimer) {
+        clearTimeout(__pnRenderDebounceTimer); __pnRenderDebounceTimer = null;
+      }
+    }, true);
     document.addEventListener("click", e => {
       const t = e.target && e.target.closest ? e.target : null;
       if (!t) return;
