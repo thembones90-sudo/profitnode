@@ -99,7 +99,7 @@ const results = vm.runInContext(`(function(){
   const rs2 = rigSlotResolved(rig.slots.GPU, "RSD", "GPU");
   t("7 a planned slot's postage lands in its category cost", rs2.cost === 5585 && rs2.priceOnly === 5000 && rs2.postage === 585);
   const m = PN_BUDGET.rigModel(rig);
-  t("7 NEW_CASH counts the planned slot (with postage) plus postage paid on the owned part; the owned price stays basis", m.plannedCash === 6170 && m.ownedBasis === 2500 && m.totalBasis === 8670 && m.committed === 6170);
+  t("7 NEW_CASH counts only the planned slot (with postage); owned basis is economic only", m.plannedCash === 5585 && m.ownedBasis === 3085 && m.totalBasis === 8670 && m.committed === 5585);
   const m2 = PN_BUDGET.rigModel(Object.assign({}, rig, {budgetMode:"TOTAL_COST"}));
   t("7 TOTAL_COST counts postage for owned and planned parts", m2.committed === 8670);
   const al = pnRigAllocationModel(rig);
@@ -160,22 +160,25 @@ const results = vm.runInContext(`(function(){
     t("BUILDS without postage adds none", !d2.postage);
   })();
 
-  // allocation envelope toggle: category-level postage reserve
+  // postage envelope: a per-build marker that comes off the rig budget once and is never part of a part's cost
   (function(){
     const G = PN_RIG_POSTAGE, d = newRigDraft("RES");
     d.budget = 100000; d.budgetMode = "NEW_CASH";
     const base = PN_BUDGET.rigModel(d).committed;
-    t("envelope: empty category starts off", G.catState(d, "CPU").mode === "reserve" && !G.catState(d, "CPU").on);
+    t("envelope: starts off", G.catState(d, "CPU").mode === "flag" && !G.catState(d, "CPU").on);
     G.toggleCat(d, "CPU");
     const dflt = G.defaultRsd();
-    t("envelope: on reserves the default postage and counts it in the budget", G.reserveFor(d, "CPU") === dflt && PN_BUDGET.rigModel(d).committed === base + dflt && PN_RIG_ALLOC.costs(d).CPU.planned === dflt);
+    t("envelope: on takes the default postage off the budget, not into any part cost", G.reserveFor(d, "CPU") === dflt && PN_BUDGET.rigModel(d).committed === base + dflt && PN_RIG_ALLOC.costs(d).CPU.planned === 0);
     d.slots.CPU = {kind:"PLANNED", label:"Ryzen", cost:2500, originalPrice:0};
     G.migrateReserve(d);
-    t("envelope: reserve moves onto the chosen part, never counted twice", !d.postageReserve && d.slots.CPU.postage && d.slots.CPU.postage.amount === dflt && PN_RIG_ALLOC.costs(d).CPU.planned === 2500 + dflt);
+    t("envelope: picking a part keeps one marker, counted once, outside the part's price", G.reserveFor(d, "CPU") === dflt && !d.slots.CPU.postage && PN_RIG_ALLOC.costs(d).CPU.planned === 2500 && PN_BUDGET.rigModel(d).committed === base + 2500 + dflt);
     G.toggleCat(d, "CPU");
-    t("envelope: off removes the part postage", !d.slots.CPU.postage && PN_RIG_ALLOC.costs(d).CPU.planned === 2500);
+    t("envelope: off gives the postage back", G.reserveFor(d, "CPU") === 0 && PN_BUDGET.rigModel(d).committed === base + 2500);
     G.toggleCat(d, "GPU"); G.toggleCat(d, "GPU");
-    t("envelope: toggling twice leaves nothing behind", !d.postageReserve && G.reserveFor(d, "GPU") === 0);
+    t("envelope: toggling twice leaves nothing behind", !d.postagePaid && G.reserveFor(d, "GPU") === 0);
+    const legacy = newRigDraft("LEGACY"); legacy.slots.PSU = {kind:"PLANNED", label:"CX550", cost:4700, originalPrice:0, postage:{amount:587.5, currency:"RSD", status:"ESTIMATED"}};
+    G.migrateReserve(legacy);
+    t("envelope: postage saved on a planned part by an older version becomes the marker", !legacy.slots.PSU.postage && G.reserveFor(legacy, "PSU") === 587.5);
   })();
 
   return out;

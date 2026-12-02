@@ -250,48 +250,28 @@ const results = vm.runInContext(`(function(){
     t("postage on a planned part counts once in the allocation summary", near(planned.allocated, before.allocated + e2r(5)) && near(planned.rows.find(r => r.key === "GPU").postage, e2r(5)) && near(d.budgetPlan.alloc.GPU, e2r(90)));
     PG.toggleCat(d, "GPU");
     t("turning planned-part postage off restores the summary", near(A.model(d).allocated, before.allocated));
-    const owned = inv({purchasePrice:e2r(90),postage:{amount:e2r(5),currency:"RSD",status:"CONFIRMED"}});
+    const owned = inv({purchasePrice:e2r(90)});
     d.slots.GPU = {kind:"INVENTORY",inventoryItemId:owned.id};
-    const ownedBefore = A.model(d);
-    const gpuPaid = () => A.model(d).rows.find(r => r.key === "GPU").paid;
-    const paidOn = gpuPaid(), toggledOff = PG.catState(d,"GPU").mode === "owned" && PG.catState(d,"GPU").on && PG.toggleCat(d,"GPU") === true;
-    const offOk = toggledOff && !Store.get("inventory", owned.id).postage && Math.abs(gpuPaid() - (paidOn - e2r(5))) < 1;
+    const ownedBefore = A.model(d), paidBefore = ownedBefore.rows.find(r => r.key === "GPU").paid;
     PG.toggleCat(d,"GPU");
-    const back = Store.get("inventory", owned.id).postage;
-    t("Vault-part postage toggles on its Parts Vault record from the allocation panel, counted once in Paid", offOk && back && Math.abs(convert(back.amount, back.currency, "RSD") - e2r(5)) < 1 && Math.abs(gpuPaid() - paidOn) < 1 && near(A.model(d).allocated, ownedBefore.allocated));
+    const ownedOn = A.model(d);
+    t("postage on a Vault part is a build marker: €5 off the remaining budget, Paid and the Vault record untouched", near(ownedOn.free, ownedBefore.free - e2r(5)) && near(ownedOn.rows.find(r => r.key === "GPU").paid, paidBefore) && !Store.get("inventory", owned.id).postage);
+    PG.toggleCat(d,"GPU");
+    t("turning it off gives the €5 back", near(A.model(d).free, ownedBefore.free));
   })();
-  // postage paid on a Vault part is new cash for the build: it comes off the build budget, the part stays owned
+  // postage is a per-build marker: every part type and an empty Vault slot toggle it, and the budget drops €5 per marker
   {
-    const r = newRigDraft("VAULT POSTAGE CASH"); r.budget = e2r(600); r.budgetCurrency = "EUR"; r.budgetMode = "NEW_CASH";
-    const it = inv({category:"CPU", purchasePrice:12000});
-    r.slots.CPU = {kind:"INVENTORY", inventoryItemId:it.id};
-    const before = PN_BUDGET.rigModel(r);
-    PN_RIG_POSTAGE.toggleCat(r, "CPU");
-    const after = PN_BUDGET.rigModel(r);
-    t("Vault postage takes €5 off the build budget as new cash; the part's own cost stays owned", Math.abs(after.available - (before.available - e2r(5))) < 1 && Math.abs(after.ownedBasis - before.ownedBasis) < 0.01 && Math.abs(after.totalBasis - (before.totalBasis + e2r(5))) < 1);
-  }
-  // a Vault slot with no part picked yet still toggles postage (held on the category, moved onto the part once picked)
-  {
-    const r = newRigDraft("EMPTY VAULT SLOT"); r.budget = e2r(600); r.budgetCurrency = "EUR"; r.budgetMode = "NEW_CASH";
-    r.slots.COOLER = {kind:"INVENTORY", inventoryItemId:""};
-    const before = PN_BUDGET.rigModel(r).available;
-    const on = PN_RIG_POSTAGE.toggleCat(r, "COOLER") === true && PN_RIG_POSTAGE.catState(r, "COOLER").on;
-    const cut = Math.abs(PN_BUDGET.rigModel(r).available - (before - e2r(5))) < 1;
-    const c = inv({category:"COOLER", purchasePrice:1500}); r.slots.COOLER.inventoryItemId = c.id; PN_RIG_POSTAGE.migrateReserve(r);
-    const moved = !!(Store.get("inventory", c.id).postage && Store.get("inventory", c.id).postage.amount > 0) && PN_RIG_POSTAGE.reserveTotal(r) === 0;
-    t("an empty Vault slot toggles postage (€5 off the build budget once) and the postage moves onto the part when one is picked", on && cut && moved && Math.abs(PN_BUDGET.rigModel(r).available - (before - e2r(5))) < 1);
-  }
-  // a part from a shared €0 shipment (a bundle) still takes the postage set in the rig
-  {
-    const r = newRigDraft("BUNDLE POSTAGE"); r.budget = e2r(600); r.budgetCurrency = "EUR"; r.budgetMode = "NEW_CASH";
+    const r = newRigDraft("MARKERS"); r.budget = e2r(600); r.budgetCurrency = "EUR"; r.budgetMode = "NEW_CASH";
     const it = inv({category:"CPU", purchasePrice:12000, postage:{amount:0, currency:"RSD", status:"ESTIMATED", shipmentId:"BUNDLE-T", shipmentTotal:0}});
-    const mate = inv({category:"MOTHERBOARD", purchasePrice:8000, postage:{amount:0, currency:"RSD", status:"ESTIMATED", shipmentId:"BUNDLE-T", shipmentTotal:0}});
     r.slots.CPU = {kind:"INVENTORY", inventoryItemId:it.id};
-    const before = PN_BUDGET.rigModel(r).available;
-    PN_RIG_POSTAGE.toggleCat(r, "CPU");
-    const on = PN_RIG_POSTAGE.catState(r, "CPU").on && Math.abs(PN_BUDGET.rigModel(r).available - (before - e2r(5))) < 1;
-    PN_RIG_POSTAGE.toggleCat(r, "CPU");
-    t("a bundle part on a shared €0 shipment toggles postage on and off from the rig", on && !PN_RIG_POSTAGE.catState(r, "CPU").on && Math.abs(PN_BUDGET.rigModel(r).available - before) < 1 && !!Store.get("inventory", mate.id));
+    r.slots.PSU = {kind:"PLANNED", label:"CX550", cost:4700, originalPrice:0};
+    r.slots.COOLER = {kind:"INVENTORY", inventoryItemId:""};
+    const before = PN_BUDGET.rigModel(r).available, P = PN_RIG_POSTAGE;
+    ["CPU","PSU","COOLER","STORAGE_EXTRA"].forEach(k => P.toggleCat(r, k));
+    const on4 = PN_BUDGET.rigModel(r).available;
+    const vp = Store.get("inventory", it.id).postage, vaultUntouched = !!vp && vp.amount === 0 && vp.shipmentId === "BUNDLE-T" && vp.shipmentTotal === 0;
+    ["CPU","PSU","COOLER","STORAGE_EXTRA"].forEach(k => P.toggleCat(r, k));
+    t("four postage markers take exactly €20 off the build budget and give it back; the Vault record (even a bundle) is untouched", near(on4, before - e2r(20)) && near(PN_BUDGET.rigModel(r).available, before) && vaultUntouched && !r.slots.PSU.postage);
   }
   // a part with no price yet is not "paid": its category keeps the allocation and shows no Left
   {
@@ -300,19 +280,6 @@ const results = vm.runInContext(`(function(){
     r.slots.MOBO = {kind:"PLANNED", label:"ASUS PRIME B450M-K II", cost:0, originalPrice:0, currency:"RSD"};
     const m = pnRigAllocationModel(r), row = m.rows.find(x => x.key === "MOBO");
     t("an unpriced part leaves its category unpaid, allocation intact", !row.isPaid && row.left === null && near(m.free, (320 - 32) * 117.5));
-  }
-  // postage reserve follows a part out again when that part is removed
-  {
-    const P = PN_RIG_POSTAGE, mk = () => { const r = newRigDraft("RESERVE RETURN"); r.budget = 320 * 117.5; r.budgetCurrency = "EUR"; P.toggleCat(r, "GPU"); return r; };
-    const part = () => ({kind:"PLANNED", label:"RTX 3060", cost:15000, originalPrice:0, currency:"RSD"});
-    let r = mk(); r.slots.GPU = part(); P.migrateReserve(r);
-    t("reserve postage moves onto the chosen part once", near(r.slots.GPU.postage.amount, 587.5) && P.reserveTotal(r) === 0);
-    delete r.slots.GPU; P.migrateReserve(r);
-    t("removing that part returns the postage to the category reserve", near(P.reserveTotal(r), 587.5) && !r.postageMoved);
-    r = mk(); r.slots.GPU = part(); P.migrateReserve(r); delete r.slots.GPU.postage; P.migrateReserve(r); delete r.slots.GPU; P.migrateReserve(r);
-    t("postage switched off on the part stays off after the part is removed", P.reserveTotal(r) === 0);
-    r = mk(); r.slots.GPU = part(); P.migrateReserve(r); P.migrateReserve(r); P.migrateReserve(r);
-    t("repeated redraws never count reserve postage twice", P.reserveTotal(r) === 0 && near(r.slots.GPU.postage.amount, 587.5));
   }
   return out;
 })()`, sandbox);

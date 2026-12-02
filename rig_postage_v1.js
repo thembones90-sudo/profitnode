@@ -3,13 +3,11 @@
 /*
   PROFITNODE Postage - BLOODWORKS rig integration v1
 
-  - Planned (not yet bought) rig parts get a "+ Postage" control beside their paid price.
-    slot.postage = {amount (canonical RSD, same unit as slot.cost), currency:"RSD", status:"ESTIMATED"};
-    postage_costs_v1.js adds it to the slot cost, so the budget rail, the allocation
-    planner, rig profit, ROI and margin all see price + postage with no second formula.
-  - Owned (vault) parts already carry their postage through inventoryAcquisitionCost();
-    the slot only explains it ("2.500 + 585 postage") and never charges it again.
-  - The paid-price box always shows the seller price alone, never price + postage.
+  The postage envelope is a per-build marker: "I paid postage for this part in this build" (default €5).
+  - Stored on the rig only: rig.postagePaid[slotKey or category] = {amount (canonical RSD)}.
+  - The component-row envelope and the Budget allocation envelope flip the same marker.
+  - It takes its amount off this rig's budget (Build budget and Remaining budget), once.
+  - It never touches Parts Vault, a part's price, Paid or Left.
 */
 (function installRigPostageV1(){
   if (typeof ROUTES === "undefined" || typeof PN_POSTAGE === "undefined" || globalThis.PN_RIG_POSTAGE) return;
@@ -38,51 +36,30 @@
   // On: highlighted, the hover text gives the amount and landed cost; a click opens a small editor with ×.
   let editKey = null, editWas = null;
   const ENVELOPE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5 12 13l8.5-6.5"/></svg>';
-  // Where a row's postage lives: a planned part keeps it on the rig slot (canonical RSD); a Vault part keeps it
-  // on its own Parts Vault record (inventory.postage, already inside that part's cost) — still one record each.
-  function vaultItems(slot){
-    const ids = Array.isArray(slot.inventoryItemIds) && slot.inventoryItemIds.length ? slot.inventoryItemIds : [slot.inventoryItemId];
-    return ids.map(id => id && Store.get("inventory", id)).filter(Boolean);
-  }
-  const itemPostageRsd = it => it && it.postage && num(it.postage.amount) > 0 ? convert(num(it.postage.amount), it.postage.currency || it.currency || "RSD", "RSD") : 0;
-  function src(key, rig){
-    const slot = rig ? (rig.slots && rig.slots[key]) : slotOf(key);
-    if (!slot) return null;
-    if (slot.kind !== "INVENTORY") return {
-      vault: false,
-      get: () => slotOn(slot) ? num(slot.postage.amount) : null,
-      price: () => num(slot.cost),
-      set: rsd => { if (rsd == null) delete slot.postage; else slot.postage = {amount: Math.max(0, roundRsd(rsd)), currency: "RSD", status: "ESTIMATED"}; }
-    };
-    const items = vaultItems(slot);
-    if (!items.length) {
-      // Vault chosen but no part picked yet: the postage waits on the category and moves onto the part when one is picked
-      const r = rig || state.rigDraft, cat = catOf(key);
-      return {
-        vault: false,
-        get: () => reserveRaw(r, cat) > 0 ? reserveRaw(r, cat) : null,
-        price: () => 0,
-        set: rsd => {
-          r.postageReserve = r.postageReserve || {};
-          if (rsd == null) delete r.postageReserve[cat]; else r.postageReserve[cat] = {amount: Math.max(0, roundRsd(rsd))};
-          if (!Object.keys(r.postageReserve).length) delete r.postageReserve;
-        }
-      };
+  /* ---------- postage paid in THIS build ----------
+     A per-part marker on the rig: rig.postagePaid[key] = {amount (canonical RSD)}. key is the part's slot key
+     (CPU, STORAGE2, …), or the category key while that category has no part. The component-row envelope and the
+     Budget allocation envelope flip the same marker. It only takes the amount off this rig's budget; it never
+     touches Parts Vault, the part's price, Paid or Left. */
+  const flags = rig => (rig && rig.postagePaid) || {};
+  function flagRaw(rig, key){ const f = flags(rig)[key]; return f && num(f.amount) > 0 ? roundRsd(f.amount) : 0; }
+  function setFlag(rig, key, rsd){
+    if (!rig) return;
+    if (rsd == null) {
+      if (rig.postagePaid) { delete rig.postagePaid[key]; if (!Object.keys(rig.postagePaid).length) delete rig.postagePaid; }
+      return;
     }
+    rig.postagePaid = rig.postagePaid || {};
+    rig.postagePaid[key] = {amount: Math.max(0, roundRsd(rsd))};
+  }
+  function src(key, rig){
+    const r = rig || state.rigDraft;
+    if (!r) return null;
     return {
-      vault: true,
-      get: () => items.some(it => it.postage && num(it.postage.amount) > 0) ? items.reduce((t, it) => t + itemPostageRsd(it), 0) : null,
-      price: () => items.reduce((t, it) => t + convert(num(it.purchasePrice), it.currency || "RSD", "RSD"), 0),
-      set: rsd => {
-        if (rsd == null) { items.forEach(it => { if (it.postage) Actions.updateInventory(it.id, {postage: null}); }); return; }
-        // a slot with several items (RAM sticks) carries the change on its first item
-        const first = items[0], others = items.slice(1).reduce((t, it) => t + itemPostageRsd(it), 0), c = first.currency || "RSD";
-        const amount = Math.round(convert(Math.max(0, rsd - others), "RSD", c) * 100) / 100;
-        // Postage set here belongs to this part. If the part shared a shipment (e.g. a bundle), that shipment's total
-        // would re-split it straight back (to €0 when the shared total is 0), so the part gets its own postage instead.
-        const prev = first.postage || {};
-        Actions.updateInventory(first.id, {postage: {amount, currency: c, status: prev.status === "CONFIRMED" ? "CONFIRMED" : "ESTIMATED", method: prev.method || ""}});
-      }
+      vault: false,
+      get: () => flagRaw(r, key) > 0 ? flagRaw(r, key) : null,
+      price: () => { const slot = r.slots && r.slots[key]; return slot ? num((rigSlotResolved(slot, "RSD", key) || {}).cost) : 0; },
+      set: rsd => setFlag(r, key, rsd)
     };
   }
 
@@ -96,8 +73,8 @@
       return '<div class="pn-rgpg" data-rig-postage="' + k + '"><button type="button" class="pn-rgpg-ico" data-rig-postage-add="' + k + '" aria-pressed="false" title="' + esc(tip) + '" aria-label="' + esc(tip + " for " + key) + '">' + ENVELOPE + '</button></div>';
     }
     const amount = show(cur).replace(/\.00$/, ""), landed = "Landed " + show(p.price() + cur);
-    const where = p.vault ? " · saved to Parts Vault" : "";
-    const icon = '<button type="button" class="pn-rgpg-ico is-on" data-rig-postage-remove="' + k + '" data-rig-postage-on="' + k + '" aria-pressed="true" title="' + esc("Postage " + amount + " paid · " + landed + where + " · click to turn off") + '" aria-label="' + esc("Postage " + amount + " paid for " + key + ". Turn off postage") + '">' + ENVELOPE + '</button>';
+    const where = "";
+    const icon = '<button type="button" class="pn-rgpg-ico is-on" data-rig-postage-remove="' + k + '" data-rig-postage-on="' + k + '" aria-pressed="true" title="' + esc("Postage " + amount + " paid for this build · click to turn off") + '" aria-label="' + esc("Postage " + amount + " paid for " + key + ". Turn off postage") + '">' + ENVELOPE + '</button>';
     const amt = '<button type="button" class="pn-rgpg-amtbtn" data-rig-postage-edit="' + k + '" title="Change the postage amount" aria-label="' + esc("Change postage amount for " + key + ", now " + amount) + '">' + esc(amount) + '</button>';
     if (editKey !== key) return '<div class="pn-rgpg is-on" data-rig-postage="' + k + '">' + icon + amt + '</div>';
     return '<div class="pn-rgpg is-on is-edit" data-rig-postage="' + k + '">' + icon + '<span class="pn-rgpg-cur">€</span>' +
@@ -111,94 +88,48 @@
     return '<small class="pn-rgpg-note" data-rig-postage-owned>' + esc(show(num(r.priceOnly))) + ' + ' + esc(show(num(r.postage))) + ' postage</small>';
   }
 
-  /* ---------- category-level postage (BUDGET ALLOCATION envelope toggle) ----------
-     A category with a planned part drives that part's own postage (the same switch as the bay).
-     A category with no part yet keeps a postage reserve on the draft (rig.postageReserve[cat]),
-     counted as planned spend in the budget; it migrates onto the part once one is chosen.
-     A category whose parts are all owned only reports the postage already inside their cost. */
+  /* ---------- category view (Budget allocation envelope) ----------
+     A category is "on" when any of its parts (or the category itself, while it has no part) carries the marker. */
   const catOf = k => k === "STORAGE" ? "STORAGE" : /^STORAGE\d+$/.test(k) ? "STORAGE_EXTRA" : k;
-  const slotOn = slot => !!(slot && slot.postage && num(slot.postage.amount) >= 0 && slot.postage.enabled !== false);
-  const hasPart = slot => !!slot && (slot.kind !== "INVENTORY" || vaultItems(slot).length > 0);
-  function catSlots(rig, cat){
-    // a Vault slot with no part chosen yet counts as "no part": its postage waits on the category
-    return (typeof RIG_SLOTS !== "undefined" ? RIG_SLOTS : []).filter(k => catOf(k) === cat && rig && rig.slots && hasPart(rig.slots[k])).map(k => ({key: k, slot: rig.slots[k]}));
-  }
-  function reserveRaw(rig, cat){
-    const r = rig && rig.postageReserve && rig.postageReserve[cat];
-    return r && num(r.amount) > 0 ? roundRsd(r.amount) : 0;
-  }
+  const CATS9 = ["CPU","GPU","RAM","MOBO","PSU","CASE","COOLER","STORAGE","STORAGE_EXTRA"];
+  const slotKeysOf = (rig, cat) => (typeof RIG_SLOTS !== "undefined" ? RIG_SLOTS : []).filter(k => catOf(k) === cat && rig && rig.slots && rig.slots[k]);
+  const keysFor = (rig, cat) => Object.keys(flags(rig)).filter(k => catOf(k) === cat);
   function catState(rig, cat){
-    const ss = catSlots(rig, cat), planned = ss.filter(x => x.slot.kind !== "INVENTORY"), owned = ss.filter(x => x.slot.kind === "INVENTORY");
-    if (planned.length){
-      const on = planned.filter(x => slotOn(x.slot));
-      return {mode: "slot", on: on.length > 0, amount: on.reduce((t, x) => t + num(x.slot.postage.amount), 0)};
-    }
-    if (owned.length){
-      const amount = owned.reduce((t, x) => t + num((rigSlotResolved(x.slot, "RSD", x.key) || {}).postage), 0);
-      return {mode: "owned", on: amount > 0, amount};
-    }
-    const rv = reserveRaw(rig, cat);
-    return {mode: "reserve", on: rv > 0, amount: rv};
+    const amount = keysFor(rig, cat).reduce((t, k) => t + flagRaw(rig, k), 0);
+    return {mode: "flag", on: amount > 0, amount};
   }
-  function reserveFor(rig, cat){
-    return cat !== "RESERVE" && catState(rig, cat).mode === "reserve" ? reserveRaw(rig, cat) : 0;
-  }
-  function reserveTotal(rig){
-    return ["CPU","GPU","RAM","MOBO","PSU","CASE","COOLER","STORAGE","STORAGE_EXTRA"].reduce((t, c) => t + reserveFor(rig, c), 0);
-  }
+  function reserveFor(rig, cat){ return catState(rig, cat).amount; }
+  function reserveTotal(rig){ return CATS9.reduce((t, c) => t + reserveFor(rig, c), 0); }
   function toggleCat(rig, cat){
-    const st = catState(rig, cat);
-    if (st.mode === "owned"){
-      // Vault parts: the same postage the component row shows, kept on the Parts Vault record
-      const owned = catSlots(rig, cat).filter(x => x.slot.kind === "INVENTORY");
-      if (st.on) owned.forEach(x => { const p = src(x.key, rig); if (p) p.set(null); });
-      else { const p = owned.length && src(owned[0].key, rig); if (p) p.set(defaultRsd()); }
-      return true;
-    }
-    if (st.mode === "slot"){
-      catSlots(rig, cat).filter(x => x.slot.kind !== "INVENTORY").forEach(x => {
-        if (st.on) delete x.slot.postage; else x.slot.postage = {amount: defaultRsd(), currency: "RSD", status: "ESTIMATED"};
-      });
-    } else {
-      rig.postageReserve = rig.postageReserve || {};
-      if (st.on) delete rig.postageReserve[cat]; else rig.postageReserve[cat] = {amount: defaultRsd()};
-      if (!Object.keys(rig.postageReserve).length) delete rig.postageReserve;
-    }
+    if (!rig) return false;
+    if (catState(rig, cat).on) keysFor(rig, cat).forEach(k => setFlag(rig, k, null));
+    else setFlag(rig, slotKeysOf(rig, cat)[0] || cat, defaultRsd());
     return true;
   }
-  // a part chosen for a category that held a reserve takes the postage over, so it is never counted twice
-  // ...and goes back to the category if that part is removed again (rig.postageMoved remembers it until then).
+  // Older drafts kept postage on planned slots (slot.postage) or as category reserves; both become markers once.
+  // A category marker set before its part existed moves onto that part's key, so row and panel share one marker.
   function migrateReserve(rig){
     if (!rig) return;
-    if (rig.postageMoved) {
-      Object.keys(rig.postageMoved).forEach(cat => {
-        const ss = catSlots(rig, cat), planned = ss.filter(x => x.slot.kind !== "INVENTORY");
-        if (!ss.length) {
-          rig.postageReserve = rig.postageReserve || {};
-          if (!(reserveRaw(rig, cat) > 0)) rig.postageReserve[cat] = {amount: roundRsd(rig.postageMoved[cat].amount)};
-          delete rig.postageMoved[cat];
-        } else if (!planned.length || !planned.some(x => slotOn(x.slot))) delete rig.postageMoved[cat];   // owned part, or postage switched off
+    if (rig.postageReserve) {
+      Object.keys(rig.postageReserve).forEach(cat => {
+        const a = num(rig.postageReserve[cat] && rig.postageReserve[cat].amount);
+        if (a > 0 && !catState(rig, cat).on) setFlag(rig, slotKeysOf(rig, cat)[0] || cat, a);
       });
-      if (!Object.keys(rig.postageMoved).length) delete rig.postageMoved;
+      delete rig.postageReserve;
     }
-    if (!rig.postageReserve) return;
-    Object.keys(rig.postageReserve).forEach(cat => {
-      const ss = catSlots(rig, cat);
-      if (!ss.length) return;
-      const planned = ss.filter(x => x.slot.kind !== "INVENTORY"), owned = ss.filter(x => x.slot.kind === "INVENTORY");
-      const amount = roundRsd(rig.postageReserve[cat].amount);
-      if (planned.length && !planned.some(x => slotOn(x.slot))) {
-        planned[0].slot.postage = {amount, currency: "RSD", status: "ESTIMATED"};
-        rig.postageMoved = rig.postageMoved || {};
-        rig.postageMoved[cat] = {amount};
-      } else if (!planned.length && owned.length) {
-        // a Vault part was picked: the postage moves onto its Parts Vault record (unless it already carries postage)
-        const p = src(owned[0].key, rig);
-        if (p && p.get() == null) p.set(amount);
-      }
-      delete rig.postageReserve[cat];
+    delete rig.postageMoved;
+    if (rig.slots) Object.keys(rig.slots).forEach(k => {
+      const slot = rig.slots[k];
+      if (!slot || slot.kind === "INVENTORY" || !slot.postage) return;
+      const a = num(slot.postage.amount);
+      if (a > 0 && !flagRaw(rig, k)) setFlag(rig, k, a);
+      delete slot.postage;
     });
-    if (!Object.keys(rig.postageReserve).length) delete rig.postageReserve;
+    Object.keys(flags(rig)).forEach(k => {
+      if (!CATS9.includes(k) || (rig.slots && rig.slots[k])) return;
+      const sk = slotKeysOf(rig, k)[0];
+      if (sk && sk !== k && !flagRaw(rig, sk)) { setFlag(rig, sk, flagRaw(rig, k)); setFlag(rig, k, null); }
+    });
   }
 
   if (globalThis.PN_BUDGET && typeof PN_BUDGET.rigModel === "function" && !PN_BUDGET.rigModel.__pnPostageReserve){

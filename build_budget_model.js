@@ -101,10 +101,7 @@
         const ids = typeof rigInventoryItemIds === "function" ? rigInventoryItemIds(slot) : [slot.inventoryItemId].filter(Boolean);
         if (ids.length && ids.every(id => seen.has(id))){ duplicates++; return; }
         ids.forEach(id => seen.add(id));
-        // postage on a Vault part is paid now for this build: new cash, while the part itself stays owned basis
-        const post = Math.min(cost, Math.max(0, Number(resolved && resolved.postage) || 0));
-        owned += cost - post;
-        planned += post;
+        owned += cost;
         parts.push({slot:key, label, kind:"OWNED", amount:cost, postage:Number(resolved && resolved.postage) || 0, price:resolved && resolved.postage ? Number(resolved.priceOnly) || 0 : cost});
       } else {
         planned += cost;

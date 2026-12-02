@@ -54,11 +54,11 @@
   const fromRsd = (v, c) => B.fromRsd(v, c);
   const show = (rsd, c) => money(fromRsd(rsd, c), c);
   const clean = n => Number.isFinite(Number(n)) && Number(n) > 0 ? Math.min(MAX_RSD, Number(n)) : 0;
-  // Owned parts already include postage in their acquisition cost; only new postage reserves budget here.
+  // Postage paid in this build (the envelope marker) comes off the budget once; it is not part of Paid or Left.
   const postageFor = (rig, key) => {
     const PG = globalThis.PN_RIG_POSTAGE;
-    const st = PG && PG.catState && key !== "RESERVE" ? PG.catState(rig, key) : null;
-    return st && st.mode !== "owned" && st.on ? clean(st.amount) : 0;
+    const st = PG && PG.catState ? PG.catState(rig, key) : null;
+    return st && st.on ? clean(st.amount) : 0;
   };
   const postageTotal = rig => CAT_KEYS.reduce((sum, key) => sum + postageFor(rig, key), 0);
 
@@ -108,11 +108,6 @@
         cat.parts++;
       }
     });
-    const PG = globalThis.PN_RIG_POSTAGE;
-    if (PG && PG.reserveFor) CAT_KEYS.forEach(k => {
-      const rv = PG.reserveFor(rig, k);
-      if (rv > 0 && out[k].parts === 0){ out[k].planned += rv; out[k].reserve = rv; }
-    });
     return out;
   }
 
@@ -136,19 +131,18 @@
       const remembered = plan.planned[k] || 0;
       const plannedShown = p > 0 ? p : (x > 0 ? remembered : 0);
       const commit = x + p;
-      // A part's postage sits inside its resolved cost and is also added to the allocation, so compare both with it.
       const envelope = a + shipping;
-      const remaining = envelope - commit;
+      const remaining = a - commit;
       const savings = x > 0 ? a - x : 0;
       // Paid vs allocated: once a category has a part, what it costs replaces the allocation in the budget.
       // Under is money back to the remaining budget; over comes out of it. Reserve is never "paid".
       // a part with no price yet (€0) is not "paid": the category keeps its allocation until a price is entered
-      const isPaid = k !== "RESERVE" && by[k].parts > 0 && commit - shipping > EPS;
-      const paid = isPaid ? Math.max(0, commit - shipping) : 0;
-      const left = isPaid ? envelope - commit : null;
-      const basis = k === "RESERVE" ? a : isPaid ? commit : envelope;
-      const s = statusFor(def, envelope, commit, x, def.label);
-      const text = s.text.replace("%C%", show(commit, c)).replace("%A%", show(envelope, c)).replace("%O%", show(commit - envelope, c)).replace("%L%", show(Math.max(0, envelope - commit), c));
+      const isPaid = by[k].parts > 0 && commit > EPS;
+      const paid = isPaid ? commit : 0;
+      const left = isPaid ? a - commit : null;
+      const basis = (isPaid ? commit : a) + shipping;   // postage paid in this build comes off the budget once
+      const s = statusFor(def, a, commit, x, def.label);
+      const text = s.text.replace("%C%", show(commit, c)).replace("%A%", show(a, c)).replace("%O%", show(commit - a, c)).replace("%L%", show(Math.max(0, a - commit), c));
       allocated += a + shipping; baseAllocated += a; postage += shipping; actual += x; pending += p;
       return {key:k, label:def.label, color:def.color, allocated:a, planned:p, plannedShown, plannedWas:p <= 0 && x > 0 && remembered > 0,
         actual:x, market:by[k].market, parts:by[k].parts, reserve:by[k].reserve || 0, postage:shipping, commit, remaining, savings, tone:s.tone, text,
