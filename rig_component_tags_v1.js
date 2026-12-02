@@ -1,7 +1,7 @@
 "use strict";
 
 /*
-  PROFITNODE — Rig Assembly component tags v1
+  PROFITNODE — Rig Assembly component rows v1
 
   Every component row gets one tag line in the same place, under the part:
     Performance 47/100 · Uncommon · <facts> · <spec details> ............ + Postage
@@ -10,7 +10,10 @@
     the catalog score is kept instead, so nothing that was rated becomes unrated.
   - Other catalog chips (PSU Quality/Class/Safety, Case Form/Airflow/Panel, Cooler Tier) become quiet
     "label value" facts in the same line.
-  - Postage stays on the right of the line. Nothing here reads or writes money.
+  - Postage stays on the right of the line.
+  - Quieter rows: the EUR | RSD switch shows when a row is in use, Original is faint when it repeats Paid,
+    Vault pickers list prices in EUR, and RAM / Case / Cooler labels use sentence case.
+  Nothing here reads or writes money; it only reshapes the rendered rows.
 */
 (function installRigComponentTagsV1(){
   if (typeof document === "undefined" || typeof ROUTES === "undefined" || globalThis.PN_RIG_TAGS) return;
@@ -36,6 +39,41 @@
     const tier = tierOf(pill);
     if (tier) return '<span class="pn-ctag-tier pn-tier-' + esc(tier) + '">' + esc(words(tier)) + '</span>';
     return '<span class="pn-ctag-fact"' + (tone ? ' data-tone="' + tone + '"' : "") + '><span>' + esc(label ? label.textContent.trim() : "") + '</span><b>' + esc(value ? words(value.textContent) : "") + '</b></span>';
+  }
+
+  // "0 matching parts — choose one above" for a fully typed name reads as a dead end; say what it means.
+  const noteText = t => /^0 matching \S+ — choose one above$/i.test(t) ? "Not in catalog" : /^generic profile or manual capabilities$/i.test(t) ? "use a generic profile or set capabilities" : t;
+
+  /* ---------- quieter rows ---------- */
+  const eurLabel = rsd => { const v = Math.round(rsdToEur(Number(rsd) || 0) * 100) / 100; return "€" + v.toLocaleString("en-IE", {minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2}); };
+  function tidy(row){
+    const rig = state.rigDraft;
+    // Original equal to Paid (or unset) carries no information: keep it, but faint.
+    const orig = row.querySelector('.rig-slot-price.is-secondary input[data-rig-slot-field$=".originalPrice"]');
+    if (orig && rig && rig.slots){
+      const slot = rig.slots[orig.getAttribute("data-rig-slot-field").split(".")[0]];
+      const o = Number(slot && slot.originalPrice) || 0, c = Number(slot && slot.cost) || 0;
+      if (!(o > 0)) orig.classList.add("pn-orig-quiet");
+      else if (Math.abs(o - c) < 0.005){ orig.classList.add("pn-orig-quiet"); orig.setAttribute("title", "Same as paid"); }
+    }
+    // Vault pickers: price in EUR like the rest of the editor, no "(0 RSD)", calm status suffix.
+    row.querySelectorAll("select option[value]").forEach(opt => {
+      const item = opt.value && typeof Store !== "undefined" ? Store.get("inventory", opt.value) : null;
+      if (!item) return;
+      const m = opt.textContent.match(/^(.*?) \(([^()]*)\)( — (.+))?$/);
+      if (!m) return;
+      const rsd = convert(Number(item.purchasePrice) || 0, item.currency || "RSD", "RSD");
+      opt.textContent = m[1] + (rsd > 0 ? " · " + eurLabel(rsd) : "") + (m[4] ? " · " + m[4].toLowerCase() : "");
+    });
+    const count = row.querySelector("select[data-rig-ram-count]");
+    if (count){
+      const lab = count.closest("label"), span = lab && lab.querySelector("span");
+      if (span) span.textContent = "Modules";
+      count.querySelectorAll("option").forEach(o => { o.textContent = o.textContent.trim().toLowerCase(); });
+    }
+    row.querySelectorAll(".pn-cap-details > summary").forEach(sm => {
+      sm.textContent = /cooler/i.test(sm.textContent) ? "Cooler details" : "Case capabilities";
+    });
   }
 
   function arrange(row){
@@ -64,12 +102,15 @@
     const tail = [];
     if (meta){
       Array.from(meta.childNodes).forEach(n => {
-        if (n.nodeType === 3){ if (n.textContent.trim()) parts.push('<span class="pn-ctag-note">' + esc(n.textContent.trim()) + '</span>'); return; }
+        if (n.nodeType === 3){ if (n.textContent.trim()) parts.push('<span class="pn-ctag-note">' + esc(noteText(n.textContent.trim())) + '</span>'); return; }
         if (n.nodeType !== 1) return;
+        if (n.matches(".pn-bw-unmatched")) n.textContent = "Not in catalog";
+        if (n.matches(".pn-cooler-fit")) n.textContent = words(n.textContent.replace(/:/g, ""));
         if (n.matches(".pn-performance-pill")) return;
         if (n.matches(".pn-tier-pill")){ if (!rated) parts.push(factHtml(n)); return; }
         if (n.matches(".pn-meta-pill")){ parts.push(factHtml(n)); return; }
         if (n.matches(".pn-rgpg, .pn-rgpg-note")){ tail.push(n.outerHTML); return; }
+        if (n.matches(".pn-meta-detail") && !n.children.length) n.textContent = noteText(n.textContent.trim());
         if (n.matches(".pn-meta-detail, .pn-cooler-summary, .pn-meta-detail ~ span:not([class])")){
           n.classList.add("pn-ctag-detail");
           n.setAttribute("title", n.textContent.trim());
@@ -96,7 +137,7 @@
       const tpl = document.createElement("template");
       tpl.innerHTML = html;
       let touched = false;
-      tpl.content.querySelectorAll(".rig-slot-row").forEach(row => { if (arrange(row)) touched = true; });
+      tpl.content.querySelectorAll(".rig-slot-row").forEach(row => { if (arrange(row)) touched = true; tidy(row); touched = true; });
       return touched ? tpl.innerHTML : html;
     } catch (_e) { return html; }
   };
@@ -129,6 +170,18 @@
     ${S} .pn-ctag-detail{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap!important;color:#9b92a6!important;font-size:12px!important}
     ${S} .pn-ctag-note{color:#7f768a}
     ${S} .pn-ctag .pn-cooler-fit{font:600 11px/1 'IBM Plex Sans',system-ui,sans-serif!important;letter-spacing:.02em!important}
+    /* price columns: the entry switch and its hint appear when the row is in use */
+    ${S} .rig-slot-price .pn-cv.is-slot{opacity:0;transition:opacity .15s}
+    ${S} .rig-slot-row:hover .rig-slot-price .pn-cv.is-slot,${S} .rig-slot-price:focus-within .pn-cv.is-slot,${S} .rig-slot-price .pn-cv.is-slot:has(.pn-cv-hint.is-convert),${S} .rig-slot-price .pn-cv.is-slot:has(.pn-cv-hint.is-error){opacity:1}
+    ${S} .rig-slot-price input.pn-orig-quiet:not(:focus){color:#5d5568!important}
+    /* RAM picker and advanced panels speak the same sans as the other rows */
+    ${S} .rig-ram-vault-picker>label>span{font:500 12px/1.3 'IBM Plex Sans',system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:#9b92a6!important}
+    ${S} .rig-ram-vault-picker select,${S} .rig-ram-vault-picker option,${S} .rig-slot-detail select option{font:400 14px 'IBM Plex Sans',system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important}
+    ${S} .pn-cap-details>summary{font:500 12px/1.3 'IBM Plex Sans',system-ui,sans-serif!important;letter-spacing:0!important;text-transform:none!important;color:#9b92a6!important}
+    ${S} .pn-ctag .pn-bw-unmatched{padding:0 8px;height:20px;border-radius:5px;font:600 11px/20px 'IBM Plex Sans',system-ui,sans-serif!important;letter-spacing:.02em!important}
+    ${S} .pn-ctag .pn-cooler-fit{text-transform:none!important}
+    @media (hover:none){${S} .rig-slot-price .pn-cv.is-slot{opacity:1}}
+    @media (prefers-reduced-motion:reduce){${S} .rig-slot-price .pn-cv.is-slot{transition:none}}
     @media (max-width:900px){${S} .rig-catalog-meta.pn-ctag{flex-wrap:wrap}${S} .pn-ctag-main{flex-wrap:wrap;overflow:visible}${S} .pn-ctag-main>*+*:not(.pn-ctag-tier){padding-left:0}${S} .pn-ctag-main>*+*:not(.pn-ctag-tier)::before{display:none}${S} .pn-ctag-side{margin-left:0}}
   `;
   document.head.appendChild(style);

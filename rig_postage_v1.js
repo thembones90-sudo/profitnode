@@ -34,15 +34,19 @@
     return roundRsd(convert(d.amount, d.currency, "RSD"));
   }
 
+  // Off: a quiet "+ Postage" link. On: a "+ €5 postage" tag (landed cost on hover); click it to edit, × removes it.
+  let editKey = null, editWas = null;
   function controlHtml(key, slot){
     const on = !!(slot.postage && num(slot.postage.amount) >= 0 && slot.postage.enabled !== false);
-    const amount = on ? toDisplay(num(slot.postage.amount)) : "";
-    const landed = num(slot.cost) + (on ? num(slot.postage.amount) : 0);
-    return '<div class="pn-rgpg' + (on ? " is-on" : "") + '" data-rig-postage="' + esc(key) + '">' +
-      '<label class="pn-rgpg-t"><input type="checkbox" data-rig-postage-toggle="' + esc(key) + '"' + (on ? " checked" : "") + '><span>+ Postage</span></label>' +
-      (on ? '<input class="rig-price-input pn-rgpg-amt" type="text" inputmode="decimal" title="Postage in EUR (type e.g. 600 RSD for dinars)" data-rig-postage-amount="' + esc(key) + '" aria-label="Estimated postage for ' + esc(key) + '" value="' + esc(amount) + '">' +
-        '<small data-rig-postage-landed>Landed ' + esc(show(landed)) + '</small>' : "") +
-      '</div>';
+    const k = esc(key);
+    if (!on) return '<div class="pn-rgpg" data-rig-postage="' + k + '"><button type="button" class="pn-rgpg-add" data-rig-postage-add="' + k + '">+ Postage</button></div>';
+    const landed = "Landed " + show(num(slot.cost) + num(slot.postage.amount));
+    if (editKey === key) return '<div class="pn-rgpg is-on is-edit" data-rig-postage="' + k + '"><span class="pn-rgpg-cur">€</span>' +
+      '<input class="rig-price-input pn-rgpg-amt" type="text" inputmode="decimal" title="Postage in EUR (type e.g. 600 RSD for dinars)" data-rig-postage-amount="' + k + '" aria-label="Estimated postage for ' + k + ' in EUR" value="' + esc(toDisplay(num(slot.postage.amount))) + '">' +
+      '<small data-rig-postage-landed>' + esc(landed) + '</small></div>';
+    return '<div class="pn-rgpg is-on" data-rig-postage="' + k + '"><span class="pn-rgpg-chip">' +
+      '<button type="button" class="pn-rgpg-edit" data-rig-postage-edit="' + k + '" title="' + esc(landed) + ' · click to change" data-rig-postage-landed-title="' + esc(landed) + '">+ ' + esc(show(num(slot.postage.amount)).replace(/\.00$/, "")) + ' postage</button>' +
+      '<button type="button" class="pn-rgpg-x" data-rig-postage-remove="' + k + '" aria-label="Remove postage" title="Remove postage">×</button></span></div>';
   }
 
   function ownedNoteHtml(r){
@@ -180,6 +184,37 @@
 
   function slotOf(key){ return state.rigDraft && state.rigDraft.slots ? state.rigDraft.slots[key] : null; }
 
+  document.addEventListener("click", ev => {
+    const b = ev.target && ev.target.closest ? ev.target.closest("[data-rig-postage-add],[data-rig-postage-edit],[data-rig-postage-remove]") : null;
+    if (!b) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const key = b.getAttribute("data-rig-postage-add") || b.getAttribute("data-rig-postage-edit") || b.getAttribute("data-rig-postage-remove");
+    const slot = slotOf(key);
+    if (!slot) return;
+    if (b.hasAttribute("data-rig-postage-add")) { slot.postage = {amount: defaultRsd(), currency: "RSD", status: "ESTIMATED"}; editKey = null; }
+    else if (b.hasAttribute("data-rig-postage-remove")) { delete slot.postage; editKey = null; }
+    else { editKey = key; editWas = slot.postage ? Object.assign({}, slot.postage) : null; }
+    render();
+    if (editKey) setTimeout(() => { const i = document.querySelector('[data-rig-postage-amount="' + key + '"]'); if (i) { i.focus(); try { i.select(); } catch (_e) {} } }, 0);
+  }, true);
+  document.addEventListener("focusout", ev => {
+    const inp = ev.target && ev.target.closest ? ev.target.closest("[data-rig-postage-amount]") : null;
+    if (!inp || !editKey) return;
+    const key = editKey;
+    setTimeout(() => { if (editKey === key && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("[data-rig-postage]"))) { editKey = null; render(); } }, 0);
+  }, true);
+  document.addEventListener("keydown", ev => {
+    const inp = ev.target && ev.target.closest ? ev.target.closest("[data-rig-postage-amount]") : null;
+    if (!inp) return;
+    if (ev.key === "Enter") { ev.preventDefault(); editKey = null; render(); }
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      const slot = slotOf(editKey);
+      if (slot && editWas) slot.postage = editWas;   // Escape puts back what was there before editing
+      editKey = null; editWas = null; render();
+    }
+  }, true);
+
   document.addEventListener("change", ev => {
     const t = ev.target && ev.target.closest ? ev.target.closest("[data-rig-postage-toggle]") : null;
     if (!t) return;
@@ -209,6 +244,7 @@
     const inp = ev.target && ev.target.closest ? ev.target.closest("[data-rig-postage-amount]") : null;
     if (!inp) return;
     ev.stopPropagation();
+    editKey = null;
     render();
   }, true);
 
@@ -216,6 +252,15 @@
   style.id = "pn-rig-postage-v1";
   style.textContent = `
     .pn-rgpg{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:8px}
+    .pn-rgpg-add{appearance:none;border:0;background:none;padding:0;color:#9b92a6;font:500 12px/1.3 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+    .pn-rgpg-add:hover,.pn-rgpg-add:focus-visible{color:#f4f0f8}
+    .pn-rgpg-chip{display:inline-flex;align-items:center;height:22px;border:1px solid rgba(255,255,255,.14);border-radius:5px;overflow:hidden;white-space:nowrap}
+    .pn-rgpg-edit,.pn-rgpg-x{appearance:none;border:0;background:none;margin:0;color:#c9c1d2;font:500 12px/1 'IBM Plex Sans',system-ui,sans-serif;cursor:pointer}
+    .pn-rgpg-edit{padding:0 8px;height:100%;font-variant-numeric:tabular-nums}
+    .pn-rgpg-x{padding:0 7px;height:100%;border-left:1px solid rgba(255,255,255,.1);color:#7f768a}
+    .pn-rgpg-edit:hover,.pn-rgpg-x:hover,.pn-rgpg-edit:focus-visible,.pn-rgpg-x:focus-visible{background:rgba(255,255,255,.06);color:#f4f0f8}
+    .pn-rgpg-cur{color:#9b92a6;font-size:12px}
+    .pn-rgpg.is-edit small{white-space:nowrap}
     .pn-rgpg-t{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:#9b92a6;cursor:pointer;white-space:nowrap}
     .pn-rgpg-t input{width:14px!important;height:14px!important;min-height:0!important;padding:0!important;margin:0;accent-color:#ff2349}
     .pn-rgpg-amt{width:120px;box-sizing:border-box}
