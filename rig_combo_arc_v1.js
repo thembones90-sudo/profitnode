@@ -11,8 +11,10 @@
              CPU-to-GPU colours.
     okay   — the GPU one tier above the CPU: a thin solid arc.
     weak   — two or more tiers apart: a broken, dim arc; the half on the weaker part's side is the dimmer one.
+  The bolt is alive: its jagged path is redrawn every 45-230 ms (faster for a better pair), brightness and
+  forks flicker, and a power surge thickens it every second or few. Weak arcs keep failing to connect.
   Colours come from the two icons themselves, so the arc always matches the rows. Unrated or missing parts
-  get no arc. Reduced motion: no draw-in, no flash, no flicker. Nothing here reads or writes data beyond
+  get no arc. Reduced motion: one calm static bolt, no draw-in, no flash, no flicker. Nothing here reads or writes data beyond
   looking up the two slots.
 */
 (function installRigComboArcV1(){
@@ -38,40 +40,68 @@
     return {level, diff, weaker, key: c.label + "|" + g.label};
   }
 
-  /* One bolt, top to bottom, zig-zagging around x = 0. Deterministic so re-renders don't jitter. */
-  function boltPoints(h){
-    const n = Math.max(4, Math.min(8, Math.round(h / 18))), pts = [[0, 0]];
-    for (let i = 1; i < n; i++) pts.push([(i % 2 ? 1 : -1) * (i === 1 || i === n - 1 ? 3.5 : 5.5), Math.round(h * i / n * 10) / 10]);
+  /* One bolt, top to bottom, zig-zagging around x = 0. rnd = 0.5 gives the calm reference shape (static
+     fallback for reduced motion); the live loop passes Math.random so the path changes every frame. */
+  function boltPoints(h, amp, rnd){
+    const r = rnd || (() => .5), a = amp || 5.5;
+    const n = Math.max(4, Math.min(9, Math.round(h / 16))), pts = [[0, 0]];
+    for (let i = 1; i < n; i++) {
+      const edge = i === 1 || i === n - 1 ? .6 : 1;
+      const x = (i % 2 ? 1 : -1) * a * edge * (.45 + r() * .9) + (r() - .5) * a * .5;
+      const y = h * i / n + (r() - .5) * (h / n) * .5;
+      pts.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+    }
     pts.push([0, h]);
     return pts;
   }
   const pl = pts => pts.map(p => p[0] + "," + p[1]).join(" ");
+  const line = (p, color, w, op) => '<polyline points="' + pl(p) + '" fill="none" stroke="' + color + '" stroke-width="' + (Math.round(w * 100) / 100) + '" stroke-linecap="round" stroke-linejoin="round"' + (op == null ? "" : ' opacity="' + (Math.round(op * 100) / 100) + '"') + "/>";
 
-  function arcSvg(c, h, cpuColor, gpuColor){
-    const pts = boltPoints(h), mid = Math.floor(pts.length / 2);
+  const TUNE = {
+    great: {amp: 6.5, tick: [45, 85],   surgeEvery: [1300, 2400], surgeFor: 220},
+    okay:  {amp: 4.5, tick: [90, 160],  surgeEvery: [2600, 4600], surgeFor: 160},
+    weak:  {amp: 5,   tick: [110, 230], surgeEvery: [2200, 4800], surgeFor: 90}
+  };
+
+  /* One frame of the bolt. rnd = random source, surge = 0..1 strength of a power surge. */
+  function boltFrame(c, h, cpuColor, gpuColor, rnd, surge){
+    const r = rnd || (() => .5), s = surge || 0, t = TUNE[c.level];
+    const pts = boltPoints(h, t.amp * (1 + s * .35), r), mid = Math.floor(pts.length / 2);
     const top = pts.slice(0, mid + 1), bottom = pts.slice(mid);
-    const line = (p, color, w, extra) => '<polyline points="' + pl(p) + '" fill="none" stroke="' + color + '" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round"' + (extra || "") + "/>";
-    let body = "";
-    if (c.level === "weak") {
-      const dimTop = c.weaker === "CPU" ? .4 : .75, dimBottom = c.weaker === "GPU" ? .4 : .75;
-      body = '<g class="pn-arc-weak">' +
-        line(top, cpuColor, 1.8, ' stroke-dasharray="4 6" opacity="' + dimTop + '"') +
-        line(bottom, gpuColor, 1.8, ' stroke-dasharray="3 7" opacity="' + dimBottom + '"') + "</g>";
+    const colorAt = i => i < mid ? cpuColor : gpuColor;
+    const fork = (i, len, w, op) => {
+      const p = pts[i], dir = p[0] >= 0 ? 1 : -1, l = len * (.7 + r() * .6);
+      const q = [Math.round((p[0] + dir * l) * 10) / 10, Math.round((p[1] + (r() - .3) * l * .8) * 10) / 10];
+      const tip = r() < .5 ? [[q[0] + dir * l * .4, q[1] + l * .3]] : [];
+      return line([p, q].concat(tip), colorAt(i), w, op);
+    };
+    let out = "";
+    if (c.level === "great") {
+      out += line(top, cpuColor, 3.4 + r() * 2 + s * 3.5, .3 + r() * .3 + s * .4) + line(bottom, gpuColor, 3.4 + r() * 2 + s * 3.5, .3 + r() * .3 + s * .4);
+      out += line(pts, "#fff", 1 + r() * .5 + s * .9, .65 + r() * .35);
+      const forks = (r() < .7 ? 1 : 0) + (r() < .35 ? 1 : 0) + (s > .3 ? 2 : 0);
+      for (let k = 0; k < forks; k++) out += fork(1 + Math.floor(r() * (pts.length - 2)), 6 + s * 5, 1 + s * .6, .55 + r() * .45);
     } else if (c.level === "okay") {
-      body = line(top, cpuColor, 2) + line(bottom, gpuColor, 2);
+      out += line(top, cpuColor, 1.5 + r() * .8 + s * 1.6, .55 + r() * .4) + line(bottom, gpuColor, 1.5 + r() * .8 + s * 1.6, .55 + r() * .4);
+      if (s > .3) out += line(pts, "#fff", .9, .7);
+      if (r() < .18 + s * .6) out += fork(1 + Math.floor(r() * (pts.length - 2)), 5, 1, .6);
     } else {
-      const s1 = pts[1], s2 = pts[pts.length - 2];
-      body = '<g class="pn-arc-base">' +
-        line(top, cpuColor, 4.5, ' opacity=".55"') + line(bottom, gpuColor, 4.5, ' opacity=".55"') +
-        line(pts, "#fff", 1.25, ' class="pn-arc-core"') +
-        line([s1, [s1[0] + 7, s1[1] + 4]], cpuColor, 1.2) + line([s2, [s2[0] - 7, s2[1] - 4]], gpuColor, 1.2) + "</g>" +
-        '<g class="pn-arc-flash">' + line(pts, MINT, 6, ' opacity=".7"') + line(pts, "#fff", 1.6) +
-        line([s1, [s1[0] + 9, s1[1] + 3]], MINT, 1.6) + line([s2, [s2[0] - 9, s2[1] - 3]], MINT, 1.6) + "</g>";
+      const dim = i => (c.weaker === "CPU" ? i < mid : i >= mid) ? .4 : .78;
+      for (let i = 0; i < pts.length - 1; i++) {
+        if (s < .5 && r() < .42) continue;
+        out += line([pts[i], pts[i + 1]], colorAt(i), 1.5 + r() * .5, dim(i) * (.45 + r() * .55) * (s > .5 ? .8 : 1));
+      }
     }
-    return '<svg class="pn-combo-arc" data-arc-level="' + c.level + '" width="24" height="' + h + '" viewBox="-12 0 24 ' + h + '" overflow="visible" aria-hidden="true" focusable="false"><g class="pn-arc-draw">' + body + "</g></svg>";
+    return out;
   }
 
-  globalThis.PN_RIG_ARC = Object.freeze({__v1: true, combo, boltPoints});
+  function arcSvg(c, h, cpuColor, gpuColor){
+    const calm = boltPoints(h, TUNE[c.level].amp);
+    const flash = c.level === "great" ? '<g class="pn-arc-flash">' + line(calm, MINT, 6.5, .7) + line(calm, "#fff", 1.7) + "</g>" : "";
+    return '<svg class="pn-combo-arc" data-arc-level="' + c.level + '" width="24" height="' + h + '" viewBox="-12 0 24 ' + h + '" overflow="visible" aria-hidden="true" focusable="false"><g class="pn-arc-draw"><g class="pn-arc-live">' + boltFrame(c, h, cpuColor, gpuColor) + "</g>" + flash + "</g></svg>";
+  }
+
+  globalThis.PN_RIG_ARC = Object.freeze({__v1: true, combo, boltPoints, boltFrame});
 
   if (typeof document === "undefined" || !document.head || typeof MutationObserver === "undefined" || typeof requestAnimationFrame === "undefined") return;
 
@@ -84,14 +114,10 @@
     ${S} .pn-combo-arc .pn-arc-flash{opacity:0}
     ${S} .pn-combo-arc.is-new .pn-arc-draw{animation:pn-arc-draw ${DRAW_MS}ms cubic-bezier(.2,.8,.2,1) both}
     ${S} .pn-combo-arc.is-flash .pn-arc-flash{animation:pn-arc-flash ${FLASH_MS}ms ease-out both}
-    ${S} .pn-combo-arc.is-flash .pn-arc-base{animation:pn-arc-settle ${FLASH_MS}ms ease-out both}
-    ${S} .pn-combo-arc[data-arc-level=great] .pn-arc-core{animation:pn-arc-hum 4.6s ease-in-out infinite}
-    ${S} .pn-combo-arc .pn-arc-weak{animation:pn-arc-sputter 3.8s steps(1,end) infinite}
+    ${S} .pn-combo-arc.is-flash .pn-arc-live{animation:pn-arc-settle ${FLASH_MS}ms ease-out both}
     @keyframes pn-arc-draw{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
     @keyframes pn-arc-flash{0%{opacity:0}10%{opacity:1}38%{opacity:1}100%{opacity:0}}
     @keyframes pn-arc-settle{0%,30%{opacity:.15}100%{opacity:1}}
-    @keyframes pn-arc-hum{0%,100%{opacity:.75}50%{opacity:1}}
-    @keyframes pn-arc-sputter{0%,100%,40%,60%{opacity:1}46%{opacity:.2}50%{opacity:.85}54%{opacity:.3}}
     @media (prefers-reduced-motion:reduce){${S} .pn-combo-arc *{animation:none!important;clip-path:none!important}${S} .pn-combo-arc .pn-arc-flash{opacity:0!important}}
   `;
   document.head.appendChild(style);
@@ -136,10 +162,35 @@
     const age = flash && flash.rigId === rigId && flash.key === c.key ? now - flash.t : Infinity;
     if (age < FLASH_MS) {
       svg.classList.add("is-flash");
-      svg.querySelectorAll(".pn-arc-flash,.pn-arc-base").forEach(g => { g.style.animationDelay = (-age) + "ms"; });
+      svg.querySelectorAll(".pn-arc-flash,.pn-arc-live").forEach(g => { g.style.animationDelay = (-age) + "ms"; });
     }
     if (getComputedStyle(panel).position === "static") panel.style.position = "relative";
     panel.appendChild(wrap);
+    animate(svg, c, h, cs, gs);
+  }
+
+  /* The live bolt: a new jagged path every few dozen milliseconds, flickering brightness and forks, and a
+     power surge every second or two. One loop for the one arc on screen; it stops when the arc goes away. */
+  const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  let live = null;
+  const between = (a) => a[0] + Math.random() * (a[1] - a[0]);
+  function animate(svg, c, h, cs, gs){
+    const t = TUNE[c.level], now = performance.now();
+    const running = live && live.raf;
+    live = {svg, c, h, cs, gs, g: svg.querySelector(".pn-arc-live"), next: 0, surgeAt: now + between(t.surgeEvery) * .5, surgeEnd: 0, raf: running ? live.raf : 0};
+    if (!running) live.raf = requestAnimationFrame(tick);
+  }
+  function tick(now){
+    const L = live;
+    if (!L || !L.svg.isConnected) { if (L) L.raf = 0; return; }
+    L.raf = requestAnimationFrame(tick);
+    if (reduced && reduced.matches) return;
+    if (now < L.next) return;
+    const t = TUNE[L.c.level];
+    if (now >= L.surgeAt) { L.surgeEnd = now + t.surgeFor; L.surgeAt = now + between(t.surgeEvery); }
+    const surge = now < L.surgeEnd ? 1 - Math.abs((L.surgeEnd - now) / t.surgeFor * 2 - 1) * .6 : 0;
+    L.g.innerHTML = boltFrame(L.c, L.h, L.cs, L.gs, Math.random, surge);
+    L.next = now + (surge ? between(t.tick) * .6 : between(t.tick));
   }
 
   const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
