@@ -11,7 +11,11 @@
  *  - gives each card a state colour (incoming, outgoing, ready for pickup, delivered, problem) as a left
  *    edge and a faint wash, with the same circuit texture as the Rig Assembly components panel,
  *  - puts direction and status on the first line, the other flags under the title,
- *  - shows dates as a small timeline with urgency colours, and the COD amount as one clear line.
+ *  - shows dates as a small timeline with urgency colours and a countdown ("in 2d 4h", "overdue 6h"),
+ *    and the COD amount as one clear line,
+ *  - adds a five-step progress bar (preparing, sent, in transit, ready, delivered; red on a problem)
+ *    and an initials badge for the carrier,
+ *  - under "All", groups the cards into Needs attention / On the way / Delivered (same order within).
  */
 (function installMailWorkspaceV1(){
   if (typeof ROUTES === "undefined" || typeof document === "undefined") return;
@@ -80,7 +84,8 @@
     ${M} .panel:before,${M} .panel:after{content:none!important;display:none!important}
     ${M} .pn-mail-card{--st:#9b92a6;position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;padding:16px 18px 14px 20px!important;
       border:1px solid var(--ws-line)!important;border-radius:10px!important;background:var(--ws-card)!important;transition:border-color .15s ease}
-    ${M} .pn-mail-card:hover{border-color:var(--ws-line-2)!important}
+    ${M} .pn-mail-card{transition:border-color .15s ease,transform .15s ease,box-shadow .15s ease}
+    ${M} .pn-mail-card:hover{border-color:var(--ws-line-2)!important;transform:translateY(-1px);box-shadow:0 10px 28px rgba(0,0,0,.35)!important}
     ${M} .pn-mail-card[data-bw-state="incoming"]{--st:var(--ws-info)}
     ${M} .pn-mail-card[data-bw-state="outgoing"]{--st:var(--ws-warn)}
     ${M} .pn-mail-card[data-bw-state="ready"]{--st:var(--ws-violet)}
@@ -112,6 +117,36 @@
     ${M} .chip.pn-mw-status{padding:3px 10px!important;border-color:color-mix(in srgb,var(--st) 40%,transparent)!important;background:color-mix(in srgb,var(--st) 12%,transparent)!important;color:color-mix(in srgb,var(--st) 82%,#fff)!important;font-weight:600!important}
     ${M} .chip.pn-mw-status:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
     ${M} .pn-mail-link-chip{cursor:pointer}
+
+    /* progress */
+    ${M} .pn-mw-steps{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:-2px 0 12px}
+    ${M} .pn-mw-steps i{height:3px;border-radius:2px;background:rgba(255,255,255,.08)}
+    ${M} .pn-mw-steps i.is-done{background:color-mix(in srgb,var(--st) 70%,transparent)}
+    ${M} .pn-mw-steps i.is-now{background:var(--st);box-shadow:0 0 8px color-mix(in srgb,var(--st) 55%,transparent)}
+    ${M} .pn-mw-steps.is-bad i.is-now{background:var(--ws-bad);box-shadow:0 0 8px rgba(255,107,107,.5)}
+    ${M} .pn-mail-card[data-bw-state="delivered"] .pn-mw-steps i{background:rgba(62,207,126,.45);box-shadow:none}
+
+    /* carrier badge */
+    ${M} .pn-mw-carrier{display:inline-grid;place-items:center;flex:none;min-width:24px;height:24px;margin-right:8px;padding:0 5px;border-radius:6px;vertical-align:middle;
+      background:hsl(var(--hue) 45% 22% / .7);border:1px solid hsl(var(--hue) 55% 55% / .35);color:hsl(var(--hue) 70% 80%);font:700 10.5px/1 ${SANS};font-style:normal;letter-spacing:.02em}
+    ${M} .pn-mail-meta .pn-mail-card-row:first-child b{display:inline-flex;align-items:center}
+
+    /* countdown */
+    ${M} .pn-mw-count{margin-left:auto;padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.05);font:500 11.5px/1.5 ${SANS};font-style:normal;font-variant-numeric:tabular-nums;color:var(--ws-mute);white-space:nowrap}
+    ${M} .pn-mw-count[data-tone="warn"]{background:rgba(242,201,76,.1);color:var(--ws-warn)}
+    ${M} .pn-mw-count[data-tone="bad"]{background:rgba(255,107,107,.12);color:#ff8585}
+    ${M} .pn-mw-count[data-tone="ok"]{background:rgba(62,207,126,.1);color:#58d890}
+
+    /* sections */
+    ${M} .pn-mw-sections{display:flex;flex-direction:column;gap:22px}
+    ${M} .pn-mw-section-head{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+    ${M} .pn-mw-section-head h3{margin:0;font:600 14px/1.2 ${SANS};letter-spacing:0;text-transform:none;color:var(--ws-dim)}
+    ${M} .pn-mw-section-head span{padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.06);font:600 12px/1.5 ${SANS};font-variant-numeric:tabular-nums;color:var(--ws-mute)}
+    ${M} .pn-mw-section-head:after{content:"";flex:1;height:1px;background:var(--ws-line)}
+    ${M} .pn-mw-section[data-bw-group="attention"] .pn-mw-section-head h3{color:#ff8aa0}
+    ${M} .pn-mw-section[data-bw-group="attention"] .pn-mw-section-head span{background:rgba(255,35,73,.14);color:#ff8aa0}
+    ${M} .pn-mw-section[data-bw-group="done"] .pn-mail-card{opacity:.82}
+    ${M} .pn-mw-section[data-bw-group="done"] .pn-mail-card:hover{opacity:1}
 
     /* facts */
     ${M} .pn-mail-meta{margin:0 0 10px!important;padding:2px 12px!important;border:1px solid var(--ws-line)!important;border-radius:8px!important;background:rgba(255,255,255,.022)!important}
@@ -232,6 +267,35 @@
   const ARROW_IN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v13"/><path d="m6 12 6 6 6-6"/><path d="M5 21h14"/></svg>';
   const ARROW_OUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V7"/><path d="m6 12 6-6 6 6"/><path d="M5 3h14"/></svg>';
   const DONE = new Set(["delivered", "returned", "lost"]);
+  const STEPS = ["Preparing", "Sent", "In transit", "Ready for pickup", "Delivered"];
+  const STEP_OF = {preparing: 0, sent: 1, in_transit: 2, ready_for_pickup: 3, delivered: 4, delayed: 2, returned: 2, lost: 2};
+  const parse = v => (typeof mailDeadlineParse === "function" ? mailDeadlineParse(v) : null);
+  function span(ms){
+    const mins = Math.max(1, Math.round(Math.abs(ms) / 60000)), h = Math.floor(mins / 60), d = Math.floor(h / 24);
+    return d >= 1 ? d + "d " + (h % 24) + "h" : h >= 1 ? h + "h" : mins + "m";
+  }
+  function countdown(value, kind){
+    const dl = parse(value);
+    if (!dl) return null;
+    const ms = dl - Date.now();
+    if (kind === "from") return ms <= 0 ? {text: "available now", tone: "ok"} : {text: "in " + span(ms), tone: ""};
+    return ms < 0 ? {text: "overdue " + span(ms), tone: "bad"} : {text: "in " + span(ms), tone: ms < 864e5 ? "warn" : ""};
+  }
+  function carrierInitials(name){
+    const words = String(name || "").replace(/[\/|].*$/, "").trim().split(/\s+/).filter(w => /[A-Za-zÀ-ž]/.test(w));
+    if (!words.length) return "";
+    if (/^[A-Z]{2,4}$/.test(words[0])) return words[0].slice(0, 3);
+    return (words[0][0] + (words[1] ? words[1][0] : (words[0][1] || ""))).toUpperCase();
+  }
+  function hue(name){ let h = 0; for (const c of String(name || "")) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
+  function bucket(m){
+    if (!m) return "way";
+    if (!mailIsActive(m)) return "done";
+    if (mailIsProblem(m) || m.status === "ready_for_pickup") return "attention";
+    const p = typeof mailPickupUrgency === "function" ? mailPickupUrgency(m).level : "none";
+    const a = typeof mailActionDeadlineUrgency === "function" ? mailActionDeadlineUrgency(m).level : "none";
+    return ["overdue", "today", "tomorrow"].includes(p) || ["overdue", "today", "under24"].includes(a) ? "attention" : "way";
+  }
 
   function stateOf(m){
     if (!m) return "";
@@ -267,6 +331,47 @@
       }
       if (statusChip){ statusChip.classList.add("pn-mw-status"); retitle(statusChip); }
       if (desc) desc.after(flags);
+    }
+
+    // five-step progress
+    if (rec && head){
+      const at = STEP_OF[rec.status] != null ? STEP_OF[rec.status] : 0, bad = typeof mailIsProblem === "function" && mailIsProblem(rec);
+      const bar = el.ownerDocument.createElement("div");
+      bar.className = "pn-mw-steps" + (bad ? " is-bad" : "");
+      bar.setAttribute("title", (bad ? sentence(String(rec.status).replace(/_/g, " ")) + " · stopped at " : "") + STEPS[at]);
+      bar.innerHTML = STEPS.map((n, i) => '<i class="' + (i < at || (i === at && rec.status === "delivered") ? "is-done" : i === at ? "is-now" : "") + '"></i>').join("");
+      head.after(bar);
+    }
+
+    // carrier initials badge
+    const carrierRow = el.querySelector(".pn-mail-meta .pn-mail-card-row b");
+    if (carrierRow && rec && rec.carrier){
+      const ini = carrierInitials(rec.carrier);
+      if (ini){
+        const badge = el.ownerDocument.createElement("i");
+        badge.className = "pn-mw-carrier"; badge.textContent = ini; badge.setAttribute("aria-hidden", "true");
+        badge.style.setProperty("--hue", hue(rec.carrier));
+        carrierRow.prepend(badge);
+      }
+    }
+
+    // countdowns on the deadline rows of an active shipment
+    if (rec && !DONE.has(rec.status)){
+      const add = (sel, value, kind) => {
+        const row = el.querySelector(sel), c = countdown(value, kind);
+        if (!row || !c) return;
+        const em = el.ownerDocument.createElement("em");
+        em.className = "pn-mw-count"; em.textContent = c.text;
+        if (c.tone) em.setAttribute("data-tone", c.tone);
+        (row.querySelector("b") || row).after(em);
+      };
+      add(".pn-mail-action-deadline", rec.deadlineAt, "due");
+      add(".pn-mail-pickup-deadline", rec.pickupDeadline, "due");
+      if (rec.pickupAvailableFrom) el.querySelectorAll(".pn-mail-deadline-row").forEach(r => {
+        const l = r.querySelector("span");
+        if (l && /^PICKUP FROM$/i.test(l.textContent.trim())) r.classList.add("pn-mw-from");
+      });
+      add(".pn-mw-from", rec.pickupAvailableFrom, "from");
     }
 
     // facts block gets the shipping cost; the timeline keeps only dates
@@ -327,6 +432,29 @@
     });
     root.querySelectorAll(".pn-mail-filter, .pn-mail-offer .btn, .pn-mail-miss-log summary, .pn-mail-miss-log .btn").forEach(retitle);
     root.querySelectorAll(".pn-mail-card").forEach(c => { try { card(c); } catch (_e) {} });
+    const grid = root.querySelector(".pn-mail-grid");
+    if (grid && current === "ALL" && typeof Store !== "undefined"){
+      const groups = {attention: [], way: [], done: []};
+      Array.from(grid.children).forEach(c => {
+        const b = c.querySelector("[data-mail-edit]"), m = b && Store.get("mail", b.getAttribute("data-mail-edit"));
+        groups[bucket(m)].push(c);
+      });
+      const titles = {attention: "Needs attention", way: "On the way", done: "Delivered and closed"};
+      const wrap = document.createElement("div");
+      wrap.className = "pn-mw-sections";
+      ["attention", "way", "done"].forEach(k => {
+        if (!groups[k].length) return;
+        const sec = document.createElement("section");
+        sec.className = "pn-mw-section"; sec.setAttribute("data-bw-group", k);
+        sec.innerHTML = '<div class="pn-mw-section-head"><h3>' + titles[k] + '</h3><span>' + groups[k].length + '</span></div>';
+        const g = document.createElement("div");
+        g.className = "pn-mail-grid";
+        groups[k].forEach(c => g.appendChild(c));
+        sec.appendChild(g);
+        wrap.appendChild(sec);
+      });
+      grid.replaceWith(wrap);
+    }
     const modal = frag.querySelector(".modal-backdrop");
     if (modal){
       modal.setAttribute("data-bw-mail-modal", "1");
