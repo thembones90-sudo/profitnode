@@ -19,7 +19,11 @@
                    days from start to sale) with "Use this price".
     Build clock    The header says how long the build has been running and how much is in owned parts; a build that
                    is not complete and has had no new part for 14 days says so.
-  The upgrade, power and bench sections are folds in Build health and remember open/closed like the others.
+  Page order and polish (v2): the three advice folds sit in their own card right under Components; the
+  budget planner shows in the main column only while it is open (the side card's "Open planner" is the one
+  entry point); rig performance and gear tier leave Pricing (Build rating already shows them); all-caps
+  summaries, the Build health state and editor notices read in sentence case (acronyms and the rig's own
+  name kept as typed).
 */
 (function installBloodworksInsightsV1(){
   if (typeof ROUTES === "undefined" || globalThis.PN_BW_INSIGHTS) return;
@@ -318,14 +322,15 @@
     tpl.innerHTML = html;
     const root = tpl.content.querySelector('.pn-rig-cmd.content[data-rig-view="editor"]');
     if (!root) return html;
-    const health = root.querySelector(".bw-health");
-    if (health && !health.querySelector(".bwi-fold")) {
+    const panel = root.querySelector(".bw-ws-main>.panel") || root.querySelector(".bw-health");
+    if (panel && !root.querySelector(".bw-advice")) {
       let add = "";
       try { add += fold("upgrade", "Next upgrade", upgradeHtml(rig)); } catch (e) { if (typeof console !== "undefined") console.error("next upgrade skipped:", e); }
       try { add += fold("power", "Power", powerHtml(rig)); } catch (_e) {}
       try { add += fold("bench", "Bench test", benchHtml(rig)); } catch (_e) {}
-      health.insertAdjacentHTML("beforeend", add);
+      panel.insertAdjacentHTML("afterend", '<section class="bw-health bw-advice" aria-label="Advice">' + add + "</section>");
     }
+    calm(root, tpl.content, rig);
     const pricing = root.querySelector(".pn-rig-results-primary");
     if (pricing && !pricing.querySelector(".bwi-hist")) {
       let h = ""; try { h = historyHtml(rig); } catch (_e) {}
@@ -340,6 +345,37 @@
     if (sub && tpl.content.contains(sub) && !sub.querySelector(".bwi-clock")) { const c = clockHtml(rig); if (c) sub.insertAdjacentHTML("beforeend", c); }
     return tpl.innerHTML;
   }
+  /* ---------- sentence case for shouted text ---------- */
+  const KEEP = {CPU:"CPU",GPU:"GPU",RAM:"RAM",PSU:"PSU",SSD:"SSD",HDD:"HDD",NVME:"NVMe",ATX:"ATX",MATX:"mATX",ITX:"ITX",EATX:"E-ATX",RGB:"RGB",EUR:"EUR",RSD:"RSD",SR:"SR",EN:"EN",USB:"USB",BIOS:"BIOS",PC:"PC",KP:"KP",RADAR:"RADAR",PROFITNODE:"PROFITNODE",OK:"OK",ROI:"ROI",AMD:"AMD",SMART:"SMART",WIFI:"WiFi",BLOODWORKS:"Bloodworks",VAULT:"Vault"};
+  function sentence(txt, keep, midSeg){
+    if (!/[A-Z]/.test(txt) || /[a-z]/.test(txt)) return txt;
+    return txt.split(/( · |\. )/).map((seg, i) => {
+      if (i % 2) return seg;
+      if (keep.some(k => k && seg.trim() === k)) return seg;
+      return seg.replace(/[A-Za-z][A-Za-z0-9'-]*/g, (w, at) => {
+        let out = /\d/.test(w) ? w : KEEP[w.toUpperCase()] || w.toLowerCase();
+        if (!(i === 0 && midSeg) && !seg.slice(0, at).trim() && !KEEP[w.toUpperCase()] && !/\d/.test(w)) out = out.charAt(0).toUpperCase() + out.slice(1);
+        return out;
+      });
+    }).join("");
+  }
+  function calmText(el, keep){
+    if (!el) return;
+    let before = "";
+    const walk = n => { if (n.nodeType === 3) { const mid = !!before.trim() && !/(·|\.)\s*$/.test(before); before += n.textContent; n.textContent = sentence(n.textContent, keep, mid); } else if (n.nodeType === 1 && !n.matches("input,select,textarea,.pn-bw-sim")) Array.from(n.childNodes).forEach(walk); };
+    walk(el);
+  }
+  function calm(root, frag, rig){
+    const keep = [rig.family, rig.variantName, rig.family && rig.family.toUpperCase()].filter(Boolean).map(x => String(x).trim());
+    root.querySelectorAll(".pn-rig-fold>summary>span").forEach(sp => calmText(sp, keep));
+    root.querySelectorAll(".pn-shop-read>b").forEach(b => calmText(b, keep));
+    frag.querySelectorAll(".pn-rig-notice").forEach(n => calmText(n, keep));
+    const pricing = root.querySelector(".pn-rig-results-primary");
+    if (pricing) ["profitnode-rig-performance", "profitnode-gear-tier"].forEach(k => { const el = pricing.querySelector('[data-bw-kpi="' + k + '"]'); if (el) el.classList.add("bwi-dup"); });
+    const alloc = root.querySelector("[data-rig-alloc]");
+    if (alloc && root.querySelector("[data-rig-alloc-chip]")) alloc.classList.add("bwi-alloc-gated");
+  }
+
   const prevRender = route.render;
   route.render = function(){
     const html = String(prevRender.apply(this, arguments));
@@ -384,7 +420,7 @@
       rigCopyText.__bwiBench = true;
     }
 
-    const S = '.pn-rig-cmd.content[data-rig-view="editor"]', TOP = '.pn-rig-cmd-top[data-rig-view="editor"]';
+    const S = '.pn-rig-cmd.content[data-rig-view="editor"]', TOP = '.pn-rig-cmd-top[data-rig-view="editor"]', W = '.pn-rig-cmd.content[data-bw-ws][data-rig-view="editor"]';
     const SANS = "'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif";
     const style = document.createElement("style");
     style.id = "pn-bw-insights-v1";
@@ -440,6 +476,16 @@
       ${S} .bwi-hist-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}
       ${S} .bwi-hist-foot small{font:400 12px ${SANS};color:#8f8699}
       ${S} .bwi-hist.is-empty p{color:#8f8699}
+      ${S} .bw-advice{margin-top:12px!important}
+      ${S} .bw-advice>.pn-rig-fold:first-child{border-top:0!important}
+      ${S} .bw-advice>.pn-rig-fold:first-child>summary{border-radius:var(--ws-r,8px) var(--ws-r,8px) 0 0}
+      html body ${W} .pn-rig-fold>summary>span,html body ${W} .pn-rig-fold>summary>span *{text-transform:none!important;letter-spacing:0!important}
+      html body ${W} .pn-rig-fold>summary>span{font-size:12px!important}
+      html body ${W} .pn-rig-fold>summary span em{font-style:normal}
+      html body ${W} .pn-shop-read>b{text-transform:none!important;letter-spacing:0!important}
+      html body ${W} .pn-rig-results-primary .kpi.bwi-dup{display:none!important}
+      ${S} .pn-rig-alloc.bwi-alloc-gated:not([open]){display:none!important}
+      .pn-rig-notice{text-transform:none!important;letter-spacing:0!important}
       ${TOP} .bwi-clock{color:#9b92a6;white-space:nowrap}
       ${TOP} .bwi-clock:before{content:"·";margin-right:10px;color:#5d5568}
       ${TOP} .bwi-clock.is-stall{color:#f2c94c}
