@@ -79,6 +79,7 @@ window.__PN_SCRIPTS = [
   "rig_component_tags_v1.js?v=rig-component-rows-v10-20261203",
   "rig_backdrop_v1.js?v=rig-backdrop-v2-20261203",
   "rig_combo_arc_v1.js?v=rig-chain-lightning-v5-20261203",
+  "bloodworks_insights_v1.js?v=bloodworks-insights-v1-20261203",
   "mail_workspace_v1.js?v=mail-workspace-v2-20261203",
   "rig_vault_price_edit_v1.js?v=rig-vault-price-edit-v3-20261202",
   "parts_vault_workspace_v1.js?v=parts-vault-workspace-v1-20261128",
@@ -95,6 +96,6 @@ window.__PN_SCRIPTS = [
   "hall_of_legends_visual_v2.js?v=hall-campaign-v3-20261021",
   "catalog_picker_visual_v1.js?v=catalog-picker-v4-20261129",
   "radar_engine_v1.js?v=radar-profit-floor-v12-20261202",
-  "bloodworks_radar_v1.js?v=radar-scan-state-v11-20261202"
+  "bloodworks_radar_v1.js?v=radar-hunt-from-bloodworks-v12-20261203"
 ];
 

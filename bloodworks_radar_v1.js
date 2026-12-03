@@ -974,6 +974,17 @@
   ROUTES.splice(idx >= 0 ? idx + 1 : ROUTES.length, 0, route);
   if (typeof NAV_ICON !== "undefined") NAV_ICON.radar = "assets/nav/radar.svg";
   window.PN_RADAR_UI = UI; UI.grabHref = GRAB_HREF; UI.hunt = () => H; UI.sync = cloudSync; UI.toggleWatch = toggleWatch;
+  UI.addHuntFor = function(name, url){
+    const u = E.newestFirstUrl(url), key = E.searchKey(u);
+    const ex = Object.keys(H.hunts).map(k => H.hunts[k]).find(h => h && !h.removed && E.searchKey(h.url) === key);
+    UI.huntsOpen = true;
+    if (ex) return {ok: true, existed: true, id: ex.id};
+    const id = "h" + Date.now().toString(36);
+    H.hunts[id] = {id, name: String(name || "").trim() || "Hunting ground", url: u, created: new Date().toISOString(), u: Date.now()};
+    saveHunt();
+    return {ok: true, existed: false, id};
+  };
+  UI.say = (msg, tone) => setStatus(msg, tone);
   if (typeof document.addEventListener === "function") document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && mount()) scheduleCloud(); });
 
   if (UI.ads.length) {
