@@ -1,23 +1,27 @@
 "use strict";
 
 /*
-  PROFITNODE — Rig Assembly component chain lightning (file keeps its v1 name; behaviour is v4)
+  PROFITNODE — Rig Assembly component chain lightning (file keeps its v1 name; behaviour is v5)
 
   Links: every populated component row joins the populated row right below it with a lightning link, drawn
   in the two components' own colours (CPU-GPU, GPU-RAM ... Cooler-Storage). An empty row breaks the chain.
   Strength:
     CPU-GPU   the rig profile's bottleneck rule (rigHardwareProfile): same tier or CPU one ahead = great,
               GPU one ahead = okay, two or more tiers apart = weak (dimmer on the weaker part's side).
-    others    Build Check conflict on either row = weak (dimmer on that side), review = okay, a part with no
-              rating = okay, else the tier gap: 0-1 great, 2 okay, 3+ weak.
+    others    the tier gap: 0-1 great, 2 okay, 3+ weak (dimmer on the lower part's side).
+    unknown   either part has no rating: a neutral grey filament, no judgement.
+  Build Check conflicts belong to the part, not to its links: the part's icon flickers red, and a chain
+  strike reaching it breaks there for a moment before going on.
   Motion, calm by default:
     rest      a thin filament that shimmers slowly; it re-settles into a new shape after every surge.
     surge     now and then (more often for stronger links) the link crackles for a moment.
-    hover     the link's own hit area shows why it is strong or weak and makes it crackle.
-    complete  with all eight core components present, a chain strike runs CPU -> Storage: each icon and row
-              lights as the energy passes through it, weak links sputter and stall before forcing through,
-              and the "8 of 8 configured" counter takes the final hit. The first strike for a finished build
-              is the big one; it then repeats, quieter, every 7-11 s.
+    hover     a two-line note in the empty left column says why the link is strong, fair or weak (and any
+              Build Check flag on its parts), and the link crackles.
+    complete  with all eight core components present, a chain strike runs CPU -> Storage at one steady speed
+              (a long link takes longer than a short one): each icon and row lights as the energy passes
+              through it, weak links and conflicting parts make it stall before forcing through, and the
+              "8 of 8 configured" counter takes the final hit. The first strike for a finished build is the
+              big one; it then repeats, quieter, every 7-11 s.
   Paused while the tab is hidden or the panel is off screen. Reduced motion: still filaments only.
   Nothing here reads or writes data beyond looking up the slots.
 */
@@ -48,21 +52,16 @@
   function linkCombo(a, b, rig){
     const key = a.slot + ":" + a.id + "|" + b.slot + ":" + b.id;
     const na = NAMES[a.type] || a.type, nb = NAMES[b.type] || b.type;
-    if (a.type === "CPU" && b.type === "GPU") {
+    if (a.type === "CPU" && b.type === "GPU" && a.tier != null && b.tier != null) {
       const c = combo(rig);
       if (c) return {level: c.level, weaker: c.weaker === "CPU" ? "top" : c.weaker === "GPU" ? "bottom" : null, key,
-        title: c.level === "great" ? "CPU and GPU are well matched" : c.level === "okay" ? "GPU is one tier ahead of the CPU" : c.weaker + " is holding this pair back, " + Math.abs(c.diff) + " tiers apart"};
+        title: c.level === "great" ? "Well matched" : c.level === "okay" ? "GPU one tier ahead" : (c.weaker === "CPU" ? "CPU " + Math.abs(c.diff) + " tiers behind GPU" : "GPU " + Math.abs(c.diff) + " tiers behind CPU")};
     }
-    if (a.flag === "FAIL" || b.flag === "FAIL") {
-      const w = a.flag === "FAIL" && b.flag !== "FAIL" ? "top" : b.flag === "FAIL" && a.flag !== "FAIL" ? "bottom" : null;
-      return {level: "weak", weaker: w, key, title: "Build Check conflict on " + (w === "top" ? na : w === "bottom" ? nb : na + " and " + nb)};
-    }
-    if (a.flag === "WARN" || b.flag === "WARN") return {level: "okay", weaker: null, key, title: "Build Check wants a review of the " + (a.flag ? na : nb)};
-    if (a.tier == null || b.tier == null) return {level: "okay", weaker: null, key, title: (a.tier == null ? na : nb) + " has no rating yet"};
+    if (a.tier == null || b.tier == null) return {level: "unknown", weaker: null, key, title: (a.tier == null && b.tier == null ? na + " and " + nb + " have" : (a.tier == null ? na : nb) + " has") + " no rating"};
     const gap = Math.abs(a.tier - b.tier), w = a.tier < b.tier ? "top" : a.tier > b.tier ? "bottom" : null;
     const level = gap <= 1 ? "great" : gap === 2 ? "okay" : "weak";
     return {level, weaker: level === "weak" ? w : null, key,
-      title: level === "great" ? na + " and " + nb + " are evenly matched" : (w === "top" ? na : nb) + " trails by " + gap + " tiers"};
+      title: level === "great" ? "Evenly matched" : (w === "top" ? na + " " + gap + " tiers behind " + nb : nb + " " + gap + " tiers behind " + na)};
   }
 
   /* ---------- drawing ---------- */
@@ -81,12 +80,27 @@
   }
   const pl = pts => pts.map(p => p[0] + "," + p[1]).join(" ");
   const line = (p, color, w, op, extra) => '<polyline points="' + pl(p) + '" fill="none" stroke="' + color + '" stroke-width="' + (Math.round(w * 100) / 100) + '" stroke-linecap="round" stroke-linejoin="round"' + (op == null ? "" : ' opacity="' + (Math.round(Math.max(0, Math.min(1, op)) * 100) / 100) + '"') + (extra || "") + "/>";
+  const GREY = "#8d8699";
+  /* The part of a bolt the strike has reached so far (0..1 of its height), cut cleanly at that height. */
+  function reachOf(pts, f){
+    if (!(f < 1)) return pts;
+    const y = pts[pts.length - 1][1] * Math.max(0, f), out = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i], q = pts[i - 1];
+      if (p[1] <= y) { out.push(p); continue; }
+      const k = (y - q[1]) / ((p[1] - q[1]) || 1);
+      out.push([Math.round((q[0] + (p[0] - q[0]) * k) * 10) / 10, Math.round(y * 10) / 10]);
+      break;
+    }
+    return out;
+  }
   const halves = pts => { const mid = Math.floor(pts.length / 2); return [pts.slice(0, mid + 1), pts.slice(mid), mid]; };
 
   const TUNE = {
-    great: {amp: 6.5, rest: 3.6, tick: [38, 70],  surgeEvery: [3600, 6400],  surgeFor: 420, step: 105, strike: 240},
-    okay:  {amp: 4.5, rest: 2.6, tick: [55, 105], surgeEvery: [6500, 11000], surgeFor: 320, step: 150, strike: 260},
-    weak:  {amp: 5,   rest: 3,   tick: [60, 130], surgeEvery: [5200, 9500],  surgeFor: 280, step: 150, strike: 280, stall: 460}
+    great:   {amp: 6.5, tick: [38, 70],  surgeEvery: [3600, 6400],  surgeFor: 420, speed: .95},
+    okay:    {amp: 4.5, tick: [55, 105], surgeEvery: [6500, 11000], surgeFor: 320, speed: .75},
+    weak:    {amp: 5,   tick: [60, 130], surgeEvery: [5200, 9500],  surgeFor: 280, speed: .7, stall: 460},
+    unknown: {amp: 3.5, tick: [70, 140], surgeEvery: [9000, 15000], surgeFor: 260, speed: .75}
   };
 
   /* The resting filament: thin, in both colours, a faint white core when the link is strong. */
@@ -94,15 +108,18 @@
     const [top, bottom] = halves(pts);
     if (c.level === "great") return line(top, cpuColor, 1.3, .6) + line(bottom, gpuColor, 1.3, .6) + line(pts, "#fff", .6, .32);
     if (c.level === "okay") return line(top, cpuColor, 1.1, .42) + line(bottom, gpuColor, 1.1, .42);
+    if (c.level === "unknown") return line(pts, GREY, 1, .34);
     const wt = c.weaker === "top", wb = c.weaker === "bottom";
     return line(top, cpuColor, 1, wt ? .2 : .36, ' stroke-dasharray="2 5"') + line(bottom, gpuColor, 1, wb ? .2 : .36, ' stroke-dasharray="2 5"');
   }
 
   /* One crackling frame. surge 0..1 = a link's own surge; above 1 = the chain strike (mint, every link
      connects); stall = a weak link straining before it connects. */
-  function boltFrame(c, h, cpuColor, gpuColor, rnd, surge, stall){
+  function boltFrame(c, h, cpuColor, gpuColor, rnd, surge, stall, reach){
     const r = rnd || (() => .5), s = surge || 0, t = TUNE[c.level];
-    const pts = boltPoints(h, t.amp * (1 + Math.min(s, 1.4) * .3), r);
+    if (c.level === "unknown" && s <= 1) { cpuColor = GREY; gpuColor = GREY; }
+    const pts = reachOf(boltPoints(h, t.amp * (1 + Math.min(s, 1.4) * .3), r), reach == null ? 1 : reach);
+    if (pts.length < 2) return "";
     const [top, bottom, mid] = halves(pts);
     const colorAt = i => i < mid ? cpuColor : gpuColor;
     const fork = (i, len, w, op) => {
@@ -178,21 +195,28 @@
     ${S} .pn-bw-bay-count.pn-arc-payoff.is-big{animation-duration:2.2s}
     @keyframes pn-arc-payoff{0%{color:inherit;text-shadow:none}12%{color:${MINT};text-shadow:0 0 12px color-mix(in srgb,${MINT} 55%,transparent)}100%{color:inherit;text-shadow:none}}
     ${S} .pn-bw-bay-count.pn-arc-payoff b{color:inherit!important}
-    ${S} .pn-arc-tip{position:absolute;z-index:5;pointer-events:none;display:flex;align-items:baseline;gap:8px;padding:7px 11px;border:1px solid rgba(255,255,255,.08);border-radius:8px;
-      background:#1a1722;box-shadow:0 10px 28px rgba(0,0,0,.45);white-space:nowrap;font:400 12px/1.35 'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;color:#c9c1d2;
+    ${S} .pn-arc-tip{position:absolute;z-index:5;box-sizing:border-box;pointer-events:none;display:flex;flex-direction:column;gap:2px;padding:7px 10px;border:1px solid rgba(255,255,255,.08);border-radius:8px;
+      background:#1a1722;box-shadow:0 10px 28px rgba(0,0,0,.45);white-space:normal;overflow-wrap:break-word;font:400 12px/1.35 'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;color:#c9c1d2;
       opacity:0;transform:translateX(-4px);transition:opacity .14s ease,transform .14s ease}
     ${S} .pn-arc-tip.is-on{opacity:1;transform:none}
     ${S} .pn-arc-tip b{font-weight:600;letter-spacing:.01em}
+    ${S} .pn-arc-tip div{display:flex;flex-direction:column;gap:2px}${S} .pn-arc-tip span{color:#b3abbd}${S} .pn-arc-tip em{font-style:normal;color:#ff8a80}
+    ${S} .pn-ico.pn-arc-fault{color:#ff6b6b!important;animation:pn-ico-fault 3.2s steps(1,end) infinite!important}
+    @keyframes pn-ico-fault{0%,100%,40%,58%{opacity:1}44%{opacity:.25}48%{opacity:.9}52%{opacity:.3}}
+    ${S} .pn-ico.pn-arc-fault.pn-arc-charged{animation:pn-ico-fault-hit .7s steps(1,end) both!important}
+    @keyframes pn-ico-fault-hit{0%,30%,60%{opacity:1;filter:drop-shadow(0 0 5px #ff6b6b)}15%,45%,75%{opacity:.2}100%{opacity:1;filter:none}}
+    ${S} .rig-slot-row.pn-arc-fault-hit::before{filter:brightness(1.6) hue-rotate(-25deg)}
+    ${S} .pn-arc-tip[data-level=unknown] b{color:#9b92a6}
     ${S} .pn-arc-tip[data-level=great] b{color:${MINT}}${S} .pn-arc-tip[data-level=okay] b{color:#e8e2ef}${S} .pn-arc-tip[data-level=weak] b{color:#ff8a80}
     @media (prefers-reduced-motion:reduce){${S} .pn-combo-arc *{animation:none!important;clip-path:none!important}${S} .pn-combo-arc .pn-arc-flash{opacity:0!important}
-      ${S} .pn-ico.pn-arc-charged,${S} .pn-bw-bay-count.pn-arc-payoff{animation:none!important}${S} .rig-slot-row.pn-arc-charged::before{filter:none}${S} .rig-slot-row.pn-arc-charged .pn-slot-name{text-shadow:none}}
+      ${S} .pn-ico.pn-arc-charged,${S} .pn-ico.pn-arc-fault,${S} .pn-bw-bay-count.pn-arc-payoff{animation:none!important}${S} .rig-slot-row.pn-arc-charged::before{filter:none}${S} .rig-slot-row.pn-arc-charged .pn-slot-name{text-shadow:none}}
   `;
   document.head.appendChild(style);
 
   /* ---------- reading the rows ---------- */
   const TIERS = ["poor", "common", "uncommon", "rare", "epic", "legendary", "artifact"];
   const CORE = ["CPU", "GPU", "RAM", "MOBO", "PSU", "CASE", "COOLER", "STORAGE"];
-  const LEVEL_WORD = {great: "Strong link", okay: "Fair link", weak: "Weak link"};
+  const LEVEL_WORD = {great: "Strong link", okay: "Fair link", weak: "Weak link", unknown: "No rating"};
   const rigNow = () => typeof state !== "undefined" ? state.rigDraft : null;
   function rowInfo(row){
     const ico = row.querySelector(".rig-slot-label [data-ico]");
@@ -205,7 +229,8 @@
     const m = tierEl && String(tierEl.className).match(/\bpn-tier-(poor|common|uncommon|rare|epic|legendary|artifact)\b/);
     const flag = row.querySelector(".pn-bc-flag.is-fail") ? "FAIL" : row.querySelector(".pn-bc-flag.is-warn") ? "WARN" : null;
     const id = sd.label || sd.inventoryItemId || (sd.inventoryItemIds || []).join(",") || (sd.sticks ? JSON.stringify(sd.sticks) : "") || "";
-    return {row, ico, slot, type: ico.getAttribute("data-ico"), tier: m ? TIERS.indexOf(m[1]) : null, flag, id: String(id)};
+    const lab = row.querySelector(".rig-slot-label");
+    return {row, ico, slot, type: ico.getAttribute("data-ico"), tier: m ? TIERS.indexOf(m[1]) : null, flag, id: String(id), color: getComputedStyle(lab || ico).color};
   }
 
   /* ---------- state ---------- */
@@ -219,13 +244,14 @@
   function charge(el, cls){
     if (!el || quiet()) return;
     el.classList.remove(cls); void el.getBoundingClientRect(); el.classList.add(cls);
-    setTimeout(() => el.classList.remove(cls), cls === "pn-arc-payoff" ? 2300 : 520);
+    setTimeout(() => el.classList.remove(cls), cls === "pn-arc-payoff" ? 2300 : 720);
   }
   /* Energy reaches component k (0 = top row of the chain). */
   function hitNode(k){
     const n = ends[k];
     if (!n || !n.row.isConnected) return;
-    charge(n.ico, "pn-arc-charged"); charge(n.row, "pn-arc-charged");
+    charge(n.ico, "pn-arc-charged");
+    charge(n.row, n.flag === "FAIL" ? "pn-arc-fault-hit" : "pn-arc-charged");
   }
 
   /* ---------- building the links ---------- */
@@ -248,6 +274,7 @@
       const c = linkCombo(a, b, rig);
       links.push({c, a, b, x, y1, h, sig: c.level + "|" + c.key + "|" + Math.round(x) + "|" + Math.round(y1) + "|" + h});
     }
+    infos.forEach(x => { if (x) x.ico.classList.toggle("pn-arc-fault", x.flag === "FAIL"); });
     const present = new Set(infos.filter(Boolean).map(x => x.slot));
     const complete = CORE.every(k => present.has(k)) && links.length >= CORE.length - 1 && links.every((l, i) => i === 0 || links[i - 1].b === l.a);
     const sig = (complete ? "C~" : "") + links.map(l => l.sig).join("~");
@@ -265,7 +292,7 @@
       const c = l.c, lk = rigId + "#" + l.a.slot + ">" + l.b.slot;
       const isNew = seen.get(lk) !== c.key;
       if (isNew) { seen.set(lk, c.key); if (c.level === "great") flashes.set(lk, {key: c.key, t: now}); else flashes.delete(lk); }
-      const cs = getComputedStyle(l.a.ico).color, gs = getComputedStyle(l.b.ico).color;
+      const cs = l.a.color, gs = l.b.color;
       const rest = boltPoints(l.h, TUNE[c.level].amp * .55, Math.random);
       const box = document.createElement("div");
       box.innerHTML = arcSvg(c, l.h, cs, gs, rest);
@@ -313,11 +340,18 @@
     if (!host) return;
     if (!tip) { tip = document.createElement("div"); tip.className = "pn-arc-tip"; host.appendChild(tip); }
     tip.setAttribute("data-level", L.c.level);
-    tip.innerHTML = "<b></b><span></span>";
+    tip.innerHTML = "<b></b><div></div>";
     tip.firstChild.textContent = LEVEL_WORD[L.c.level];
     tip.lastChild.textContent = L.c.title || "";
-    tip.style.left = (L.x + 18) + "px";
-    tip.style.top = (L.y1 + L.h / 2 - 15) + "px";
+    const panel = host.parentNode, pr = panel.getBoundingClientRect(), top = ends[L.idx], bot = ends[L.idx + 1];
+    const src = top && top.row.querySelector("select[data-rig-slot-mode]"), sr = src && src.getBoundingClientRect();
+    const left = L.x + 14, stop = sr && sr.width ? sr.left - pr.left - 8 : L.x + 190;
+    const notes = [top, bot].filter(n => n && n.flag).map(n => (n.flag === "FAIL" ? "Conflict on " : "Review ") + (NAMES[n.type] || n.type));
+    tip.lastChild.innerHTML = "";
+    [L.c.title || ""].concat(notes).forEach((t, i) => { const d = document.createElement(i ? "em" : "span"); d.textContent = t; tip.lastChild.appendChild(d); });
+    tip.style.left = left + "px";
+    tip.style.maxWidth = Math.max(120, stop - left) + "px";
+    tip.style.top = Math.max(L.y1 - 4, L.y1 + L.h / 2 - 22) + "px";
     requestAnimationFrame(() => tip && tip.classList.add("is-on"));
     if (!quiet()) { L.surgeAt = performance.now(); wake(); }
   }
@@ -329,10 +363,12 @@
     let t = now;
     run.hits.push({at: t, k: 0});
     lives.forEach((L, i) => {
-      const tn = TUNE[L.c.level], stall = L.c.level === "weak" ? tn.stall : 0, dur = tn.strike * (big ? 1.25 : 1);
-      run.phases[i] = {stallFrom: t, strikeFrom: t + stall, strikeTo: t + stall + dur};
-      run.hits.push({at: t + stall + dur * .55, k: i + 1});
-      t = t + stall + tn.step * (big ? 1.15 : 1);
+      const tn = TUNE[L.c.level], top = ends[i];
+      const stall = L.c.level === "weak" ? tn.stall : top && top.flag === "FAIL" ? 620 : 0;
+      const travel = Math.max(60, L.h / (tn.speed * (big ? .85 : 1)));
+      run.phases[i] = {stallFrom: t, strikeFrom: t + stall, travel, strikeTo: t + stall + travel + 220};
+      run.hits.push({at: t + stall + travel, k: i + 1});
+      t = t + stall + travel;
     });
     const last = run.phases[run.phases.length - 1];
     run.payoffAt = last ? last.strikeTo - 40 : t;
@@ -370,7 +406,7 @@
       let mode = "rest", s = 0;
       if (ph && now >= ph.stallFrom && now < ph.strikeTo) {
         if (now < ph.strikeFrom) mode = "stall";
-        else { mode = "strike"; s = 1 + (run.big ? .4 : .18) * (1 - (now - ph.strikeFrom) / (ph.strikeTo - ph.strikeFrom)); }
+        else { mode = "strike"; s = 1 + (run.big ? .4 : .18) * Math.max(0, 1 - (now - ph.strikeFrom - ph.travel) / 220); L.reach = Math.min(1, (now - ph.strikeFrom) / ph.travel); }
       } else {
         if (now >= L.surgeAt && !L.surgeEnd) { L.surgeEnd = now + t.surgeFor; }
         if (L.surgeEnd && now < L.surgeEnd) { mode = "surge"; s = 1 - Math.abs((L.surgeEnd - now) / t.surgeFor * 2 - 1) * .55; }
@@ -383,8 +419,9 @@
       if (L.mode === mode && now < L.next) continue;
       if (L.mode === "rest") L.g.classList.remove("is-rest");
       L.mode = mode;
-      L.g.innerHTML = boltFrame(L.c, L.h, L.cs, L.gs, Math.random, s, mode === "stall");
-      L.next = now + (mode === "strike" ? 34 : mode === "stall" ? 46 : between(t.tick));
+      const reach = mode === "strike" ? L.reach : 1;
+      L.g.innerHTML = (mode === "strike" && reach < 1 ? restFrame(L.c, L.rest, L.cs, L.gs) : "") + boltFrame(L.c, L.h, L.cs, L.gs, Math.random, s, mode === "stall", reach);
+      L.next = now + (mode === "strike" ? (reach < 1 ? 16 : 34) : mode === "stall" ? 46 : between(t.tick));
     }
   }
 
