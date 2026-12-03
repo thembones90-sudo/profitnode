@@ -42,5 +42,5 @@
     @media (max-width:760px){${S} .rig-slot-row.pn-tier-card::before{background:linear-gradient(90deg,color-mix(in srgb,var(--tier-color) 9%,transparent) 0,transparent 55%)!important}}
   `;
   (document.head || document.documentElement).appendChild(style);
-  globalThis.PN_RIG_BACKDROP = Object.freeze({__v1: true});
+  globalThis.PN_RIG_BACKDROP = Object.freeze({__v1: true, circuit: url});
 })();
