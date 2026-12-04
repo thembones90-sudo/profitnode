@@ -4,7 +4,7 @@
   const URL="https://emnroovdtopxfzwoyhhp.supabase.co";
   const KEY="sb_publishable__tkOfCLkhpkz4BtvSXNQTg_FAmNF3CO";
   const LEDGER_KEY="profitnode_ledger_v1",ROW_ID="primary",SYNC_KEY="profitnode_cloud_sync_v3",QUEUE_KEY="profitnode_cloud_queue_v1";
-  const COLLECTIONS=["projects","inventory","deals","sales","timeline","plans","repairs","rigs","roadTo","mail"];
+  const COLLECTIONS=["projects","inventory","deals","sales","timeline","plans","repairs","rigs","roadTo","mail","quests"];
   let client=null,user=null,cloudRevision=0,saveTimer=null,wrapped=false,phase="BOOTING",channel=null,checking=false,lastCloudFingerprint="",hydrated=false,localWorkspace=false,lastAuthRefresh=0;
 
   function parse(raw){try{return JSON.parse(raw||"null")}catch(_){return null}}
@@ -21,7 +21,13 @@
     }
     return "pn3:"+text.length+":"+[a,b,c].map(n=>(n>>>0).toString(16).padStart(8,"0")).join("");
   }
-  function fingerprint(value){return digest(signature(value)||"")}
+  function compatibleLedger(value){
+    if(!value||typeof value!=="object"||Array.isArray(value)||!value.meta||!Array.isArray(value.projects))return value;
+    const out={...value,quests:Array.isArray(value.quests)?value.quests:[]};
+    if(Number(value.meta.schemaVersion)===5)out.meta={...value.meta,schemaVersion:6};
+    return out;
+  }
+  function fingerprint(value){return digest(signature(compatibleLedger(value))||"")}
   function compactLegacyMeta(){
     const meta=syncMeta();
     if(!meta||typeof meta.fingerprint!=="string"||meta.fingerprint.length<256)return;
@@ -47,7 +53,8 @@
     return r.every(x=>byKey.has(itemKey(x))&&byKey.get(itemKey(x))===signature(x));
   }
   function strictLocalDescendant(local,remote){
-    if(!meaningful(local)||!meaningful(remote))return false;
+    if(!meaningful(local))return false;
+    local=compatibleLedger(local);remote=compatibleLedger(remote);
     if(!COLLECTIONS.every(key=>collectionContains(remote,local,key)))return false;
     const otherKeys=new Set([...Object.keys(local),...Object.keys(remote)].filter(key=>!COLLECTIONS.includes(key)));
     if([...otherKeys].some(key=>signature(local[key])!==signature(remote[key])))return false;
@@ -77,8 +84,9 @@
     catch(error){console.warn("PROFITNODE: local backup quota reached; preserving the active browser ledger",error);return null}
   }
   function cacheLedger(ledger){
-    if(fingerprint(ledger)!==fingerprint(localLedger()))localStorage.setItem(LEDGER_KEY,JSON.stringify(ledger));
-    if(typeof Store!=="undefined"){Store._data=ledger;Store.error=null;Store._writeLocked=false}
+    const migrated=typeof migrateLedger==="function"?migrateLedger(ledger).ledger:ledger;
+    if(signature(migrated)!==signature(localLedger()))localStorage.setItem(LEDGER_KEY,JSON.stringify(migrated));
+    if(typeof Store!=="undefined"){Store._data=migrated;Store.error=null;Store._writeLocked=false}
   }
   function setPhase(next){phase=next;document.documentElement.setAttribute("data-pn-cloud",String(next).toLowerCase())}
   function recoveryRecord(ledger,queue,remote,reason,source){return {owner_id:user.id,snapshot_key:fingerprint(ledger)+":"+source,ledger,base_revision:queue&&queue.baseRevision!=null?Number(queue.baseRevision):null,cloud_revision:Number(remote&&remote.revision)||0,source_device:String((typeof navigator!=="undefined"&&navigator.userAgent)||source||"browser").slice(0,500),reason,captured_at:new Date().toISOString()}}

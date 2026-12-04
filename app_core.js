@@ -1187,7 +1187,7 @@ const Calc = {
   },
   STORAGE_KEY = "profitnode_ledger_v1",
   LEGACY_STORAGE_KEY = "shadezy_ledger_v1",
-  PN_LEDGER_SCHEMA_VERSION = 5;
+  PN_LEDGER_SCHEMA_VERSION = 6;
 function emptyLedger() {
   return {
     meta: {
@@ -1204,6 +1204,7 @@ function emptyLedger() {
     repairs: [],
     rigs: [],
     roadTo: [],
+    quests: [],
     myRig: null,
     mail: [],
     treasury: {
@@ -1320,6 +1321,9 @@ const PN_LEDGER_MIGRATIONS = {
           (i.gpuIdentityEvidence = "USER_CONFIRMED_2026_10_05"));
       }
     });
+  },
+  6: (e) => {
+    if (!Array.isArray(e.quests)) e.quests = [];
   },
 };
 function migrateLedger(e) {
@@ -1475,6 +1479,7 @@ const Store = {
         "repairs",
         "rigs",
         "roadTo",
+        "quests",
       ].forEach((a) => {
         Array.isArray(e[a]) && (t[a] = e[a]);
       }),
@@ -4368,6 +4373,7 @@ function inspectBackupFile(e) {
     "repairs",
     "rigs",
     "roadTo",
+    "quests",
   ].filter((t) => Array.isArray(e[t]));
   if (e.treasury && "object" == typeof e.treasury) t.push("treasury");
   if (e.myRig && "object" == typeof e.myRig && !Array.isArray(e.myRig))
@@ -9515,6 +9521,7 @@ const NAV_ICON = {
   inventory: "assets/nav/parts-vault.svg",
   repairs: "assets/nav/repair-bay.svg",
   roadto: "assets/nav/road-to.svg",
+  quests: "assets/nav/quests.svg",
   sales: "assets/nav/ledger.svg",
   mail: "assets/nav/mail.svg",
   history: "assets/nav/archive.svg",

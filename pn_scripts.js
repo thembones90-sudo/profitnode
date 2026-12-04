@@ -1,7 +1,7 @@
 "use strict";
 window.__PN_SCRIPTS = [
   "fx_rate_v1.js?v=fx-rate-v1-20261201",
-  "app_core.js?v=shared-rating-v1-20261203",
+  "app_core.js?v=quests-ledger-v1-20261204",
   "cpu_revaluation_extension.js?v=cpu-passmark-v5-hardening-20261004",
   "gpu_revaluation_extension.js?v=gpu-alias-policy-export-v1-20261202",
   "catalog_match_v1.js?v=catalog-match-psu-v1-20261203",
@@ -81,6 +81,7 @@ window.__PN_SCRIPTS = [
   "rig_combo_arc_v1.js?v=rig-chain-lightning-v5-20261203",
   "bloodworks_insights_v1.js?v=bloodworks-insights-v2-order-20261203",
   "mail_workspace_v1.js?v=mail-workspace-v2-20261203",
+  "quests_v1.js?v=quests-journal-v1-20261204",
   "rig_vault_price_edit_v1.js?v=rig-vault-price-edit-v3-20261202",
   "parts_vault_workspace_v1.js?v=parts-vault-workspace-v1-20261128",
   "command_workspace_v1.js?v=command-workspace-v1-20261128",
@@ -91,7 +92,7 @@ window.__PN_SCRIPTS = [
   "roulette_wheel_v2.js?v=roulette-wheel-v2-20261129",
   "scroll_preserve_extension.js?v=scroll-preserve-v1-20261003",
   "audit_integrity_extension.js?v=audit-correctness-v1",
-  "cloud_sync_extension.js?v=cloud-auth-refresh-v1-20261202",
+  "cloud_sync_extension.js?v=quests-sync-v1-20261204",
   "hall_of_legends_extension.js?v=hall-progression-v3-20261021",
   "hall_of_legends_visual_v2.js?v=hall-campaign-v3-20261021",
   "catalog_picker_visual_v1.js?v=catalog-picker-v4-20261129",
