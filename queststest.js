@@ -45,6 +45,12 @@ const results=vm.runInContext(`(()=>{
   const savedCount=Store.all("quests").length,originalPersist=Store.persist;
   Store.persist=()=>false;const failed=Q.create({title:"Unsaved",category:"MAIN"});Store.persist=originalPersist;
   check("storage failure rolls back quest creation",failed===false&&Store.all("quests").length===savedCount);
+  const unchanged=Q.list().find(q=>q.id===main.id);let writes=0;
+  Store.persist=function(){writes++;return originalPersist.call(this)};
+  Q.update(unchanged.id,{title:unchanged.title,category:unchanged.category,description:unchanged.description,deadline:unchanged.deadline});
+  Q.editStep(unchanged.id,unchanged.subObjectives[0].id,unchanged.subObjectives[0].title);
+  Store.persist=originalPersist;
+  check("saving unchanged quest and sub-objective avoids ledger and cloud writes",writes===0&&same());
   Q.remove(side.id);
   check("deletion removes only its quest and leaves all financial data untouched",!Q.list().some(q=>q.id===side.id)&&same());
   check("QUESTS is absent from public CSV exports",typeof CSV_EXPORTS!=="undefined"&&!Object.prototype.hasOwnProperty.call(CSV_EXPORTS,"quests"));

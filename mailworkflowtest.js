@@ -60,9 +60,8 @@ const results = env.run(sandbox, `
   (function(){
     reset();
     const now = new Date();
-    const futureH = Math.min(23, now.getHours()+2);
     const localDay = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-    const todayStr = localDay(now) + 'T' + String(futureH).padStart(2,'0') + ':00';
+    const todayStr = localDay(now) + 'T23:59:59.999';
     const yesterday = new Date(now); yesterday.setDate(now.getDate()-1);
     const yestStr = localDay(yesterday) + 'T18:00';
     const overdue = Actions.addMail({direction:'incoming', status:'ready_for_pickup', pickupDeadline:yestStr, pickupDeadlineSource:'explicit', description:'overdue'});
