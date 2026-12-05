@@ -83,7 +83,48 @@
     return '<div class="q-steps"><h3 class="q-steps-title">Objectives'+(items.length?'<span>'+items.filter(s=>s.done).length+' / '+items.length+'</span>':'')+'</h3>'+(items.length?'<ul>'+rows+'</ul>':'<p>No objectives yet. Break the quest into steps, or a count like "Sell rigs, 10".</p>')+(open?'<form data-q-form="step-add"><input name="title" required maxlength="160" placeholder="Add an objective" aria-label="New objective"><input name="target" type="number" min="2" max="9999" inputmode="numeric" placeholder="Count" aria-label="Count (optional), e.g. 10" title="Optional: make it a counter, e.g. 10 for Sell rigs 0/10"><button type="submit">Add</button></form>':'')+'</div>';
   }
   /* ---------- quest log view ---------- */
-  const EMBLEM='<svg class="q-emblem" viewBox="0 0 120 120" aria-hidden="true"><defs><radialGradient id="qeg" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#f6d58f" stop-opacity=".28"/><stop offset="1" stop-color="#f6d58f" stop-opacity="0"/></radialGradient></defs><circle cx="60" cy="60" r="56" fill="url(#qeg)"/><circle class="q-emblem-spin" cx="60" cy="60" r="52" fill="none" stroke="#d5af68" stroke-opacity=".45" stroke-width="1" stroke-dasharray="2 7"/><circle cx="60" cy="60" r="43" fill="#17111d" stroke="#d5af68" stroke-opacity=".55" stroke-width="1.2"/><circle cx="60" cy="60" r="37" fill="none" stroke="#d5af68" stroke-opacity=".18" stroke-width="1"/><path d="M60 13v8M60 99v8M13 60h8M99 60h8" stroke="#d5af68" stroke-opacity=".6" stroke-width="1.4" stroke-linecap="round"/><g transform="translate(36 38) scale(2)" fill="none" stroke="#f1cf8a" stroke-width="1.25" stroke-linejoin="round"><path d="m3 7 4 4 5-6 5 6 4-4-2 12H5L3 7Z"/><path d="M5 19h14"/></g></svg>';
+  let emblemN=0;
+  function emblem(){
+    const k='qe'+(++emblemN),u=n=>'url(#'+k+n+')';
+    const bang='M65 38Q64 27 75 26H85Q96 27 95 38L87 91Q86 97 80 97Q74 97 73 91Z';
+    const studs=[0,45,90,135,180,225,270,315].map(a=>'<rect x="77" y="11" width="6" height="6" rx="1" transform="rotate('+a+' 80 80) rotate(45 80 14)" fill="'+u('st')+'" stroke="#5a3606" stroke-width=".8"/>').join('');
+    const ticks=Array.from({length:48},(_,i)=>'<line x1="80" y1="27" x2="80" y2="'+(i%4===0?31:29)+'" transform="rotate('+(i*7.5)+' 80 80)"/>').join('');
+    const spark=(x,y,s,d)=>'<path class="q-spark" style="animation-delay:'+d+'s" transform="translate('+x+' '+y+') scale('+s+')" d="M0-6C.6-1.2 1.2-.6 6 0 1.2.6.6 1.2 0 6-.6 1.2-1.2.6-6 0-1.2-.6-.6-1.2 0-6Z" fill="#fff6c8"/>';
+    return '<svg class="q-emblem" viewBox="0 0 160 160" aria-hidden="true"><defs>'
+      +'<radialGradient id="'+k+'halo" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffcf4a" stop-opacity=".45"/><stop offset=".55" stop-color="#ff9d1a" stop-opacity=".12"/><stop offset="1" stop-color="#ff9d1a" stop-opacity="0"/></radialGradient>'
+      +'<linearGradient id="'+k+'rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".22" stop-color="#f0c45a"/><stop offset=".5" stop-color="#a8701a"/><stop offset=".78" stop-color="#e8b84a"/><stop offset="1" stop-color="#6e4309"/></linearGradient>'
+      +'<linearGradient id="'+k+'rim2" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff0b0"/><stop offset=".5" stop-color="#9a6514"/><stop offset="1" stop-color="#4a2c05"/></linearGradient>'
+      +'<radialGradient id="'+k+'face" cx="50%" cy="38%" r="65%"><stop offset="0" stop-color="#3d2352"/><stop offset=".55" stop-color="#1c1026"/><stop offset="1" stop-color="#09060d"/></radialGradient>'
+      +'<linearGradient id="'+k+'bang" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffbe2"/><stop offset=".18" stop-color="#ffe36b"/><stop offset=".5" stop-color="#ffc400"/><stop offset=".82" stop-color="#d58f00"/><stop offset="1" stop-color="#8f5600"/></linearGradient>'
+      +'<linearGradient id="'+k+'side" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#5a3300" stop-opacity=".35"/></linearGradient>'
+      +'<radialGradient id="'+k+'st" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fffbe6"/><stop offset=".5" stop-color="#f0c45a"/><stop offset="1" stop-color="#7a4a0a"/></radialGradient>'
+      +'<filter id="'+k+'shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.4"/></filter>'
+      +'<filter id="'+k+'glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5"/></filter>'
+      +'</defs>'
+      +'<circle class="q-emblem-halo" cx="80" cy="80" r="79" fill="'+u('halo')+'"/>'
+      +'<circle cx="80" cy="80" r="69" fill="#120a03" opacity=".7"/>'
+      +'<circle cx="80" cy="80" r="66" fill="none" stroke="'+u('rim')+'" stroke-width="7"/>'
+      +'<circle cx="80" cy="80" r="69.6" fill="none" stroke="#3a2205" stroke-width="1"/>'
+      +'<circle cx="80" cy="80" r="62.2" fill="none" stroke="#2a1704" stroke-width="1.4"/>'
+      +'<circle cx="80" cy="80" r="60" fill="none" stroke="'+u('rim2')+'" stroke-width="2.4"/>'
+      +'<circle cx="80" cy="80" r="58.6" fill="'+u('face')+'"/>'
+      +'<g class="q-emblem-spin" stroke="#e2b858" stroke-opacity=".38" stroke-width="1">'+ticks+'</g>'
+      +'<circle cx="80" cy="80" r="47" fill="none" stroke="#e2b858" stroke-opacity=".16" stroke-width="1"/>'
+      +'<ellipse cx="80" cy="56" rx="40" ry="22" fill="#fff" opacity=".05"/>'
+      +studs
+      +'<g transform="translate(80 74) scale(.84) translate(-80 -70)"><g class="q-emblem-bang">'
+      +'<g filter="'+u('glow')+'" opacity=".75"><path d="'+bang+'" fill="#ffb300"/><ellipse cx="80" cy="113" rx="10.5" ry="9.5" fill="#ffb300"/></g>'
+      +'<g filter="'+u('shadow')+'" transform="translate(1.5 3.5)" opacity=".7"><path d="'+bang+'" fill="#000"/><ellipse cx="80" cy="113" rx="10.5" ry="9.5" fill="#000"/></g>'
+      +'<path d="'+bang+'" fill="'+u('bang')+'" stroke="#3a2100" stroke-width="2.6" stroke-linejoin="round"/>'
+      +'<path d="'+bang+'" fill="'+u('side')+'"/>'
+      +'<path d="M69.5 35.5Q69.5 31 74 31H78L76.5 84Z" fill="#fffef2" opacity=".55"/>'
+      +'<ellipse cx="80" cy="113" rx="10.5" ry="9.5" fill="'+u('bang')+'" stroke="#3a2100" stroke-width="2.6"/>'
+      +'<ellipse cx="76.5" cy="109.5" rx="4" ry="2.6" fill="#fffef2" opacity=".6"/>'
+      +'</g></g>'
+      +spark(108,46,1.1,0)+spark(50,58,.75,.9)+spark(112,104,.65,1.7)+spark(46,108,.9,2.4)
+      +'</svg>';
+  }
+  const miniMark=(cat)=>'<svg class="q-mini-mark q-mini-'+cat.toLowerCase()+'" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 4.3Q8.5 2.5 10.3 2.4H13.7Q15.5 2.5 15.4 4.3L13.6 14.8Q13.4 16.2 12 16.2Q10.6 16.2 10.4 14.8Z" stroke-width="1.1" stroke-linejoin="round"/><ellipse cx="12" cy="19.6" rx="2.3" ry="2.1" stroke-width="1.1"/></svg>';
   const SUGGEST=[{t:"Flip 10 rigs this quarter",c:"MAIN"},{t:"Build my dream workstation",c:"MAIN"},{t:"Clear the parts backlog",c:"SIDE"},{t:"Photograph every part in the Vault",c:"SIDE"},{t:"Learn to repaste a GPU",c:"SIDE"}];
   function selectedQuest(){
     if(ui.selected===null)return null;
@@ -102,13 +143,13 @@
   }
   function group(category,sel){
     const rows=active(category),main=category==="MAIN";
-    const empty='<div class="q-empty"><span class="q-empty-mark">'+icon[category]+'</span><span>'+(main?'No main quests yet.':'No side quests yet.')+'</span></div>';
-    return '<section class="q-section q-section-'+category.toLowerCase()+'" data-q-section="'+category+'"><header><span class="q-section-mark">'+icon[category]+'</span><h2>'+(main?'Main quests':'Side quests')+'</h2><span class="q-count">'+rows.length+'</span></header><div class="q-list">'+(rows.map((q,i)=>row(q,rows,i,sel)).join('')||empty)+'</div></section>';
+    const empty='<div class="q-empty"><span class="q-empty-mark">'+miniMark(category)+'</span><span>'+(main?'No main quests yet.':'No side quests yet.')+'</span></div>';
+    return '<section class="q-section q-section-'+category.toLowerCase()+'" data-q-section="'+category+'"><header><span class="q-section-mark">'+miniMark(category)+'</span><h2>'+(main?'Main quests':'Side quests')+'</h2><span class="q-count">'+rows.length+'</span></header><div class="q-list">'+(rows.map((q,i)=>row(q,rows,i,sel)).join('')||empty)+'</div></section>';
   }
   function detail(q){
     if(!q){
       const any=list().some(x=>x&&!closed(x));
-      return '<article class="q-detail q-detail-empty">'+EMBLEM+'<h2>'+(any?'Choose a quest':'Your quest log is empty')+'</h2><p>'+(any?'Pick a quest on the left to read it and see its objectives.':'Main quests are the big tasks, worth weeks of work. Side quests are the smaller jobs you want to remember.')+'</p>'
+      return '<article class="q-detail q-detail-empty">'+emblem()+'<h2>'+(any?'Choose a quest':'Your quest log is empty')+'</h2><p>'+(any?'Pick a quest on the left to read it and see its objectives.':'Main quests are the big tasks, worth weeks of work. Side quests are the smaller jobs you want to remember.')+'</p>'
         +(any?'':'<div class="q-suggest"><span>Accept one of these, or write your own</span><div>'+SUGGEST.map(s=>'<button type="button" class="q-suggest-chip q-'+s.c.toLowerCase()+'" data-q-action="suggest" data-q-suggest="'+attr(s.t)+'" data-q-suggest-cat="'+s.c+'"><span class="q-mark q-mark-new">!</span>'+esc(s.t)+'</button>').join('')+'</div></div>')+'</article>';
     }
     const done=closed(q),abandoned=q.status==="ABANDONED",p=progress(q),f=fraction(q),cat=q.category==="SIDE"?"SIDE":"MAIN",due=dueInfo(q),ordered=done?[]:active(cat),index=ordered.findIndex(x=>x.id===q.id),mark=markOf(q),diff=done?"none":difficulty(q);
@@ -134,7 +175,7 @@
     const steps=act.reduce((t,q)=>{const p=progress(q);return p?{d:t.d+p.done,n:t.n+p.total}:t},{d:0,n:0});
     const t=tracked(),n=t&&nextStep(t);
     const stat=(v,l,tone)=>'<div class="q-stat"'+(tone?' data-tone="'+tone+'"':'')+'><b>'+v+'</b><span>'+l+'</span></div>';
-    return '<section class="q-hero">'+EMBLEM+'<div class="q-hero-text"><span class="q-eyebrow">Shadezy quest log</span><h2>Your journey</h2>'
+    return '<section class="q-hero">'+emblem()+'<div class="q-hero-text"><span class="q-eyebrow">Shadezy quest log</span><h2>Your journey</h2>'
       +(t?'<button type="button" class="q-hero-track" data-quest-id="'+attr(t.id)+'" data-q-action="jump">'+trackIcon+'<span>Tracking <b>'+esc(t.title)+'</b>'+(n?' · next: '+esc(n.title):'')+'</span></button>':'<p>Track a quest to keep it in front of you here and on Command.</p>')+'</div>'
       +'<div class="q-stats-row">'+stat(act.length,'Active')+stat(week,overdue?'Due this week · '+overdue+' overdue':'Due this week',overdue?'bad':week?'warn':'')+stat(doneRecent,'Completed · 30 days',doneRecent?'ok':'')+stat(steps.n?Math.round(100*steps.d/steps.n)+'%':'—','Objectives done')+'</div></section>';
   }
@@ -509,6 +550,24 @@
     @keyframes q-shimmer{from{background-position:120% 0}to{background-position:-20% 0}}
     @media(prefers-reduced-motion:reduce){.pn-quests .q-mark-turnin,.pn-quests .q-complete.is-ready{animation:none}.q-banner{animation:q-banner-fade 2.4s linear both}.q-banner-complete .q-banner-head{animation:none;color:#ffd100;background:none}}
     @keyframes q-banner-fade{0%,85%{opacity:1}100%{opacity:0}}
+  `;
+
+  style.textContent+=`
+    .pn-quests .q-emblem{overflow:visible;filter:drop-shadow(0 6px 14px rgba(0,0,0,.55))}
+    .pn-quests .q-hero .q-emblem{width:128px;height:128px;margin:-8px 0}
+    .pn-quests .q-detail-empty .q-emblem{width:176px;height:176px;margin-bottom:6px}
+    .pn-quests .q-emblem-spin{transform-origin:80px 80px;animation:q-spin 90s linear infinite}
+    .pn-quests .q-emblem-bang{animation:q-bob 3.2s ease-in-out infinite}
+    .pn-quests .q-emblem-halo{transform-origin:80px 80px;animation:q-halo 3.2s ease-in-out infinite}
+    .pn-quests .q-spark{opacity:0;transform-box:fill-box;transform-origin:center;animation:q-twinkle 3.2s ease-in-out infinite}
+    @keyframes q-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+    @keyframes q-halo{0%,100%{opacity:.75;transform:scale(.97)}50%{opacity:1;transform:scale(1.03)}}
+    @keyframes q-twinkle{0%,100%{opacity:0}12%{opacity:1}28%{opacity:0}}
+    @media(prefers-reduced-motion:reduce){.pn-quests .q-emblem-bang,.pn-quests .q-emblem-halo,.pn-quests .q-emblem-spin{animation:none}.pn-quests .q-spark{animation:none;opacity:.7}}
+    .pn-quests .q-mini-mark{width:20px;height:20px;filter:drop-shadow(0 0 5px currentColor)}
+    .pn-quests .q-mini-main{color:rgba(255,196,0,.55)}.pn-quests .q-mini-main path,.pn-quests .q-mini-main ellipse{fill:#ffcf33;stroke:#5a3600}
+    .pn-quests .q-mini-side{color:rgba(200,214,224,.35)}.pn-quests .q-mini-side path,.pn-quests .q-mini-side ellipse{fill:#dbe4ea;stroke:#3a4650}
+    @media(max-width:700px){.pn-quests .q-hero .q-emblem{width:84px;height:84px;margin:0}}
   `;
   globalThis.PN_QUESTS=Object.freeze({list,create,update,remove,complete,abandon,setStepCount,fraction,markOf,difficulty,reopen,move,moveTo,track,untrack,tracked,dueInfo,addStep,editStep,toggleStep,removeStep,progress,active});
 })();
