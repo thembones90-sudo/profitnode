@@ -93,7 +93,8 @@
   const catOf = k => k === "STORAGE" ? "STORAGE" : /^STORAGE\d+$/.test(k) ? "STORAGE_EXTRA" : k;
   const CATS9 = ["CPU","GPU","RAM","MOBO","PSU","CASE","COOLER","STORAGE","STORAGE_EXTRA"];
   const slotKeysOf = (rig, cat) => (typeof RIG_SLOTS !== "undefined" ? RIG_SLOTS : []).filter(k => catOf(k) === cat && rig && rig.slots && rig.slots[k]);
-  const keysFor = (rig, cat) => Object.keys(flags(rig)).filter(k => catOf(k) === cat);
+  const scopeLocked = (rig, k) => !!(globalThis.PN_RIG_SCOPE && PN_RIG_SCOPE.isLocked(rig, k));
+  const keysFor = (rig, cat) => Object.keys(flags(rig)).filter(k => catOf(k) === cat && !scopeLocked(rig, k));
   function catState(rig, cat){
     const amount = keysFor(rig, cat).reduce((t, k) => t + flagRaw(rig, k), 0);
     return {mode: "flag", on: amount > 0, amount};

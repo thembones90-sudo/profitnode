@@ -93,7 +93,7 @@
     let owned = 0, planned = 0, unpriced = 0, duplicates = 0;
     (typeof RIG_SLOTS !== "undefined" ? RIG_SLOTS : []).forEach(key => {
       const slot = rig.slots && rig.slots[key];
-      if (!slot) return;
+      if (!slot || (globalThis.PN_RIG_SCOPE && PN_RIG_SCOPE.isLocked(rig, key))) return;
       const resolved = rigSlotResolved(slot, "RSD", key);
       const cost = Math.max(0, Number(resolved && resolved.cost) || 0);
       const label = (resolved && resolved.label) || slot.label || (typeof RIG_SLOT_LABELS !== "undefined" && RIG_SLOT_LABELS[key]) || key;

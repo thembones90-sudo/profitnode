@@ -2888,11 +2888,13 @@ function rigSlotResolved(e, a, b) {
         originalPrice: e.originalPrice || 0,
         planned: !0,
         catalog: !!n,
+        catalogEntry: n || null,
+        ratedFromCaps: !!(e.label || (e.ram && e.ram.moduleCount)),
         pn:
-          n && a.overall
+          e.ram && a && a.overall
             ? {
                 type: r,
-                data: n,
+                data: n || { technology: (e.ram && e.ram.technology) || "DDR4", model: e.label || "" },
                 performance: a.overall,
                 tierIndex: a.tierIndex,
                 tier: a.tier,

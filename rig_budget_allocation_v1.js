@@ -91,7 +91,7 @@
     const seen = new Set();
     (typeof RIG_SLOTS !== "undefined" ? RIG_SLOTS : []).forEach(slotKey => {
       const slot = rig.slots && rig.slots[slotKey];
-      if (!slot) return;
+      if (!slot || (globalThis.PN_RIG_SCOPE && PN_RIG_SCOPE.isLocked(rig, slotKey))) return;
       const resolved = rigSlotResolved(slot, "RSD", slotKey);
       const cost = Math.max(0, Number(resolved && resolved.cost) || 0);
       const cat = out[catOfSlot(slotKey)];
@@ -126,8 +126,10 @@
     const c = cur(rig), plan = readPlan(rig), bm = B.rigModel(rig), by = costs(rig);
     const limit = bm.limit;
     let allocated = 0, baseAllocated = 0, postage = 0, actual = 0, pending = 0;
+    const SC = globalThis.PN_RIG_SCOPE;
     const rows = CATS.map(def => {
-      const k = def.key, a = plan.alloc[k], x = by[k].actual, p = by[k].planned, shipping = postageFor(rig, k);
+      const k = def.key, locked = !!(SC && SC.catLocked(rig, k));
+      const a = locked ? 0 : plan.alloc[k], x = locked ? 0 : by[k].actual, p = locked ? 0 : by[k].planned, shipping = locked ? 0 : postageFor(rig, k);
       const remembered = plan.planned[k] || 0;
       const plannedShown = p > 0 ? p : (x > 0 ? remembered : 0);
       const commit = x + p;
@@ -146,7 +148,7 @@
       allocated += a + shipping; baseAllocated += a; postage += shipping; actual += x; pending += p;
       return {key:k, label:def.label, color:def.color, allocated:a, planned:p, plannedShown, plannedWas:p <= 0 && x > 0 && remembered > 0,
         actual:x, market:by[k].market, parts:by[k].parts, reserve:by[k].reserve || 0, postage:shipping, commit, remaining, savings, tone:s.tone, text,
-        isPaid, paid, left, basis,
+        isPaid, paid, left, basis, locked,
         usedPct:a > 0 ? commit / a * 100 : (commit > 0 ? 100 : 0)};
     });
     const unallocated = limit - allocated;
@@ -205,9 +207,10 @@
     CAT_KEYS.forEach(k => { out[k] = 0; });
     if (!(limit > 0)) return out;
     const total = fromRsd(Math.max(0, limit - postageTotal(rig)), c), step = c === "EUR" ? 1 : 100;
-    const weight = CAT_KEYS.reduce((t, k) => t + (profile.w[k] || 0), 0) || 1;
+    const SC = globalThis.PN_RIG_SCOPE, w = k => (SC && SC.catLocked(rig, k) ? 0 : (profile.w[k] || 0));   // client-owned categories are not part of the job
+    const weight = CAT_KEYS.reduce((t, k) => t + w(k), 0) || 1;
     CAT_KEYS.forEach(k => {
-      out[k] = Math.floor(total * (profile.w[k] || 0) / weight / step) * step;   // rounding leftover stays as remaining budget
+      out[k] = Math.floor(total * w(k) / weight / step) * step;   // rounding leftover stays as remaining budget
     });
     CAT_KEYS.forEach(k => { out[k] = toRsd(out[k], c); });
     return out;
@@ -347,7 +350,8 @@
       + '<div class="pa-bar" role="img" aria-label="' + escAttr("Budget distribution across categories") + '" data-live="bar">' + barHtml(m) + '</div>'
       + '<ul class="pa-flags" role="status" aria-live="polite" data-live="flags">' + (m.overAllocated ? '<li class="is-over">Allocations exceed the total budget by ' + show(m.allocated - m.limit, m.currency) + '.</li>' : '') + '</ul>'
       + '<div class="pa-rows"><div class="pa-head"><span>Category</span><span>Allocated</span><span>Paid</span><span>Left</span></div>'
-      + m.rows.map(r => rowHtml(rig, m, r, plan)).join("") + '<div class="pa-total"><span>Total</span><strong data-live="total">' + show(m.allocated, m.currency) + '</strong><strong class="pa-paid" data-live="total:paid">' + (m.paid > EPS ? show(m.paid, m.currency) : '<span class="pa-dash">—</span>') + '</strong><strong class="pa-left ' + (m.saved - m.overspent > EPS ? "is-under" : m.saved - m.overspent < -EPS ? "is-overrun" : "is-even") + '" data-live="total:left">' + (m.saved > EPS || m.overspent > EPS ? (m.saved - m.overspent >= 0 ? "+" : "−") + show(Math.abs(m.saved - m.overspent), m.currency) : '<span class="pa-dash">—</span>') + '</strong></div></div>'
+      + m.rows.filter(r => !r.locked).map(r => rowHtml(rig, m, r, plan)).join("") + '<div class="pa-total"><span>Total</span><strong data-live="total">' + show(m.allocated, m.currency) + '</strong><strong class="pa-paid" data-live="total:paid">' + (m.paid > EPS ? show(m.paid, m.currency) : '<span class="pa-dash">—</span>') + '</strong><strong class="pa-left ' + (m.saved - m.overspent > EPS ? "is-under" : m.saved - m.overspent < -EPS ? "is-overrun" : "is-even") + '" data-live="total:left">' + (m.saved > EPS || m.overspent > EPS ? (m.saved - m.overspent >= 0 ? "+" : "−") + show(Math.abs(m.saved - m.overspent), m.currency) : '<span class="pa-dash">—</span>') + '</strong></div></div>'
+      + (m.rows.some(r => r.locked) ? '<p class="pa-scope-note">Client-owned, not in this job: <b>' + escHtml(m.rows.filter(r => r.locked).map(r => r.label).join(", ")) + '</b>. They stay in Build Check and take nothing from the budget.</p>' : "")
       + '</div></details>';
   }
 
