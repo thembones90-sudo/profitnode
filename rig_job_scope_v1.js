@@ -22,7 +22,7 @@
   - still shows its part and rating, and still counts in Build Check; a locked empty cooler is
     reported as the client's existing cooler instead of a missing one;
   - shows "Client-owned" in place of Paid/Original and has no postage envelope.
-  The switch is the row's Source dropdown: Vault / Planned / Empty / Client-owned. Picking the slot's
+  The switch is the row's Source dropdown: Vault / Planned / Empty / Client's. Picking the slot's
   own kind again unlocks it and keeps the part.
 */
 (function installRigJobScopeV1(){
@@ -113,6 +113,7 @@
   if (style){
     style.id = "pn-rig-job-scope-v1";
     style.textContent = `
+      ${S} select[data-rig-slot-mode]{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
       ${S} select[data-rig-scope-locked]{color:#c9c1d2!important}
       ${S} .rig-slot-row.pn-scope-locked{background:repeating-linear-gradient(135deg,rgba(255,255,255,.018) 0 8px,transparent 8px 16px)!important}
       ${S} .rig-slot-row.pn-scope-locked .rig-slot-control,${S} .rig-slot-row.pn-scope-locked .pn-slot-name{opacity:.62}
@@ -147,7 +148,7 @@
       const locked = isLocked(rig, key);
       if (mode && !vault){
         const opt = document.createElement("option");
-        opt.value = "CLIENT"; opt.textContent = "Client-owned";
+        opt.value = "CLIENT"; opt.textContent = "Client's"; opt.title = "Client-owned: the client's own part, not part of this job";
         mode.appendChild(opt);
         if (locked){
           Array.from(mode.options).forEach(o => { o.selected = o.value === "CLIENT"; o.removeAttribute("selected"); });
