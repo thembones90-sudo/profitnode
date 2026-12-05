@@ -1,7 +1,7 @@
 "use strict";
 (function installQuests(){
   if(typeof ROUTES==="undefined"||typeof Store==="undefined"||typeof document==="undefined"||globalThis.PN_QUESTS)return;
-  const ui={newOpen:false,editId:null,deleteId:null,stepEdit:null,archiveOpen:false,expanded:new Set(),notice:""};
+  const ui={newOpen:false,editId:null,deleteId:null,stepEdit:null,archiveOpen:false,expanded:new Set(),notice:"",selected:undefined,quickCat:"MAIN"};
   const icon={MAIN:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m3 7 4 4 5-6 5 6 4-4-2 12H5L3 7Z"/><path d="M5 19h14"/></svg>',SIDE:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 19 3-3M8 16l9-9 2-2-2-2-2 2-9 9M4 20l2-2"/><path d="m3 15 6 6"/></svg>'};
   const esc=v=>escHtml(String(v==null?"":v)),attr=v=>escAttr(String(v==null?"":v));
   const now=()=>new Date().toISOString();
@@ -71,35 +71,67 @@
     const rows=items.map(s=>'<li class="q-step'+(s.done?' is-done':'')+'" data-q-step="'+attr(s.id)+'"><label><input type="checkbox" data-q-check="'+attr(s.id)+'"'+(s.done?' checked':'')+'><span>'+esc(s.title)+'</span></label><span class="q-step-actions">'+action('Edit sub-objective','edit-step')+action('Remove sub-objective','remove-step')+'</span>'+(ui.stepEdit&&ui.stepEdit.questId===q.id&&ui.stepEdit.stepId===s.id?'<form data-q-form="step-edit"><input name="title" required maxlength="160" value="'+attr(s.title)+'" aria-label="Sub-objective"><button type="submit">Save</button>'+action('Cancel','cancel-step')+'</form>':'')+'</li>').join('');
     return '<div class="q-steps"><div class="q-steps-title">Sub-objectives'+(items.length?'<span>'+items.filter(s=>s.done).length+' / '+items.length+'</span>':'')+'</div>'+(items.length?'<ul>'+rows+'</ul>':'<p>No sub-objectives yet.</p>')+'<form data-q-form="step-add"><input name="title" required maxlength="160" placeholder="Add a sub-objective" aria-label="New sub-objective"><button type="submit">Add</button></form></div>';
   }
-  function card(q,ordered,index){
-    const open=ui.expanded.has(q.id),done=q.status==="COMPLETED",p=progress(q),cat=q.category==="SIDE"?"SIDE":"MAIN";
-    const controls=done?action('Reopen','reopen')+action('Edit','edit')+action('Delete','delete'):(q.tracked?action('Stop tracking','untrack'):action('Track','track'))+(index>0?action('Move up','up'):'')+(index<ordered.length-1?action('Move down','down'):'')+action('Edit','edit')+action('Complete','complete')+action('Delete','delete');
-    const due=dueInfo(q),next=!done&&!open?nextStep(q):null;
-    const meta=(done?'<span>Completed '+esc(displayDate(q.completedAt))+'</span>':'')+(q.tracked&&!done?'<span class="q-tag-tracked">'+trackIcon+'Tracking</span>':'')+(due?'<span class="q-due" data-tone="'+due.tone+'" title="Due '+attr(displayDate(q.deadline))+'">'+esc(due.text)+'</span>':(!done&&q.deadline?'<span>Due '+esc(displayDate(q.deadline))+'</span>':''))+(p?'<span class="q-steps-count">'+p.done+' / '+p.total+' sub-objectives</span>':'')+(done?'<span>'+cat.toLowerCase()+' quest</span>':'');
-    const head='<div class="q-card-head">'+(done?'':'<span class="q-grip" aria-hidden="true" title="Drag to reorder"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>')+'<span class="q-sigil'+(p?' has-ring':'')+'">'+(p?ring(p):'')+icon[cat]+'</span><div class="q-identity"><button type="button" class="q-title" data-q-action="expand" aria-expanded="'+open+'">'+esc(q.title)+'</button><div class="q-meta">'+meta+'</div>'+(next?'<div class="q-next"><span>Next</span>'+esc(next.title)+'</div>':'')+'</div><div class="q-actions">'+controls+'</div><button type="button" class="q-chevron" data-q-action="expand" aria-label="'+(open?'Collapse':'Expand')+' quest" aria-expanded="'+open+'">⌄</button></div>';
-    const body=open?'<div class="q-card-body">'+(ui.editId===q.id?editForm(q):'<div class="q-description">'+(q.description?'<p>'+esc(q.description)+'</p>':'<p class="q-muted">No description added.</p>')+'</div>'+stepsHtml(q))+(ui.deleteId===q.id?'<div class="q-confirm" role="group" aria-label="Confirm deletion"><span>Delete this quest permanently?</span><button type="button" data-q-action="confirm-delete">Delete quest</button>'+action('Keep quest','cancel-delete')+'</div>':'')+'</div>':'';
-    return '<article class="q-card q-'+cat.toLowerCase()+(done?' is-complete':'')+(q.tracked&&!done?' is-tracked':'')+'" data-quest-id="'+attr(q.id)+'" data-q-category="'+cat+'"'+(done?'':' draggable="true"')+(open?' data-open="true"':'')+'>'+head+body+'</article>';
+  /* ---------- quest log view ---------- */
+  const EMBLEM='<svg class="q-emblem" viewBox="0 0 120 120" aria-hidden="true"><defs><radialGradient id="qeg" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#f6d58f" stop-opacity=".28"/><stop offset="1" stop-color="#f6d58f" stop-opacity="0"/></radialGradient></defs><circle cx="60" cy="60" r="56" fill="url(#qeg)"/><circle class="q-emblem-spin" cx="60" cy="60" r="52" fill="none" stroke="#d5af68" stroke-opacity=".45" stroke-width="1" stroke-dasharray="2 7"/><circle cx="60" cy="60" r="43" fill="#17111d" stroke="#d5af68" stroke-opacity=".55" stroke-width="1.2"/><circle cx="60" cy="60" r="37" fill="none" stroke="#d5af68" stroke-opacity=".18" stroke-width="1"/><path d="M60 13v8M60 99v8M13 60h8M99 60h8" stroke="#d5af68" stroke-opacity=".6" stroke-width="1.4" stroke-linecap="round"/><g transform="translate(36 38) scale(2)" fill="none" stroke="#f1cf8a" stroke-width="1.25" stroke-linejoin="round"><path d="m3 7 4 4 5-6 5 6 4-4-2 12H5L3 7Z"/><path d="M5 19h14"/></g></svg>';
+  const SUGGEST=[{t:"Flip 10 rigs this quarter",c:"MAIN"},{t:"Build my dream workstation",c:"MAIN"},{t:"Clear the parts backlog",c:"SIDE"},{t:"Photograph every part in the Vault",c:"SIDE"},{t:"Learn to repaste a GPU",c:"SIDE"}];
+  function selectedQuest(){
+    if(ui.selected===null)return null;
+    const pick=ui.selected&&find(ui.selected);if(pick)return pick;
+    return tracked()||active("MAIN")[0]||active("SIDE")[0]||null;
   }
-  function section(category){
-    const rows=active(category),main=category==="MAIN",steps=rows.reduce((t,q)=>{const p=progress(q);return p?{d:t.d+p.done,n:t.n+p.total}:t},{d:0,n:0}),soon=rows.filter(q=>{const d=dueInfo(q);return d&&d.days<=3}).length;
-    const stats=[rows.length+' active'].concat(soon?[soon+' due soon']:[]).concat(steps.n?[Math.round(100*steps.d/steps.n)+'% of steps done']:[]);
-    const quick='<form class="q-quick" data-q-form="quick" data-q-category="'+category+'"><span class="q-quick-plus" aria-hidden="true">+</span><input name="title" maxlength="160" autocomplete="off" aria-label="Add a '+(main?'main':'side')+' quest" placeholder="'+(main?'Add a main quest… (press Enter)':'Add a side quest… (press Enter)')+'"></form>';
-    const empty='<div class="q-empty"><span class="q-empty-mark">'+icon[category]+'</span><span>'+(main?'No main quests yet. Main quests are the long game: the ambitions worth weeks of work.':'No side quests yet. Side quests are the next moves: smaller jobs you want to remember.')+'</span></div>';
-    return '<section class="q-section q-section-'+category.toLowerCase()+'" data-q-section="'+category+'"><header><span class="q-section-mark">'+icon[category]+'</span><div><span class="q-eyebrow">'+(main?'The long game':'The next moves')+'</span><h2>'+(main?'Main quests':'Side quests')+'</h2></div><span class="q-stats">'+stats.map(esc).join(' · ')+'</span></header>'+quick+'<div class="q-list">'+(rows.map((q,i)=>card(q,rows,i)).join('')||empty)+'</div></section>';
+  function row(q,ordered,index,sel){
+    const done=q.status==="COMPLETED",p=progress(q),cat=q.category==="SIDE"?"SIDE":"MAIN",due=dueInfo(q),next=!done?nextStep(q):null,isSel=sel&&sel.id===q.id;
+    const sub=done?'<span>Completed '+esc(displayDate(q.completedAt))+'</span>':(due?'<span class="q-due" data-tone="'+due.tone+'">'+esc(due.text)+'</span>':'')+(next?'<span class="q-row-next">'+esc(next.title)+'</span>':p?'<span class="q-row-next">All objectives done</span>':'');
+    return '<article class="q-card q-row q-'+cat.toLowerCase()+(done?' is-complete':'')+(q.tracked&&!done?' is-tracked':'')+(isSel?' is-selected':'')+'" data-quest-id="'+attr(q.id)+'" data-q-category="'+cat+'"'+(done?'':' draggable="true"')+'>'
+      +(done?'':'<span class="q-grip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="7" r="1.5"/><circle cx="15" cy="7" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="17" r="1.5"/><circle cx="15" cy="17" r="1.5"/></svg></span>')
+      +'<span class="q-sigil'+(p?' has-ring':'')+'">'+(p?ring(p):'')+icon[cat]+'</span>'
+      +'<div class="q-identity"><button type="button" class="q-title" data-q-action="select" aria-expanded="'+!!isSel+'">'+esc(q.title)+'</button><div class="q-meta">'+(q.tracked&&!done?'<span class="q-tag-tracked" title="Tracked quest">'+trackIcon+'</span>':'')+sub+'</div></div>'
+      +'<button type="button" class="q-chevron" data-q-action="expand" aria-label="'+(isSel?'Close':'Open')+' quest" aria-expanded="'+!!isSel+'">›</button></article>';
   }
-  function focusStrip(){
-    const t=tracked(),attention=list().filter(q=>q&&q.status!=="COMPLETED"&&!q.tracked).map(q=>({q,d:dueInfo(q)})).filter(x=>x.d&&x.d.days<=3).sort((a,b)=>a.d.days-b.d.days);
-    let out='';
-    if(t){const p=progress(t),n=nextStep(t),d=dueInfo(t),cat=t.category==="SIDE"?"SIDE":"MAIN";
-      out+='<section class="q-tracked q-'+cat.toLowerCase()+'" data-quest-id="'+attr(t.id)+'" aria-label="Tracked quest"><span class="q-tracked-mark">'+trackIcon+'</span><div class="q-tracked-body"><span class="q-tracked-label">Tracking · '+(cat==="MAIN"?'main':'side')+' quest</span><button type="button" class="q-tracked-title" data-q-action="jump">'+esc(t.title)+'</button><div class="q-tracked-meta">'+(n?'<span>Next: <b>'+esc(n.title)+'</b></span>':p?'<span>All sub-objectives done</span>':'')+(p?'<span>'+p.done+' / '+p.total+'</span>':'')+(d?'<span class="q-due" data-tone="'+d.tone+'">'+esc(d.text)+'</span>':'')+'</div></div>'+(p?'<div class="q-tracked-bar" aria-hidden="true"><i style="width:'+Math.round(100*p.done/p.total)+'%"></i></div>':'')+action('Stop tracking','untrack')+'</section>';}
-    if(attention.length)out+='<section class="q-attention" aria-label="Needs attention"><h3>Needs attention</h3><div>'+attention.map(x=>'<button type="button" class="q-attention-item q-'+(x.q.category==="SIDE"?'side':'main')+'" data-quest-id="'+attr(x.q.id)+'" data-q-action="jump"><span class="q-due" data-tone="'+x.d.tone+'">'+esc(x.d.text)+'</span>'+esc(x.q.title)+'</button>').join('')+'</div></section>';
-    return out;
+  function group(category,sel){
+    const rows=active(category),main=category==="MAIN";
+    const empty='<div class="q-empty"><span class="q-empty-mark">'+icon[category]+'</span><span>'+(main?'No main quests yet.':'No side quests yet.')+'</span></div>';
+    return '<section class="q-section q-section-'+category.toLowerCase()+'" data-q-section="'+category+'"><header><span class="q-section-mark">'+icon[category]+'</span><h2>'+(main?'Main quests':'Side quests')+'</h2><span class="q-count">'+rows.length+'</span></header><div class="q-list">'+(rows.map((q,i)=>row(q,rows,i,sel)).join('')||empty)+'</div></section>';
+  }
+  function detail(q){
+    if(!q){
+      const any=list().some(x=>x&&x.status!=="COMPLETED");
+      return '<article class="q-detail q-detail-empty">'+EMBLEM+'<h2>'+(any?'Choose a quest':'Your quest log is empty')+'</h2><p>'+(any?'Pick a quest on the left to see its objectives.':'Main quests are the long game, ambitions worth weeks of work. Side quests are the smaller jobs you want to remember.')+'</p>'
+        +(any?'':'<div class="q-suggest"><span>Start with one of these, or write your own</span><div>'+SUGGEST.map(s=>'<button type="button" class="q-suggest-chip q-'+s.c.toLowerCase()+'" data-q-action="suggest" data-q-suggest="'+attr(s.t)+'" data-q-suggest-cat="'+s.c+'">'+icon[s.c]+esc(s.t)+'</button>').join('')+'</div></div>')+'</article>';
+    }
+    const done=q.status==="COMPLETED",p=progress(q),cat=q.category==="SIDE"?"SIDE":"MAIN",due=dueInfo(q),ordered=done?[]:active(cat),index=ordered.findIndex(x=>x.id===q.id);
+    const tools=done?action('Reopen','reopen')+action('Edit','edit')+action('Delete','delete')
+      :(q.tracked?action('Stop tracking','untrack'):action('Track','track'))+(index>0?action('Move up','up'):'')+(index>=0&&index<ordered.length-1?action('Move down','down'):'')+action('Edit','edit')+action('Delete','delete');
+    const pct=p?Math.round(100*p.done/p.total):0;
+    const meta=[(q.tracked&&!done?'<span class="q-tag-tracked">'+trackIcon+'Tracking</span>':''),(done?'<span>Completed '+esc(displayDate(q.completedAt))+'</span>':''),(due?'<span class="q-due" data-tone="'+due.tone+'">'+esc(due.text)+'</span><span>Due '+esc(displayDate(q.deadline))+'</span>':''),(q.createdAt?'<span>Started '+esc(displayDate(q.createdAt))+'</span>':'')].filter(Boolean).join('');
+    const body=ui.editId===q.id?editForm(q):'<div class="q-description">'+(q.description?'<p>'+esc(q.description)+'</p>':'<p class="q-muted">No description yet. Use Edit to add why this matters and what done looks like.</p>')+'</div>'+stepsHtml(q);
+    return '<article class="q-detail q-card q-'+cat.toLowerCase()+(done?' is-complete':'')+(q.tracked&&!done?' is-tracked':'')+'" data-quest-id="'+attr(q.id)+'" data-open="true">'
+      +'<header class="q-detail-head"><span class="q-detail-mark">'+icon[cat]+'</span><div class="q-detail-id"><span class="q-eyebrow">'+(cat==="MAIN"?'Main quest · the long game':'Side quest · the next moves')+'</span><h2>'+esc(q.title)+'</h2><div class="q-meta">'+meta+'</div></div>'
+      +(done?'':'<button type="button" class="q-complete" data-q-action="complete">'+'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Complete quest</button>')+'</header>'
+      +'<div class="q-actions">'+tools+'</div>'
+      +(p?'<div class="q-progress"><div class="q-progress-bar"><i style="width:'+pct+'%"></i></div><span>'+p.done+' of '+p.total+' objectives · '+pct+'%</span></div>':'')
+      +'<div class="q-card-body">'+body+(ui.deleteId===q.id?'<div class="q-confirm" role="group" aria-label="Confirm deletion"><span>Delete this quest permanently?</span><button type="button" data-q-action="confirm-delete">Delete quest</button>'+action('Keep quest','cancel-delete')+'</div>':'')+'</div></article>';
+  }
+  function hero(){
+    const act=list().filter(q=>q&&q.status!=="COMPLETED"),week=act.filter(q=>{const d=dueInfo(q);return d&&d.days<=7}).length,overdue=act.filter(q=>{const d=dueInfo(q);return d&&d.days<0}).length;
+    const since=Date.now()-30*864e5,doneRecent=list().filter(q=>q&&q.status==="COMPLETED"&&q.completedAt&&Date.parse(q.completedAt)>=since).length;
+    const steps=act.reduce((t,q)=>{const p=progress(q);return p?{d:t.d+p.done,n:t.n+p.total}:t},{d:0,n:0});
+    const t=tracked(),n=t&&nextStep(t);
+    const stat=(v,l,tone)=>'<div class="q-stat"'+(tone?' data-tone="'+tone+'"':'')+'><b>'+v+'</b><span>'+l+'</span></div>';
+    return '<section class="q-hero">'+EMBLEM+'<div class="q-hero-text"><span class="q-eyebrow">Shadezy quest log</span><h2>Your journey</h2>'
+      +(t?'<button type="button" class="q-hero-track" data-quest-id="'+attr(t.id)+'" data-q-action="jump">'+trackIcon+'<span>Tracking <b>'+esc(t.title)+'</b>'+(n?' · next: '+esc(n.title):'')+'</span></button>':'<p>Track a quest to keep it in front of you here and on Command.</p>')+'</div>'
+      +'<div class="q-stats-row">'+stat(act.length,'Active')+stat(week,overdue?'Due this week · '+overdue+' overdue':'Due this week',overdue?'bad':week?'warn':'')+stat(doneRecent,'Completed · 30 days',doneRecent?'ok':'')+stat(steps.n?Math.round(100*steps.d/steps.n)+'%':'—','Objectives done')+'</div></section>';
   }
   function renderQuests(){
     const archived=list().filter(q=>q&&q.status==="COMPLETED").sort((a,b)=>String(b.completedAt||'').localeCompare(String(a.completedAt||'')));
+    const sel=selectedQuest();
     const form=ui.newOpen?'<form class="q-create" data-q-form="create"><label>Quest title<input name="title" required maxlength="160" autofocus placeholder="What do you want to accomplish?"></label><label>Category<select name="category"><option value="MAIN">Main quest</option><option value="SIDE">Side quest</option></select></label><button type="submit">Create quest</button>'+action('Cancel','cancel-new')+'</form>':'';
-    const archive='<section class="q-archive"><button type="button" class="q-archive-toggle" data-q-action="archive" aria-expanded="'+ui.archiveOpen+'"><span>Completed quest archive</span><span>'+archived.length+' completed</span><i aria-hidden="true">⌄</i></button>'+(ui.archiveOpen?'<div class="q-archive-list">'+(archived.map((q,i)=>card(q,archived,i)).join('')||'<div class="q-empty">Completed quests will rest here.</div>')+'</div>':'')+'</section>';
-    return pageHeader('Quests','A private journal for the things you intend to do.','<button type="button" class="btn btn-primary" data-q-action="new">New quest</button>').replace('<div class="topbar"','<div class="topbar" data-q-top')+'<main class="content pn-quests" data-quests-page><div class="q-wrap">'+(ui.notice?'<div class="q-notice" role="alert">'+esc(ui.notice)+'</div>':'')+form+focusStrip()+section('MAIN')+section('SIDE')+archive+'</div></main>';
+    const cat=ui.quickCat==="SIDE"?"SIDE":"MAIN";
+    const quick='<form class="q-quick q-'+cat.toLowerCase()+'" data-q-form="quick" data-q-category="'+cat+'"><span class="q-quick-plus" aria-hidden="true">+</span><input name="title" maxlength="160" autocomplete="off" aria-label="New '+(cat==="MAIN"?'main':'side')+' quest" placeholder="New '+(cat==="MAIN"?'main':'side')+' quest… press Enter"><span class="q-quick-cat" role="group" aria-label="Quest type"><button type="button" data-q-action="quickcat" data-q-cat="MAIN" aria-pressed="'+(cat==="MAIN")+'">Main</button><button type="button" data-q-action="quickcat" data-q-cat="SIDE" aria-pressed="'+(cat==="SIDE")+'">Side</button></span></form>';
+    const archive='<section class="q-archive"><button type="button" class="q-archive-toggle" data-q-action="archive" aria-expanded="'+ui.archiveOpen+'"><span>Completed quest archive</span><span>'+archived.length+' completed</span><i aria-hidden="true">⌄</i></button>'+(ui.archiveOpen?'<div class="q-archive-list">'+(archived.map((q,i)=>row(q,archived,i,sel)).join('')||'<div class="q-empty">Completed quests will rest here.</div>')+'</div>':'')+'</section>';
+    return pageHeader('Quests','A private journal for the things you intend to do.','<button type="button" class="btn btn-primary" data-q-action="new">New quest</button>').replace('<div class="topbar"','<div class="topbar" data-q-top')
+      +'<main class="content pn-quests" data-quests-page><div class="q-wrap">'+(ui.notice?'<div class="q-notice" role="alert">'+esc(ui.notice)+'</div>':'')+form+hero()
+      +'<div class="q-log"><aside class="q-index" aria-label="Quest list">'+quick+group('MAIN',sel)+group('SIDE',sel)+archive+'</aside>'+detail(sel)+'</div></div></main>';
   }
   const road=ROUTES.findIndex(r=>r.key==='roadto');ROUTES.splice(road>=0?road+1:ROUTES.length,0,{key:'quests',label:'QUESTS',render:renderQuests});
   function refresh(focus){render();if(focus){const node=document.querySelector(focus);if(node&&node.focus)node.focus();}}
@@ -111,21 +143,24 @@
     if(code==='new'){ui.newOpen=true;refresh('[data-q-form="create"] [name="title"]');return;}
     if(code==='cancel-new'){ui.newOpen=false;ui.notice='';refresh();return;}
     if(code==='archive'){ui.archiveOpen=!ui.archiveOpen;refresh();return;}
+    if(code==='quickcat'){ui.quickCat=button.getAttribute('data-q-cat')==='SIDE'?'SIDE':'MAIN';refresh('[data-q-form="quick"] [name="title"]');return;}
+    if(code==='suggest'){const q=create({title:button.getAttribute('data-q-suggest'),category:button.getAttribute('data-q-suggest-cat')});if(q){ui.selected=q.id;refresh();}return;}
     if(!questId)return;
-    if(code==='expand'){ui.expanded.has(questId)?ui.expanded.delete(questId):ui.expanded.add(questId);refresh('[data-quest-id="'+questId+'"] .q-title');return;}
-    if(code==='edit'){ui.expanded.add(questId);ui.editId=questId;refresh('[data-quest-id="'+questId+'"] [data-q-form="edit"] [name="title"]');return;}
+    if(code==='select'){ui.selected=questId;ui.editId=ui.editId===questId?ui.editId:null;ui.deleteId=null;refresh('.q-index [data-quest-id="'+questId+'"] .q-title');return;}
+    if(code==='expand'){const cur=selectedQuest();ui.selected=cur&&cur.id===questId?null:questId;ui.editId=null;ui.deleteId=null;refresh('.q-index [data-quest-id="'+questId+'"] .q-title');return;}
+    if(code==='edit'){ui.selected=questId;ui.editId=questId;refresh('[data-quest-id="'+questId+'"] [data-q-form="edit"] [name="title"]');return;}
     if(code==='cancel-edit'){ui.editId=null;ui.notice='';refresh();return;}
-    if(code==='delete'){ui.expanded.add(questId);ui.deleteId=questId;refresh();return;}
+    if(code==='delete'){ui.selected=questId;ui.deleteId=questId;refresh();return;}
     if(code==='cancel-delete'){ui.deleteId=null;refresh();return;}
-    if(code==='confirm-delete'){if(remove(questId)){ui.deleteId=null;ui.expanded.delete(questId);refresh();}return;}
-    if(code==='complete'){if(complete(questId)){ui.expanded.delete(questId);refresh();}return;}
-    if(code==='reopen'){if(reopen(questId)){ui.expanded.delete(questId);refresh();}return;}
+    if(code==='confirm-delete'){if(remove(questId)){ui.deleteId=null;ui.selected=undefined;refresh();}return;}
+    if(code==='complete'){if(complete(questId)){ui.selected=questId;refresh();}return;}
+    if(code==='reopen'){if(reopen(questId)){ui.selected=questId;refresh();}return;}
     if(code==='up'||code==='down'){if(move(questId,code==='up'?-1:1))refresh();return;}
     if(code==='track'){if(track(questId))refresh();return;}
     if(code==='untrack'){if(untrack(questId))refresh();return;}
-    if(code==='jump'){ui.expanded.add(questId);refresh();const node=document.querySelector('.q-list [data-quest-id="'+questId+'"]');if(node){node.scrollIntoView({block:'center',behavior:'smooth'});const t=node.querySelector('.q-title');if(t&&t.focus)t.focus({preventScroll:true});}return;}
+    if(code==='jump'){ui.selected=questId;refresh();const node=document.querySelector('.q-detail');if(node)node.scrollIntoView({block:'start',behavior:'smooth'});return;}
     const stepHost=button.closest('[data-q-step]'),stepId=stepHost&&stepHost.getAttribute('data-q-step');
-    if(code==='edit-step'&&stepId){ui.expanded.add(questId);ui.stepEdit={questId,stepId};refresh('[data-quest-id="'+questId+'"] [data-q-form="step-edit"] [name="title"]');return;}
+    if(code==='edit-step'&&stepId){ui.selected=questId;ui.stepEdit={questId,stepId};refresh('[data-quest-id="'+questId+'"] [data-q-form="step-edit"] [name="title"]');return;}
     if(code==='cancel-step'){ui.stepEdit=null;ui.notice='';refresh();return;}
     if(code==='remove-step'&&stepId){if(removeStep(questId,stepId))refresh();}
   });
@@ -133,8 +168,8 @@
   document.addEventListener('submit',ev=>{
     const form=ev.target&&ev.target.closest&&ev.target.closest('[data-q-form]');if(!form||!form.closest('[data-quests-page]'))return;ev.preventDefault();
     const kind=form.getAttribute('data-q-form'),host=form.closest('[data-quest-id]'),questId=host&&host.getAttribute('data-quest-id'),value=name=>(form.elements.namedItem(name)||{}).value||'';
-    if(kind==='quick'){const title=value('title'),category=form.getAttribute('data-q-category');if(!titleOf(title))return;const q=create({title,category});if(q)refresh('[data-q-form="quick"][data-q-category="'+category+'"] [name="title"]');return;}
-    if(kind==='create'){const q=create({title:value('title'),category:value('category')});if(q){ui.newOpen=false;ui.expanded.add(q.id);refresh();}return;}
+    if(kind==='quick'){const title=value('title'),category=form.getAttribute('data-q-category');if(!titleOf(title))return;const q=create({title,category});if(q){ui.selected=q.id;refresh('[data-q-form="quick"] [name="title"]');}return;}
+    if(kind==='create'){const q=create({title:value('title'),category:value('category')});if(q){ui.newOpen=false;ui.selected=q.id;refresh();}return;}
     if(kind==='edit'){if(update(questId,{title:value('title'),category:value('category'),description:value('description'),deadline:value('deadline')})){ui.editId=null;refresh();}return;}
     if(kind==='step-add'){if(addStep(questId,value('title')))refresh('[data-quest-id="'+questId+'"] [data-q-form="step-add"] [name="title"]');return;}
     if(kind==='step-edit'&&ui.stepEdit){if(editStep(questId,ui.stepEdit.stepId,value('title'))){ui.stepEdit=null;refresh();}}
@@ -148,7 +183,7 @@
   /* tracked quest on COMMAND (read-only) */
   const dash=ROUTES.find(r=>r&&r.key==='dashboard');
   if(dash&&!dash.__pnQuestTracker){const prev=dash.render;dash.render=function(){const html=String(prev.apply(this,arguments));try{const t=tracked();if(!t)return html;const p=progress(t),n=nextStep(t),d=dueInfo(t),cat=t.category==="SIDE"?'side':'main';const chip='<a class="q-cmd-tracker q-'+cat+'" href="#" data-q-cmd-open="'+attr(t.id)+'"><span class="q-cmd-mark">'+trackIcon+'</span><span class="q-cmd-body"><span class="q-cmd-label">Tracked quest</span><b>'+esc(t.title)+'</b>'+(n?'<span>Next: '+esc(n.title)+'</span>':'')+'</span>'+(p?'<span class="q-cmd-progress">'+p.done+' / '+p.total+'</span>':'')+(d?'<span class="q-due" data-tone="'+d.tone+'">'+esc(d.text)+'</span>':'')+'</a>';const i=html.search(/<(?:main|div)[^>]*class="[^"]*\bcontent\b[^"]*"[^>]*>/);if(i<0)return html;const end=html.indexOf('>',i)+1;return html.slice(0,end)+chip+html.slice(end);}catch(_){return html;}};dash.__pnQuestTracker=true;}
-  document.addEventListener('click',ev=>{const a=ev.target&&ev.target.closest&&ev.target.closest('[data-q-cmd-open]');if(!a)return;ev.preventDefault();ui.expanded.add(a.getAttribute('data-q-cmd-open'));state.route='quests';render();const node=document.querySelector('.q-list [data-quest-id="'+a.getAttribute('data-q-cmd-open')+'"]');if(node)node.scrollIntoView({block:'center'});});
+  document.addEventListener('click',ev=>{const a=ev.target&&ev.target.closest&&ev.target.closest('[data-q-cmd-open]');if(!a)return;ev.preventDefault();ui.selected=a.getAttribute('data-q-cmd-open');state.route='quests';render();});
 
   const style=document.createElement('style');style.id='pn-quests-style';style.textContent=`
     .pn-quests{background:#100c16!important;color:#f4f0f8;font-family:'IBM Plex Sans',system-ui,sans-serif;padding:26px clamp(20px,3vw,48px) 72px!important;min-height:calc(100vh - 82px)}
@@ -248,6 +283,129 @@
     .q-cmd-body>span:last-child:not(.q-cmd-label){color:#9b92a6;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .q-cmd-progress{color:#c9c1d2;font:500 13px/1 'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
     .q-cmd-tracker .q-due{display:inline-flex;padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.06);color:#c9c1d2;font:500 11.5px/1.5 'IBM Plex Sans',system-ui,sans-serif}
+  `;
+  const contour=encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="240" viewBox="0 0 480 240" fill="none" stroke="#d5af68" stroke-width="1"><path d="M-10 60c60-30 110 25 170 0s110-40 170-10 110 30 160 5"/><path d="M-10 90c60-30 110 25 170 0s110-40 170-10 110 30 160 5"/><path d="M-10 120c60-30 110 25 170 0s110-40 170-10 110 30 160 5"/><path d="M-10 150c60-30 110 25 170 0s110-40 170-10 110 30 160 5"/><path d="M-10 180c60-30 110 25 170 0s110-40 170-10 110 30 160 5"/><path d="M60 30c25 10 30 40 5 50s-45-10-30-30 15-25 25-20Z"/><path d="M66 40c14 6 16 24 2 29s-26-6-17-17 8-14 15-12Z"/><path d="M360 170c30 8 38 36 12 48s-52-8-38-28 18-24 26-20Z"/></svg>');
+  style.textContent+=`
+    .pn-quests{background:#0e0a13!important;padding:22px clamp(16px,2.4vw,40px) 64px!important}
+    .pn-quests .q-wrap{max-width:1500px}
+    /* hero */
+    .pn-quests .q-hero{position:relative;display:flex;align-items:center;gap:26px;margin:0 0 20px;padding:24px 28px;border:1px solid rgba(213,175,104,.22);border-radius:16px;overflow:hidden;isolation:isolate;
+      background:radial-gradient(ellipse 45% 120% at 8% 50%,rgba(213,175,104,.16),transparent 70%),radial-gradient(ellipse 40% 90% at 100% 0%,rgba(255,35,73,.08),transparent 70%),linear-gradient(180deg,#1a1320,#140f19)}
+    .pn-quests .q-hero:before{content:"";position:absolute;inset:0;z-index:-1;background-image:url("data:image/svg+xml,${contour}");background-size:480px 240px;opacity:.09;-webkit-mask-image:linear-gradient(90deg,#000 0,rgba(0,0,0,.5) 55%,transparent 100%);mask-image:linear-gradient(90deg,#000 0,rgba(0,0,0,.5) 55%,transparent 100%)}
+    .pn-quests .q-hero:after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,rgba(213,175,104,.5),transparent)}
+    .pn-quests .q-emblem{flex:none;width:104px;height:104px;filter:drop-shadow(0 0 18px rgba(213,175,104,.25))}
+    .pn-quests .q-emblem-spin{transform-origin:60px 60px;animation:q-spin 60s linear infinite}
+    .pn-quests .q-hero-text{flex:1;min-width:0}
+    .pn-quests .q-eyebrow{display:block;color:#d5af68;font:600 11px/1.4 'IBM Plex Sans',system-ui,sans-serif!important;letter-spacing:.12em!important;text-transform:uppercase}
+    .pn-quests .q-hero h2{margin:4px 0 8px;color:#f8ecd2;font:650 30px/1.1 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:-.01em}
+    .pn-quests .q-hero p{margin:0;color:#9b92a6;font:400 14px/1.45 'IBM Plex Sans',system-ui,sans-serif}
+    .pn-quests .q-hero-track{display:inline-flex;align-items:center;gap:9px;max-width:100%;padding:7px 14px 7px 10px;border:1px solid rgba(213,175,104,.35);border-radius:999px;background:rgba(213,175,104,.08);color:#d9cfe0;font:400 13.5px/1.35 'IBM Plex Sans',system-ui,sans-serif!important;text-align:left}
+    .pn-quests .q-hero-track svg{flex:none;width:17px;height:17px;color:#f1cf8a}
+    .pn-quests .q-hero-track span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .pn-quests .q-hero-track b{color:#f8ecd2;font-weight:600}
+    .pn-quests .q-hero-track:hover{border-color:#d5af68;background:rgba(213,175,104,.14)}
+    .pn-quests .q-stats-row{display:grid;grid-template-columns:repeat(4,minmax(110px,auto));gap:0;flex:none}
+    .pn-quests .q-stat{display:flex;flex-direction:column;gap:4px;padding:6px 22px;border-left:1px solid rgba(255,255,255,.08)}
+    .pn-quests .q-stat b{color:#f4f0f8;font:650 28px/1 'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+    .pn-quests .q-stat span{color:#9b92a6;font:500 12px/1.3 'IBM Plex Sans',system-ui,sans-serif;white-space:nowrap}
+    .pn-quests .q-stat[data-tone="warn"] b{color:#f2c94c}.pn-quests .q-stat[data-tone="bad"] b{color:#ff8585}.pn-quests .q-stat[data-tone="ok"] b{color:#58d890}
+    /* log grid */
+    .pn-quests .q-log{display:grid;grid-template-columns:minmax(320px,440px) minmax(0,1fr);gap:18px;align-items:start}
+    .pn-quests .q-index{display:flex;flex-direction:column;gap:6px;padding:14px;border:1px solid rgba(255,255,255,.07);border-radius:14px;background:#140f19;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;scrollbar-width:thin}
+    .pn-quests .q-quick{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:4px 4px 4px 12px;border:1px solid rgba(255,255,255,.1);border-style:solid;border-radius:10px;background:#1a1420}
+    .pn-quests .q-quick.q-main:focus-within{border-color:#d5af68;background:rgba(213,175,104,.06)}
+    .pn-quests .q-quick.q-side:focus-within{border-color:#b9c7d0;background:rgba(185,199,208,.05)}
+    .pn-quests .q-quick.q-main .q-quick-plus{color:#d5af68}.pn-quests .q-quick.q-side .q-quick-plus{color:#b9c7d0}
+    .pn-quests .q-quick input{min-height:36px}
+    .pn-quests .q-quick-cat{display:inline-flex;flex:none;padding:2px;border-radius:7px;background:rgba(255,255,255,.05)}
+    .pn-quests .q-quick-cat button{padding:5px 10px;border:0;border-radius:5px;background:transparent;color:#8f8699;font:600 12px/1 'IBM Plex Sans',system-ui,sans-serif!important}
+    .pn-quests .q-quick-cat button[aria-pressed="true"][data-q-cat="MAIN"]{background:rgba(213,175,104,.18);color:#f1cf8a}
+    .pn-quests .q-quick-cat button[aria-pressed="true"][data-q-cat="SIDE"]{background:rgba(185,199,208,.14);color:#dbe4ea}
+    .pn-quests .q-index .q-section{margin:6px 0 4px}
+    .pn-quests .q-index .q-section>header{display:flex;align-items:center;gap:9px;margin:0 0 6px;padding:6px 4px;border:0}
+    .pn-quests .q-index .q-section>header:after{display:none}
+    .pn-quests .q-index .q-section-mark{width:24px;height:24px;border:0;border-radius:0;background:none;box-shadow:none}
+    .pn-quests .q-index .q-section-mark svg{width:18px;height:18px}
+    .pn-quests .q-index .q-section h2{margin:0;font:600 13px/1.3 'IBM Plex Sans',system-ui,sans-serif!important;letter-spacing:.08em!important;text-transform:uppercase;color:var(--q-accent)!important}
+    .pn-quests .q-index .q-count{margin-left:auto;padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.06);color:#a69bad;font:600 11.5px/1.5 'IBM Plex Sans',system-ui,sans-serif}
+    .pn-quests .q-index .q-list{gap:4px}
+    .pn-quests .q-row{display:flex;align-items:center;gap:12px;min-height:0;padding:10px 10px 10px 18px;border:1px solid transparent;border-radius:10px;background:transparent;box-shadow:none;animation:none}
+    .pn-quests .q-row:hover{background:rgba(255,255,255,.035);border-color:rgba(255,255,255,.06);transform:none!important;box-shadow:none!important}
+    .pn-quests .q-row.is-selected{border-color:var(--q-line);background:linear-gradient(90deg,var(--q-wash),rgba(255,255,255,.02) 70%)}
+    .pn-quests .q-row.is-selected:before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--q-accent);box-shadow:0 0 10px var(--q-accent)}
+    .pn-quests .q-row .q-grip{left:2px}
+    .pn-quests .q-row .q-sigil{flex:0 0 34px;width:34px;height:34px;border-radius:50%}
+    .pn-quests .q-row .q-sigil svg:not(.q-ring){width:17px;height:17px}
+    .pn-quests .q-row .q-title{font:600 14.5px/1.3 'IBM Plex Sans',system-ui,sans-serif!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%}
+    .pn-quests .q-row .q-title:hover{text-decoration:none}
+    .pn-quests .q-row .q-meta{margin-top:3px;gap:6px 8px;flex-wrap:nowrap;overflow:hidden}
+    .pn-quests .q-row-next{color:#8f8699;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+    .pn-quests .q-row .q-tag-tracked svg{width:14px;height:14px}
+    .pn-quests .q-row .q-chevron{flex:none;width:24px;height:24px;color:#6f6779;font-size:20px;line-height:1;transform:none!important}
+    .pn-quests .q-row.is-selected .q-chevron{color:var(--q-accent)}
+    .pn-quests .q-row.is-complete{opacity:.6}
+    .pn-quests .q-index .q-empty{min-height:0;padding:10px 12px;border:0;background:none;color:#7d7589;font-size:13px;gap:10px}
+    .pn-quests .q-index .q-empty-mark{flex-basis:20px;width:20px;height:20px;opacity:.45}.pn-quests .q-index .q-empty-mark svg{width:18px;height:18px}
+    .pn-quests .q-index .q-archive{margin-top:8px}
+    .pn-quests .q-index .q-archive-toggle{padding:12px 4px;font:600 13px 'IBM Plex Sans',system-ui,sans-serif!important;color:#a69bad}
+    /* detail */
+    .pn-quests .q-detail{position:relative;padding:26px 28px 24px;border:1px solid var(--q-line);border-radius:16px;overflow:hidden;isolation:isolate;animation:q-arrive .2s ease both;
+      background:radial-gradient(ellipse 60% 50% at 0% 0%,var(--q-wash),transparent 70%),#16111c}
+    .pn-quests .q-detail:not(.is-complete):hover{transform:none;box-shadow:none}
+    .pn-quests .q-detail.q-main:before{content:"";position:absolute;inset:0;z-index:-1;background-image:url("data:image/svg+xml,${contour}");background-size:480px 240px;opacity:.05;-webkit-mask-image:radial-gradient(ellipse 70% 60% at 100% 0,#000,transparent 70%);mask-image:radial-gradient(ellipse 70% 60% at 100% 0,#000,transparent 70%)}
+    .pn-quests .q-detail-head{display:flex;align-items:flex-start;gap:18px}
+    .pn-quests .q-detail-mark{display:grid;place-items:center;flex:none;width:60px;height:60px;border:1px solid var(--q-line);border-radius:16px;background:var(--q-wash);color:var(--q-accent);box-shadow:0 0 30px var(--q-wash)}
+    .pn-quests .q-detail-mark svg{width:30px;height:30px}
+    .pn-quests .q-detail-id{flex:1;min-width:0}
+    .pn-quests .q-detail.q-side .q-eyebrow{color:#b9c7d0}
+    .pn-quests .q-detail h2{margin:4px 0 8px;color:#f8f4fb;font:650 26px/1.2 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:-.01em;overflow-wrap:anywhere}
+    .pn-quests .q-detail.q-main h2{color:#f8ecd2}
+    .pn-quests .q-detail .q-meta{gap:8px 14px;font-size:12.5px!important}
+    .pn-quests .q-complete{display:inline-flex;align-items:center;gap:8px;flex:none;min-height:40px;padding:0 16px;border:1px solid var(--q-accent);border-radius:8px;background:linear-gradient(180deg,color-mix(in srgb,var(--q-accent) 30%,transparent),color-mix(in srgb,var(--q-accent) 16%,transparent));color:#fff6e2;font:600 13.5px/1 'IBM Plex Sans',system-ui,sans-serif!important;box-shadow:0 0 18px var(--q-wash)}
+    .pn-quests .q-detail.q-side .q-complete{color:#f1f6f8}
+    .pn-quests .q-complete svg{width:16px;height:16px}
+    .pn-quests .q-complete:hover{filter:brightness(1.15)}
+    .pn-quests .q-detail .q-actions{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 0 78px;opacity:1;pointer-events:auto}
+    .pn-quests .q-detail .q-actions button{padding:6px 11px;border:1px solid rgba(255,255,255,.12);border-radius:6px;background:rgba(255,255,255,.03);color:#c9c1d2;font:500 12.5px/1 'IBM Plex Sans',system-ui,sans-serif!important}
+    .pn-quests .q-detail .q-actions button:hover{border-color:var(--q-accent);color:#fff}
+    .pn-quests .q-detail .q-actions [data-q-action="delete"]{margin-left:auto;border-color:transparent;color:#a8606c}
+    .pn-quests .q-detail .q-actions [data-q-action="delete"]:hover{border-color:rgba(255,107,107,.4);background:rgba(255,107,107,.08);color:#ff8585}
+    .pn-quests .q-progress{display:flex;align-items:center;gap:14px;margin:20px 0 0}
+    .pn-quests .q-progress-bar{flex:1;height:8px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden}
+    .pn-quests .q-progress-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,color-mix(in srgb,var(--q-accent) 60%,transparent),var(--q-accent));box-shadow:0 0 12px var(--q-accent);transition:width .35s ease}
+    .pn-quests .q-progress span{color:#c9c1d2;font:500 12.5px/1 'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .pn-quests .q-detail .q-card-body{padding:0;border-top:0}
+    .pn-quests .q-detail .q-description{margin:20px 0 0;padding:14px 16px;border-left:2px solid var(--q-line);border-radius:0 8px 8px 0;background:rgba(255,255,255,.02);color:#d9d0df;font-size:14px;line-height:1.6}
+    .pn-quests .q-detail .q-steps{margin-top:22px}
+    .pn-quests .q-detail .q-steps-title{font:600 12px/1.4 'IBM Plex Sans',system-ui,sans-serif!important;letter-spacing:.1em!important;color:var(--q-accent)}
+    .pn-quests .q-detail .q-steps ul{margin:10px 0 12px}
+    .pn-quests .q-detail .q-step{padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.05);border-radius:6px}
+    .pn-quests .q-detail .q-step:hover{background:rgba(255,255,255,.025)}
+    .pn-quests .q-detail .q-step>label{font-size:14px;gap:12px;cursor:pointer}
+    .pn-quests .q-detail .q-step input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:18px;height:18px;margin:0;border:1.5px solid color-mix(in srgb,var(--q-accent) 55%,transparent);border-radius:5px;background:transparent;display:grid;place-items:center;cursor:pointer;transition:background-color .15s ease}
+    .pn-quests .q-detail .q-step input[type=checkbox]:checked{background:var(--q-accent);border-color:var(--q-accent);box-shadow:0 0 10px color-mix(in srgb,var(--q-accent) 50%,transparent)}
+    .pn-quests .q-detail .q-step input[type=checkbox]:checked:after{content:"";width:5px;height:9px;margin-top:-2px;border:solid #1a1320;border-width:0 2px 2px 0;transform:rotate(45deg)}
+    .pn-quests .q-detail .q-step input[type=checkbox]:focus-visible{outline:2px solid var(--q-accent);outline-offset:2px}
+    .pn-quests .q-detail .q-step.is-done>label span{color:#7f768a}
+    .pn-quests .q-detail .q-steps>form input,.pn-quests .q-detail .q-edit input,.pn-quests .q-detail .q-edit select,.pn-quests .q-detail .q-edit textarea{background:#1d1724;border-color:rgba(255,255,255,.12)}
+    /* empty detail */
+    .pn-quests .q-detail-empty{--q-accent:#d5af68;--q-wash:rgba(213,175,104,.08);--q-line:rgba(213,175,104,.2);display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:430px;text-align:center;
+      background:radial-gradient(ellipse 50% 45% at 50% 32%,rgba(213,175,104,.1),transparent 70%),#15101b}
+    .pn-quests .q-detail-empty .q-emblem{width:150px;height:150px;margin-bottom:10px}
+    .pn-quests .q-detail-empty h2{margin:6px 0 8px;color:#f8ecd2;font-size:24px}
+    .pn-quests .q-detail-empty p{max-width:520px;margin:0;color:#9b92a6;font:400 14.5px/1.55 'IBM Plex Sans',system-ui,sans-serif}
+    .pn-quests .q-suggest{margin-top:26px}
+    .pn-quests .q-suggest>span{display:block;margin-bottom:12px;color:#7f768a;font:600 11.5px/1.4 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase}
+    .pn-quests .q-suggest>div{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:640px}
+    .pn-quests .q-suggest-chip{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid rgba(255,255,255,.1);border-radius:999px;background:#1b1522;color:#e8e1ee;font:500 13.5px/1.2 'IBM Plex Sans',system-ui,sans-serif!important;transition:border-color .15s ease,background-color .15s ease,transform .15s ease}
+    .pn-quests .q-suggest-chip svg{width:15px;height:15px}
+    .pn-quests .q-suggest-chip.q-main svg{color:#d5af68}.pn-quests .q-suggest-chip.q-side svg{color:#b9c7d0}
+    .pn-quests .q-suggest-chip:hover{border-color:rgba(213,175,104,.5);background:#221a2a;transform:translateY(-1px)}
+    @keyframes q-spin{to{transform:rotate(360deg)}}
+    @media(prefers-reduced-motion:reduce){.pn-quests .q-emblem-spin{animation:none}}
+    @media(max-width:1180px){.pn-quests .q-hero{flex-wrap:wrap}.pn-quests .q-stats-row{width:100%;grid-template-columns:repeat(4,1fr)}.pn-quests .q-stat:first-child{border-left:0;padding-left:0}}
+    @media(max-width:900px){.pn-quests .q-log{grid-template-columns:minmax(0,1fr)}.pn-quests .q-index{position:static;max-height:none}.pn-quests .q-detail .q-actions{margin-left:0}}
+    @media(max-width:700px){.pn-quests .q-hero{padding:18px}.pn-quests .q-emblem{width:72px;height:72px}.pn-quests .q-hero h2{font-size:24px}.pn-quests .q-stats-row{grid-template-columns:repeat(2,1fr);row-gap:12px}.pn-quests .q-stat{padding:4px 12px}.pn-quests .q-stat:nth-child(3){border-left:0;padding-left:0}.pn-quests .q-detail{padding:18px}.pn-quests .q-detail-head{flex-wrap:wrap}.pn-quests .q-detail-mark{width:46px;height:46px}.pn-quests .q-detail h2{font-size:21px}}
   `;
   globalThis.PN_QUESTS=Object.freeze({list,create,update,remove,complete,reopen,move,moveTo,track,untrack,tracked,dueInfo,addStep,editStep,toggleStep,removeStep,progress,active});
 })();
