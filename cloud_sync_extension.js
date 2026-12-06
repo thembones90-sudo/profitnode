@@ -10,7 +10,25 @@
   function parse(raw){try{return JSON.parse(raw||"null")}catch(_){return null}}
   function localLedger(){return parse(localStorage.getItem(LEDGER_KEY))}
   function syncMeta(){return parse(localStorage.getItem(SYNC_KEY))}
-  function pendingQueue(){return parse(localStorage.getItem(QUEUE_KEY))}
+  let memoryQueue=null;
+  function pendingQueue(){return parse(localStorage.getItem(QUEUE_KEY))||memoryQueue}
+  function isQuota(error){return !!error&&(error.name==="QuotaExceededError"||error.code===22||error.code===1014||/quota/i.test(String(error.message||error)))}
+  function backupKeys(){const keys=[];for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&key.startsWith("profitnode_cloud_backup_"))keys.push(key)}return keys.sort((a,b)=>backupStamp(a).localeCompare(backupStamp(b)))}
+  function backupStamp(key){const m=String(key).match(/(\d{4}-\d\d-\d\dT[\d-]+Z?)$/);return m?m[1]:"0000"}
+  // Divergence backups are already archived in the cloud recovery vault, so the
+  // browser copies are redundant once more than a couple accumulate.
+  function pruneArchivedBackups(keep){const keys=backupKeys().filter(key=>key.startsWith("profitnode_cloud_backup_divergence-"));keys.slice(0,Math.max(0,keys.length-keep)).forEach(key=>localStorage.removeItem(key));return keys.length>keep}
+  function writeQueue(entry){
+    memoryQueue=entry;
+    try{localStorage.setItem(QUEUE_KEY,JSON.stringify(entry));memoryQueue=null;return true}
+    catch(error){
+      if(!isQuota(error))throw error;
+      pruneArchivedBackups(0);
+      try{localStorage.setItem(QUEUE_KEY,JSON.stringify(entry));memoryQueue=null;return true}
+      catch(retry){try{localStorage.removeItem(QUEUE_KEY)}catch(_){}console.warn("PROFITNODE CLOUD: browser storage full; holding the pending save in memory",retry);return false}
+    }
+  }
+  function clearQueue(){memoryQueue=null;localStorage.removeItem(QUEUE_KEY)}
   function digest(text){
     let a=2166136261,b=2654435769,c=2246822519;
     for(let i=0;i<text.length;i++){
@@ -74,14 +92,18 @@
     if(localFp===remoteFp)return "CURRENT";
     if(meta&&meta.fingerprint===localFp&&Number(remote.revision)>=Number(meta.revision||0))return "APPLY_REMOTE";
     if(strictLocalDescendant(local,remote.ledger))return "PROMOTE_LOCAL";
+    if(meta&&meta.fingerprint===remoteFp&&Number(meta.revision)===Number(remote.revision))return "PROMOTE_LOCAL_EDITS";
     return "CONFLICT";
   }
   function setMeta(revision,ledger){localStorage.setItem(SYNC_KEY,JSON.stringify({revision:Number(revision)||0,fingerprint:fingerprint(ledger),syncedAt:new Date().toISOString()}))}
   function backupLocal(tag){
     const raw=localStorage.getItem(LEDGER_KEY);if(!raw)return null;
     const key="profitnode_cloud_backup_"+tag+"_"+new Date().toISOString().replace(/[:.]/g,"-");
-    try{localStorage.setItem(key,raw);return key}
-    catch(error){console.warn("PROFITNODE: local backup quota reached; preserving the active browser ledger",error);return null}
+    try{localStorage.setItem(key,raw);pruneArchivedBackups(2);return key}
+    catch(error){
+      if(isQuota(error)){pruneArchivedBackups(0);try{localStorage.setItem(key,raw);return key}catch(_){}}
+      console.warn("PROFITNODE: local backup quota reached; preserving the active browser ledger",error);return null
+    }
   }
   function cacheLedger(ledger){
     const migrated=typeof migrateLedger==="function"?migrateLedger(ledger).ledger:ledger;
@@ -201,7 +223,7 @@
   function conflictGate(remote){
     setPhase("UNSYNCED");
     closeGate();
-    badgeMsg("CLOUD r"+Number(remote&&remote.revision||0)+" Â· LOCAL REVIEW REQUIRED Â· RETRY","bad");
+    badgeMsg("CLOUD r"+Number(remote&&remote.revision||0)+" · LOCAL REVIEW REQUIRED · RETRY","bad");
   }
   async function archiveThenApply(remote,local,queue,reason){
     try{
@@ -218,10 +240,10 @@
         }
       }
       applyRemote(remote,"ARCHIVED_"+reason,true);
-      badgeMsg("CLOUD r"+Number(remote.revision)+" Â· LOCAL CHANGES SAVED FOR REVIEW","warn");
+      badgeMsg("CLOUD r"+Number(remote.revision)+" · LOCAL CHANGES SAVED FOR REVIEW","warn");
       return true;
     }catch(error){
-      setPhase("UNSYNCED");closeGate();badgeMsg("CLOUD Â· UNSYNCED Â· RETRY","bad");
+      setPhase("UNSYNCED");closeGate();badgeMsg("CLOUD · UNSYNCED · RETRY","bad");
       console.warn("PROFITNODE CLOUD: recovery unavailable; local edits and queue preserved",error);
       return false;
     }
@@ -246,14 +268,14 @@
       const backup=backupLocal("pre-cloud-"+String(reason||"load").toLowerCase());
       if(!backup){conflictGate(remote);return}
     }
-    cacheLedger(remote.ledger);localStorage.removeItem(QUEUE_KEY);cloudRevision=Number(remote.revision)||0;lastCloudFingerprint=fingerprint(remote.ledger);hydrated=true;setMeta(cloudRevision,remote.ledger);setPhase("SYNCED");wrapPersist();closeGate();
+    cacheLedger(remote.ledger);clearQueue();cloudRevision=Number(remote.revision)||0;lastCloudFingerprint=fingerprint(remote.ledger);hydrated=true;setMeta(cloudRevision,remote.ledger);setPhase("SYNCED");wrapPersist();closeGate();
     if(typeof render==="function")render();badgeMsg("CLOUD r"+cloudRevision+" · SYNCED","ok");announce();
   }
   function queueLedger(ledger){
     const existing=pendingQueue();
     if(existing&&fingerprint(existing.ledger)===fingerprint(ledger))return false;
     if(!existing&&fingerprint(ledger)===lastCloudFingerprint)return false;
-    localStorage.setItem(QUEUE_KEY,JSON.stringify({baseRevision:existing?Number(existing.baseRevision):cloudRevision,ledger,queuedAt:new Date().toISOString()}));
+    writeQueue({baseRevision:existing?Number(existing.baseRevision):cloudRevision,ledger,queuedAt:new Date().toISOString()});
     setPhase(navigator.onLine===false?"OFFLINE":"SAVING");badgeMsg(navigator.onLine===false?"OFFLINE · 1 CHANGE QUEUED":"CLOUD r"+cloudRevision+" · SAVING","warn");
     return true;
   }
@@ -272,7 +294,7 @@
     if(newer&&fingerprint(newer.ledger)!==fingerprint(snapshot.ledger)){
       cloudRevision=Number(saved.revision)||0;
       lastCloudFingerprint=fingerprint(saved.ledger);
-      localStorage.setItem(QUEUE_KEY,JSON.stringify({...newer,baseRevision:cloudRevision}));
+      writeQueue({...newer,baseRevision:cloudRevision});
       setMeta(cloudRevision,saved.ledger);
       scheduleSave();
       return;
@@ -320,8 +342,8 @@
     }
     console.warn("PROFITNODE CLOUD: sync interrupted",error);
   }
-  async function promoteLocal(local,remote){
-    backupLocal("pre-authority-migration");const saved=await casWrite(local,remote.revision);
+  async function promoteLocal(local,remote,archiveCloud){
+    if(archiveCloud)await archiveDivergence(remote.ledger,null,remote,"PRE_PROMOTE_CLOUD_COPY");else backupLocal("pre-authority-migration");const saved=await casWrite(local,remote.revision);
     if(!saved){await archiveThenApply(await fetchCloud(),localLedger(),pendingQueue(),"PROMOTE_RACE");return}applyRemote(saved,"LOCAL_DESCENDANT_PROMOTED",true);
   }
   async function reconcileOnBoot(){
@@ -334,10 +356,11 @@
       if(decision==="APPLY_REMOTE"){applyRemote(remote,"AUTHORITATIVE_LOAD",true);return}
       if(decision==="RESUME_QUEUE"){checking=false;await flushQueue();return}
       if(decision==="PROMOTE_LOCAL"){await promoteLocal(local,remote);return}
+      if(decision==="PROMOTE_LOCAL_EDITS"){await promoteLocal(local,remote,true);return}
       await archiveThenApply(remote,local,queue,"DIVERGENT_CACHE");
     }finally{checking=false}
   }
-  function wireAuthenticated(){closeGate();syncBadge();wrapPersist();badgeMsg("CLOUD Â· CONNECTING","warn")}
+  function wireAuthenticated(){closeGate();syncBadge();wrapPersist();badgeMsg("CLOUD · CONNECTING","warn")}
   async function signIn(){
     const email=document.getElementById("pn-cloud-email").value.trim(),password=document.getElementById("pn-cloud-pass").value;message("Signing in...");
     const result=await client.auth.signInWithPassword({email,password});if(result.error)throw result.error;user=result.data.user;lastAuthRefresh=0;wireAuthenticated();await reconcileOnBoot();
@@ -361,6 +384,9 @@
         reconcileOnBoot().catch(handleOffline);
       };
     }
+    const flushNow=()=>{if(user&&!localWorkspace&&pendingQueue()){clearTimeout(saveTimer);flushQueue().catch(handleOffline)}};
+    addEventListener("pagehide",flushNow);
+    addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flushNow()});
     addEventListener("online",()=>{if(user&&!localWorkspace)reconcileOnBoot().catch(handleOffline)});
     addEventListener("visibilitychange",()=>{if(user&&!localWorkspace&&document.visibilityState==="visible"&&!pendingQueue())reconcileOnBoot().catch(handleOffline)});
     // Lightweight revision polling keeps concurrently open devices aligned.
@@ -387,7 +413,7 @@
   }
   async function boot(){
     if(!window.supabase||!window.supabase.createClient){console.error("PROFITNODE CLOUD: Supabase client missing");return}
-    setPhase("BOOTING");compactLegacyMeta();patchBackupCopy();client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});wireCrossTab();
+    setPhase("BOOTING");compactLegacyMeta();try{pruneArchivedBackups(2)}catch(_){}patchBackupCopy();client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});wireCrossTab();
     const result=await client.auth.getUser();
     if(result.data&&result.data.user){user=result.data.user;wireAuthenticated();await reconcileOnBoot()}else{setPhase("SIGNED_OUT");wireGate()}
     client.auth.onAuthStateChange((event,session)=>{
@@ -395,7 +421,7 @@
       else if(session&&session.user&&!user){user=session.user;wireAuthenticated();reconcileOnBoot().catch(handleOffline)}
     });
   }
-  window.__PN_CLOUD_SYNC_TEST__={authorityDecision,strictLocalDescendant,fingerprint,meaningful,recoveryCoreFingerprint,isAuditedRecovery,isAuthExpired};
+  window.__PN_CLOUD_SYNC_TEST__={writeQueue,pendingQueue,clearQueue,authorityDecision,strictLocalDescendant,fingerprint,meaningful,recoveryCoreFingerprint,isAuditedRecovery,isAuthExpired};
   const style=document.createElement("style");style.textContent='#pn-cloud-gate{position:fixed;inset:0;z-index:9999;background:rgba(5,3,9,.92);display:grid;place-items:center;padding:20px}.pn-cloud-card{width:min(470px,100%);background:#15111c;border:1px solid #7e22ce;box-shadow:0 0 40px rgba(168,85,247,.25);padding:24px;font-family:IBM Plex Mono,monospace}.pn-cloud-kicker{font-size:10px;letter-spacing:.16em;color:#a855f7}.pn-cloud-card h2{margin:6px 0 8px;font:700 24px Oswald,sans-serif}.pn-cloud-card p{color:#c6bbd3;min-height:34px}.pn-cloud-card input{margin:5px 0}.pn-cloud-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.pn-cloud-card button{background:#261e32;color:#fff;border:1px solid #4a3760;padding:9px;cursor:pointer;font:600 11px Oswald,sans-serif;letter-spacing:.05em}.pn-cloud-card button:hover{border-color:#a855f7}#pn-cloud-badge{position:fixed;right:14px;bottom:14px;z-index:9998;background:#15111c;border:1px solid #4a3760;padding:8px 10px;font:600 10px IBM Plex Mono,monospace;display:flex;gap:8px;align-items:center;color:#c6bbd3}#pn-cloud-badge button{background:#261e32;color:#fff;border:1px solid #4a3760;padding:4px 8px;cursor:pointer;font:600 10px Oswald,sans-serif}#pn-cloud-badge button:hover{border-color:#a855f7}';document.head.appendChild(style);
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>boot().catch(handleOffline));else boot().catch(handleOffline);
 })();

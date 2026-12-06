@@ -43,4 +43,38 @@ assert.match(source, /RESOLVE SYNC/);
 const escapeFunction=source.slice(source.indexOf("function enterLocalWorkspace()"),source.indexOf("function conflictGate(remote)"));
 assert.doesNotMatch(escapeFunction,/casWrite\(|seedCloud\(|applyRemote\(|localStorage\.removeItem\(/,
   "opening local workspace must never replace or write a ledger");
-console.log("CLOUD SYNC REGRESSION: 9 checks passed");
+
+// Lost-quest regression (2026-12-06): an edit that never reached the upload queue
+// must be uploaded, not discarded, when the cloud has not moved since this device synced.
+const editedLocal = JSON.parse(JSON.stringify(remote.ledger));
+editedLocal.projects[0].status = "BUILT";
+assert.strictEqual(authorityDecision(editedLocal,{fingerprint:fingerprint(remote.ledger),revision:42},remote,null),"PROMOTE_LOCAL_EDITS",
+  "unqueued local edits on top of the unchanged cloud revision are promoted");
+assert.strictEqual(authorityDecision(editedLocal,{fingerprint:fingerprint(remote.ledger),revision:41},remote,null),"CONFLICT",
+  "if another device moved the cloud, unqueued local edits still go to review");
+assert.strictEqual(authorityDecision(editedLocal,{fingerprint:"other",revision:42},remote,null),"CONFLICT",
+  "promotion requires proof the local copy descends from this exact cloud copy");
+assert.match(source, /function writeQueue\(entry\)/);
+assert.match(source, /pruneArchivedBackups\(0\)/);
+assert.match(source, /addEventListener\("pagehide",flushNow\)/);
+{
+  // Full browser storage: old archived backups are dropped to make room, and the save is never lost.
+  const store={}; let cap=3;
+  const ls={get length(){return Object.keys(store).length},key:i=>Object.keys(store)[i]??null,getItem:k=>k in store?store[k]:null,
+    removeItem:k=>{delete store[k]},setItem:(k,v)=>{if(!(k in store)&&Object.keys(store).length>=cap){const e=new Error("quota");e.name="QuotaExceededError";throw e}store[k]=String(v)}};
+  const sb={window:{},document,console,localStorage:ls,setTimeout,clearTimeout,addEventListener(){}};
+  vm.runInNewContext(source,sb,{filename:"cloud_sync_extension.js"});
+  const api=sb.window.__PN_CLOUD_SYNC_TEST__;
+  store.profitnode_ledger_v1="{}";
+  store["profitnode_cloud_backup_divergence-divergent_cache_2026-12-05T10-00-00-000Z"]="{}";
+  store["profitnode_cloud_backup_divergence-divergent_cache_2026-12-06T10-00-00-000Z"]="{}";
+  assert.strictEqual(api.writeQueue({baseRevision:7,ledger:{quests:[1]}}),true,"queue write frees archived backups when storage is full");
+  assert.strictEqual(api.pendingQueue().baseRevision,7);
+  const realSet=ls.setItem; ls.setItem=(k,v)=>{if(k==="profitnode_cloud_queue_v1"){const e=new Error("quota");e.name="QuotaExceededError";throw e}return realSet(k,v)};
+  const held=api.writeQueue({baseRevision:8,ledger:{quests:[1,2]}});
+  assert.strictEqual(held,false,"full storage is reported");
+  assert.strictEqual(api.pendingQueue().baseRevision,8,"newest save is held in memory, never the stale stored one");
+  ls.setItem=realSet;
+  api.clearQueue(); assert.strictEqual(api.pendingQueue(),null);
+}
+console.log("CLOUD SYNC REGRESSION: 16 checks passed");
