@@ -77,4 +77,14 @@ assert.match(source, /addEventListener\("pagehide",flushNow\)/);
   ls.setItem=realSet;
   api.clearQueue(); assert.strictEqual(api.pendingQueue(),null);
 }
-console.log("CLOUD SYNC REGRESSION: 16 checks passed");
+{
+  // Monthly rollover regression: a cache that differs only by load-time derivation is CURRENT.
+  const sb={window:{},document,console,localStorage:{},setTimeout,clearTimeout,addEventListener(){},
+    migrateLedger:l=>{const o=JSON.parse(JSON.stringify(l));(o.treasury.obligations||[]).forEach(x=>{if(x.paidCycle!=="2026-12")x.status="PENDING"});return {ledger:o}}};
+  vm.runInNewContext(source,sb,{filename:"cloud_sync_extension.js"});
+  const api=sb.window.__PN_CLOUD_SYNC_TEST__;
+  const cloud={revision:9,ledger:{projects:[{id:"p"}],inventory:[],sales:[],timeline:[],treasury:{obligations:[{id:"rent",status:"PAID",paidCycle:"2026-11"}]}}};
+  const cached=sb.migrateLedger(cloud.ledger).ledger;
+  assert.strictEqual(api.authorityDecision(cached,{fingerprint:"old",revision:3},cloud,null),"CURRENT","load-time rollover is not a divergence");
+}
+console.log("CLOUD SYNC REGRESSION: 17 checks passed");

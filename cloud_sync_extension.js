@@ -70,6 +70,10 @@
     const byKey=new Map(l.map(x=>[itemKey(x),signature(x)]));
     return r.every(x=>byKey.has(itemKey(x))&&byKey.get(itemKey(x))===signature(x));
   }
+  function derivedLedger(ledger){
+    if(typeof migrateLedger!=="function"||!ledger||typeof ledger!=="object")return ledger;
+    try{return migrateLedger(JSON.parse(JSON.stringify(ledger))).ledger}catch(_){return ledger}
+  }
   function strictLocalDescendant(local,remote){
     if(!meaningful(local))return false;
     local=compatibleLedger(local);remote=compatibleLedger(remote);
@@ -90,6 +94,10 @@
     if(!meaningful(local))return "APPLY_REMOTE";
     const localFp=fingerprint(local),remoteFp=fingerprint(remote.ledger);
     if(localFp===remoteFp)return "CURRENT";
+    // The app re-derives some fields on every load (e.g. monthly obligations roll
+    // from PAID back to PENDING in a new month). A cache that only differs by that
+    // derivation is the same ledger, not a divergent edit.
+    if(localFp===fingerprint(derivedLedger(remote.ledger)))return "CURRENT";
     if(meta&&meta.fingerprint===localFp&&Number(remote.revision)>=Number(meta.revision||0))return "APPLY_REMOTE";
     if(strictLocalDescendant(local,remote.ledger))return "PROMOTE_LOCAL";
     if(meta&&meta.fingerprint===remoteFp&&Number(meta.revision)===Number(remote.revision))return "PROMOTE_LOCAL_EDITS";
