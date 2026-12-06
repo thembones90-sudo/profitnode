@@ -36,10 +36,10 @@
   function candidates(snapshots,current,dismissed){
     const live=collections(current),best=new Map();
     snapshots.forEach(snap=>{
-      const captured=Date.parse(snap.captured_at)||0,cols=collections(snap.ledger);
+      const captured=Date.parse(snap.captured_at)||0,cols=collections(snap.ledger),perMinute={};
+      Object.keys(cols).forEach(path=>cols[path].forEach(rec=>{const m=Math.floor(stampOf(rec)/6e4);perMinute[m]=(perMinute[m]||0)+1}));
       Object.keys(cols).forEach(path=>{
-        const liveList=live[path]||[],liveNames=new Set(liveList.map(nameOf)),perMinute={};
-        cols[path].forEach(rec=>{const m=Math.floor(stampOf(rec)/6e4);perMinute[m]=(perMinute[m]||0)+1});
+        const liveList=live[path]||[],liveNames=new Set(liveList.map(nameOf));
         cols[path].forEach(rec=>{
           if(!rec||rec.id==null)return;const stamp=stampOf(rec);if(!stamp)return;
           const minute=Math.floor(stamp/6e4);
