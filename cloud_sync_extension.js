@@ -10,7 +10,20 @@
   function parse(raw){try{return JSON.parse(raw||"null")}catch(_){return null}}
   function localLedger(){return parse(localStorage.getItem(LEDGER_KEY))}
   function syncMeta(){return parse(localStorage.getItem(SYNC_KEY))}
-  let memoryQueue=null,queuedSince=0,watchdog=null;
+  let memoryQueue=null,queuedSince=0,watchdog=null,idbPromise=null;
+  function idb(){
+    if(typeof indexedDB==="undefined")return Promise.resolve(null);
+    if(!idbPromise)idbPromise=new Promise(res=>{try{const rq=indexedDB.open("profitnode_sync",1);rq.onupgradeneeded=()=>rq.result.createObjectStore("kv");rq.onsuccess=()=>res(rq.result);rq.onerror=()=>res(null);rq.onblocked=()=>res(null)}catch(_){res(null)}});
+    return idbPromise;
+  }
+  function idbOp(mode,fn){return idb().then(db=>db?new Promise((res,rej)=>{const tx=db.transaction("kv",mode),rq=fn(tx.objectStore("kv"));tx.oncomplete=()=>res(rq?rq.result:true);tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)}):null)}
+  const idbGet=key=>idbOp("readonly",st=>st.get(key)).catch(()=>null),idbSet=(key,value)=>idbOp("readwrite",st=>st.put(value,key)),idbDel=key=>idbOp("readwrite",st=>st.delete(key)).catch(()=>null),idbKeys=()=>idbOp("readonly",st=>st.getAllKeys()).then(k=>k||[]).catch(()=>[]);
+  const IDB_BACKUP="backup:",IDB_BACKUP_KEEP=20;
+  function storeBackupIdb(key,raw){return idbSet(IDB_BACKUP+key,raw).then(ok=>{if(!ok)throw new Error("IndexedDB unavailable");return pruneIdbBackups()})}
+  async function pruneIdbBackups(){const keys=(await idbKeys()).filter(k=>String(k).startsWith(IDB_BACKUP)).sort((a,b)=>backupStamp(a).localeCompare(backupStamp(b)));for(const k of keys.slice(0,Math.max(0,keys.length-IDB_BACKUP_KEEP)))await idbDel(k);return true}
+  // Move browser backups out of localStorage so they can never crowd out the live ledger.
+  async function migrateBackupsToIdb(){if(!(await idb()))return;for(const key of backupKeys()){const raw=localStorage.getItem(key);if(raw==null)continue;try{await storeBackupIdb(key,raw);localStorage.removeItem(key)}catch(_){return}}}
+  function saveBase(revision,ledger){idbSet("base",{revision:Number(revision)||0,ledger}).catch(()=>{})}
   const listeners=[];
   function emit(type,detail){const event={type,at:new Date().toISOString(),revision:cloudRevision,phase,detail:detail||null};listeners.slice().forEach(fn=>{try{fn(event)}catch(_){}})}
   function pendingQueue(){return parse(localStorage.getItem(QUEUE_KEY))||memoryQueue}
@@ -109,6 +122,7 @@
   function backupLocal(tag){
     const raw=localStorage.getItem(LEDGER_KEY);if(!raw)return null;
     const key="profitnode_cloud_backup_"+tag+"_"+new Date().toISOString().replace(/[:.]/g,"-");
+    if(typeof indexedDB!=="undefined"){storeBackupIdb(key,raw).catch(()=>{try{localStorage.setItem(key,raw);pruneArchivedBackups(2)}catch(_){}});return key}
     try{localStorage.setItem(key,raw);pruneArchivedBackups(2);return key}
     catch(error){
       if(isQuota(error)){pruneArchivedBackups(0);try{localStorage.setItem(key,raw);return key}catch(_){}}
@@ -150,8 +164,9 @@
     if(resolve)resolve.hidden=!localWorkspace;
     const recovery=document.getElementById("pn-cloud-recovery");if(recovery)recovery.hidden=!user;
   }
-  function exportRecoverySnapshot(){
+  async function exportRecoverySnapshot(){
     const saved={};
+    for(const key of await idbKeys())if(String(key).startsWith(IDB_BACKUP))saved[String(key).slice(IDB_BACKUP.length)]=await idbGet(key);
     for(let i=0;i<localStorage.length;i++){
       const key=localStorage.key(i);
       if(key===LEDGER_KEY||key===QUEUE_KEY||key===SYNC_KEY||key.startsWith("profitnode_cloud_backup_"))saved[key]=localStorage.getItem(key);
@@ -186,7 +201,7 @@
     const fresh=await fetchCloud();
     if(!isAuditedRecovery(fresh)){conflictGate(fresh);return}
     if(!confirm("Apply the verified cloud recovery r100? Your full browser histories are already exported and preserved in the PROFITNODE recovery vault. This replaces this browser cache, not the cloud."))return;
-    exportRecoverySnapshot();
+    await exportRecoverySnapshot();
     const redundant=[];
     for(let i=0;i<localStorage.length;i++){
       const key=localStorage.key(i);
@@ -235,7 +250,30 @@
     closeGate();
     badgeMsg("CLOUD r"+Number(remote&&remote.revision||0)+" · LOCAL REVIEW REQUIRED · RETRY","bad");
   }
+  async function tryMerge(remote,local,queue,reason){
+    if(typeof window==="undefined"||!window.PN_LEDGER_MERGE)return false;
+    const meta=syncMeta(),baseRevision=queue&&queue.baseRevision!=null?Number(queue.baseRevision):Number(meta&&meta.revision);
+    const base=await idbGet("base");
+    if(!base||!base.ledger||!Number.isFinite(baseRevision)||Number(base.revision)!==baseRevision)return false;
+    try{
+      await archiveDivergence(local,queue,remote,reason+"_MERGED");
+      let target=remote,mergeBase=derivedLedger(base.ledger),conflicts=0;
+      for(let attempt=0;attempt<3;attempt++){
+        const fresh=await fetchCloud();if(fresh&&Number(fresh.revision)>=Number(target.revision))target=fresh;
+        const mine=localLedger()||(pendingQueue()||{}).ledger;if(!meaningful(mine))return false;
+        const result=window.PN_LEDGER_MERGE.merge(mergeBase,mine,derivedLedger(target.ledger));conflicts+=result.conflicts.length;
+        const saved=await casWrite(result.ledger,target.revision);if(!saved)continue;
+        if(fingerprint(localLedger())!==fingerprint(mine)){mergeBase=mine;target=saved;continue}
+        applyRemote(saved,"MERGED",true);
+        badgeMsg(conflicts?"MERGED · "+conflicts+" CONFLICT"+(conflicts===1?"":"S")+" · REVIEW":"MERGED · CLOUD r"+Number(saved.revision)+" · SYNCED",conflicts?"warn":"ok");
+        emit("merged",{reason,detail:conflicts+" conflicts"});
+        return true;
+      }
+      return false;
+    }catch(error){console.warn("PROFITNODE CLOUD: merge unavailable; falling back to review",error);return false}
+  }
   async function archiveThenApply(remote,local,queue,reason){
+    if(await tryMerge(remote,local,queue,reason))return true;
     try{
       await archiveDivergence(local,queue,remote,reason);
       const updated=await fetchCloud();
@@ -278,8 +316,8 @@
       const backup=backupLocal("pre-cloud-"+String(reason||"load").toLowerCase());
       if(!backup){conflictGate(remote);return}
     }
-    cacheLedger(remote.ledger);clearQueue();cloudRevision=Number(remote.revision)||0;lastCloudFingerprint=fingerprint(remote.ledger);hydrated=true;setMeta(cloudRevision,remote.ledger);setPhase("SYNCED");wrapPersist();closeGate();
-    if(typeof render==="function")render();queuedSince=0;badgeMsg("SAVED · CLOUD r"+cloudRevision+" · SYNCED","ok");announce();emit(/^QUEUE_|PROMOTED|INITIALIZED/.test(String(reason))?"saved":"loaded",{reason});
+    cacheLedger(remote.ledger);clearQueue();saveBase(remote.revision,remote.ledger);cloudRevision=Number(remote.revision)||0;lastCloudFingerprint=fingerprint(remote.ledger);hydrated=true;setMeta(cloudRevision,remote.ledger);setPhase("SYNCED");wrapPersist();closeGate();
+    if(typeof render==="function")render();queuedSince=0;badgeMsg("SAVED · CLOUD r"+cloudRevision+" · SYNCED","ok");announce();emit(/^QUEUE_|PROMOTED|INITIALIZED|MERGED/.test(String(reason))?"saved":"loaded",{reason});
   }
   function queueLedger(ledger){
     const existing=pendingQueue();
@@ -427,7 +465,7 @@
   }
   async function boot(){
     if(!window.supabase||!window.supabase.createClient){console.error("PROFITNODE CLOUD: Supabase client missing");return}
-    setPhase("BOOTING");compactLegacyMeta();try{pruneArchivedBackups(2)}catch(_){}patchBackupCopy();client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});wireCrossTab();
+    setPhase("BOOTING");compactLegacyMeta();try{pruneArchivedBackups(2)}catch(_){}migrateBackupsToIdb().catch(()=>{});patchBackupCopy();client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});wireCrossTab();
     const result=await client.auth.getUser();
     if(result.data&&result.data.user){user=result.data.user;wireAuthenticated();await reconcileOnBoot()}else{setPhase("SIGNED_OUT");wireGate()}
     client.auth.onAuthStateChange((event,session)=>{
@@ -437,7 +475,7 @@
   }
   window.PN_CLOUD={
     get client(){return client},get user(){return user},get phase(){return phase},get revision(){return cloudRevision},
-    pending(){return !!pendingQueue()},on(fn){if(typeof fn==="function")listeners.push(fn)},emit,fingerprint,
+    pending(){return !!pendingQueue()},backupCount(){return idbKeys().then(k=>k.filter(x=>String(x).startsWith(IDB_BACKUP)).length)},on(fn){if(typeof fn==="function")listeners.push(fn)},emit,fingerprint,
     downloadRecoveryList(){const hook=window.PN_SYNC_REVIEW;window.PN_SYNC_REVIEW=null;try{recoveryAction()}finally{window.PN_SYNC_REVIEW=hook}}
   };
   window.__PN_CLOUD_SYNC_TEST__={writeQueue,pendingQueue,clearQueue,authorityDecision,strictLocalDescendant,fingerprint,meaningful,recoveryCoreFingerprint,isAuditedRecovery,isAuthExpired};

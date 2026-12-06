@@ -11,7 +11,7 @@
   const CLOUD=()=>window.PN_CLOUD||null;
   const LOG_KEY="pn_sync_log_v1",DEVICE_KEY="pn_device_id_v1",RETENTION_KEY="pn_recovery_retention_v1";
   const RETENTION_DAYS=60,LOOKBACK_DAYS=45,NEW_ITEM_WINDOW_DAYS=7;
-  const AUTO_REASONS=/^(DIVERGENT_CACHE|STALE_QUEUE|CAS_RACE|PROMOTE_RACE|PRE_PROMOTE_CLOUD_COPY)(_LATE_EDITS)?$/;
+  const AUTO_REASONS=/^(DIVERGENT_CACHE|STALE_QUEUE|CAS_RACE|PROMOTE_RACE|PRE_PROMOTE_CLOUD_COPY)(_LATE_EDITS)?(_MERGED)?$/;
   const LABELS={quests:"Quests",rigs:"Bloodworks rigs",inventory:"Parts vault",projects:"Projects",sales:"Sales",deals:"Deals",timeline:"Timeline",plans:"Plans",repairs:"Repairs",roadTo:"Road To",mail:"Mail",
     "treasury.balances":"Treasury balances","treasury.obligations":"Treasury obligations","treasury.flows":"Treasury flows","treasury.incomes":"Treasury incomes","treasury.pendingAssets":"Treasury pending assets"};
   const FINANCE=/^treasury\.|^sales$/;
@@ -146,7 +146,7 @@
     const c=CLOUD();if(!c||!c.client||!c.user)return;
     try{if(Date.now()-Number(localStorage.getItem(RETENTION_KEY)||0)<864e5)return;localStorage.setItem(RETENTION_KEY,String(Date.now()))}catch(_){return}
     const cutoff=new Date(Date.now()-RETENTION_DAYS*864e5).toISOString();
-    try{const res=await c.client.from("profitnode_recovery").delete().eq("owner_id",c.user.id).in("reason",["DIVERGENT_CACHE","DIVERGENT_CACHE_LATE_EDITS","STALE_QUEUE","STALE_QUEUE_LATE_EDITS","CAS_RACE","CAS_RACE_LATE_EDITS","PROMOTE_RACE","PRE_PROMOTE_CLOUD_COPY"]).lt("captured_at",cutoff).select("snapshot_key");
+    try{const res=await c.client.from("profitnode_recovery").delete().eq("owner_id",c.user.id).in("reason",["DIVERGENT_CACHE","DIVERGENT_CACHE_LATE_EDITS","STALE_QUEUE","STALE_QUEUE_LATE_EDITS","CAS_RACE","CAS_RACE_LATE_EDITS","PROMOTE_RACE","PRE_PROMOTE_CLOUD_COPY","DIVERGENT_CACHE_MERGED","STALE_QUEUE_MERGED","CAS_RACE_MERGED"]).lt("captured_at",cutoff).select("snapshot_key");
       if(!res.error&&res.data&&res.data.length)log("retention",{detail:res.data.length+" old snapshots removed"})}catch(_){}
   }
 
@@ -164,7 +164,7 @@
   /* ---------- Backup page storage readout ---------- */
   function storageUsage(){
     let total=0,ledger=0,backups=0,count=0;
-    try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i),v=localStorage.getItem(k)||"",n=(k.length+v.length)*2;total+=n;if(k==="profitnode_ledger_v1")ledger=n;if(k.startsWith("profitnode_cloud_backup_")){backups+=n;count++}}}catch(_){}
+    try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i),v=localStorage.getItem(k)||"",n=k.length+v.length;total+=n;if(k==="profitnode_ledger_v1")ledger=n;if(k.startsWith("profitnode_cloud_backup_")){backups+=n;count++}}}catch(_){}
     return {total,ledger,backups,count};
   }
   const kb=n=>(n/1024).toFixed(0)+" KB";
@@ -175,8 +175,8 @@
       route.render=function(){
         const html=String(prev.apply(this,arguments)),u=storageUsage(),cap=5*1024*1024,pct=Math.min(100,Math.round(u.total/cap*100));
         const block='<section class="pn-storage-readout"><span class="sr-kicker">BROWSER STORAGE</span><div class="psr-bar"><i style="width:'+pct+'%"></i></div>'+
-          '<p><b>'+kb(u.total)+'</b> used of ~5 MB typical browser limit ('+pct+'%) · ledger '+kb(u.ledger)+' · '+u.count+' local backup'+(u.count===1?'':'s')+' '+kb(u.backups)+'</p><p class="psr-est" id="pn-storage-estimate"></p></section>';
-        setTimeout(()=>{const el=document.getElementById("pn-storage-estimate");if(el&&navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>{el.textContent="Origin quota reported by this browser: "+(e.quota/1048576).toFixed(0)+" MB"}).catch(()=>{})},0);
+          '<p><b>'+kb(u.total)+'</b> used of ~5 MB typical browser limit ('+pct+'%) · ledger '+kb(u.ledger)+' · '+u.count+' old local backup'+(u.count===1?'':'s')+' '+kb(u.backups)+' · <span id="pn-idb-backups">…</span></p><p class="psr-est" id="pn-storage-estimate"></p></section>';
+        setTimeout(()=>{const ib=document.getElementById("pn-idb-backups"),c=CLOUD();if(ib)(c&&c.backupCount?c.backupCount():Promise.resolve(0)).then(n=>{ib.textContent=n+" backup"+(n===1?"":"s")+" in IndexedDB (no size cap)"}).catch(()=>{ib.textContent=""});const el=document.getElementById("pn-storage-estimate");if(el&&navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>{el.textContent="Origin quota reported by this browser: "+(e.quota/1048576).toFixed(0)+" MB"}).catch(()=>{})},0);
         const at=html.lastIndexOf("</");return at>0?html.slice(0,at)+block+html.slice(at):html+block;
       };
     }

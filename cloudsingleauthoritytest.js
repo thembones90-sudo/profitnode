@@ -2,6 +2,13 @@
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const source=fs.readFileSync(path.join(__dirname,"cloud_sync_extension.js"),"utf8");
+const mergeSource=fs.readFileSync(path.join(__dirname,"ledger_merge_v1.js"),"utf8");
+function fakeIDB(map){
+ const cp=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
+ return {open(){const rq={};setTimeout(()=>{const db={createObjectStore(){},transaction(){const tx={};const done=()=>setTimeout(()=>tx.oncomplete&&tx.oncomplete(),0);
+   const st={get(k){done();return {result:cp(map.get(k))}},put(v,k){map.set(k,cp(v));done();return {result:k}},delete(k){map.delete(k);done();return {result:undefined}},getAllKeys(){done();return {result:[...map.keys()]}}};
+   tx.objectStore=()=>st;return tx}};rq.result=db;if(rq.onupgradeneeded)rq.onupgradeneeded();if(rq.onsuccess)rq.onsuccess()},0);return rq}};
+}
 const LEDGER="profitnode_ledger_v1",QUEUE="profitnode_cloud_queue_v1";
 const clone=x=>JSON.parse(JSON.stringify(x));
 const base={projects:[{id:"p1",name:"existing"}],inventory:[{id:"item1",status:"IN_STORAGE"}],sales:[],timeline:[],rigs:[],roadTo:[],treasury:{balances:[{id:"cash",amount:5000}]}};
@@ -54,6 +61,7 @@ function fakeBrowser(db,initial={},options={}){
  console:{warn(){},error(){},info(){},log(){}},setTimeout,clearTimeout,
  addEventListener(){},render(){},location:{origin:"https://profitnode.vercel.app"},
  Blob:function(){}};
+ if(options.idb){sandbox.indexedDB=fakeIDB(options.idb);vm.runInNewContext(mergeSource,sandbox,{filename:"ledger_merge_v1.js"});}
  vm.runInNewContext(source,sandbox,{filename:"cloud_sync_extension.js"});
  async function boot(){ready();await sleep(30);}
  return {boot,data,dom,db,sandbox,api:win.__PN_CLOUD_SYNC_TEST__,auth:{get refreshes(){return refreshes}}};
@@ -121,5 +129,32 @@ function fakeBrowser(db,initial={},options={}){
  check(questDb.row.revision===2489&&questDb.row.ledger.quests.length===1,"quest-only local ledger promotes to cloud");
  let secondDevice=fakeBrowser(questDb,{});await secondDevice.boot();
  check(JSON.parse(secondDevice.data[LEDGER]).quests.length===1,"new device receives personal quests from cloud");
+
+ // Two devices edited different records while this browser's edit never uploaded:
+ // the reload merges both instead of setting the local edit aside.
+ const mergeStart={...clone(base),quests:[]};
+ let mdb={row:{id:"primary",revision:100,ledger:clone(mergeStart)},recovery:[]},idbMap=new Map();
+ let m1=fakeBrowser(mdb,{},{idb:idbMap,device:"BRAVE"});await m1.boot();await sleep(40);
+ check(idbMap.get("base")&&idbMap.get("base").revision===100,"last synced cloud copy is kept as the merge base");
+ const mineEdit=JSON.parse(m1.data[LEDGER]);mineEdit.quests.push({id:"brisac",title:"Finish album"});mineEdit.inventory[0].status="LISTED";
+ m1.data[LEDGER]=JSON.stringify(mineEdit);
+ const other=clone(mdb.row.ledger);other.inventory.push({id:"item2",status:"IN_STORAGE"});other.treasury.balances[0].amount=6200;
+ mdb.row={...mdb.row,revision:101,ledger:other};
+ let m2=fakeBrowser(mdb,{...m1.data},{idb:idbMap,device:"BRAVE"});await m2.boot();await sleep(80);
+ check(mdb.row.revision===102,"merged ledger is written as the next cloud revision");
+ check(mdb.row.ledger.quests.some(q=>q.id==="brisac")&&mdb.row.ledger.inventory.find(x=>x.id==="item1").status==="LISTED","this browser's unuploaded edits survive the reload");
+ check(mdb.row.ledger.inventory.some(x=>x.id==="item2")&&mdb.row.ledger.treasury.balances[0].amount===6200,"the other device's edits survive too");
+ check(JSON.parse(m2.data[LEDGER]).quests.length===1&&mdb.recovery.some(r=>/_MERGED$/.test(r.reason)),"browser holds the merged ledger and the pre-merge copy is archived");
+ check(m2.dom.get("pn-cloud-badge-text").textContent.includes("MERGED"),"badge says the copies were merged");
+ // Same field changed on both sides: cloud value kept, conflict flagged for review.
+ const mine2=JSON.parse(m2.data[LEDGER]);mine2.inventory.find(x=>x.id==="item1").status="SOLD_HERE";m2.data[LEDGER]=JSON.stringify(mine2);
+ const other2=clone(mdb.row.ledger);other2.inventory.find(x=>x.id==="item1").status="SOLD_THERE";mdb.row={...mdb.row,revision:103,ledger:other2};
+ let m3=fakeBrowser(mdb,{...m2.data},{idb:idbMap,device:"BRAVE"});await m3.boot();await sleep(80);
+ check(mdb.row.ledger.inventory.find(x=>x.id==="item1").status==="SOLD_THERE"&&m3.dom.get("pn-cloud-badge-text").textContent.includes("CONFLICT"),"true conflicts keep the cloud value and ask for review");
+ // Without a merge base the old archive-and-review behaviour still applies.
+ let ndb={row:{id:"primary",revision:5,ledger:clone(base)},recovery:[]};
+ const lonely=clone(base);lonely.projects[0].name="edited";
+ let n1=fakeBrowser(ndb,{[LEDGER]:JSON.stringify(lonely)},{idb:new Map()});await n1.boot();await sleep(60);
+ check(ndb.row.revision===5&&ndb.recovery.length===1,"no merge base falls back to archive and review");
  console.log("CLOUD SINGLE AUTHORITY E2E: "+checks+" assertions passed");
 })().catch(error=>{console.error(error);process.exitCode=1});
