@@ -18,7 +18,7 @@
   const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const sig=v=>{try{return JSON.stringify(v)}catch(_){return ""}};
   const stampOf=r=>{const t=Date.parse(r&&(r.updatedAt||r.createdAt||r.date)||"");return Number.isFinite(t)?t:0};
-  const nameOf=r=>String(r&&(r.name||r.title||r.model||r.label||r.client||r.clientName||r.item||r.description)||(r&&r.id?"#"+String(r.id).slice(0,8):"record")).slice(0,80);
+  const nameOf=r=>String(r&&(r.family?(r.family+(r.variantName&&r.variantName!=="MAIN"?" · "+r.variantName:"")):"")||r&&(r.name||r.title||r.model||r.label||r.client||r.clientName||r.item||r.description)||(r&&r.id?"#"+String(r.id).slice(0,8):"record")).slice(0,80);
   const when=t=>{if(!t)return "";const d=new Date(t);return d.toLocaleDateString(undefined,{day:"numeric",month:"short"})+" "+d.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})};
   function deviceId(){let id=null;try{id=localStorage.getItem(DEVICE_KEY);if(!id){id=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2)).slice(0,12);localStorage.setItem(DEVICE_KEY,id)}}catch(_){id="unknown"}return id}
   function deviceLabel(){const ua=navigator.userAgent||"";const browser=navigator.brave?"Brave":/Claude\//.test(ua)?"Claude app":/Edg\//.test(ua)?"Edge":/Firefox\//.test(ua)?"Firefox":/Chrome\//.test(ua)?"Chrome":/Safari\//.test(ua)?"Safari":"Browser";const os=/Windows/.test(ua)?"Windows":/Android/.test(ua)?"Android":/iPhone|iPad/.test(ua)?"iOS":/Mac OS/.test(ua)?"macOS":"";return browser+(os?" · "+os:"")}
@@ -38,11 +38,14 @@
     snapshots.forEach(snap=>{
       const captured=Date.parse(snap.captured_at)||0,cols=collections(snap.ledger);
       Object.keys(cols).forEach(path=>{
-        const liveList=live[path]||[];
+        const liveList=live[path]||[],liveNames=new Set(liveList.map(nameOf)),perMinute={};
+        cols[path].forEach(rec=>{const m=Math.floor(stampOf(rec)/6e4);perMinute[m]=(perMinute[m]||0)+1});
         cols[path].forEach(rec=>{
           if(!rec||rec.id==null)return;const stamp=stampOf(rec);if(!stamp)return;
+          const minute=Math.floor(stamp/6e4);
+          if(perMinute[minute]>=3&&Math.abs(stamp-captured)<12e4)return;
           const cur=liveList.find(x=>x&&x.id===rec.id);let kind=null,fields=[];
-          if(!cur){if(stamp>=captured-NEW_ITEM_WINDOW_DAYS*864e5)kind="missing"}
+          if(!cur){if(stamp>=captured-NEW_ITEM_WINDOW_DAYS*864e5&&!liveNames.has(nameOf(rec)))kind="missing"}
           else if(sig(cur)!==sig(rec)&&stamp>stampOf(cur)){kind="changed";fields=changedFields(cur,rec)}
           if(!kind)return;
           const key=path+":"+rec.id+":"+stamp;if(dismissed[key])return;
