@@ -10,7 +10,9 @@
   function parse(raw){try{return JSON.parse(raw||"null")}catch(_){return null}}
   function localLedger(){return parse(localStorage.getItem(LEDGER_KEY))}
   function syncMeta(){return parse(localStorage.getItem(SYNC_KEY))}
-  let memoryQueue=null;
+  let memoryQueue=null,queuedSince=0,watchdog=null;
+  const listeners=[];
+  function emit(type,detail){const event={type,at:new Date().toISOString(),revision:cloudRevision,phase,detail:detail||null};listeners.slice().forEach(fn=>{try{fn(event)}catch(_){}})}
   function pendingQueue(){return parse(localStorage.getItem(QUEUE_KEY))||memoryQueue}
   function isQuota(error){return !!error&&(error.name==="QuotaExceededError"||error.code===22||error.code===1014||/quota/i.test(String(error.message||error)))}
   function backupKeys(){const keys=[];for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&key.startsWith("profitnode_cloud_backup_"))keys.push(key)}return keys.sort((a,b)=>backupStamp(a).localeCompare(backupStamp(b)))}
@@ -25,7 +27,7 @@
       if(!isQuota(error))throw error;
       pruneArchivedBackups(0);
       try{localStorage.setItem(QUEUE_KEY,JSON.stringify(entry));memoryQueue=null;return true}
-      catch(retry){try{localStorage.removeItem(QUEUE_KEY)}catch(_){}console.warn("PROFITNODE CLOUD: browser storage full; holding the pending save in memory",retry);return false}
+      catch(retry){try{localStorage.removeItem(QUEUE_KEY)}catch(_){}console.warn("PROFITNODE CLOUD: browser storage full; holding the pending save in memory",retry);emit("storage-full");return false}
     }
   }
   function clearQueue(){memoryQueue=null;localStorage.removeItem(QUEUE_KEY)}
@@ -121,7 +123,7 @@
   function setPhase(next){phase=next;document.documentElement.setAttribute("data-pn-cloud",String(next).toLowerCase())}
   function recoveryRecord(ledger,queue,remote,reason,source){return {owner_id:user.id,snapshot_key:fingerprint(ledger)+":"+source,ledger,base_revision:queue&&queue.baseRevision!=null?Number(queue.baseRevision):null,cloud_revision:Number(remote&&remote.revision)||0,source_device:String((typeof navigator!=="undefined"&&navigator.userAgent)||source||"browser").slice(0,500),reason,captured_at:new Date().toISOString()}}
   async function archiveDivergence(local,queue,remote,reason){const list=[];if(meaningful(local))list.push(recoveryRecord(local,queue,remote,reason,"browser-cache"));if(queue&&meaningful(queue.ledger)&&fingerprint(queue.ledger)!==fingerprint(local))list.push(recoveryRecord(queue.ledger,queue,remote,reason,"pending-queue"));for(const record of list){const result=await client.from("profitnode_recovery").insert(record);if(result.error&&String(result.error.code)!=="23505")throw result.error}if(list.length)backupLocal("divergence-"+String(reason).toLowerCase());return list.length}
-  function recoveryAction(){if(!user||!client)return;client.from("profitnode_recovery").select("snapshot_key,ledger,cloud_revision,reason,captured_at,source_device").eq("owner_id",user.id).order("captured_at",{ascending:false}).limit(50).then(result=>{if(result.error){badgeMsg("CLOUD · RECOVERY UNAVAILABLE","bad");return}const url=window.URL.createObjectURL(new Blob([JSON.stringify({kind:"PROFITNODE_RECOVERY_LIST",snapshots:result.data||[]},null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="profitnode-recovery-list.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>window.URL.revokeObjectURL(url),5000)}).catch(handleOffline)}
+  function recoveryAction(){if(window.PN_SYNC_REVIEW&&typeof window.PN_SYNC_REVIEW.open==="function"){window.PN_SYNC_REVIEW.open();return}if(!user||!client)return;client.from("profitnode_recovery").select("snapshot_key,ledger,cloud_revision,reason,captured_at,source_device").eq("owner_id",user.id).order("captured_at",{ascending:false}).limit(50).then(result=>{if(result.error){badgeMsg("CLOUD · RECOVERY UNAVAILABLE","bad");return}const url=window.URL.createObjectURL(new Blob([JSON.stringify({kind:"PROFITNODE_RECOVERY_LIST",snapshots:result.data||[]},null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="profitnode-recovery-list.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>window.URL.revokeObjectURL(url),5000)}).catch(handleOffline)}
   function shell(){
     let el=document.getElementById("pn-cloud-gate");if(el)return el;
     el=document.createElement("div");el.id="pn-cloud-gate";
@@ -133,7 +135,7 @@
   function syncBadge(){
     let el=document.getElementById("pn-cloud-badge");if(el)return el;
     el=document.createElement("div");el.id="pn-cloud-badge";
-    el.innerHTML='<span id="pn-cloud-badge-text">CLOUD · CONNECTING</span><button id="pn-cloud-recovery" hidden>RECOVERY</button><button id="pn-cloud-resolve" hidden>RESOLVE SYNC</button><button id="pn-cloud-retry" hidden>RETRY</button><button id="pn-cloud-signout">SIGN OUT</button>';
+    el.innerHTML='<span id="pn-cloud-badge-text">CLOUD · CONNECTING</span><button id="pn-cloud-recovery" hidden>REVIEW</button><button id="pn-cloud-resolve" hidden>RESOLVE SYNC</button><button id="pn-cloud-retry" hidden>RETRY</button><button id="pn-cloud-signout">SIGN OUT</button>';
     document.body.appendChild(el);
     el.querySelector("#pn-cloud-resolve").onclick=()=>{localWorkspace=false;reconcileOnBoot().catch(handleOffline)};
     el.querySelector("#pn-cloud-retry").onclick=()=>{localWorkspace=false;reconcileOnBoot().catch(handleOffline)};
@@ -248,7 +250,7 @@
         }
       }
       applyRemote(remote,"ARCHIVED_"+reason,true);
-      badgeMsg("CLOUD r"+Number(remote.revision)+" · LOCAL CHANGES SAVED FOR REVIEW","warn");
+      badgeMsg("CLOUD r"+Number(remote.revision)+" · CHANGES SET ASIDE · REVIEW","warn");emit("archived",{reason});
       return true;
     }catch(error){
       setPhase("UNSYNCED");closeGate();badgeMsg("CLOUD · UNSYNCED · RETRY","bad");
@@ -277,14 +279,15 @@
       if(!backup){conflictGate(remote);return}
     }
     cacheLedger(remote.ledger);clearQueue();cloudRevision=Number(remote.revision)||0;lastCloudFingerprint=fingerprint(remote.ledger);hydrated=true;setMeta(cloudRevision,remote.ledger);setPhase("SYNCED");wrapPersist();closeGate();
-    if(typeof render==="function")render();badgeMsg("CLOUD r"+cloudRevision+" · SYNCED","ok");announce();
+    if(typeof render==="function")render();queuedSince=0;badgeMsg("SAVED · CLOUD r"+cloudRevision+" · SYNCED","ok");announce();emit(/^QUEUE_|PROMOTED|INITIALIZED/.test(String(reason))?"saved":"loaded",{reason});
   }
   function queueLedger(ledger){
     const existing=pendingQueue();
     if(existing&&fingerprint(existing.ledger)===fingerprint(ledger))return false;
     if(!existing&&fingerprint(ledger)===lastCloudFingerprint)return false;
     writeQueue({baseRevision:existing?Number(existing.baseRevision):cloudRevision,ledger,queuedAt:new Date().toISOString()});
-    setPhase(navigator.onLine===false?"OFFLINE":"SAVING");badgeMsg(navigator.onLine===false?"OFFLINE · 1 CHANGE QUEUED":"CLOUD r"+cloudRevision+" · SAVING","warn");
+    if(!queuedSince)queuedSince=Date.now();armWatchdog();
+    setPhase(navigator.onLine===false?"OFFLINE":"SAVING");badgeMsg(navigator.onLine===false?"OFFLINE · NOT UPLOADED YET":"SAVING…","warn");emit("queued");
     return true;
   }
   async function flushQueue(){
@@ -309,6 +312,8 @@
     }
     applyRemote(saved,reason);
   }
+  // A save that sits unsent is shown loudly instead of looking finished.
+  function armWatchdog(){clearTimeout(watchdog);watchdog=setTimeout(()=>{if(pendingQueue()&&queuedSince&&Date.now()-queuedSince>=8000){badgeMsg("NOT UPLOADED · RETRY","bad");emit("stalled",{ageMs:Date.now()-queuedSince})}},8200)}
   function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>flushQueue().catch(handleOffline),450)}
   function wrapPersist(){
     if(wrapped||typeof Store==="undefined")return;wrapped=true;const old=Store.persist.bind(Store);
@@ -342,7 +347,7 @@
     if(isAuthExpired(error)){recoverExpiredSession();return}
     const isOffline=navigator.onLine===false||/failed to fetch|network|offline/i.test(detail);
     setPhase(isOffline?"OFFLINE":"ERROR");
-    badgeMsg(isOffline?"OFFLINE · CHANGES QUEUED":"SYNC ERROR · RETRY","bad");
+    badgeMsg(pendingQueue()?(isOffline?"OFFLINE · NOT UPLOADED YET":"NOT UPLOADED · RETRY"):(isOffline?"OFFLINE":"SYNC ERROR · RETRY"),"bad");emit(isOffline?"offline":"error",{detail});
     const gate=document.getElementById("pn-cloud-gate");
     if(gate){
       const p=gate.querySelector(".pn-cloud-card p");
@@ -359,7 +364,7 @@
     try{
       let remote=await fetchCloud();const local=localLedger(),queue=pendingQueue();
       if(!remote){remote=await seedCloud(local||((typeof Store!=="undefined"&&Store.load)?Store.load():{}));applyRemote(remote,"INITIALIZED");return}
-      const decision=authorityDecision(local,syncMeta(),remote,queue);
+      const decision=authorityDecision(local,syncMeta(),remote,queue);emit("boot",{decision});
       if(decision==="CURRENT"){applyRemote(remote,"CURRENT",true);return}
       if(decision==="APPLY_REMOTE"){applyRemote(remote,"AUTHORITATIVE_LOAD",true);return}
       if(decision==="RESUME_QUEUE"){checking=false;await flushQueue();return}
@@ -394,6 +399,7 @@
     }
     const flushNow=()=>{if(user&&!localWorkspace&&pendingQueue()){clearTimeout(saveTimer);flushQueue().catch(handleOffline)}};
     addEventListener("pagehide",flushNow);
+    addEventListener("beforeunload",event=>{if(user&&!localWorkspace&&pendingQueue()){flushNow();event.preventDefault();event.returnValue="A change has not reached the cloud yet."}});
     addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flushNow()});
     addEventListener("online",()=>{if(user&&!localWorkspace)reconcileOnBoot().catch(handleOffline)});
     addEventListener("visibilitychange",()=>{if(user&&!localWorkspace&&document.visibilityState==="visible"&&!pendingQueue())reconcileOnBoot().catch(handleOffline)});
@@ -429,6 +435,11 @@
       else if(session&&session.user&&!user){user=session.user;wireAuthenticated();reconcileOnBoot().catch(handleOffline)}
     });
   }
+  window.PN_CLOUD={
+    get client(){return client},get user(){return user},get phase(){return phase},get revision(){return cloudRevision},
+    pending(){return !!pendingQueue()},on(fn){if(typeof fn==="function")listeners.push(fn)},emit,fingerprint,
+    downloadRecoveryList(){const hook=window.PN_SYNC_REVIEW;window.PN_SYNC_REVIEW=null;try{recoveryAction()}finally{window.PN_SYNC_REVIEW=hook}}
+  };
   window.__PN_CLOUD_SYNC_TEST__={writeQueue,pendingQueue,clearQueue,authorityDecision,strictLocalDescendant,fingerprint,meaningful,recoveryCoreFingerprint,isAuditedRecovery,isAuthExpired};
   const style=document.createElement("style");style.textContent='#pn-cloud-gate{position:fixed;inset:0;z-index:9999;background:rgba(5,3,9,.92);display:grid;place-items:center;padding:20px}.pn-cloud-card{width:min(470px,100%);background:#15111c;border:1px solid #7e22ce;box-shadow:0 0 40px rgba(168,85,247,.25);padding:24px;font-family:IBM Plex Mono,monospace}.pn-cloud-kicker{font-size:10px;letter-spacing:.16em;color:#a855f7}.pn-cloud-card h2{margin:6px 0 8px;font:700 24px Oswald,sans-serif}.pn-cloud-card p{color:#c6bbd3;min-height:34px}.pn-cloud-card input{margin:5px 0}.pn-cloud-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.pn-cloud-card button{background:#261e32;color:#fff;border:1px solid #4a3760;padding:9px;cursor:pointer;font:600 11px Oswald,sans-serif;letter-spacing:.05em}.pn-cloud-card button:hover{border-color:#a855f7}#pn-cloud-badge{position:fixed;right:14px;bottom:14px;z-index:9998;background:#15111c;border:1px solid #4a3760;padding:8px 10px;font:600 10px IBM Plex Mono,monospace;display:flex;gap:8px;align-items:center;color:#c6bbd3}#pn-cloud-badge button{background:#261e32;color:#fff;border:1px solid #4a3760;padding:4px 8px;cursor:pointer;font:600 10px Oswald,sans-serif}#pn-cloud-badge button:hover{border-color:#a855f7}';document.head.appendChild(style);
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>boot().catch(handleOffline));else boot().catch(handleOffline);

@@ -1,0 +1,24 @@
+"use strict";
+const assert=require("assert"),fs=require("fs"),vm=require("vm"),path=require("path");
+const src=fs.readFileSync(path.join(__dirname,"sync_review_v1.js"),"utf8");
+const ls={};const localStorage={getItem:k=>k in ls?ls[k]:null,setItem:(k,v)=>{ls[k]=String(v)},removeItem:k=>{delete ls[k]},key:i=>Object.keys(ls)[i],get length(){return Object.keys(ls).length}};
+const sb={window:{},document:{createElement:()=>({}),head:{appendChild(){}},body:{appendChild(){}},getElementById:()=>null},navigator:{userAgent:"Chrome/158"},localStorage,setTimeout:()=>0,clearTimeout(){},console,crypto:{randomUUID:()=>"abcdef123456789"}};
+sb.window.PN_CLOUD={on(){},revision:1};
+vm.runInNewContext(src,sb,{filename:"sync_review_v1.js"});
+const R=sb.window.PN_SYNC_REVIEW;let n=0;const ok=(c,m)=>{assert.ok(c,m);n++};
+const current={quests:[],rigs:[{id:"jusuf",name:"Jusuf",updatedAt:"2026-12-05T10:00:00Z",budget:100}],inventory:[{id:"old",model:"Old SSD",createdAt:"2026-10-01T00:00:00Z"}],treasury:{obligations:[{id:"rent",status:"PENDING"}]}};
+const snap={captured_at:"2026-12-06T21:36:00Z",reason:"DIVERGENT_CACHE",ledger:{
+  quests:[{id:"q1",title:"Finish album",createdAt:"2026-12-06T21:30:00Z"}],
+  rigs:[{id:"jusuf",name:"Jusuf",updatedAt:"2026-12-06T19:00:00Z",budget:150}],
+  inventory:[{id:"gone",model:"Deleted long ago",createdAt:"2026-09-01T00:00:00Z"}],
+  treasury:{obligations:[{id:"rent",status:"PAID"}]}}};
+const older={captured_at:"2026-12-04T10:00:00Z",reason:"DIVERGENT_CACHE",ledger:{rigs:[{id:"jusuf",name:"Jusuf",updatedAt:"2026-12-04T09:00:00Z",budget:120}]}};
+const items=R.candidates([snap,older],current,{});
+ok(items.some(i=>i.path==="quests"&&i.kind==="missing"),"a recent quest that never uploaded is offered");
+const rig=items.find(i=>i.path==="rigs");
+ok(rig&&rig.kind==="changed"&&rig.record.budget===150&&rig.fields.includes("budget"),"only the newest newer rig edit is offered, with changed fields");
+ok(!items.some(i=>i.id==="gone"),"old records missing from the ledger are treated as deliberate deletions");
+ok(!items.some(i=>i.path==="treasury.obligations"),"records without timestamps (monthly rollover) are never offered");
+ok(R.candidates([older],current,{}).length===0,"an older edit than the live record is not offered");
+ok(R.candidates([snap],current,{[items[0].key]:"x",[rig.key]:"x"}).length===0,"dismissed items stay dismissed");
+console.log("SYNC REVIEW: "+n+" checks passed");
