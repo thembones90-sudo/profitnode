@@ -90,7 +90,13 @@ const results=vm.runInContext(`(()=>{
   isolated("rewards",()=>Q.update(ab.id,{title:ab.title,category:"SIDE",description:"",deadline:"",rewards:"New bench"}));
   check("rewards are a private note on the quest",ab.rewards==="New bench"&&same());
   const dd=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
-  check("difficulty colours follow the deadline like WoW quest levels",Q.difficulty({deadline:"",status:"ACTIVE"})==="none"&&Q.difficulty({deadline:dd(20),status:"ACTIVE"})==="green"&&Q.difficulty({deadline:dd(6),status:"ACTIVE"})==="yellow"&&Q.difficulty({deadline:dd(2),status:"ACTIVE"})==="orange"&&Q.difficulty({deadline:dd(0),status:"ACTIVE"})==="red");
+  check("deadline urgency colours the countdown",Q.urgency({deadline:"",status:"ACTIVE"})==="none"&&Q.urgency({deadline:dd(20),status:"ACTIVE"})==="green"&&Q.urgency({deadline:dd(6),status:"ACTIVE"})==="yellow"&&Q.urgency({deadline:dd(2),status:"ACTIVE"})==="orange"&&Q.urgency({deadline:dd(0),status:"ACTIVE"})==="red");
+  const dq=isolated("create with difficulty",()=>Q.create({title:"Brutal one",category:"MAIN",difficulty:"BRUTAL"}));
+  check("difficulty is chosen per quest: Easy green, Standard yellow (default), Demanding orange, Brutal red",dq.difficulty==="BRUTAL"&&Q.difficulty(dq)==="red"&&Q.difficulty({})==="yellow"&&Q.difficulty({difficulty:"EASY"})==="green"&&Q.difficulty({difficulty:"DEMANDING"})==="orange"&&Q.difficulty({difficulty:"nonsense"})==="yellow");
+  isolated("set difficulty",()=>Q.setDifficulty(dq.id,"EASY"));
+  check("difficulty can be changed and only touches the quest",dq.difficulty==="EASY"&&Q.setDifficulty(dq.id,"WRONG")===false&&same());
+  isolated("edit keeps difficulty",()=>Q.update(dq.id,{title:"Brutal one, renamed",category:"MAIN",description:"",deadline:""}));
+  check("editing without a difficulty keeps it; the page shows it as the title colour",dq.difficulty==="EASY"&&ROUTES.find(r=>r.key==="quests").render().includes('data-q-diff="green"'));
   return out;
 })()`,sandbox);
 let failures=0;for(const [name,ok] of results){console.log((ok?"PASS":"FAIL")+" "+name);if(!ok)failures++}console.log(failures?failures+" FAILED":results.length+" QUESTS assertions passed");if(failures)process.exitCode=1;
