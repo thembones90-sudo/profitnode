@@ -54,6 +54,23 @@ function fakeCloud(s, ledger){
   t("a listing is not called already attractive when asking leaves no profit", (() => { const r = ask("GTX 1060 6GB", "40 €", {resalePct: 70, costRsd: 1500}); return E.profitOf(r, {resalePct: 70, costRsd: 1500}) < 0 && !(r.offer && r.offer.alreadyAttractive); })());
   t("no offer is suggested when no price can leave the floor", !ask("GT 730 2GB GDDR5", "10 €", {resalePct: 60, costRsd: 3000}).offer);
 
+  {
+    const act = (title, price, extra, settings) => { const r = ask(title, price, settings); Object.assign(r, extra || {}); return E.decide(r, settings); };
+    const clean = act("RX 6600 8GB", "110 €");
+    t("profit at asking with nothing to clear up says message now", clean.action === "MESSAGE" && clean.profitRsd >= 15 * E.fx, JSON.stringify(clean));
+    t("the same deal with a risk says check first and names it", (() => { const r = ask("RX 6600 8GB", "110 €"); r.flags = r.flags.concat("POSSIBLY_SOLD"); const d = E.decide(r); return d.action === "CHECK" && d.checks[0] === "POSSIBLY_SOLD"; })());
+    const offer = ask("RX 6600 8GB", "170 €"), od = E.decide(offer);
+    t("a price a realistic offer can fix says make an offer, at a price that keeps the floor", od.action === "OFFER" && od.discount <= 0.25 && E.profitOf(Object.assign({}, offer, {priceRsd: od.offerRsd})) >= 15 * E.fx - 1, JSON.stringify(od));
+    t("no offer is suggested when the seller says the price is firm", (() => { const r = Object.assign({}, offer, {flags: offer.flags.concat("PRICE_FIRM")}); const d = E.decide(r); return d.action === "SKIP" && d.firm; })());
+    t("a loss that only an unrealistic offer would fix is skipped", act("GTX 1060 6GB", "62 €").action === "SKIP");
+    t("ads RADAR cannot grade need a look and junk is skipped", E.decide({grade: "UNRATED", flags: []}).action === "LOOK" && E.decide({grade: "JUNK", flags: [], marketRsd: 10000, priceRsd: 100}).action === "SKIP");
+    t("the owner's profit settings change the action", act("RX 6600 8GB", "140 €").action === "MESSAGE" && act("RX 6600 8GB", "140 €", null, {resalePct: 75, costRsd: 1500}).action !== "MESSAGE");
+    const S = E.priceStance;
+    t("firm prices are read", ["Cena je fiksna", "cena fiksna, bez zamene", "130 € fiksno", "Bez cenkanja", "Poslednja cena 100e"].every(x => S(x) === "PRICE_FIRM"));
+    t("negotiable prices are read, including a denied fixed price", ["Cena nije fiksna", "Moguć dogovor", "moguća manja korekcija cene", "cena po dogovoru"].every(x => S(x) === "PRICE_OPEN"));
+    t("pickup arrangements and urgency say nothing about the price", ["Moguć dogovor oko preuzimanja", "HITNO! GeForce 310", "Ispravna kartica"].every(x => S(x) === null));
+  }
+
   let local = E.emptyHunt(), id = 190000000, over = 0;
   for (let i = 0; i < 14; i++) {
     const rows = []; for (let j = 0; j < 300; j++) rows.push({id: String(++id), priceRsd: 10000, flags: [], grade: "B"});

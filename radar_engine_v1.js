@@ -1326,6 +1326,13 @@
   const COMP_SKIP=["CONDITION_CONFLICT","COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
   const RISK_CAP_FLAGS=["PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","MINING_EDITION","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","LOW_LIQUIDITY","CATEGORY_MISMATCH","PRICE_MISMATCH","PRICE_PARTIAL","OEM_BOARD"];
   /* Money amounts written in the description, to compare with the listed price (brief 09). */
+  /* What the seller says about the price. "Hitno" is ignored on purpose: dealers put it on their whole stock. */
+  const PRICE_OPEN_RE=/\b(?:nije|nisu) fiksn\w*|\b(?:moguc\w*|moze|ima mesta za) (?:je )?(?:manj\w* |mal\w* |blag\w* )?(?:dogovor\w*|korekcij\w*|cenkanj\w*|pogadjanj\w*)(?! (?:oko |za )?(?:preuzimanj|isporuk|slanj|dostav|termin))|\bcena (?:je )?(?:po dogovoru|podlozna)/;
+  const PRICE_FIRM_RE=/\bcen[ae] (?:je |su )?(?:fiksn\w*|zadnj\w*|poslednj\w*|konacn\w*)|\bfiksn[ao] cen\w*|\bfiksno\b|\b(?:zadnja|poslednja) cena\b|\b(?:bez|nema) (?:cenkanj\w*|pogadjanj\w*|spustanj\w*)|\bne spustam\b/;
+  function priceStance(text){
+    const t=condText(text);
+    return PRICE_OPEN_RE.test(t)?"PRICE_OPEN":PRICE_FIRM_RE.test(t)?"PRICE_FIRM":null;
+  }
   function descPrices(desc){
     const out=[],re=/(\d{1,3}(?:[. ]\d{3})+|\d+)\s*(?:€|eur\b|evra\b|evro\b|eura\b|din\b|rsd\b|dinara\b)/gi;let m;const t=String(desc||"");
     while((m=re.exec(t))){const p=parseMoney(m[0]);if(p&&p.rsd)out.push(p)}
@@ -1511,6 +1518,7 @@
       if(unpriced)base.flags.push("UNPRICED");
       if(price&&price.free)base.flags.push("FREE");
       const placeholder=isPlaceholderPrice(price);
+      {const stance=priceStance((ad.title||"")+" . "+(ad.desc||"")+" . "+(ad.priceRaw||""));if(stance)base.flags.push(stance)}
       if(placeholder)base.flags.push("PLACEHOLDER_PRICE");
 
       /* misleading-ad traps (brief 09) */
@@ -1861,6 +1869,33 @@
     const pct=settings&&settings.resalePct!=null?Number(settings.resalePct):90,cost=settings&&settings.costRsd!=null?Number(settings.costRsd):500;
     return Math.round(r.marketRsd*(pct/100)-r.priceRsd-cost-(r.postageRsd||0));
   }
+  /* What to do about an ad. Never changes the grade; it reads the grade, the profit and the risks together.
+     MESSAGE: profit at asking and nothing to clear up first. CHECK: profit at asking, but something must be cleared up.
+     OFFER: worth it only below asking, within a realistic discount. LOOK: RADAR cannot judge it. SKIP: the rest. */
+  const ACTIONS=["MESSAGE","CHECK","OFFER","LOOK","SKIP"];
+  const OFFER_MAX_DISCOUNT=0.25;
+  const CHECK_FLAGS=["POSSIBLY_SOLD","UNTESTED","REPAIRED","COOLING_ISSUE","PAY_FIRST","TOO_CHEAP","PRICE_MISMATCH","PRICE_FROM","PRICE_PARTIAL","DEEP_UNVERIFIED","AMBIGUOUS_VARIANT","VRAM_MISMATCH","MULTI_MODEL_TITLE","MULTI_QTY","STOCK_PHOTO","CATEGORY_MISMATCH","PARTIAL_VALUE","MINING","SHIP_ONLY","OEM_BOARD","LGA1700_DDR_VERIFY","BOARD_MODEL_UNKNOWN","BOARD_MODEL_UNCLEAR","EXCLUDED_PART","LOW_LIQUIDITY"];
+  function decide(r,settings){
+    const flags=r.flags||[],profit=profitOf(r,settings),floor=eurToRsd(PROFIT_FLOORS_EUR.A);
+    const d=(action,o)=>Object.assign({action,profitRsd:profit,checks:[],offerRsd:null,discount:null},o||{});
+    if(r.grade==="UNRATED")return d("LOOK");
+    if(r.grade==="JUNK"||profit==null)return d("SKIP");
+    const checks=CHECK_FLAGS.filter(f=>flags.indexOf(f)>=0);
+    if(r.confidence==="LOW")checks.push("LOW_CONFIDENCE");
+    if(profit>=floor)return d(checks.length?"CHECK":"MESSAGE",{checks});
+    if(r.offer&&r.offer.maxRsd>0&&r.offer.maxRsd<r.priceRsd){
+      const discount=1-r.offer.maxRsd/r.priceRsd;
+      if(discount<=OFFER_MAX_DISCOUNT)return flags.indexOf("PRICE_FIRM")>=0?d("SKIP",{firm:true}):d("OFFER",{checks,offerRsd:r.offer.maxRsd,discount});
+    }
+    return d("SKIP");
+  }
+  function compareActions(a,b,settings){
+    const x=decide(a,settings),y=decide(b,settings),i=ACTIONS.indexOf(x.action),j=ACTIONS.indexOf(y.action);
+    if(i!==j)return i-j;
+    if(x.action==="MESSAGE"||x.action==="CHECK")return y.profitRsd-x.profitRsd;
+    if(x.action==="OFFER")return x.discount-y.discount;
+    return compareResults(a,b);
+  }
   /* Cash out of pocket now versus the full economic cost. Spare parts in stock cut the cash needed, but they are not free (brief 07). */
   function cashNeeded(r,settings){
     if(!r||r.priceRsd==null||(r.flags||[]).includes("QTY_UNCLEAR"))return null;
@@ -1927,7 +1962,7 @@
     }catch(_e){return String(url)}
   }
 
-  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,PROFIT_FLOORS_EUR,profitCappedGrade,emptyHunt,trackSweep,memoryView,profitOf,cashNeeded,profitRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,PROFIT_FLOORS_EUR,profitCappedGrade,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,profitOf,cashNeeded,profitRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;

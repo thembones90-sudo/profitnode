@@ -29,9 +29,20 @@
     MINING_DENIED: "mining denied (claim)", POSSIBLY_SOLD: "maybe sold", STOCK_PHOTO: "stock photo?", EVIDENCE: "evidence shown", CLAIM_ONLY: "seller claim only", PRICE_FROM: "starting price?",
     PLACEHOLDER_PRICE: "placeholder price", PRICE_MISMATCH: "price differs in text", PRICE_PARTIAL: "price may be partial", CATEGORY_MISMATCH: "wrong category?", PREFERRED: "our platform",
     LOW_LIQUIDITY: "slow to resell", PREMIUM_COOLER: "premium cooler", BASIC_COOLER: "basic cooler", NEGOTIABLE: "negotiate", INCOMPLETE_BUILD: "incomplete build", PARTS_UNSTATED: "parts not stated",
-    BOARD_MODEL_UNKNOWN: "board model unknown", BOARD_MODEL_UNCLEAR: "board model unclear", OEM_BOARD: "OEM board", LGA1700_DDR_VERIFY: "check DDR4/DDR5", DDR5_PLATFORM: "DDR5 platform", M2_SATA_ONLY: "M.2 SATA only", EXCLUDED_PART: "excluded part inside"
+    BOARD_MODEL_UNKNOWN: "board model unknown", BOARD_MODEL_UNCLEAR: "board model unclear", OEM_BOARD: "OEM board", LGA1700_DDR_VERIFY: "check DDR4/DDR5", DDR5_PLATFORM: "DDR5 platform", M2_SATA_ONLY: "M.2 SATA only", EXCLUDED_PART: "excluded part inside",
+    DEEP_UNVERIFIED: "full text not read", PRICE_FIRM: "price is firm", PRICE_OPEN: "open to offers"
   };
-  const WARN_FLAGS = new Set(["QTY_UNCLEAR", "DEFECT", "TOO_CHEAP", "PRICE_IMPLAUSIBLE", "VRAM_MISMATCH", "BOX_ONLY", "MINING_EDITION", "PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE", "POSSIBLY_SOLD", "STOCK_PHOTO", "PLACEHOLDER_PRICE", "PRICE_MISMATCH", "PRICE_PARTIAL", "PRICE_FROM", "CATEGORY_MISMATCH", "OEM_BOARD", "LOW_LIQUIDITY", "INCOMPLETE_BUILD"]);
+  const WARN_FLAGS = new Set(["QTY_UNCLEAR", "DEFECT", "TOO_CHEAP", "PRICE_IMPLAUSIBLE", "VRAM_MISMATCH", "BOX_ONLY", "MINING_EDITION", "PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE", "POSSIBLY_SOLD", "STOCK_PHOTO", "PLACEHOLDER_PRICE", "PRICE_MISMATCH", "PRICE_PARTIAL", "PRICE_FROM", "CATEGORY_MISMATCH", "OEM_BOARD", "LOW_LIQUIDITY", "INCOMPLETE_BUILD", "MINING", "DEEP_UNVERIFIED", "AMBIGUOUS_VARIANT", "MULTI_MODEL_TITLE", "PRICE_FIRM"]);
+  /* Already said by the action, the evidence tags or the table itself, or true of nearly every ad: kept in the details, not on the row. */
+  const QUIET_FLAGS = new Set(["CLAIM_ONLY", "EVIDENCE", "NEGOTIABLE", "SWAP", "PRICE_IN_TEXT", "UNPRICED", "UNIDENTIFIED", "BASIC_COOLER", "RAM_UNKNOWN", "STORAGE_UNKNOWN", "PARTS_UNSTATED", "VARIANT_APPROX", "MINING_DENIED"]);
+  const GOOD_FLAGS = new Set(["PRICE_OPEN", "PREFERRED", "PREMIUM_COOLER"]);
+  const TAG_MAX = 5;
+  const ACTION_LABEL = {MESSAGE: "Message now", CHECK: "Check first", OFFER: "Make an offer", LOOK: "Needs a look", SKIP: "Skip"};
+  const ACTION_NOTE = {MESSAGE: "Profit at the asking price, nothing to clear up first", CHECK: "Profit at the asking price, but clear something up before you go for it", OFFER: "Worth it only below asking, at a realistic discount", LOOK: "RADAR cannot judge these from the ad", SKIP: "Too little profit, even with an offer"};
+  const CHECK_ASK = {POSSIBLY_SOLD: "Ask if it is still available", UNTESTED: "Seller did not test it: see it running first", REPAIRED: "Ask what was repaired", COOLING_ISSUE: "Ask about the cooling problem", PAY_FIRST: "Do not pay before you see it", TOO_CHEAP: "Suspiciously cheap: make sure it is real",
+    PRICE_MISMATCH: "The text names another price: confirm it", PRICE_FROM: "Looks like a starting price: confirm it", PRICE_PARTIAL: "Ask what the price covers", DEEP_UNVERIFIED: "Full text was not read: open the ad", AMBIGUOUS_VARIANT: "Ask which version it is", VRAM_MISMATCH: "Ask how much memory it has",
+    MULTI_MODEL_TITLE: "Several models named: ask which one", MULTI_QTY: "Confirm the price is for all units", STOCK_PHOTO: "Ask for photos of the real item", CATEGORY_MISMATCH: "Listed in an odd category: confirm what it is", PARTIAL_VALUE: "Only part of it could be valued", MINING: "Ask about mining use",
+    SHIP_ONLY: "Shipping only: ask for a video of it running", OEM_BOARD: "OEM board: check that it fits a normal case", LGA1700_DDR_VERIFY: "Ask if it takes DDR4 or DDR5", BOARD_MODEL_UNKNOWN: "Ask for the exact board model", BOARD_MODEL_UNCLEAR: "Ask for the exact board model", EXCLUDED_PART: "Contains a workstation or mining card", LOW_LIQUIDITY: "Slow to resell", LOW_CONFIDENCE: "The value is a rough estimate"};
   const CATS = [["ALL", "All hardware"], ["GPU", "Graphics cards"], ["CPU", "Processors"], ["MOBO", "Motherboards"], ["RAM", "Memory"], ["STORAGE", "Storage"], ["PSU", "Power supplies"], ["BUNDLE", "Bundles"], ["FULL_PC", "Full PCs"], ["OTHER", "Other / unknown"]];
 
   const UI = {
@@ -45,7 +56,7 @@
   function ls(key, fallback){ try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (_e) { return fallback; } }
   function lsSet(key, val){ try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (_e) { return false; } }
   UI.prices = ls(LS_PRICES, {}) || {};
-  UI.tracks = {}; UI.open = {}; UI.view = {watchOnly: false, freshOnly: false}; UI.sweepNote = ""; UI.cloud = {state: "idle", msg: "", at: ""};
+  UI.tracks = {}; UI.open = {}; UI.groups = {}; UI.view = {watchOnly: false, freshOnly: false}; UI.sweepNote = ""; UI.cloud = {state: "idle", msg: "", at: ""};
   /* The last sweep carries full ad texts (megabytes), so it lives in IndexedDB and leaves localStorage to the ledger. */
   let idbPromise = null, lastTouched = false;
   function idb(){
@@ -187,15 +198,30 @@
     [data-bw-radar] .rd-caret:hover{color:#fff}
     [data-bw-radar] .rd-caret.is-open{transform:translateY(-1px) rotate(90deg)}
     [data-bw-radar] .rd-orig{display:block;margin-top:2px;font:400 12px/1.35 ${SANS};color:var(--rd-mute);max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    [data-bw-radar] .rd-flags{display:flex;flex-wrap:wrap;gap:0 6px;margin-top:6px}
-    [data-bw-radar] .rd-flag{font:500 11px/1.3 ${SANS};letter-spacing:.04em;color:var(--rd-mute);white-space:nowrap}
-    [data-bw-radar] .rd-flag+.rd-flag::before{content:"\\00b7";margin-right:6px;color:var(--rd-line2)}
-    [data-bw-radar] .rd-flag.is-warn{color:#ff8a9b}
     [data-bw-radar] .rd-delta.is-good{color:var(--rd-ok)}
     [data-bw-radar] .rd-delta.is-bad{color:#ff8a98}
     [data-bw-radar] .rd-tier{display:inline-flex;align-items:center;gap:7px;font:500 11px/1.4 ${SANS};letter-spacing:.14em;text-transform:uppercase;color:var(--t,#c9c1d2);white-space:nowrap}
     [data-bw-radar] .rd-tier::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
-    [data-bw-radar] .rd-verdict{min-width:300px;max-width:420px;color:var(--rd-dim);font:400 12.5px/1.45 ${SANS}}
+    [data-bw-radar] .rd-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;max-width:460px}
+    [data-bw-radar] .rd-tag{display:inline-flex;align-items:center;min-height:20px;padding:0 7px!important;box-sizing:border-box;border:1px solid var(--rd-line2)!important;border-radius:4px!important;background:transparent!important;font:500 11.5px/1 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;white-space:nowrap;color:var(--rd-mute)!important;clip-path:none!important;box-shadow:none!important}
+    [data-bw-radar] .rd-tag.is-risk{border-color:rgba(255,138,155,.38)!important;background:rgba(255,80,105,.07)!important;color:#ff9aa9!important}
+    [data-bw-radar] .rd-tag.is-good{border-color:rgba(62,207,126,.34)!important;background:rgba(62,207,126,.06)!important;color:#79dca5!important}
+    [data-bw-radar] .rd-more{cursor:pointer}
+    [data-bw-radar] .rd-act{min-width:230px;max-width:300px}
+    [data-bw-radar] .rd-act b{display:block;font:600 14px/1.3 ${SANS};white-space:nowrap}
+    [data-bw-radar] .rd-act span{display:block;margin-top:3px;font:400 12.5px/1.4 ${SANS};color:var(--rd-dim)}
+    [data-bw-radar] .a-MESSAGE b{color:var(--rd-ok)}
+    [data-bw-radar] .a-CHECK b{color:var(--rd-amber)}
+    [data-bw-radar] .a-OFFER b{color:#88bff0}
+    [data-bw-radar] .a-LOOK b{color:var(--rd-text)}
+    [data-bw-radar] .a-SKIP b{color:var(--rd-mute)}
+    [data-bw-radar] .rd-group td{padding:0!important;background:#150f1c}
+    [data-bw-radar] .rd-group button{display:flex;align-items:baseline;gap:10px;width:100%;padding:11px 14px!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;clip-path:none!important;text-align:left;text-transform:none!important;letter-spacing:0!important;font:400 13px/1.3 ${SANS}!important;color:var(--rd-mute)!important;cursor:pointer}
+    [data-bw-radar] .rd-group button:hover{background:rgba(255,255,255,.025)!important}
+    [data-bw-radar] .rd-group b{font:600 14.5px/1.3 ${SANS}}
+    [data-bw-radar] .rd-group em{font:600 14.5px/1.3 ${SANS};font-style:normal;font-variant-numeric:tabular-nums;color:var(--rd-text)}
+    [data-bw-radar] .rd-group i{font-style:normal;font-size:12px;transition:transform .12s ease}
+    [data-bw-radar] .rd-group button[aria-expanded="true"] i{transform:rotate(90deg)}
     [data-bw-radar] .rd-empty{padding:42px 20px;text-align:center;color:var(--rd-mute);font:400 14px/1.6 ${SANS}}
     [data-bw-radar] .rd-empty b{display:block;margin-bottom:6px;color:var(--rd-dim);font:600 15px/1.3 ${SANS}}
 
@@ -217,15 +243,9 @@
     [data-bw-radar] .rd-star{width:30px;height:30px;padding:0!important;border:0!important;background:transparent!important;color:#7d7589!important;font:400 18px/1 ${SANS}!important;cursor:pointer;clip-path:none!important;box-shadow:none!important;border-radius:6px!important}
     [data-bw-radar] .rd-star:hover{color:#fff!important}
     [data-bw-radar] .rd-star.is-on{color:var(--rd-amber)!important}
-    [data-bw-radar] .rd-badges{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px}
-    [data-bw-radar] .rd-badge{padding:1px 0;border:0;border-bottom:1px solid var(--rd-line2);border-radius:0;font:600 10px/1.3 ${SANS};letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;color:var(--rd-mute)}
-    [data-bw-radar] .rd-badge.is-new{border-color:var(--rd-red);color:#ff8a9b}
-    [data-bw-radar] .rd-badge.is-drop{border-color:rgba(62,207,126,.55);color:var(--rd-ok)}
-    [data-bw-radar] .rd-badge.is-rise{border-color:rgba(242,201,76,.5);color:var(--rd-amber)}
-    [data-bw-radar] .rd-badge.is-old{color:var(--rd-mute)}
-    [data-bw-radar] .rd-badge.is-scanned{border-color:rgba(87,166,238,.5);color:#88bff0}
-    [data-bw-radar] .rd-badge.is-clean{border-color:rgba(62,207,126,.55);color:var(--rd-ok)}
-    [data-bw-radar] .rd-badge.is-caution{border-color:rgba(242,201,76,.5);color:var(--rd-amber)}
+    [data-bw-radar] .rd-badge.is-new{border-color:rgba(136,191,240,.45)!important;color:#a9d2f7!important}
+    [data-bw-radar] .rd-badge.is-drop{border-color:rgba(62,207,126,.55)!important;color:var(--rd-ok)!important}
+    [data-bw-radar] .rd-badge.is-rise{border-color:rgba(242,201,76,.5)!important;color:var(--rd-amber)!important}
     [data-bw-radar] span.rd-name[data-rd-expand]{cursor:pointer}
     [data-bw-radar] .rd-detail td{padding:0 12px 14px!important;background:rgba(255,255,255,.02)}
     [data-bw-radar] .rd-why{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:8px 28px;padding:12px 14px;border:1px solid var(--rd-line);border-radius:8px;background:var(--rd-card);font:400 12.5px/1.55 ${SANS};color:var(--rd-dim)}
@@ -234,7 +254,10 @@
     [data-bw-radar] .rd-why p{margin:0 0 8px}
     [data-bw-radar] .rd-why table{width:100%;border-collapse:collapse}
     [data-bw-radar] .rd-why td{padding:3px 0!important;border:0!important;background:none!important;vertical-align:top;font-size:12.5px}
-    [data-bw-radar] .rd-why td:last-child{text-align:right;white-space:nowrap}
+    [data-bw-radar] .rd-why>div{min-width:0}
+    [data-bw-radar] .rd-why td:first-child,[data-bw-radar] .rd-why .rd-src{white-space:normal!important;overflow-wrap:anywhere}
+    [data-bw-radar] .rd-why table{min-width:0!important}
+    [data-bw-radar] .rd-why td:last-child{padding-left:14px!important;text-align:right;white-space:nowrap}
     [data-bw-radar] .rd-why .rd-src{color:var(--rd-mute);font-size:11.5px;display:block}
     [data-bw-radar] details.rd-panel{margin-bottom:14px;border:1px solid var(--rd-line);border-radius:10px;background:var(--rd-card)}
     [data-bw-radar] details.rd-panel>summary{padding:12px 16px;cursor:pointer;font:600 13px/1.3 ${SANS};color:var(--rd-dim);list-style:none;display:flex;gap:10px;align-items:center}
@@ -299,7 +322,8 @@
     if (UI.view.watchOnly) rows = rows.filter(r => r.id && H.watch[r.id] && !H.watch[r.id].removed);
     if (UI.view.freshOnly) rows = rows.filter(r => r.track && (r.track.isNew || r.track.drop));
     if (q) rows = rows.filter(r => (String(r.hardwareName) + " " + r.title + " " + r.location).toLowerCase().indexOf(q) >= 0);
-    if (UI.sort.key !== "rank") {
+    if (UI.sort.key === "rank") rows = rows.slice().sort((a, b) => E.compareActions(a, b, cfg));
+    else {
       const k = UI.sort.key, d = UI.sort.dir;
       rows = rows.slice().sort((a, b) => { const x = sortVal(a, k), y = sortVal(b, k); return (x < y ? -1 : x > y ? 1 : 0) * d; });
     }
@@ -364,15 +388,37 @@
   function trackBadges(r){
     const t = r.track; if (!t) return "";
     const b = [];
-    if (t.published) b.push('<span class="rd-badge is-new" title="Its ad number is newer than anything seen last time, so it was published since your previous sweep">New</span>');
-    else if (t.isNew) b.push('<span class="rd-badge" title="First time RADAR has met this ad. It was already there before your last sweep, so it was not necessarily published recently">First seen</span>');
-    if (t.refreshed) b.push('<span class="rd-badge is-old" title="Old ad number. It was probably refreshed, not newly published.">Old ad, refreshed</span>');
-    if (t.drop) b.push('<span class="rd-badge is-drop" title="Was ' + esc2(money(t.drop.fromRsd)) + ' when RADAR last saw it">↓ ' + t.drop.pct + '% price drop</span>');
-    if (t.inspected) b.push('<span class="rd-badge is-scanned" title="The full listing text was scanned and matched to this ad; hardware has not been physically inspected">Full ad scanned</span>');
-    if (t.clean) b.push('<span class="rd-badge is-clean" title="The scanned listing mentions checkable working evidence; verify it with the seller">Working evidence</span>');
-    else if (t.inspected) b.push('<span class="rd-badge is-caution" title="The full scan did not establish checkable working evidence">Condition unverified</span>');
-    if (t.rise) b.push('<span class="rd-badge is-rise" title="Was ' + esc2(money(t.rise.fromRsd)) + '">↑ ' + t.rise.pct + '%</span>');
-    return b.length ? '<div class="rd-badges">' + b.join("") + "</div>" : "";
+    if (t.published) b.push('<span class="rd-tag rd-badge is-new" title="Its ad number is newer than anything seen last time, so it was published since your previous sweep">New</span>');
+    else if (t.isNew) b.push('<span class="rd-tag rd-badge" title="First time RADAR has met this ad. It was already there before your last sweep, so it was not necessarily published recently">First seen</span>');
+    if (t.refreshed) b.push('<span class="rd-tag rd-badge is-old" title="Old ad number. It was probably refreshed, not newly published.">Old ad, refreshed</span>');
+    if (t.drop) b.push('<span class="rd-tag rd-badge is-drop" title="Was ' + esc2(money(t.drop.fromRsd)) + ' when RADAR last saw it">↓ ' + t.drop.pct + '% price drop</span>');
+    if (t.rise) b.push('<span class="rd-tag rd-badge is-rise" title="Was ' + esc2(money(t.rise.fromRsd)) + '">↑ ' + t.rise.pct + '%</span>');
+    return b.join("");
+  }
+  /* Risks first, then what speaks for the ad, then plain facts. Everything else stays in the details. */
+  function tagsHtml(r){
+    const span = (cls, text, tip) => '<span class="rd-tag ' + cls + '"' + (tip ? ' title="' + esc2(tip) + '"' : "") + ">" + esc2(text) + "</span>";
+    const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+    const shown = r.flags.filter(f => FLAG_LABEL[f] && !QUIET_FLAGS.has(f));
+    const of = test => shown.filter(test).map(f => [f, cap(FLAG_LABEL[f]), FLAG_WHY[f]]);
+    const risk = of(f => WARN_FLAGS.has(f)).map(x => span("is-risk", x[1], x[2]));
+    const proof = r.conditionClass === "MALFUNCTION" || r.conditionClass === "CONTRADICTORY" ? [] : (r.evidence || []).map(e => span("is-good", cap(e), "Mentioned in the ad. Ask to see it."));
+    const good = of(f => GOOD_FLAGS.has(f)).map(x => span("is-good", x[1], x[2]));
+    const info = of(f => !WARN_FLAGS.has(f) && !GOOD_FLAGS.has(f)).map(x => span("", x[1], x[2]));
+    const all = risk.concat(proof, good, info), more = all.length - TAG_MAX;
+    const html = trackBadges(r) + all.slice(0, TAG_MAX).join("") + (more > 0 ? '<button type="button" class="rd-tag rd-more" data-rd-expand="' + esc2(rowKey(r)) + '" title="Show the details">+' + more + "</button>" : "");
+    return html ? '<div class="rd-tags">' + html + "</div>" : "";
+  }
+  function actionHtml(r){
+    const d = E.decide(r, SET()), floor = E.PROFIT_FLOORS_EUR.A;
+    let why;
+    if (d.action === "MESSAGE") why = (r.evidence || []).length ? "Nothing to clear up. Ask to see the " + r.evidence[0] + "." : "Ask for a video of it running.";
+    else if (d.action === "CHECK") why = d.checks.slice(0, 2).map(c => CHECK_ASK[c]).join(". ") + ".";
+    else if (d.action === "OFFER") why = Math.round(d.discount * 100) + "% below asking leaves at least €" + floor + " profit." + (d.checks.length ? " " + CHECK_ASK[d.checks[0]] + "." : "");
+    else if (d.action === "LOOK" || r.grade === "JUNK") why = r.verdict;
+    else if (d.firm) why = "Needs a lower price, and the seller says it is firm.";
+    else why = d.profitRsd > 0 ? "Profit under €" + floor + ", and no realistic offer fixes it." : "Loses money at asking, and no realistic offer fixes it.";
+    return '<td class="rd-act a-' + d.action + '"><b>' + (d.action === "OFFER" ? "Offer up to " + esc2(money(d.offerRsd)) : ACTION_LABEL[d.action]) + "</b><span>" + esc2(why) + "</span></td>";
   }
   function profitCell(r){
     const p = E.profitOf(r, SET());
@@ -399,7 +445,7 @@
     const prof = E.profitOf(r, cfg), cash = E.cashNeeded(r, cfg);
     const floors = E.PROFIT_FLOORS_EUR;
     const floorNote = floors && prof != null ? p2("Grade profit floors.", "GOD needs €" + floors.GOD + ", S needs €" + floors.S + ", A needs €" + floors.A + " projected profit. The grade uses the resale and deal-cost settings above; a thin margin caps it even if the asking-to-value ratio looks attractive.") : "";
-    const flagLines = (r.flags || []).filter(f => FLAG_WHY[f] && f !== "NEGOTIABLE" && f !== "INCOMPLETE_BUILD").map(f => "<p><b>" + esc2(FLAG_LABEL[f] || f) + ".</b> " + esc2(FLAG_WHY[f]) + (f === "LOW_LIQUIDITY" && r.liquidity ? " (" + esc2(r.liquidity) + ")" : "") + "</p>").join("");
+    const flagLines = (r.flags || []).filter(f => FLAG_WHY[f] && f !== "NEGOTIABLE" && f !== "INCOMPLETE_BUILD").map(f => "<p><b>" + esc2((FLAG_LABEL[f] || f).replace(/^./, c => c.toUpperCase())) + ".</b> " + esc2(FLAG_WHY[f]) + (f === "LOW_LIQUIDITY" && r.liquidity ? " (" + esc2(r.liquidity) + ")" : "") + "</p>").join("");
     const seen = r.id && H.seen[r.id] ? H.seen[r.id] : null;
     const hist = r.id && H.watch[r.id] && H.watch[r.id].history && H.watch[r.id].history.length ? "<p><b>Price history.</b> " + H.watch[r.id].history.map(h => money(h[1]) + " (" + ago(h[0]) + ")").join(" → ") + "</p>" : "";
     const lvl = r.level != null ? p2("Hardware level.", r.level + "/100" + (r.tier ? ", " + esc2(r.tier) + " tier" : "") + ". Level and tier describe the hardware, not the deal. The grade uses asking price, estimated resale profit, condition and risk, so strong hardware can still be a poor buy.") : "";
@@ -427,8 +473,7 @@
   function rowKey(r){ return r.id || r.title; }
   function rowHtml(r){
     const hot = r.grade === "GOD" || r.grade === "S";
-    const flags = r.flags.filter(f => FLAG_LABEL[f]).map(f => '<span class="rd-flag' + (WARN_FLAGS.has(f) ? " is-warn" : "") + '">' + esc2(FLAG_LABEL[f]) + "</span>").join("");
-    const delta = r.ratio == null ? "—" : (r.ratio <= 1 ? "−" : "+") + Math.round(Math.abs(1 - r.ratio) * 100) + "%";
+    const delta = r.ratio == null ? "—" : Math.round(Math.abs(1 - r.ratio) * 100) === 0 ? "0%" : (r.ratio <= 1 ? "−" : "+") + Math.round(Math.abs(1 - r.ratio) * 100) + "%";
     const dCls = r.ratio == null ? "" : r.ratio <= 0.9 ? "is-good" : r.ratio > 1.12 ? "is-bad" : "";
     const alt = r.altGrade && r.altGrade !== r.grade ? '<span class="rd-alt">if ' + esc2(r.altName) + ": " + esc2(GRADE_LABEL[r.altGrade]) + "</span>" : "";
     const tier = r.tier ? '<span class="rd-tier ' + tierClass(r.tier) + '">' + esc2(r.tier) + "</span>" : "—";
@@ -444,14 +489,14 @@
     return '<tr class="rd-row' + (hot ? " is-hot rw-" + r.grade : "") + (r.grade === "JUNK" ? " is-junk" : "") + '">' +
       '<td><span class="rd-stamp g-' + r.grade + '" title="' + esc2(GRADE_NOTE[r.grade]) + '">' + esc2(GRADE_LABEL[r.grade]) + "</span>" + alt + "</td>" +
       "<td>" + star + "</td>" +
-      '<td><div class="rd-namerow">' + caret + nameEl + '</div><span class="rd-orig" title="' + esc2(r.title) + '">' + esc2(r.title) + (r.location ? " · " + esc2(r.location) : "") + (r.age ? " · " + esc2(r.age) : "") + "</span>" + trackBadges(r) + (flags ? '<div class="rd-flags">' + flags + "</div>" : "") + "</td>" +
+      '<td><div class="rd-namerow">' + caret + nameEl + '</div><span class="rd-orig" title="' + esc2(r.title) + '">' + esc2(r.title) + (r.location ? " · " + esc2(r.location) : "") + (r.age ? " · " + esc2(r.age) : "") + "</span>" + tagsHtml(r) + "</td>" +
+      actionHtml(r) +
       '<td class="num">' + priceTxt + "</td>" +
       '<td class="num"' + basis + ">" + money(r.marketRsd) + "</td>" +
       '<td class="num rd-delta ' + dCls + '">' + delta + "</td>" +
       profitCell(r) +
       '<td class="num">' + (r.power == null ? "—" : r.power) + "</td>" +
       "<td>" + tier + "</td>" +
-      '<td class="rd-verdict">' + esc2(r.verdict) + "</td>" +
       "</tr>" + (open ? whyHtml(r) : "");
   }
   function th(key, label, cls){
@@ -459,13 +504,23 @@
     return '<th' + (key ? ' data-rd-sort="' + key + '"' : "") + ' class="' + (cls || "") + (on ? " is-sorted" : "") + '">' + label + (on ? (UI.sort.dir > 0 ? " ▲" : " ▼") : "") + "</th>";
   }
 
+  /* Deals are open; the rest is folded unless it is all there is, or the owner is searching. */
+  function groupOpen(a, first){ return UI.groups[a] != null ? UI.groups[a] : (a !== "SKIP" && a !== "LOOK") || first || !!UI.q.trim() || UI.view.watchOnly; }
+  function groupsHtml(rows){
+    const by = {}; rows.forEach(r => { const a = E.decide(r, SET()).action; (by[a] = by[a] || []).push(r); });
+    const have = E.ACTIONS.filter(a => by[a]);
+    return have.map(a => {
+      const open = groupOpen(a, a === have[0]);
+      return '<tbody><tr class="rd-group a-' + a + '"><td colspan="10"><button type="button" data-rd-group="' + a + '" aria-expanded="' + (open ? "true" : "false") + '"><i aria-hidden="true">\u25B8</i><b>' + ACTION_LABEL[a] + "</b><em>" + by[a].length + "</em><span>" + ACTION_NOTE[a] + "</span></button></td></tr>" + (open ? by[a].map(rowHtml).join("") : "") + "</tbody>";
+    }).join("");
+  }
   function tableHtml(){
     if (!UI.out) {
       return '<div class="rd-tablewrap"><div class="rd-empty"><b>No sweep yet</b>Paste a KP ad link, a KP search link, or a whole copied results page above, then press Initiate sweep.</div></div>';
     }
     const rows = visibleRows();
-    const head = "<thead><tr>" + th("grade", "Grade") + "<th></th>" + th("name", "Hardware") + th("price", "Asking", "num") + th("value", "Est. value", "num") + th("delta", "vs value", "num") + th("profit", "Profit", "num") + th("power", "Power", "num") + "<th>Tier</th><th>Verdict</th></tr></thead>";
-    const body = rows.length ? "<tbody>" + rows.map(rowHtml).join("") + "</tbody>" : '<tbody><tr><td colspan="10"><div class="rd-empty"><b>Nothing matches</b>Loosen the filters: minimum grade, maximum price, Hide JUNK, or the search box.</div></td></tr></tbody>';
+    const head = "<thead><tr>" + th("grade", "Grade") + "<th></th>" + th("name", "Hardware") + "<th>What to do</th>" + th("price", "Asking", "num") + th("value", "Est. value", "num") + th("delta", "vs value", "num") + th("profit", "Profit", "num") + th("power", "Power", "num") + "<th>Tier</th></tr></thead>";
+    const body = rows.length ? (UI.sort.key === "rank" ? groupsHtml(rows) : "<tbody>" + rows.map(rowHtml).join("") + "</tbody>") : '<tbody><tr><td colspan="10"><div class="rd-empty"><b>Nothing matches</b>Loosen the filters: minimum grade, maximum price, Hide JUNK, or the search box.</div></td></tr></tbody>';
     let ex = "";
     if (UI.showExcluded && UI.out.excluded.length) {
       ex = '<div class="rd-excl"><b>Excluded (' + UI.out.excluded.length + ")</b><br>" + UI.out.excluded.slice(0, 80).map(e => esc2(e.title) + " — " + esc2(e.verdict)).join("<br>") + "</div>";
@@ -941,6 +996,8 @@
       if (k === "JUNK") { SET().hideJunk = !SET().hideJunk; touchSettings(); } else UI.show[k] = !UI.show[k];
       paintResults({keepCal: true, keepPanels: true}); return;
     }
+    const gr = t.closest("[data-rd-group]");
+    if (gr) { UI.groups[gr.getAttribute("data-rd-group")] = gr.getAttribute("aria-expanded") !== "true"; paintResults({keepControls: true, keepCal: true, keepPanels: true}); return; }
     const ex = t.closest("[data-rd-expand]");
     if (ex) { const k = ex.getAttribute("data-rd-expand"); UI.open[k] = !UI.open[k]; paintResults({keepControls: true, keepCal: true, keepPanels: true}); return; }
     const wt = t.closest("[data-rd-watch]");
@@ -953,7 +1010,8 @@
     const s = t.closest("[data-rd-sort]");
     if (s) {
       const k = s.getAttribute("data-rd-sort");
-      if (UI.sort.key === k) UI.sort.dir = -UI.sort.dir; else UI.sort = {key: k, dir: (k === "name" || k === "price" || k === "delta" || k === "grade") ? 1 : -1};
+      const first = k === "name" || k === "price" || k === "delta" || k === "grade" ? 1 : -1;
+      if (UI.sort.key === k) UI.sort = UI.sort.dir === first ? {key: k, dir: -first} : {key: "rank", dir: 1}; else UI.sort = {key: k, dir: (k === "name" || k === "price" || k === "delta" || k === "grade") ? 1 : -1};
       paintResults({keepControls: true, keepCal: true, keepPanels: true}); return;
     }
     const sum = t.closest("details.rd-cal > summary");
