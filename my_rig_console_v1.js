@@ -25,7 +25,7 @@
   function priceEur(k,entry){
     if(!entry)return null;
     if(globalThis.PN_BW_INSIGHTS&&(k==="CPU"||k==="GPU")){const p=PN_BW_INSIGHTS.priceOf(k,entry);if(p&&p.eur>0)return p}
-    if(k==="MOBO"){const R=globalThis.PN_RADAR_ENGINE,m=R&&R.seeds&&R.seeds.mobo;const v=m&&(m[entry.chipset]||m[String(entry.chipset||"").toUpperCase()]);if(Number(v)>0)return {eur:Number(v),basis:"RADAR chipset estimate"}}
+    if(k==="MOBO"){const R=globalThis.PN_RADAR_ENGINE,m=R&&R.seeds&&R.seeds.mobo;const c=String(entry.chipset||"").trim(),v=m&&(m[c]||m[c.toLowerCase()]||m[c.toUpperCase()]);if(Number(v)>0)return {eur:Number(v),basis:"RADAR chipset estimate"}}
     return null;
   }
 
