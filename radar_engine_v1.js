@@ -1411,14 +1411,12 @@
   }
 
   /* ---------- analysis ---------- */
-  const PROFIT_FLOORS_EUR=Object.freeze({GOD:40,S:25,A:15});
+  /* The owner buys parts to build rigs, not to resell them. A good buy is this far under the normal used price, postage included. */
+  const DEAL_PCT=15,DEAL_MIN_EUR=5;
   const OFFER_MIN_SHARE=0.5;   /* below half of the value an offer is not realistic, so none is suggested */
-  function profitCappedGrade(grade,projectedRsd){
-    if(projectedRsd==null||!Number.isFinite(projectedRsd))return grade;
-    const eur=projectedRsd/FX_EUR_RSD;
-    const max=eur<PROFIT_FLOORS_EUR.A?"B":eur<PROFIT_FLOORS_EUR.S?"A":eur<PROFIT_FLOORS_EUR.GOD?"S":"GOD";
-    return GRADE_RANK[grade]<GRADE_RANK[max]?max:grade;
-  }
+  function dealPct(settings){const n=Number(settings&&settings.dealPct);return settings&&settings.dealPct!=null&&n>=1&&n<=60?n:DEAL_PCT}
+  /* The most to pay the seller so the part still counts as a good buy. */
+  function goodPrice(r,settings){return Math.min(r.marketRsd*(1-dealPct(settings)/100),r.marketRsd-eurToRsd(DEAL_MIN_EUR))-(r.postageRsd||0)}
   function gradeFor(ratio,savingEur,tierName,opts){
     let g;
     if(ratio<=0.60)g="GOD";else if(ratio<=0.75)g="S";else if(ratio<=0.90)g="A";else if(ratio<=1.12)g="B";else g="JUNK";
@@ -1489,7 +1487,7 @@
       base.condition=base.flags.indexOf("DEFECT")>=0?"DEFECT":base.flags.indexOf("UNTESTED")>=0?"UNTESTED":base.flags.indexOf("REPAIRED")>=0?"REPAIRED":base.claims.length?"CLAIMED_WORKING":"UNKNOWN";
       const hardwareName=comp.length?comp.map(c=>c.name).join(" + "):(ad.title||"Unknown hardware");
       base.hardwareName=hardwareName;
-      base.components=comp.map(c=>({cat:c.cat,name:c.name,score:c.score,tier:c.tier,ambiguous:!!c.ambiguous,unidentified:!!c.unidentified,form:c.form||null,vrm:c.vrm!=null?c.vrm:null,modelKnown:!!c.modelKnown}));
+      base.components=comp.map(c=>({cat:c.cat,name:c.name,score:c.score,tier:c.tier,ambiguous:!!c.ambiguous,unidentified:!!c.unidentified,key:c.key||null,ddr:c.ddr||null,watts:c.watts||null,brand:c.entry&&c.entry.brand||null,model:c.entry&&c.entry.model||null,form:c.form||null,vrm:c.vrm!=null?c.vrm:null,modelKnown:!!c.modelKnown}));
       let power=null,tier=null;
       const gp=comp.find(c=>c.cat==="GPU"&&c.entry),cp=comp.find(c=>c.cat==="CPU"&&c.entry),mb=comp.find(c=>c.cat==="MOBO"&&c.score!=null);
       if(idn.category==="FULL_PC"||idn.category==="BUNDLE"){
@@ -1663,9 +1661,6 @@
         let g=gradeFor(rt,(mRsd-priceRsd)/FX_EUR_RSD,tierFor||tier,{suspicious:rt<0.35||riskCap});
         if(base.flags.indexOf("DEFECT")>=0&&GRADE_RANK[g]<GRADE_RANK.B)g="B";
         if(quality<0.6&&GRADE_RANK[g]<GRADE_RANK.A)g="A";
-        // A grade needs real resale margin after the default 90% resale estimate and fixed deal costs.
-        const projected=profitOf({marketRsd:mRsd,priceRsd,postageRsd:base.postageRsd,flags:base.flags,conditionClass:base.conditionClass},opts.profitSettings);
-        g=profitCappedGrade(g,projected);
         return condCap(g);
       };
       const gradeAt=(priceRsd,mRsd,tierFor)=>gateCap(gradeRaw(priceRsd,mRsd,tierFor));
@@ -1676,10 +1671,8 @@
       /* asking is not the final opportunity (brief 14): suggestions only, never an accepted offer */
       if(base.flags.indexOf("DEFECT")<0&&!placeholder){
         const r100=v=>Math.max(100,Math.round(v/100)*100);
-        /* the most worth paying still leaves the grade A profit floor after resale %, deal cost and postage */
-        const atZero=profitOf(Object.assign({},base,{priceRsd:0}),opts.profitSettings);
-        const ceiling=atZero==null?0:Math.floor((atZero-eurToRsd(PROFIT_FLOORS_EUR.A))/100)*100;
-        const mxRaw=Math.min(r100(base.marketRsd*0.88),ceiling),attRaw=Math.min(r100(base.marketRsd*0.70),mxRaw);
+        /* the most worth paying is still a good buy for a build: the owner's target under the normal price, postage included */
+        const mxRaw=Math.floor(goodPrice(base,opts.dealSettings)/100)*100,attRaw=Math.min(r100(base.marketRsd*0.70),mxRaw);
         if(base.priceRsd<=mxRaw||mxRaw>=base.marketRsd*OFFER_MIN_SHARE){
           const att=Math.min(attRaw,base.priceRsd),mx=Math.min(mxRaw,base.priceRsd);
           base.offer={attractiveRsd:att,maxRsd:mx,gradeAtAttractive:gradeAt(att,base.marketRsd),gradeAtMax:gradeAt(mx,base.marketRsd),gradeNow:grade,alreadyAttractive:base.priceRsd<=attRaw};
@@ -1757,7 +1750,7 @@
     if(b.flags.indexOf("PRICE_MISMATCH")>=0)s+=" The description names a different price; check which is real.";
     if(b.flags.indexOf("PRICE_PARTIAL")>=0)s+=" The price may cover only one part of the configuration.";
     if(b.flags.indexOf("CATEGORY_MISMATCH")>=0)s+=" Listed in a different category than the hardware it describes.";
-    if(b.flags.indexOf("LOW_LIQUIDITY")>=0)s+=" May be slow to resell: "+b.liquidity+".";
+    if(b.flags.indexOf("LOW_LIQUIDITY")>=0)s+=" Can make a rig harder to sell: "+b.liquidity+".";
     if(b.flags.indexOf("INCOMPLETE_BUILD")>=0&&b.completion&&b.completion.missing.length)s+=" Not a finished build: missing "+b.completion.missing.join(", ")+".";
     if(b.flags.indexOf("NEGOTIABLE")>=0&&b.offer)s+=" Worth an offer near "+fmtRsd(b.offer.attractiveRsd)+" (grade "+b.offer.gradeAtAttractive+" there). The grade at asking stays "+b.grade+".";
     if(b.gradeStatus==="PROVISIONAL")s+=" Provisional: no verified deep scan ("+b.deepStatus+")"+(b.listingGrade&&b.listingGrade!==b.grade?", listing alone reads "+b.listingGrade:"")+".";
@@ -1789,7 +1782,7 @@
   /* ---------- hunting memory: saved searches, watchlist, what has been seen, remembered asking prices ---------- */
   const REFRESH_ID_GAP=2000000;   /* KP ids only grow; an ad this far below the newest id is an old ad that was refreshed */
   const SEEN_CAP=2500,MEMORY_SAMPLES=40,HISTORY_CAP=30;
-  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",resalePct:90,costRsd:500,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
+  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
   const ANNOTATE_SKIP=["CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
@@ -1863,26 +1856,30 @@
     return out;
   }
   const GRADE_ORDER=["GOD","S","A","B"];
-  /* Expected profit if resold at resalePct of the estimated value, less a fixed per-deal cost (fees, shipping, testing). */
-  function profitOf(r,settings){
+  /* What buying this ad saves against the normal used price, postage included. */
+  function savingOf(r){
     if(!r||r.marketRsd==null||r.priceRsd==null||!(r.marketRsd>0)||(r.flags||[]).includes("QTY_UNCLEAR")||(r.flags||[]).includes("CONDITION_CONFLICT")||r.conditionClass==="MALFUNCTION")return null;
-    const pct=settings&&settings.resalePct!=null?Number(settings.resalePct):90,cost=settings&&settings.costRsd!=null?Number(settings.costRsd):500;
-    return Math.round(r.marketRsd*(pct/100)-r.priceRsd-cost-(r.postageRsd||0));
+    return Math.round(r.marketRsd-r.priceRsd-(r.postageRsd||0));
   }
-  /* What to do about an ad. Never changes the grade; it reads the grade, the profit and the risks together.
-     MESSAGE: profit at asking and nothing to clear up first. CHECK: profit at asking, but something must be cleared up.
-     OFFER: worth it only below asking, within a realistic discount. LOOK: RADAR cannot judge it. SKIP: the rest. */
-  const ACTIONS=["MESSAGE","CHECK","OFFER","LOOK","SKIP"];
-  const OFFER_MAX_DISCOUNT=0.25;
+  /* What to do about an ad. Never changes the grade; it reads the grade, the saving, the risks and the owner's builds together.
+     MESSAGE: a good buy at asking and nothing to clear up first. CHECK: a good buy at asking, but something must be cleared up.
+     OFFER: hardware the owner builds with, and a realistic discount makes it a good buy. OTHER: a good buy on hardware the owner does not build with.
+     LOOK: RADAR cannot judge it. SKIP: the rest.
+     r.fits (set by the page) lists open builds that still need this part. */
+  const ACTIONS=["MESSAGE","CHECK","OFFER","OTHER","LOOK","SKIP"];
+  const OFFER_MAX_DISCOUNT=0.20;
   const CHECK_FLAGS=["POSSIBLY_SOLD","UNTESTED","REPAIRED","COOLING_ISSUE","PAY_FIRST","TOO_CHEAP","PRICE_MISMATCH","PRICE_FROM","PRICE_PARTIAL","DEEP_UNVERIFIED","AMBIGUOUS_VARIANT","VRAM_MISMATCH","MULTI_MODEL_TITLE","MULTI_QTY","STOCK_PHOTO","CATEGORY_MISMATCH","PARTIAL_VALUE","MINING","SHIP_ONLY","OEM_BOARD","LGA1700_DDR_VERIFY","BOARD_MODEL_UNKNOWN","BOARD_MODEL_UNCLEAR","EXCLUDED_PART","LOW_LIQUIDITY"];
   function decide(r,settings){
-    const flags=r.flags||[],profit=profitOf(r,settings),floor=eurToRsd(PROFIT_FLOORS_EUR.A);
-    const d=(action,o)=>Object.assign({action,profitRsd:profit,checks:[],offerRsd:null,discount:null},o||{});
+    const flags=r.flags||[],saving=savingOf(r);
+    const d=(action,o)=>Object.assign({action,savingRsd:saving,checks:[],offerRsd:null,discount:null},o||{});
     if(r.grade==="UNRATED")return d("LOOK");
-    if(r.grade==="JUNK"||profit==null)return d("SKIP");
+    if(r.grade==="JUNK"||saving==null)return d("SKIP");
     const checks=CHECK_FLAGS.filter(f=>flags.indexOf(f)>=0);
     if(r.confidence==="LOW")checks.push("LOW_CONFIDENCE");
-    if(profit>=floor)return d(checks.length?"CHECK":"MESSAGE",{checks});
+    /* any rig can use a power supply or a drive; the rest must be on the hunting list or needed by an open build */
+    const wanted=flags.indexOf("PREFERRED")>=0||r.category==="PSU"||r.category==="STORAGE"||!!(r.fits&&r.fits.length);
+    if(r.priceRsd<=goodPrice(r,settings))return d(!wanted?"OTHER":checks.length?"CHECK":"MESSAGE",{checks});
+    if(!wanted)return d("SKIP",{unwanted:true});
     if(r.offer&&r.offer.maxRsd>0&&r.offer.maxRsd<r.priceRsd){
       const discount=1-r.offer.maxRsd/r.priceRsd;
       if(discount<=OFFER_MAX_DISCOUNT)return flags.indexOf("PRICE_FIRM")>=0?d("SKIP",{firm:true}):d("OFFER",{checks,offerRsd:r.offer.maxRsd,discount});
@@ -1892,24 +1889,24 @@
   function compareActions(a,b,settings){
     const x=decide(a,settings),y=decide(b,settings),i=ACTIONS.indexOf(x.action),j=ACTIONS.indexOf(y.action);
     if(i!==j)return i-j;
-    if(x.action==="MESSAGE"||x.action==="CHECK")return y.profitRsd-x.profitRsd;
+    if(x.action==="MESSAGE"||x.action==="CHECK"||x.action==="OFFER"){const f=r=>r.fits&&r.fits.length?0:(r.flags||[]).indexOf("PREFERRED")>=0?1:2;if(f(a)!==f(b))return f(a)-f(b)}
+    if(x.action==="MESSAGE"||x.action==="CHECK"||x.action==="OTHER")return y.savingRsd-x.savingRsd;
     if(x.action==="OFFER")return x.discount-y.discount;
     return compareResults(a,b);
   }
   /* Cash out of pocket now versus the full economic cost. Spare parts in stock cut the cash needed, but they are not free (brief 07). */
   function cashNeeded(r,settings){
     if(!r||r.priceRsd==null||(r.flags||[]).includes("QTY_UNCLEAR"))return null;
-    const cost=settings&&settings.costRsd!=null?Number(settings.costRsd):500,stock=!!(settings&&settings.haveStock);
+    const stock=!!(settings&&settings.haveStock);
     const completion=(r.completion&&r.completion.estRsd)||0;
-    const base=r.priceRsd+cost+(r.postageRsd||0);
+    const base=r.priceRsd+(r.postageRsd||0);
     return {nowRsd:Math.round(base+(stock?0:completion)),economicRsd:Math.round(base+completion),completionRsd:completion};
   }
-  /* Profit shown as a range when part of the offer is unknown: never only the attractive end (brief 07, 17). */
-  function profitRange(r,settings){
-    const low=profitOf(r,settings);
+  /* Saving shown as a range when part of the offer is unknown: never only the attractive end (brief 07, 17). */
+  function savingRange(r){
+    const low=savingOf(r);
     if(low==null)return null;
-    const pct=settings&&settings.resalePct!=null?Number(settings.resalePct):90;
-    const high=r.completeRsd&&r.completeRsd>r.marketRsd?low+Math.round((r.completeRsd-r.marketRsd)*(pct/100)):low;
+    const high=r.completeRsd&&r.completeRsd>r.marketRsd?low+Math.round(r.completeRsd-r.marketRsd):low;
     return {lowRsd:low,highRsd:high,uncertain:high!==low||!!(r.unknownParts&&r.unknownParts.length)||(r.flags||[]).indexOf("PARTIAL_VALUE")>=0};
   }
   function passesFilters(r,settings){
@@ -1962,7 +1959,7 @@
     }catch(_e){return String(url)}
   }
 
-  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,PROFIT_FLOORS_EUR,profitCappedGrade,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,profitOf,cashNeeded,profitRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,savingOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;

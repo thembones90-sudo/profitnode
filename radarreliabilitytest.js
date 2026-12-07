@@ -39,36 +39,61 @@ function fakeCloud(s, ledger){
 (async () => {
   const s = boot(), E = s.window.PN_RADAR_ENGINE, UI = s.window.PN_RADAR_UI;
   const catalog = env.run(s, "HardwareCatalog");
-  const ask = (title, price, settings, city) => E.sweep({text: title + "\n" + (city || "Novi Sad") + "\nOpis...\n" + price + "\n10\n2\npre 2 dana"}, {catalog, profitSettings: settings}).results[0];
+  const ask = (title, price, settings, city) => E.sweep({text: title + "\n" + (city || "Novi Sad") + "\nOpis...\n" + price + "\n10\n2\npre 2 dana"}, {catalog, dealSettings: settings}).results[0];
 
   const CARDS = ["RX 570 8GB", "RX 5700 XT 8GB", "RX 6600 8GB", "RX 6700 XT 12GB", "RTX 3070 8GB", "GTX 1660 SUPER 6GB", "GTX 1060 6GB"];
-  const SETTINGS = [undefined, {resalePct: 90, costRsd: 500}, {resalePct: 80, costRsd: 1500}, {resalePct: 100, costRsd: 0}];
+  const SETTINGS = [undefined, {dealPct: 15}, {dealPct: 25}, {dealPct: 5}];
   const bad = [];let offers = 0;
   CARDS.forEach(c => SETTINGS.forEach(set => ["Novi Sad", "Beograd"].forEach(city => {
     const base = ask(c, "100 €", set, city), r = ask(c, Math.round(base.marketRsd / E.fx * 1.05) + " €", set, city);
     if (!r.offer) return; offers++;
-    [r.offer.maxRsd, r.offer.attractiveRsd].forEach(p => { const pr = E.profitOf(Object.assign({}, r, {priceRsd: p}), set); if (!(pr >= E.PROFIT_FLOORS_EUR.A * E.fx - 1)) bad.push([c, city, set, p, pr]); });
+    [r.offer.maxRsd, r.offer.attractiveRsd].forEach(p => { const sv = E.savingOf(Object.assign({}, r, {priceRsd: p})); if (!(sv >= r.marketRsd * E.dealPct(set) / 100 - 1 && sv >= E.DEAL_MIN_EUR * E.fx - 1)) bad.push([c, city, set, p, sv]); });
     if (r.offer.attractiveRsd > r.offer.maxRsd) bad.push([c, "attractive above max"]);
   })));
-  t("every suggested offer keeps at least the grade A profit floor after resale %, deal cost and postage", offers > 30 && !bad.length, offers + " offers, bad " + JSON.stringify(bad.slice(0, 4)));
-  t("a listing is not called already attractive when asking leaves no profit", (() => { const r = ask("GTX 1060 6GB", "40 €", {resalePct: 70, costRsd: 1500}); return E.profitOf(r, {resalePct: 70, costRsd: 1500}) < 0 && !(r.offer && r.offer.alreadyAttractive); })());
-  t("no offer is suggested when no price can leave the floor", !ask("GT 730 2GB GDDR5", "10 €", {resalePct: 60, costRsd: 3000}).offer);
+  t("every suggested offer is a good buy for a build: the target under the normal price, postage included", offers > 30 && !bad.length, offers + " offers, bad " + JSON.stringify(bad.slice(0, 4)));
+  t("no offer is suggested when postage eats a cheap part", !ask("GT 730 2GB GDDR5", "12 €", undefined, "Beograd").offer);
 
   {
     const act = (title, price, extra, settings) => { const r = ask(title, price, settings); Object.assign(r, extra || {}); return E.decide(r, settings); };
-    const clean = act("RX 6600 8GB", "110 €");
-    t("profit at asking with nothing to clear up says message now", clean.action === "MESSAGE" && clean.profitRsd >= 15 * E.fx, JSON.stringify(clean));
-    t("the same deal with a risk says check first and names it", (() => { const r = ask("RX 6600 8GB", "110 €"); r.flags = r.flags.concat("POSSIBLY_SOLD"); const d = E.decide(r); return d.action === "CHECK" && d.checks[0] === "POSSIBLY_SOLD"; })());
-    const offer = ask("RX 6600 8GB", "170 €"), od = E.decide(offer);
-    t("a price a realistic offer can fix says make an offer, at a price that keeps the floor", od.action === "OFFER" && od.discount <= 0.25 && E.profitOf(Object.assign({}, offer, {priceRsd: od.offerRsd})) >= 15 * E.fx - 1, JSON.stringify(od));
+    const clean = act("RX 6600 8GB", "140 €");
+    t("a part well under the normal price with nothing to clear up says message now", clean.action === "MESSAGE" && clean.savingRsd >= 40 * E.fx, JSON.stringify(clean));
+    t("the same deal with a risk says check first and names it", (() => { const r = ask("RX 6600 8GB", "140 €"); r.flags = r.flags.concat("POSSIBLY_SOLD"); const d = E.decide(r); return d.action === "CHECK" && d.checks[0] === "POSSIBLY_SOLD"; })());
+    const offer = ask("RX 6600 8GB", "175 €"), od = E.decide(offer);
+    t("a part the owner builds with, a realistic offer away from a good buy, says make an offer", od.action === "OFFER" && od.discount <= 0.2 && E.savingOf(Object.assign({}, offer, {priceRsd: od.offerRsd})) >= offer.marketRsd * 0.15 - 1, JSON.stringify(od));
     t("no offer is suggested when the seller says the price is firm", (() => { const r = Object.assign({}, offer, {flags: offer.flags.concat("PRICE_FIRM")}); const d = E.decide(r); return d.action === "SKIP" && d.firm; })());
-    t("a loss that only an unrealistic offer would fix is skipped", act("GTX 1060 6GB", "62 €").action === "SKIP");
+    const other = ask("GTX 1060 6GB", "56 €");
+    t("a fair price on a part the owner does not build with is skipped", E.decide(other).action === "SKIP" && E.decide(other).unwanted);
+    t("the same part becomes worth an offer when an open build needs it", E.decide(Object.assign({}, other, {fits: [{name: "GHOUL"}]})).action === "OFFER");
+    t("a bargain the owner does not build with stays out of the deals unless a build needs it", (() => { const r = ask("GTX 660 Ti 2GB", "18 €"), ok = E.savingOf(r) > 0 && E.decide(r).action === "OTHER"; return ok && /^(MESSAGE|CHECK)$/.test(E.decide(Object.assign({}, r, {fits: [{name: "GHOUL"}]})).action); })());
     t("ads RADAR cannot grade need a look and junk is skipped", E.decide({grade: "UNRATED", flags: []}).action === "LOOK" && E.decide({grade: "JUNK", flags: [], marketRsd: 10000, priceRsd: 100}).action === "SKIP");
-    t("the owner's profit settings change the action", act("RX 6600 8GB", "140 €").action === "MESSAGE" && act("RX 6600 8GB", "140 €", null, {resalePct: 75, costRsd: 1500}).action !== "MESSAGE");
+    t("the owner's own target changes the action", act("RX 6600 8GB", "140 €").action === "MESSAGE" && act("RX 6600 8GB", "140 €", null, {dealPct: 35}).action !== "MESSAGE");
+    t("a part for an open build ranks above a bigger saving that fits none", (() => { const a = Object.assign(ask("RX 6600 8GB", "150 €"), {fits: [{name: "GHOUL"}]}), b = ask("RX 6700 XT 12GB", "150 €"); return E.savingOf(b) > E.savingOf(a) && E.compareActions(a, b) < 0; })());
     const S = E.priceStance;
     t("firm prices are read", ["Cena je fiksna", "cena fiksna, bez zamene", "130 € fiksno", "Bez cenkanja", "Poslednja cena 100e"].every(x => S(x) === "PRICE_FIRM"));
     t("negotiable prices are read, including a denied fixed price", ["Cena nije fiksna", "Moguć dogovor", "moguća manja korekcija cene", "cena po dogovoru"].every(x => S(x) === "PRICE_OPEN"));
     t("pickup arrangements and urgency say nothing about the price", ["Moguć dogovor oko preuzimanja", "HITNO! GeForce 310", "Ispravna kartica"].every(x => S(x) === null));
+  }
+
+  {
+    const cat = (k, label, cost) => ({kind: "PLANNED", catalogType: k, label, cost: cost || 0, currency: "RSD"});
+    const add = (family, status, slots, extra) => { s.__rig = Object.assign({family, variantName: "MAIN", status, slots: Object.assign(env.run(s, "emptyRigSlots()"), slots)}, extra || {}); env.run(s, "Store.insert('rigs', __rig)"); };
+    add("NEEDS GPU", "BUILDING", {CPU: cat("CPU", "AMD Ryzen 5 5600", 10000), MOBO: cat("MOBO", "MSI B450 TOMAHAWK MAX", 5000)});
+    add("CHOSEN GPU", "PLANNED", {GPU: cat("GPU", "AMD RX 6600 8GB"), CPU: cat("CPU", "AMD Ryzen 5 5600", 10000)});
+    add("BOUGHT GPU", "BUILDING", {GPU: cat("GPU", "AMD RX 6600 8GB", 18000), CPU: cat("CPU", "AMD Ryzen 5 5600", 10000)});
+    add("SOLD RIG", "SOLD", {CPU: cat("CPU", "AMD Ryzen 5 5600", 10000)});
+    add("CLIENT GPU", "BUILDING", {CPU: cat("CPU", "AMD Ryzen 5 5600", 10000)}, {jobScope: {locked: {GPU: true}}});
+    const before = env.run(s, "JSON.stringify(Store.load())"), ads = [["RX 6700 XT 12GB", "200 €"], ["RX 5700 XT 8GB", "110 €"], ["GTX 1060 6GB", "40 €"], ["Core i5-12400F procesor", "90 €"], ["Ryzen 5 3600 procesor", "50 €"], ["Kingston Fury 16GB (2x8GB) DDR4 3200", "60 €"], ["Kingston Fury 32GB (2x16GB) DDR5 6000", "100 €"]];
+    s.__html = ads.map((a, i) => '<div><a href="https://www.kupujemprodajem.com/kompjuteri-desktop/x/y/oglas/19900' + (1000 + i) + '">' + a[0] + "</a><div>Novi Sad</div><div>Ispravno</div><div>" + a[1] + "</div><div>danas</div></div>").join("\n");
+    s.window.postMessage = () => {};
+    s.window.PN_RADAR_GRAB.receive({source: s.window, origin: s.window.location.origin, data: {type: "PN_RADAR_GRAB", v: 1, id: "fits-1", payload: "<!--RADAR_SRC https://www.kupujemprodajem.com/x -->\n" + s.__html}});
+    await until(() => UI.out && UI.out.results.length >= 6 && !UI.busy);
+    const fits = i => { const r = UI.out.results.find(x => x.id === "19900" + (1000 + i)); return r ? r.fits.map(f => f.name).sort().join() : "missing"; };
+    t("a strong card is offered to the build with no GPU and the one whose GPU is not bought", fits(0) === "CHOSEN GPU,NEEDS GPU", fits(0));
+    t("bought, sold and client-owned slots never ask for a part", !/BOUGHT|SOLD|CLIENT/.test([0, 1, 2].map(fits).join()));
+    t("a weak card fits no build", fits(2) === "", fits(2));
+    t("memory must match the platform", /NEEDS GPU/.test(fits(5)) && fits(6) === "", fits(5) + " / " + fits(6));
+    t("a processor is not offered to builds that have one", fits(3) === "" && fits(4) === "", fits(3) + " / " + fits(4));
+    t("matching ads to builds writes nothing to the ledger", env.run(s, "JSON.stringify(Store.load())") === before);
   }
 
   let local = E.emptyHunt(), id = 190000000, over = 0;
