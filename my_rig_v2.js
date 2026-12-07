@@ -152,7 +152,7 @@
     ${M} .mr2-section>header{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
     ${M} .mr2-section h2{margin:0;color:#ece6f2;font:700 13px 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase}
     ${M} .mr2-section>header span{color:#8a8096;font-size:12px}
-    ${M} .mr2-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+    ${M} .mr2-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}
     ${M} .mr2-grid-setup{grid-template-columns:repeat(3,minmax(0,1fr))}
     ${M} .mr2-tile{position:relative;isolation:isolate;display:flex;flex-direction:column;gap:6px;min-width:0;padding:16px 18px 14px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:#181320;color:#f4f0f8;text-align:left;font-family:'IBM Plex Sans',system-ui,sans-serif;cursor:pointer;overflow:hidden;transition:border-color .15s ease,transform .15s ease,box-shadow .15s ease}
     ${M} .mr2-tile.is-filled{box-shadow:inset 0 3px 0 var(--t)}
