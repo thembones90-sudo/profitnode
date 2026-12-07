@@ -6,8 +6,8 @@ function paint(){
   $('go').disabled=busy||!tab?.url?.startsWith('https://www.kupujemprodajem.com/');
   $('fallback').hidden=!(job?.payload&&job?.status==='error');
   const status=job?.status;
-  const checked=Number.isInteger(job?.verified)&&Number.isInteger(job?.count)?'\nFull descriptions checked: '+job.verified+'/'+job.count+(job.reused?' ('+job.reused+' remembered)':'')+'.':'';
-  $('status').textContent=status==='capturing'?(job.total?'Checking ads '+job.checked+'/'+job.total+'…':'Reading KP pages…'):status==='delivering'?job.count+' ads captured.'+checked+'\nSending to RADAR…':status==='done'?job.sifted+' ads sifted in RADAR.'+checked+(job.warning?'\n'+job.warning:''):status==='error'?job.error+(job.count?'\n'+job.count+' ads preserved.':'')+checked:$('go').disabled?'Open a KP results tab.':'Ready.';
+  const checked=job?.read?'\n'+job.read+' already read in full.':'';
+  $('status').textContent=status==='capturing'?'Reading KP pages…':status==='delivering'?job.count+' ads captured.'+checked+'\nSending to RADAR…':status==='done'?job.sifted+' ads sifted in RADAR.'+checked+(job.warning?'\n'+job.warning:''):status==='error'?job.error+(job.count?'\n'+job.count+' ads preserved.':'')+checked:$('go').disabled?'Open a KP results tab.':'Ready.';
 }
 async function init(){
   [tab]=await chrome.tabs.query({active:true,currentWindow:true});

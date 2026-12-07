@@ -1833,7 +1833,7 @@
       const changed=!prev||prev.price!==r.priceRsd;
       st.seen[r.id]={first:prev?prev.first:now,last:now,price:r.priceRsd||0,priceAt:changed?now:(prev&&prev.priceAt)||now,low:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity)===Infinity?0:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity),n:(prev&&prev.n||0)+1,inspected:t.inspected,clean:t.clean,conditionClass:r.conditionClass||"UNKNOWN",assessedAt:now};
       /* remembered market asks: only first sightings of clean single-part ads, so re-sweeping the same ads never skews it */
-      if(!prev&&r.priceRsd&&r.valueParts&&r.valueParts.length===1&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&r.gradeStatus!=="PROVISIONAL"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0)){
+      if(!(prev&&prev.inspected)&&r.priceRsd&&r.valueParts&&r.valueParts.length===1&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&r.gradeStatus!=="PROVISIONAL"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0)){
         const k=r.valueParts[0].key;
         if(k){
           const m=st.memory[k]||(st.memory[k]={samples:[],u:0});

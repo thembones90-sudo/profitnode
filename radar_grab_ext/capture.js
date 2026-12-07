@@ -43,19 +43,26 @@ async function captureKP(options) {
     return result;
   }
   const delay = ms => new Promise(r=>setTimeout(r,ms));
+  // KP's "Nisam robot" page. It is the owner's to answer; the sweep stops at once and never retries past it.
+  const ROBOT='KP is asking you to confirm you are not a robot. The sweep stopped. Answer it yourself on KP and leave sweeping for a while.';
+  const isCheck = d => /Otvoren veliki broj stranica|neovlašćeno skenira/i.test(d.body?.textContent||'');
   async function fetchPage(url) {
     let last;
     for(let attempt=0;attempt<2;attempt++) {
       const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),10000);
       try {
         const r=await fetch(url,{credentials:'same-origin',signal:ctl.signal});
+        if([403,429].includes(r.status)) throw Object.assign(Error(ROBOT),{stop:true});
         if(!r.ok || !isKP(r.url||url)) throw Error('KP returned HTTP '+r.status);
-        return new DOMParser().parseFromString(await r.text(),'text/html');
-      } catch(e){last=e; if(!attempt) await delay(500);}
+        const d=new DOMParser().parseFromString(await r.text(),'text/html');
+        if(isCheck(d)) throw Object.assign(Error(ROBOT),{stop:true});
+        return d;
+      } catch(e){last=e; if(e.stop)break; if(!attempt) await delay(2000);}
       finally {clearTimeout(timer);}
     }
     throw last;
   }
+  if(isCheck(document)) throw Error(ROBOT);
   let url=new URL(source);
 
   let doc, all=new Map(), visited=new Set(), signatures=new Set(), pages=0, warning='';
@@ -81,55 +88,19 @@ async function captureKP(options) {
       if(numeric)url=numeric.u;
       else if(wanted<=last){url=new URL(url.href);url.searchParams.set('page',String(wanted));}
       else break;
-      await delay(500);
+      await delay(2000);
     } catch(e){ if(!all.size)throw e;warning='Partial capture: '+e.message;break; }
   }
   const payload='<!--RADAR_SRC '+source.replace(/--/g,'-')+' -->\n'+[...all.values()].map(a=>a.html).join('\n');
   if(payload.length>4000000)throw Error('Capture exceeds 4 MB. Try fewer pages.');
-  const deepScans=Object.create(null), queue=[...all.values()];
-  const known=options.known||{}, fresh=[], MAX_AGE=6*3600*1000;
-  let cursor=0, verified=0, bytes=0, blocked=false, checked=0, reused=0;
-  const progress=()=>{try{Promise.resolve(chrome.runtime.sendMessage({type:'PROGRESS',checked,total:all.size})).catch(()=>{});}catch(_){}};
-  const reusable=a=>{const k=Object.hasOwn(known,a.id)?known[a.id]:null, age=k?Date.now()-Date.parse(k.rec?.scannedAt):NaN;return a.sig&&k?.sig===a.sig&&k.rec.status==='OK'&&age>=0&&age<MAX_AGE?k.rec:null;};
-  async function scan(a){
-    const fail=error=>({v:1,status:"FAILED",adId:a.id,url:a.url,error});
-    const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),12000);
-    try{
-      const r=await fetch(a.url,{credentials:"same-origin",signal:ctl.signal});
-      if([403,429].includes(r.status)){blocked=true;return fail("KP access limited");}
-      const actual=new URL(r.url);
-      if(!r.ok||actual.origin!==origin||(actual.pathname.match(/\/oglas\/(\d+)(?:\/|$)/)||[])[1]!==a.id)return fail("Ad unavailable or redirected");
-      const d=new DOMParser().parseFromString(await r.text(),"text/html");
-      const sections=[...d.querySelectorAll('[class*="_sectionTitle"]')].filter(n=>n.textContent.trim()==="Opis oglasa");
-      const content=sections.length===1?sections[0].nextElementSibling:null;
-      const title=d.querySelector('h1[class*="_name"]')?.textContent.trim();
-      const priceRaw=d.querySelector('h2[class*="_price"] > span')?.textContent.trim();
-      const kpCondition=d.querySelector('[class*="_conditionAndAvailableAdHolder"] > div')?.textContent.trim();
-      if(!content||!String(content.className).includes("_sectionContent")||!title||!priceRaw||!kpCondition)return fail("Detail fields missing");
-      const copy=content.cloneNode(true);
-      copy.querySelectorAll("script,style,svg,[class*=_regNumberHolder]").forEach(n=>n.remove());
-      copy.querySelectorAll("br").forEach(n=>n.replaceWith("\n"));
-      copy.querySelectorAll("p,div,li").forEach(n=>n.append("\n"));
-      const description=copy.textContent.trim();
-      if(!description||description.length>50000||content.querySelector('[class*="readMore"],[class*="showMore"]'))return fail("Incomplete description");
-      return {v:1,status:"OK",adId:a.id,url:r.url,scannedAt:new Date().toISOString(),title,priceRaw,kpCondition,description,descriptionComplete:true};
-    }catch(e){return fail(String(e.message||e).slice(0,120))}finally{clearTimeout(timer)}
+  // Ads are never opened from here. Full texts come only from ads the owner opened (ad_reader.js), while the card is unchanged.
+  const deepScans={}, sigs={}, known=options.known||{};
+  for(const a of all.values()){
+    if(!a.sig)continue;
+    sigs[a.id]=a.sig;
+    const k=Object.hasOwn(known,a.id)?known[a.id]:null;
+    if(k?.sig===a.sig&&k.rec?.status==='OK')deepScans[a.id]=k.rec;
   }
-  async function worker(){
-    while(cursor<queue.length&&!blocked){
-      const started=Date.now(),a=queue[cursor++],old=reusable(a),rec=old||await scan(a),size=JSON.stringify(rec).length;
-      if(bytes+size>2000000){blocked=true;break}
-      bytes+=size;deepScans[a.id]=rec;if(rec.status==="OK")verified++;
-      checked++;if(checked%4===0||checked===all.size)progress();
-      if(old){reused++;continue;}
-      if(rec.status==="OK"&&a.sig)fresh.push({id:a.id,sig:a.sig,rec});
-      // At most one ad per 900 ms for each of the four workers, counting the load itself.
-      const rest=900-(Date.now()-started);if(rest>0)await delay(rest);
-    }
-  }
-  progress();
-  await Promise.all([worker(),worker(),worker(),worker()]);
-  warning+=(warning?"\n":"")+"Full descriptions: "+verified+"/"+all.size+(blocked?" (scan stopped: limit reached)":"")+".";
-  return {payload,deepScans,count:all.size,pages,warning,verified,reused,fresh};
+  return {payload,deepScans,sigs,count:all.size,pages,warning,read:Object.keys(deepScans).length};
 }
 if(typeof module!=='undefined')module.exports={captureKP};

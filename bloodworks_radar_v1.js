@@ -34,13 +34,13 @@
   };
   const WARN_FLAGS = new Set(["QTY_UNCLEAR", "DEFECT", "TOO_CHEAP", "PRICE_IMPLAUSIBLE", "VRAM_MISMATCH", "BOX_ONLY", "MINING_EDITION", "PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE", "POSSIBLY_SOLD", "STOCK_PHOTO", "PLACEHOLDER_PRICE", "PRICE_MISMATCH", "PRICE_PARTIAL", "PRICE_FROM", "CATEGORY_MISMATCH", "OEM_BOARD", "LOW_LIQUIDITY", "INCOMPLETE_BUILD", "MINING", "DEEP_UNVERIFIED", "AMBIGUOUS_VARIANT", "MULTI_MODEL_TITLE", "PRICE_FIRM"]);
   /* Already said by the action, the evidence tags or the table itself, or true of nearly every ad: kept in the details, not on the row. */
-  const QUIET_FLAGS = new Set(["CLAIM_ONLY", "EVIDENCE", "NEGOTIABLE", "SWAP", "PRICE_IN_TEXT", "UNPRICED", "UNIDENTIFIED", "BASIC_COOLER", "RAM_UNKNOWN", "STORAGE_UNKNOWN", "PARTS_UNSTATED", "VARIANT_APPROX", "MINING_DENIED"]);
+  const QUIET_FLAGS = new Set(["CLAIM_ONLY", "EVIDENCE", "NEGOTIABLE", "SWAP", "PRICE_IN_TEXT", "UNPRICED", "UNIDENTIFIED", "BASIC_COOLER", "RAM_UNKNOWN", "STORAGE_UNKNOWN", "PARTS_UNSTATED", "VARIANT_APPROX", "MINING_DENIED", "DEEP_UNVERIFIED"]);
   const GOOD_FLAGS = new Set(["PRICE_OPEN", "PREFERRED", "PREMIUM_COOLER"]);
   const TAG_MAX = 5;
   const ACTION_LABEL = {MESSAGE: "Message now", CHECK: "Check first", OFFER: "Make an offer", LOOK: "Needs a look", SKIP: "Skip"};
   const ACTION_NOTE = {MESSAGE: "Profit at the asking price, nothing to clear up first", CHECK: "Profit at the asking price, but clear something up before you go for it", OFFER: "Worth it only below asking, at a realistic discount", LOOK: "RADAR cannot judge these from the ad", SKIP: "Too little profit, even with an offer"};
   const CHECK_ASK = {POSSIBLY_SOLD: "Ask if it is still available", UNTESTED: "Seller did not test it: see it running first", REPAIRED: "Ask what was repaired", COOLING_ISSUE: "Ask about the cooling problem", PAY_FIRST: "Do not pay before you see it", TOO_CHEAP: "Suspiciously cheap: make sure it is real",
-    PRICE_MISMATCH: "The text names another price: confirm it", PRICE_FROM: "Looks like a starting price: confirm it", PRICE_PARTIAL: "Ask what the price covers", DEEP_UNVERIFIED: "Full text was not read: open the ad", AMBIGUOUS_VARIANT: "Ask which version it is", VRAM_MISMATCH: "Ask how much memory it has",
+    PRICE_MISMATCH: "The text names another price: confirm it", PRICE_FROM: "Looks like a starting price: confirm it", PRICE_PARTIAL: "Ask what the price covers", DEEP_UNVERIFIED: "Open the ad so RADAR can read the full text", AMBIGUOUS_VARIANT: "Ask which version it is", VRAM_MISMATCH: "Ask how much memory it has",
     MULTI_MODEL_TITLE: "Several models named: ask which one", MULTI_QTY: "Confirm the price is for all units", STOCK_PHOTO: "Ask for photos of the real item", CATEGORY_MISMATCH: "Listed in an odd category: confirm what it is", PARTIAL_VALUE: "Only part of it could be valued", MINING: "Ask about mining use",
     SHIP_ONLY: "Shipping only: ask for a video of it running", OEM_BOARD: "OEM board: check that it fits a normal case", LGA1700_DDR_VERIFY: "Ask if it takes DDR4 or DDR5", BOARD_MODEL_UNKNOWN: "Ask for the exact board model", BOARD_MODEL_UNCLEAR: "Ask for the exact board model", EXCLUDED_PART: "Contains a workstation or mining card", LOW_LIQUIDITY: "Slow to resell", LOW_CONFIDENCE: "The value is a rough estimate"};
   const CATS = [["ALL", "All hardware"], ["GPU", "Graphics cards"], ["CPU", "Processors"], ["MOBO", "Motherboards"], ["RAM", "Memory"], ["STORAGE", "Storage"], ["PSU", "Power supplies"], ["BUNDLE", "Bundles"], ["FULL_PC", "Full PCs"], ["OTHER", "Other / unknown"]];
@@ -206,6 +206,7 @@
     [data-bw-radar] .rd-tag{display:inline-flex;align-items:center;min-height:20px;padding:0 7px!important;box-sizing:border-box;border:1px solid var(--rd-line2)!important;border-radius:4px!important;background:transparent!important;font:500 11.5px/1 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;white-space:nowrap;color:var(--rd-mute)!important;clip-path:none!important;box-shadow:none!important}
     [data-bw-radar] .rd-tag.is-risk{border-color:rgba(255,138,155,.38)!important;background:rgba(255,80,105,.07)!important;color:#ff9aa9!important}
     [data-bw-radar] .rd-tag.is-good{border-color:rgba(62,207,126,.34)!important;background:rgba(62,207,126,.06)!important;color:#79dca5!important}
+    [data-bw-radar] .rd-badge.is-read{border-color:rgba(136,191,240,.45)!important;color:#a9d2f7!important}
     [data-bw-radar] .rd-more{cursor:pointer}
     [data-bw-radar] .rd-act{min-width:230px;max-width:300px}
     [data-bw-radar] .rd-act b{display:block;font:600 14px/1.3 ${SANS};white-space:nowrap}
@@ -386,13 +387,14 @@
     EXCLUDED_PART: "Contains a workstation or mining card. Those are excluded from our rigs, so it gets donor value only, but the rest of the PC still counts."
   };
   function trackBadges(r){
-    const t = r.track; if (!t) return "";
+    const t = r.track || {};
     const b = [];
     if (t.published) b.push('<span class="rd-tag rd-badge is-new" title="Its ad number is newer than anything seen last time, so it was published since your previous sweep">New</span>');
     else if (t.isNew) b.push('<span class="rd-tag rd-badge" title="First time RADAR has met this ad. It was already there before your last sweep, so it was not necessarily published recently">First seen</span>');
     if (t.refreshed) b.push('<span class="rd-tag rd-badge is-old" title="Old ad number. It was probably refreshed, not newly published.">Old ad, refreshed</span>');
     if (t.drop) b.push('<span class="rd-tag rd-badge is-drop" title="Was ' + esc2(money(t.drop.fromRsd)) + ' when RADAR last saw it">↓ ' + t.drop.pct + '% price drop</span>');
     if (t.rise) b.push('<span class="rd-tag rd-badge is-rise" title="Was ' + esc2(money(t.rise.fromRsd)) + '">↑ ' + t.rise.pct + '%</span>');
+    if (r.gradeStatus === "FINAL") b.unshift('<span class="rd-tag rd-badge is-read" title="You opened this ad and RADAR graded it on the full text">Full text read</span>');
     return b.join("");
   }
   /* Risks first, then what speaks for the ad, then plain facts. Everything else stays in the details. */
@@ -475,7 +477,7 @@
     const hot = r.grade === "GOD" || r.grade === "S";
     const delta = r.ratio == null ? "—" : Math.round(Math.abs(1 - r.ratio) * 100) === 0 ? "0%" : (r.ratio <= 1 ? "−" : "+") + Math.round(Math.abs(1 - r.ratio) * 100) + "%";
     const dCls = r.ratio == null ? "" : r.ratio <= 0.9 ? "is-good" : r.ratio > 1.12 ? "is-bad" : "";
-    const alt = r.altGrade && r.altGrade !== r.grade ? '<span class="rd-alt">if ' + esc2(r.altName) + ": " + esc2(GRADE_LABEL[r.altGrade]) + "</span>" : "";
+    const alt = r.altGrade && r.altGrade !== r.grade ? '<span class="rd-alt">if ' + esc2(r.altName) + ": " + esc2(GRADE_LABEL[r.altGrade]) + "</span>" : r.listingGrade && r.listingGrade !== r.grade ? '<span class="rd-alt" title="The listing alone reads ' + esc2(GRADE_LABEL[r.listingGrade]) + '. Open the ad: if the full text holds up, it gets that grade">' + esc2(GRADE_LABEL[r.listingGrade]) + " if text is ok</span>" : "";
     const tier = r.tier ? '<span class="rd-tier ' + tierClass(r.tier) + '">' + esc2(r.tier) + "</span>" : "—";
     const caret = '<button type="button" class="rd-caret' + (UI.open[rowKey(r)] ? " is-open" : "") + '" data-rd-expand="' + esc2(rowKey(r)) + '" aria-expanded="' + (UI.open[rowKey(r)] ? "true" : "false") + '" title="Why this grade">\u25B8</button>';
     const nameEl = r.url
@@ -909,10 +911,28 @@
     while (keys.length > GRAB.DONE_MAX) delete GRAB.done[keys.shift()];
     lsSet(LS_GRAB, GRAB.done);
   }
+  /* One ad the owner opened on KP: bind its full text to the ad in this sweep and regrade. */
+  function adReceive(data){
+    if (typeof data.id !== "string" || !GRAB_ID.test(data.id)) return false;
+    const scan = data.scan;
+    if (data.v !== GRAB.V || !scan || typeof scan !== "object" || Array.isArray(scan) || JSON.stringify(scan).length > 120000) { grabAck(data.id, false, 0, "BAD_SCAN"); return true; }
+    if (grabPhase() === "signed_out") { grabAck(data.id, false, 0, "SIGNED_OUT"); return true; }
+    const ad = UI.ads.find(a => a.id && String(a.id) === String(scan.adId));
+    if (!ad || UI.busy || !catalogReady()) { grabAck(data.id, false, 0, ad ? "BUSY" : "NOT_IN_SWEEP"); return true; }
+    if (ad.deep && ad.deep.scannedAt === scan.scannedAt) { grabAck(data.id, true, 1, ""); return true; }
+    const check = E.verifyDeepScan(ad, scan);
+    if (!check.ok) { setStatus("Opened ad not used: " + check.reason, "is-warn"); grabAck(data.id, false, 0, check.status); return true; }
+    ad.deep = scan; analyzeNow(); persist(); paintResults({keepCal: true, keepPanels: true});
+    const r = UI.out.results.find(x => String(x.id) === String(scan.adId));
+    setStatus("Full text read: " + (r ? r.hardwareName + ", grade " + GRADE_LABEL[r.grade] + ", " + ACTION_LABEL[E.decide(r, SET()).action].toLowerCase() + "." : ad.title + " is now excluded."), "is-ok");
+    grabAck(data.id, true, 1, "");
+    return true;
+  }
   function grabReceive(ev){
     if (!ev || ev.source !== window) return false;
     const origin = winOrigin();
     if (!origin || ev.origin !== origin) return false;
+    if (ev.data && ev.data.type === "PN_RADAR_AD") return adReceive(ev.data);
     const m = grabValidate(ev.data);
     if (!m) return false;
     if (m.error) { grabAck(m.id, false, 0, m.error); return true; }

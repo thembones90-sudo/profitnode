@@ -34,9 +34,9 @@ async function main(){
   const get=async p=>(await fetch(base+p)).json(), list=()=>get('/json/list');
   const b=await new CDP((await get('/json/version')).webSocketDebuggerUrl).open();sockets.push(b);
   async function page(){const {targetId}=await b.send('Target.createTarget',{url:'about:blank'});const t=await until(async()=>(await list()).find(t=>t.id===targetId));const c=await new CDP(t.webSocketDebuggerUrl).open();sockets.push(c);await c.send('Page.enable');return c;}
-  const pn=await page(),kp=await page();let fail=false,opened=0,repriced=false;
+  const pn=await page(),kp=await page();let fail=false,opened=0,listed=0,robot=false;
   await intercept(pn,url=>{const u=new URL(url);if(u.origin!==PN||u.pathname.startsWith('/vendor/supabase-js'))return {status:200,type:'text/javascript',body:''};const f=path.resolve(ROOT,u.pathname==='/'?'index.html':'.'+decodeURIComponent(u.pathname));if(!f.startsWith(ROOT+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())return{status:404,body:''};return {body:fs.readFileSync(f),type:mime[path.extname(f)]||'application/octet-stream'}});
-  if(!LIVE)await intercept(kp,async url=>{if(new URL(url).origin!==KP)return{status:404,body:''};if(new URL(url).pathname.endsWith('x.png'))return{status:404,body:''};if(/\/oglas\/\d+/.test(url)){opened++;await sleep(900);}const r=fixture(url,fail);return repriced?{...r,body:r.body.replace(/(oglas\/197800105"><div>.*?)13000 din/,'$112500 din')}:r});
+  if(!LIVE)await intercept(kp,async url=>{if(new URL(url).origin!==KP)return{status:404,body:''};if(new URL(url).pathname.endsWith('x.png'))return{status:404,body:''};if(/\/oglas\/\d+/.test(url))opened++;else if(robot){listed++;return{body:'<body>Otvoren veliki broj stranica</body>'};}return fixture(url,fail)});
   await pn.send('Page.navigate',{url:PN+'/'});
   await kp.send('Page.navigate',{url:SEARCH});
   await until(()=>pn.eval('typeof PN_RADAR_GRAB !== "undefined" && typeof HardwareCatalog !== "undefined"'));
@@ -68,34 +68,29 @@ async function main(){
   const popup=await page();await popup.send('Page.navigate',{url:(await worker.eval('chrome.runtime.getURL("popup.html")'))});
   const menu=await until(()=>popup.eval('(()=>{const d=document.getElementById("depth");return d&&document.getElementById("status").textContent?{values:[...d.options].map(o=>Number(o.value)),value:d.value}:null})()'));
   assert.deepEqual(menu,{values:[1,2,3,4,5,6,7,8,9,10],value:'3'});console.log('PASS popup offers 1 to 10 pages and starts at 3');
+  const sweep=async depth=>{opened=0;await worker.eval('run({type:"START_JOB",tabId:'+tabId+',options:{depth:'+depth+'}})');return worker.eval('chrome.storage.session.get("pnRadarJob").then(x=>x.pnRadarJob)');};
+  const grade=id=>pn.eval('(()=>{const r=PN_RADAR_UI.out.results.find(x=>x.id==="'+id+'");return r&&{grade:r.grade,status:r.gradeStatus}})()');
   for(const depth of [1,3]){
-    await worker.eval('run({type:"START_JOB",tabId:'+tabId+',options:{depth:'+depth+',newest:false}})');
-    const j=await worker.eval('chrome.storage.session.get("pnRadarJob").then(x=>x.pnRadarJob)');
-    assert.equal(j.status,'done',JSON.stringify(j).slice(0,500));
-    assert.equal(j.count,29*depth+1);assert.equal(j.sifted,j.count);assert.equal(j.pages,depth);
-    assert.equal(await pn.eval('state.route'),'radar');assert.equal(await pn.eval('PN_RADAR_UI.out.summary.total'),j.count);
-    assert(await pn.eval('PN_RADAR_UI.ads.every(a=>a.priceRaw==="13000 din"&&a.location==="Beograd"&&a.title==="RX 5700 XT 8GB")'));
-    const report=await pn.eval('PN_RADAR_UI.out.results.map(x=>({id:x.id,grade:x.grade,deepStatus:x.deepStatus,condition:x.conditionClass}))'); console.log(JSON.stringify(report)); assert(report.some(x=>x.deepStatus==='VERIFIED')); assert(report.some(x=>x.id==='197800001'&&x.grade==='JUNK'));
-    console.log('PASS '+depth+' pages: '+j.count+' distinct ads captured, transferred, priced and sifted');
+    const t=Date.now(),j=await sweep(depth);
+    assert.equal(j.status,'done',j.error);assert.equal(j.count,29*depth+1);assert.equal(j.sifted,j.count);assert.equal(j.pages,depth);assert.equal(opened,0);
+    assert.equal(await pn.eval('PN_RADAR_UI.out.summary.total'),j.count);
+    console.log('PASS '+depth+' pages: '+j.count+' ads sifted in '+((Date.now()-t)/1000).toFixed(1)+' s without opening a single ad');
   }
-  const sweep=async()=>{opened=0;const t=Date.now();await worker.eval('run({type:"START_JOB",tabId:'+tabId+',options:{depth:3}})');const j=await worker.eval('chrome.storage.session.get("pnRadarJob").then(x=>x.pnRadarJob)');assert.equal(j.status,'done',j.error);assert.equal(j.count,88);return{j,opened,s:(Date.now()-t)/1000};};
-  await worker.eval('chrome.storage.local.remove("pnRadarKnownAds")');
-  const seen=[];const poll=setInterval(()=>popup.eval('document.getElementById("status").textContent').then(x=>seen.push(x)).catch(()=>{}),400);
-  const cold=await sweep();clearInterval(poll);assert.equal(cold.opened,88);
-  assert(seen.some(x=>/^Checking ads \d+\/88/.test(x)),'progress: '+[...new Set(seen)].join(' / '));
-  const again=await sweep();assert.equal(again.opened,0);assert.equal(again.j.reused,88);assert.equal(again.j.verified,cold.j.verified);
-  assert.equal(await pn.eval('PN_RADAR_UI.out.results.filter(x=>x.deepStatus==="VERIFIED").length'),88);
-  console.log('PASS 3 pages at 900 ms per ad: first sweep '+cold.s.toFixed(1)+' s, repeat '+again.s.toFixed(1)+' s without opening an ad, progress shown');
-  repriced=true;await kp.send('Page.reload');await until(()=>kp.eval('document.body.textContent.includes("12500 din")'));
-  const changed=await sweep();assert.equal(changed.opened,1);
-  console.log('PASS an ad whose price changed is opened again');
-  await worker.eval('chrome.storage.local.get("pnRadarKnownAds").then(x=>{for(const k of Object.values(x.pnRadarKnownAds))k.rec.scannedAt=new Date(Date.now()-7*3600e3).toISOString();return chrome.storage.local.set(x)})');
-  const old=await sweep();assert.equal(old.opened,88);console.log('PASS ads checked over 6 hours ago are opened again');
-  return;
-  fail=true;await worker.eval('run({type:"START_JOB",tabId:'+tabId+',options:{depth:5,newest:false}})');
-  const partial=await worker.eval('chrome.storage.session.get("pnRadarJob").then(x=>x.pnRadarJob)');
-  assert.equal(partial.status,'done',JSON.stringify(partial).slice(0,500));assert.equal(partial.pages,2);assert.equal(partial.count,59);assert.match(partial.warning,/Partial capture/);
-  console.log('PASS partial recovery: 59 ads sifted after page 3 failed');
+  assert.equal((await grade('197800105')).status,'PROVISIONAL');
+  const ad=await page();await intercept(ad,url=>new URL(url).origin!==KP?{status:404,body:''}:fixture(url,false));
+  const open=id=>ad.send('Page.navigate',{url:KP+'/kompjuteri-desktop/graficke-kartice/rx-5700-xt/oglas/'+id});
+  await open('197800105');await until(async()=>(await grade('197800105')).status==='FINAL');
+  assert.equal((await grade('197800106')).status,'PROVISIONAL');
+  console.log('PASS opening an ad by hand regrades that ad only');
+  await open('197800001');await until(async()=>(await grade('197800001')).grade==='JUNK');
+  console.log('PASS a fault found in the full text turns the ad into JUNK');
+  await open('199999999');await sleep(1500);
+  assert.equal(await worker.eval('chrome.storage.local.get("pnRadarKnownAds").then(x=>Object.keys(x.pnRadarKnownAds).sort().join())'),'197800001,197800105');
+  console.log('PASS ads outside the last sweep are ignored');
+  const again=await sweep(3);assert.equal(again.read,2);assert.equal(opened,0);assert.equal((await grade('197800105')).status,'FINAL');
+  console.log('PASS the next sweep remembers ads already read');
+  robot=true;const stopped=await sweep(3);assert.equal(stopped.pages,1);assert.equal(listed,1);assert.match(stopped.warning,/not a robot/);
+  console.log('PASS the sweep stops at the KP robot check after one request');
  }finally{for(const c of sockets)c.close();browser.kill();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

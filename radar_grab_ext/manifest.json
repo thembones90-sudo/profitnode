@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BLOODWORKS RADAR GRAB",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Capture KP results and sweep them in PROFITNODE.",
   "permissions": [
     "activeTab",
@@ -21,6 +21,13 @@
       "128": "icon128.png"
     }
   },
+  "content_scripts": [
+    {
+      "matches": ["https://www.kupujemprodajem.com/*/oglas/*"],
+      "js": ["ad_reader.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "background": {
     "service_worker": "service_worker.js"
   },

@@ -1,10 +1,10 @@
 importScripts('capture.js');
 const PN='https://profitnode.vercel.app', KP='https://www.kupujemprodajem.com';
-const JOB='pnRadarJob', SETTINGS='pnRadarGrabSettings', KNOWN='pnRadarKnownAds', KNOWN_AGE=6*3600*1000, KNOWN_MAX=1500;
+const JOB='pnRadarJob', SETTINGS='pnRadarGrabSettings', KNOWN='pnRadarKnownAds', LAST='pnRadarLastSweep', KNOWN_AGE=24*3600*1000, KNOWN_MAX=500;
 const isOrigin=(u,o)=>{try{return new URL(u).origin===o;}catch(_){return false;}};
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-let running=false, current=null;
-// Full ad texts checked in the last few hours, so a repeat sweep does not open the same unchanged ads again.
+let running=false, reading=Promise.resolve();
+// Full texts of ads the owner opened in the last day, so the next sweep still knows them.
 async function loadKnown(){
   const all=(await chrome.storage.local.get(KNOWN))[KNOWN]||{}, now=Date.now();
   return Object.fromEntries(Object.entries(all).filter(([,k])=>now-Date.parse(k?.rec?.scannedAt)<KNOWN_AGE));
@@ -16,19 +16,29 @@ async function saveKnown(known,fresh){
   await chrome.storage.local.set({[KNOWN]:Object.fromEntries(kept)}).catch(()=>chrome.storage.local.remove(KNOWN));
 }
 async function save(job){await chrome.storage.session.set({[JOB]:job});}
-async function deliver(tabId,id,payload,deepScans) {
+async function deliver(tabId,message) {
   // Isolated-world listener on the PROFITNODE tab, never on KP.
-  return (await chrome.scripting.executeScript({target:{tabId},func:(id,payload,deepScans)=>{
+  return (await chrome.scripting.executeScript({target:{tabId},func:message=>{
     return new Promise(resolve=>{
       let timer,interval,finished=false;
       const done=result=>{if(finished)return;finished=true;clearTimeout(timer);clearInterval(interval);window.removeEventListener('message',receive);resolve(result);};
-      const receive=e=>{const d=e.data;if(e.source!==window||e.origin!==location.origin||!d||d.type!=='PN_RADAR_GRAB_ACK'||d.v!==1||d.id!==id)return;done(d);};
-      const send=()=>window.postMessage({type:'PN_RADAR_GRAB',v:1,id,payload,deepScans},location.origin);
+      const receive=e=>{const d=e.data;if(e.source!==window||e.origin!==location.origin||!d||d.type!=='PN_RADAR_GRAB_ACK'||d.v!==1||d.id!==message.id)return;done(d);};
+      const send=()=>window.postMessage(message,location.origin);
       window.addEventListener('message',receive);
       timer=setTimeout(()=>done({ok:false,error:'RADAR did not acknowledge. Sign in or update PROFITNODE, then retry.'}),25000);
       interval=setInterval(send,1200);send();
     });
-  },args:[id,payload,deepScans||{}]}))[0].result;
+  },args:[message]}))[0].result;
+}
+// An ad the owner opened. Only ads from the last sweep are kept; everything else they browse is ignored.
+async function adRead(rec,sender){
+  const id=rec?.adId, page=(String(sender.url).match(/\/oglas\/(\d+)/)||[])[1];
+  if(!isOrigin(sender.url,KP)||typeof id!=='string'||id!==page)return;
+  const last=(await chrome.storage.local.get(LAST))[LAST]||{};
+  if(!Object.hasOwn(last,id))return;
+  await saveKnown(await loadKnown(),[{id,sig:last[id],rec}]);
+  const tabs=await chrome.tabs.query({url:PN+'/*'}), tab=tabs.find(t=>t.active)||tabs[0];
+  if(tab)await deliver(tab.id,{type:'PN_RADAR_AD',v:1,id:crypto.randomUUID(),scan:rec});
 }
 async function targetTab(){
   const tabs=await chrome.tabs.query({url:PN+'/*'});
@@ -39,7 +49,7 @@ async function targetTab(){
 async function sendJob(job){
   job.status='delivering';await save(job);
   const tab=await targetTab();
-  const ack=await deliver(tab.id,job.id,job.payload,job.deepScans);
+  const ack=await deliver(tab.id,{type:'PN_RADAR_GRAB',v:1,id:job.id,payload:job.payload,deepScans:job.deepScans||{}});
   if(!ack?.ok)throw Error(ack?.error==='SIGNED_OUT'?'Sign in to PROFITNODE and retry delivery.':ack?.error||'No successful RADAR acknowledgement.');
   job.status='done';job.sifted=ack.count;delete job.error;await save(job);
   await chrome.tabs.update(tab.id,{active:true});
@@ -57,7 +67,7 @@ async function run(m){
       if(!job?.payload)throw Error('No capture to retry.');
     } else {
       job={id:crypto.randomUUID(),status:'capturing',count:0,pages:0};
-      await save(job);current=job;
+      await save(job);
       const tab=await chrome.tabs.get(m.tabId);
       if(!isOrigin(tab.url,KP))throw Error('Open a KP results page.');
       const d=m.options?.depth, options={depth:Number.isInteger(d)&&d>=1&&d<=10?d:3};
@@ -65,18 +75,17 @@ async function run(m){
       const known=await loadKnown();
       await chrome.scripting.executeScript({target:{tabId:tab.id},files:['capture.js']});
       const result=(await chrome.scripting.executeScript({target:{tabId:tab.id},func:options=>captureKP(options),args:[{...options,known}]}))[0]?.result;
-      current=null;
       if(!result?.count)throw Error('No advertisements captured.');
-      const {fresh,...captured}=result;
-      await saveKnown(known,fresh||[]);
+      const {sigs,...captured}=result;
+      await chrome.storage.local.set({[LAST]:sigs});
       Object.assign(job,captured);
     }
     await sendJob(job);
   }catch(e){job=job||{id:crypto.randomUUID()};job.status='error';job.error=e.message||String(e);await save(job);}
-  finally{clearInterval(keepAlive);running=false;current=null;}
+  finally{clearInterval(keepAlive);running=false;}
 }
 chrome.runtime.onMessage.addListener((m,s,reply)=>{
-  if(s.id===chrome.runtime.id&&m?.type==='PROGRESS'){if(current&&isOrigin(s.url,KP)){current.checked=m.checked;current.total=m.total;save(current);}return;}
+  if(s.id===chrome.runtime.id&&m?.type==='AD_READ'){reading=reading.then(()=>adRead(m.rec,s)).catch(()=>{});return;}
   if(s.id!==chrome.runtime.id||!m||!['START_JOB','RETRY','STATUS'].includes(m.type))return;
   if(m.type==='STATUS'){
     (async()=>{const j=(await chrome.storage.session.get(JOB))[JOB];if(!running&&j&&['capturing','delivering'].includes(j.status)){j.status='error';j.error='Capture interrupted. Retry delivery or start a new sweep.';await save(j);}return {ok:true};})().then(reply,e=>reply({ok:false,error:e.message}));return true;
