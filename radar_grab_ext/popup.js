@@ -6,12 +6,13 @@ function paint(){
   $('go').disabled=busy||!tab?.url?.startsWith('https://www.kupujemprodajem.com/');
   $('fallback').hidden=!(job?.payload&&job?.status==='error');
   const status=job?.status;
-  $('status').textContent=status==='capturing'?'Capturing KP pages…':status==='delivering'?job.count+' ads captured. Sending to RADAR…':status==='done'?job.sifted+' ads sifted in RADAR.'+(job.warning?'\n'+job.warning:''):status==='error'?job.error+(job.count?'\n'+job.count+' ads preserved.':''):$('go').disabled?'Open a KP results tab.':'Ready.';
+  const checked=Number.isInteger(job?.verified)&&Number.isInteger(job?.count)?'\nFull descriptions checked: '+job.verified+'/'+job.count+'.':'';
+  $('status').textContent=status==='capturing'?'Capturing KP pages…':status==='delivering'?job.count+' ads captured.'+checked+'\nSending to RADAR…':status==='done'?job.sifted+' ads sifted in RADAR.'+checked+(job.warning?'\n'+job.warning:''):status==='error'?job.error+(job.count?'\n'+job.count+' ads preserved.':'')+checked:$('go').disabled?'Open a KP results tab.':'Ready.';
 }
 async function init(){
   [tab]=await chrome.tabs.query({active:true,currentWindow:true});
   const settings=(await chrome.storage.local.get(SETTINGS))[SETTINGS]||{};
-  $('depth').value=String(settings.depth||5);
+  $('depth').value=String(settings.depth||3);
   await chrome.runtime.sendMessage({type:'STATUS'});
   job=(await chrome.storage.session.get(JOB))[JOB];paint();
 }

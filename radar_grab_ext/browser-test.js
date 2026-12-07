@@ -35,7 +35,7 @@ async function main(){
   const b=await new CDP((await get('/json/version')).webSocketDebuggerUrl).open();sockets.push(b);
   async function page(){const {targetId}=await b.send('Target.createTarget',{url:'about:blank'});const t=await until(async()=>(await list()).find(t=>t.id===targetId));const c=await new CDP(t.webSocketDebuggerUrl).open();sockets.push(c);await c.send('Page.enable');return c;}
   const pn=await page(),kp=await page();let fail=false;
-  await intercept(pn,url=>{const u=new URL(url);if(u.origin!==PN)return {status:200,type:'text/javascript',body:''};const f=path.resolve(ROOT,u.pathname==='/'?'index.html':'.'+decodeURIComponent(u.pathname));if(!f.startsWith(ROOT+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())return{status:404,body:''};return {body:fs.readFileSync(f),type:mime[path.extname(f)]||'application/octet-stream'}});
+  await intercept(pn,url=>{const u=new URL(url);if(u.origin!==PN||u.pathname.startsWith('/vendor/supabase-js'))return {status:200,type:'text/javascript',body:''};const f=path.resolve(ROOT,u.pathname==='/'?'index.html':'.'+decodeURIComponent(u.pathname));if(!f.startsWith(ROOT+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())return{status:404,body:''};return {body:fs.readFileSync(f),type:mime[path.extname(f)]||'application/octet-stream'}});
   if(!LIVE)await intercept(kp,url=>{if(new URL(url).origin!==KP)return{status:404,body:''};if(new URL(url).pathname.endsWith('x.png'))return{status:404,body:''};return fixture(url,fail)});
   await pn.send('Page.navigate',{url:PN+'/'});
   await kp.send('Page.navigate',{url:SEARCH});
@@ -65,7 +65,10 @@ async function main(){
     assert.equal(multi.status,'done');assert.equal(multi.pages,depth);assert.equal(multi.sifted,multi.count);assert(multi.count>expected);
     return;
   }
-  for(const depth of [1]){
+  const popup=await page();await popup.send('Page.navigate',{url:(await worker.eval('chrome.runtime.getURL("popup.html")'))});
+  const menu=await until(()=>popup.eval('(()=>{const d=document.getElementById("depth");return d&&document.getElementById("status").textContent?{values:[...d.options].map(o=>Number(o.value)),value:d.value}:null})()'));
+  assert.deepEqual(menu,{values:[1,2,3,4,5,6,7,8,9,10],value:'3'});console.log('PASS popup offers 1 to 10 pages and starts at 3');
+  for(const depth of [1,3]){
     await worker.eval('run({type:"START_JOB",tabId:'+tabId+',options:{depth:'+depth+',newest:false}})');
     const j=await worker.eval('chrome.storage.session.get("pnRadarJob").then(x=>x.pnRadarJob)');
     assert.equal(j.status,'done',JSON.stringify(j).slice(0,500));

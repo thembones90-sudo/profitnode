@@ -49,7 +49,7 @@ async function run(m){
       await save(job);
       const tab=await chrome.tabs.get(m.tabId);
       if(!isOrigin(tab.url,KP))throw Error('Open a KP results page.');
-      const options={depth:[1,5,10].includes(m.options?.depth)?m.options.depth:5};
+      const d=m.options?.depth, options={depth:Number.isInteger(d)&&d>=1&&d<=10?d:3};
       await chrome.storage.local.set({[SETTINGS]:options});
       await chrome.scripting.executeScript({target:{tabId:tab.id},files:['capture.js']});
       const result=(await chrome.scripting.executeScript({target:{tabId:tab.id},func:options=>captureKP(options),args:[options]}))[0]?.result;

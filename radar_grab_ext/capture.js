@@ -1,6 +1,6 @@
 // Executed only on a user-selected KP results tab.
 async function captureKP(options) {
-  const depth = [1,5,10].includes(options.depth) ? options.depth : 5;
+  const depth = Number.isInteger(options.depth) && options.depth>=1 && options.depth<=10 ? options.depth : 3;
   const origin = 'https://www.kupujemprodajem.com', source = location.href;
   const isKP = u => { try { return new URL(u).origin === origin; } catch (_) { return false; } };
   if (!isKP(source) || /\/oglas\/\d+/.test(source)) throw Error('Open a KP results page.');
