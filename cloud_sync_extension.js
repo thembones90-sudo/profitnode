@@ -352,7 +352,12 @@
   }
   // A save that sits unsent is shown loudly instead of looking finished.
   function armWatchdog(){clearTimeout(watchdog);watchdog=setTimeout(()=>{if(pendingQueue()&&queuedSince&&Date.now()-queuedSince>=8000){badgeMsg("NOT UPLOADED · RETRY","bad");emit("stalled",{ageMs:Date.now()-queuedSince})}},8200)}
-  function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>flushQueue().catch(handleOffline),450)}
+  const recentSaves=[];
+  function scheduleSave(){
+    const t=Date.now();while(recentSaves.length&&t-recentSaves[0]>60000)recentSaves.shift();recentSaves.push(t);
+    const storm=recentSaves.length>20;if(storm&&recentSaves.length===21)emit("throttled",{detail:"over 20 saves in a minute"});
+    clearTimeout(saveTimer);saveTimer=setTimeout(()=>flushQueue().catch(handleOffline),storm?15000:450);
+  }
   function wrapPersist(){
     if(wrapped||typeof Store==="undefined")return;wrapped=true;const old=Store.persist.bind(Store);
     Store.persist=function(){const ok=old();if(ok&&user&&hydrated&&!localWorkspace&&phase!=="CONFLICT"&&queueLedger(Store.load()))scheduleSave();return ok};
