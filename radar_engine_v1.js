@@ -1018,9 +1018,17 @@
     }
     return null;
   }
+  /* Drives sold by model name only ("Samsung 970 EVO Plus 500GB"): the name says what they are. */
+  const NVME_MODEL_RE=/\b(?:9[5-9]0 (?:evo|pro)|kingston (?:\w+ )?(?:nv[123]|a2000|kc ?(?:2000|2500|3000))|(?:wd|western digital|sandisk)\b.*\bsn ?\d{3,4}x?|pm ?9(?:51|61|71|81|91|a1|b1|c1)a?|crucial (?:p[1235]|t500|t700)|(?:adata|xpg)\b.*\b(?:sx ?(?:6000|8200)|legend ?\d{3})|corsair mp ?\d{3})\b/;
+  const SATA_MODEL_RE=/\b(?:8[4-7]0 (?:evo|pro|qvo)|kingston (?:a400|uv[45]00|kc600)|(?:crucial )?[mb]x500|(?:adata )?su(?:630|650|750|800))\b/;
+  function driveModel(t1){return NVME_MODEL_RE.test(t1)?"NVME":SATA_MODEL_RE.test(t1)?"SSD":null}
   function findStorage(t1){
-    const ordered=pcStorage(t1);
-    if(ordered)return ordered;
+    const ordered=pcStorage(t1),named=driveModel(t1);
+    if(ordered)return named&&ordered.type!=="HDD"?{type:named,gb:ordered.gb}:ordered;
+    if(named&&!/\b(gt|gtx|rtx|rx|ryzen|core|intel|geforce|radeon)\b/.test(t1)){
+      const c=t1.match(/\b(\d{1,4}(?:[.,]\d)?)\s?(tb|gb|t|g)\b/),gb=c?Number(c[1].replace(",","."))*(/^t/.test(c[2])?1000:1):0;
+      return {type:named,gb:gb>=60?gb:0};
+    }
     if(/\b(gt|gtx|rtx|rx|ryzen|core|intel|geforce|radeon)\b/.test(t1)&&/\b(ssd|nvme|hdd)\b/.test(t1))return {type:/nvme/.test(t1)?"NVME":/ssd/.test(t1)?"SSD":"HDD",gb:0};
     const m=t1.match(/\b(\d{1,4}(?:[.,]\d)?)\s?(tb|gb|t|g)\b/);
     const nvme=/\b(nvme|m ?\.?2)\b/.test(t1),ssd=/\bssd\b/.test(t1),hdd=/\b(hdd|hard disk|hard|disk)\b/.test(t1)&&!ssd&&!nvme;
@@ -1031,12 +1039,33 @@
     if(gb<16&&!/^t/.test(m[2]))gb=0;
     return {type:nvme?"NVME":ssd?"SSD":"HDD",gb};
   }
+  /* Well-known series state their quality and wattage in the name ("Corsair RM750x"). */
+  const PSU_BRAND_RE=/\b(?:napajanj\w*|psu|corsair|seasonic|be quiet|evga|cooler ?master|coolermaster|thermaltake|super ?flower|msi)\b/;
+  const PSU_SERIES=[[1.6,/\b(?:hx|ax) ?-?(\d{3,4})i?\b/],[1.35,/\b(?:rm ?-?(\d{3,4})[xei]?|focus\b.*?\b(\d{3,4})|gx-?(\d{3,4})|supernova (\d{3,4}) ?g\w?|toughpower gf\w*\b.*?\b(\d{3,4})|mwe (?:gold )?(\d{3,4}) gold|mwe gold (\d{3,4})|straight power\b.*?\b(\d{3,4})|pure power 1[123]\b.*?\b(\d{3,4})|leadex\b.*?\b(\d{3,4})|mag a(\d{3,4})gl)\b/],[1.05,/\b(?:cx ?-?(\d{3})[mf]?|mwe (?:bronze )?(\d{3})|system power (?:9|10)\b.*?\b(\d{3})|s12\w*\b.*?\b(\d{3})|m12\w*\b.*?\b(\d{3})|mag a(\d{3})bn)\b/]];
+  function psuSeries(t1){
+    if(!PSU_BRAND_RE.test(t1))return null;
+    const t=t1.replace(/(\d{3,4}) ?w\b/g,"$1");
+    for(const [quality,re] of PSU_SERIES){const m=t.match(re),w=m?Number(m.slice(1).find(Boolean)):0;if(w>=300&&w<=1600)return {watts:w,quality}}
+    return null;
+  }
   function findPsu(t1){
-    const w=t1.match(/\b(\d{3,4})\s?w\b/);
+    const w=t1.match(/\b(\d{3,4})\s?w\b/),series=psuSeries(t1);
+    if(series&&!/\b(?:gold|platinum|titanium|bronze|bronza|white)\b/.test(t1))return w?{watts:Number(w[1]),quality:series.quality}:series;
+    if(series&&!w)return {watts:series.watts,quality:/\bplatinum|titanium\b/.test(t1)?1.6:/\bgold\b/.test(t1)?1.35:/\bbronz[ea]\b/.test(t1)?1.05:0.85};
     if(!w)return null;
     if(!hasAny(t1,KEYWORDS.psuWords)&&!/\b(napajanje|psu)\b/.test(t1))return null;
     const gold=/\bgold\b/.test(t1),plat=/\bplatinum|titanium\b/.test(t1),bronze=/\bbronze|bronza\b/.test(t1),white=/\b80\s?\+?\s?(white|plus)\b/.test(t1);
     return {watts:Number(w[1]),quality:plat?1.6:gold?1.35:bronze?1.05:white?0.85:0.8};
+  }
+
+  /* A price belongs to one size of drive and one quality of power supply, never to all of them. */
+  function storageComponent(s,pos){
+    const size=[120,250,500,1000,2000,4000,8000].find(x=>s.gb>=x*0.9&&s.gb<=x*1.1)||s.gb,score={HDD:8,SSD:30,NVME:55}[s.type];
+    return {cat:"STORAGE",name:s.type+" "+(s.gb>=1000?(s.gb/1000)+"TB":s.gb+"GB"),type:s.type,gb:s.gb,score,tier:tierOf(score),key:"sto:"+s.type.toLowerCase()+":"+size,pos};
+  }
+  function psuComponent(p){
+    const q=p.quality>=1.5?"platinum":p.quality>=1.2?"gold":p.quality>=1?"bronze":"";
+    return {cat:"PSU",name:p.watts+"W "+(q?q+" ":"")+"PSU",watts:p.watts,quality:p.quality,score:null,tier:null,key:"psu:"+p.watts+(q?":"+q:""),pos:900};
   }
 
   /* ---------- valuation ---------- */
@@ -1144,7 +1173,9 @@
   /* Quantity is an offer property, not a model suffix or a module/fan count.
      Never multiply a component estimate without explicit evidence of a lot price. */
   function offerQuantity(title,desc,component){
-    const text=fold(title+" "+desc), heading=fold(title);
+    /* the 2 in "M.2 NVMe" is a slot name, not a count */
+    const slot=s=>component.cat==="STORAGE"?s.replace(/\bm\s?\.?\s?2\b/g," "):s;
+    const text=slot(fold(title+" "+desc)), heading=slot(fold(title));
     const nouns={GPU:"(?:grafick\\w*\\s+kartic\\w*|grafick\\w*|kartic\\w*|gpu(?:s)?|graphics\\s+cards?)",CPU:"(?:procesor\\w*|cpu(?:s)?)",MOBO:"(?:maticn\\w*\\s+ploc\\w*|motherboards?)",STORAGE:"(?:ssd\\b|hdd\\b|nvme\\b|disk\\w*)",PSU:"(?:napajanj\\w*|psu(?:s)?)",RAM:"(?:kitov\\w*|kit(?:s)?|setov\\w*|set(?:s)?|komplet\\w*)"}[component.cat];
     if(!nouns)return {};
     const counts=new Set(), words={dva:2,dve:2,tri:3,cetiri:4,pet:5,sest:6,sedam:7,osam:8};
@@ -1269,8 +1300,8 @@
       if(/\b(m ?\.?2|m2)\b/.test(f1)&&/\bsata\b/.test(f1)&&!/\bnvme\b/.test(f1))flags.push("M2_SATA_ONLY");
     }
     if(ram&&ram.total&&(ram.ddr||!gpu&&!cpu))comps.push(ramComponent(ram));
-    if(sto&&sto.gb&&(!gpu||sto.gb))comps.push({cat:"STORAGE",name:sto.type+" "+(sto.gb>=1000?(sto.gb/1000)+"TB":sto.gb+"GB"),type:sto.type,gb:sto.gb,score:{HDD:8,SSD:30,NVME:55}[sto.type],tier:tierOf({HDD:8,SSD:30,NVME:55}[sto.type]),key:"sto:"+sto.type.toLowerCase(),pos:900});
-    if(psu&&!gpu&&!cpu)comps.push({cat:"PSU",name:psu.watts+"W PSU",watts:psu.watts,quality:psu.quality,score:null,tier:null,key:"psu:"+psu.watts,pos:900});
+    if(sto&&sto.gb&&(!gpu||sto.gb))comps.push(storageComponent(sto,900));
+    if(psu&&!gpu&&!cpu)comps.push(psuComponent(psu));
     if(!comps.length){
       if(hasAny(t1,KEYWORDS.caseWords.map(w=>" "+w)))comps.push({cat:"CASE",name:"PC case",score:null,tier:null,key:"case",pos:0});
       else if(hasAny(t1,KEYWORDS.coolerWords.map(w=>" "+w)))comps.push({cat:"COOLER",name:"CPU cooler",score:null,tier:null,key:"cooler",pos:0});
@@ -1280,7 +1311,12 @@
 
     const pcWord=hasAny(" "+t1,KEYWORDS.pc.map(w=>w.charAt(0)===" "?w:" "+w));
     const bigSet=comps.some(c=>c.cat==="GPU")&&comps.some(c=>c.cat==="CPU");
-    if(bigSet||(pcWord&&comps.length>=2))out.category="FULL_PC";
+    /* half configuration: processor and board (often RAM) without a graphics card, case or power supply */
+    const halfWord=/\b(?:polu|pola|pol)[ -]?(?:konfiguracij\w*|racunar\w*|kompjuter\w*|komplet\w*)/.test(t1);
+    const core=!comps.some(c=>c.cat==="GPU")&&comps.some(c=>c.cat==="CPU")&&comps.some(c=>c.cat==="MOBO");
+    const onlyCore=core&&!sto&&!findPsu(f1)&&!/\b(?:racunar\w*|kompjuter\w*|pc)\b/.test(t1)&&!hasAny(f1,KEYWORDS.caseWords.map(w=>" "+w));
+    if(core||(halfWord&&!bigSet))out.half=true;
+    if(bigSet||(pcWord&&comps.length>=2&&!halfWord&&!onlyCore))out.category="FULL_PC";
     else if(comps.length>=2)out.category="BUNDLE";
     else if(comps.length===1)out.category=comps[0].cat;
     if(out.category==="FULL_PC"||out.category==="BUNDLE"){
@@ -1290,10 +1326,15 @@
         const vrams=comps.filter(c=>c.cat==="GPU").map(c=>{const m=String(c.name).match(/(\d+)GB/);return m?Number(m[1]):0});
         let g,rg=/\b(\d{1,3}) ?gb\b/g,pick=0;
         while((g=rg.exec(f1))){const n=Number(g[1]);const pre=f1.slice(Math.max(0,g.index-6),g.index);const post=f1.slice(g.index+g[0].length,g.index+g[0].length+8);if(out.category==="FULL_PC"&&vrams.indexOf(n)<0&&[4,8,12,16,24,32,48,64,128].indexOf(n)>=0&&!/(ssd|nvme|hdd) $/.test(pre)&&!(n>=120&&/^ ?(ssd|nvme|hdd)/.test(post))){pick=n;break}}
+        if(!pick&&out.half){
+          /* "16GB 3200": a size next to a memory speed is RAM even without the word */
+          const q=f1.match(/\b(?:(\d)\s?x\s?)?(\d{1,2})\s?gb\s?(?:2133|2400|2666|2800|2933|3000|3200|3400|3600|3733|3800|4000)\b/),c5=comps.some(c=>c.cat==="CPU"&&/Ryzen \d (7|8|9)\d{3}/i.test(c.name)||/^(b650|b840|b850|x670|x870|a620)/i.test(c.chipset||""));
+          if(q&&!c5)pick=Number(q[1]||1)*Number(q[2]);
+        }
         if(pick){extra.push(ramComponent({ddr:4,total:pick,sticks:1,speed:0}));flags.push("RAM_GUESSED")}
       }}
-      if(!comps.some(c=>c.cat==="PSU")){const pw=findPsu(f1);if(pw&&pw.watts)extra.push({cat:"PSU",name:pw.watts+"W PSU",watts:pw.watts,quality:pw.quality,score:null,tier:null,key:"psu:"+pw.watts,pos:900})}
-      if(!comps.some(c=>c.cat==="STORAGE")){const s=findStorage(f1);if(s&&s.gb)extra.push({cat:"STORAGE",name:s.type+" "+(s.gb>=1000?(s.gb/1000)+"TB":s.gb+"GB"),type:s.type,gb:s.gb,score:{HDD:8,SSD:30,NVME:55}[s.type],tier:tierOf({HDD:8,SSD:30,NVME:55}[s.type]),key:"sto:"+s.type.toLowerCase(),pos:901})}
+      if(!comps.some(c=>c.cat==="PSU")){const pw=findPsu(f1);if(pw&&pw.watts)extra.push(psuComponent(pw))}
+      if(!comps.some(c=>c.cat==="STORAGE")){const s=findStorage(f1);if(s&&s.gb)extra.push(storageComponent(s,901))}
       void dRam;void dSto;
       out.components=comps.concat(extra);
       if(!out.components.some(c=>c.cat==="GPU"&&c.entry)||!out.components.some(c=>c.cat==="CPU"&&c.entry)){}
@@ -1487,7 +1528,7 @@
       base.condition=base.flags.indexOf("DEFECT")>=0?"DEFECT":base.flags.indexOf("UNTESTED")>=0?"UNTESTED":base.flags.indexOf("REPAIRED")>=0?"REPAIRED":base.claims.length?"CLAIMED_WORKING":"UNKNOWN";
       const hardwareName=comp.length?comp.map(c=>c.name).join(" + "):(ad.title||"Unknown hardware");
       base.hardwareName=hardwareName;
-      base.components=comp.map(c=>({cat:c.cat,name:c.name,score:c.score,tier:c.tier,ambiguous:!!c.ambiguous,unidentified:!!c.unidentified,key:c.key||null,ddr:c.ddr||null,watts:c.watts||null,brand:c.entry&&c.entry.brand||null,model:c.entry&&c.entry.model||null,form:c.form||null,vrm:c.vrm!=null?c.vrm:null,modelKnown:!!c.modelKnown}));
+      base.components=comp.map(c=>({cat:c.cat,name:c.name,score:c.score,tier:c.tier,ambiguous:!!c.ambiguous,unidentified:!!c.unidentified,key:c.key||null,ddr:c.ddr||null,type:c.type||null,gb:c.gb||null,chipset:c.chipset||null,watts:c.watts||null,brand:c.entry&&c.entry.brand||null,model:c.entry&&c.entry.model||null,form:c.form||null,vrm:c.vrm!=null?c.vrm:null,modelKnown:!!c.modelKnown}));
       let power=null,tier=null;
       const gp=comp.find(c=>c.cat==="GPU"&&c.entry),cp=comp.find(c=>c.cat==="CPU"&&c.entry),mb=comp.find(c=>c.cat==="MOBO"&&c.score!=null);
       if(idn.category==="FULL_PC"||idn.category==="BUNDLE"){
@@ -1510,6 +1551,7 @@
       if(comp.length===1&&comp.some(c=>c.vramMismatch))base.flags.push("VRAM_MISMATCH");
       if(idn.category==="FULL_PC")base.flags.push("FULL_PC");
       if(idn.category==="BUNDLE")base.flags.push("BUNDLE");
+      if(idn.half)base.flags.push("HALF_BUILD");
       if(idn.accessoryBox)base.flags.push("BOX_ONLY");
 
       const unpriced=!price||price.amount==null||price.unpriced;
@@ -1868,7 +1910,16 @@
      r.fits (set by the page) lists open builds that still need this part. */
   const ACTIONS=["MESSAGE","CHECK","OFFER","OTHER","LOOK","SKIP"];
   const OFFER_MAX_DISCOUNT=0.20;
-  const CHECK_FLAGS=["POSSIBLY_SOLD","UNTESTED","REPAIRED","COOLING_ISSUE","PAY_FIRST","TOO_CHEAP","PRICE_MISMATCH","PRICE_FROM","PRICE_PARTIAL","DEEP_UNVERIFIED","AMBIGUOUS_VARIANT","VRAM_MISMATCH","MULTI_MODEL_TITLE","MULTI_QTY","STOCK_PHOTO","CATEGORY_MISMATCH","PARTIAL_VALUE","MINING","SHIP_ONLY","OEM_BOARD","LGA1700_DDR_VERIFY","BOARD_MODEL_UNKNOWN","BOARD_MODEL_UNCLEAR","EXCLUDED_PART","LOW_LIQUIDITY"];
+  const CHECK_FLAGS=["POSSIBLY_SOLD","UNTESTED","REPAIRED","COOLING_ISSUE","PAY_FIRST","TOO_CHEAP","PRICE_MISMATCH","PRICE_FROM","PRICE_PARTIAL","DEEP_UNVERIFIED","AMBIGUOUS_VARIANT","VRAM_MISMATCH","MULTI_MODEL_TITLE","MULTI_QTY","STOCK_PHOTO","CATEGORY_MISMATCH","PARTIAL_VALUE","MINING","SHIP_ONLY","OEM_BOARD","LGA1700_DDR_VERIFY","BOARD_MODEL_UNKNOWN","BOARD_MODEL_UNCLEAR","EXCLUDED_PART","RAM_GUESSED","LOW_LIQUIDITY"];
+  /* The owner's main items: processors, graphics cards, power supplies, SSD and NVMe drives, and half configurations. The rest is secondary. */
+  function mainItem(r){
+    return (r.flags||[]).indexOf("HALF_BUILD")>=0||(r.components||[]).some(c=>c.cat==="GPU"||c.cat==="CPU"||c.cat==="PSU"||(c.cat==="STORAGE"&&c.type!=="HDD"));
+  }
+  /* A power supply or drive any rig can use, so it needs no hunting list. */
+  function anyRigPart(r){
+    const c=(r.components||[]).length===1?r.components[0]:null;
+    return !!c&&((c.cat==="PSU"&&c.watts>=450)||(c.cat==="STORAGE"&&c.type!=="HDD"&&c.gb>=200));
+  }
   function decide(r,settings){
     const flags=r.flags||[],saving=savingOf(r);
     const d=(action,o)=>Object.assign({action,savingRsd:saving,checks:[],offerRsd:null,discount:null},o||{});
@@ -1877,9 +1928,10 @@
     const checks=CHECK_FLAGS.filter(f=>flags.indexOf(f)>=0);
     if(r.confidence==="LOW")checks.push("LOW_CONFIDENCE");
     /* any rig can use a power supply or a drive; the rest must be on the hunting list or needed by an open build */
-    const wanted=flags.indexOf("PREFERRED")>=0||r.category==="PSU"||r.category==="STORAGE"||!!(r.fits&&r.fits.length);
+    const needed=!!(r.fits&&r.fits.length),wanted=flags.indexOf("PREFERRED")>=0||anyRigPart(r)||needed;
     if(r.priceRsd<=goodPrice(r,settings))return d(!wanted?"OTHER":checks.length?"CHECK":"MESSAGE",{checks});
     if(!wanted)return d("SKIP",{unwanted:true});
+    if(!needed&&!mainItem(r))return d("SKIP",{secondary:true});   /* haggling over a secondary part is only worth it when a build needs it */
     if(r.offer&&r.offer.maxRsd>0&&r.offer.maxRsd<r.priceRsd){
       const discount=1-r.offer.maxRsd/r.priceRsd;
       if(discount<=OFFER_MAX_DISCOUNT)return flags.indexOf("PRICE_FIRM")>=0?d("SKIP",{firm:true}):d("OFFER",{checks,offerRsd:r.offer.maxRsd,discount});
@@ -1889,7 +1941,7 @@
   function compareActions(a,b,settings){
     const x=decide(a,settings),y=decide(b,settings),i=ACTIONS.indexOf(x.action),j=ACTIONS.indexOf(y.action);
     if(i!==j)return i-j;
-    if(x.action==="MESSAGE"||x.action==="CHECK"||x.action==="OFFER"){const f=r=>r.fits&&r.fits.length?0:(r.flags||[]).indexOf("PREFERRED")>=0?1:2;if(f(a)!==f(b))return f(a)-f(b)}
+    if(x.action==="MESSAGE"||x.action==="CHECK"||x.action==="OFFER"){const f=r=>(mainItem(r)?0:3)+(r.fits&&r.fits.length?0:(r.flags||[]).indexOf("PREFERRED")>=0?1:2);if(f(a)!==f(b))return f(a)-f(b)}
     if(x.action==="MESSAGE"||x.action==="CHECK"||x.action==="OTHER")return y.savingRsd-x.savingRsd;
     if(x.action==="OFFER")return x.discount-y.discount;
     return compareResults(a,b);
@@ -1959,7 +2011,7 @@
     }catch(_e){return String(url)}
   }
 
-  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,savingOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,savingOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;

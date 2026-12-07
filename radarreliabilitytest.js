@@ -65,6 +65,17 @@ function fakeCloud(s, ledger){
     t("a fair price on a part the owner does not build with is skipped", E.decide(other).action === "SKIP" && E.decide(other).unwanted);
     t("the same part becomes worth an offer when an open build needs it", E.decide(Object.assign({}, other, {fits: [{name: "GHOUL"}]})).action === "OFFER");
     t("a bargain the owner does not build with stays out of the deals unless a build needs it", (() => { const r = ask("GTX 660 Ti 2GB", "18 €"), ok = E.savingOf(r) > 0 && E.decide(r).action === "OTHER"; return ok && /^(MESSAGE|CHECK)$/.test(E.decide(Object.assign({}, r, {fits: [{name: "GHOUL"}]})).action); })());
+    const comp = (x, c) => (ask(x, "30 €").components || []).find(k => k.cat === c) || {};
+    t("drives sold by model name are recognised", comp("Samsung 970 EVO Plus 500GB", "STORAGE").type === "NVME" && comp("Samsung 870 EVO 1TB", "STORAGE").type === "SSD" && comp("WD Black SN770 1TB", "STORAGE").gb === 1000 && !comp("RTX A2000 6GB", "STORAGE").type);
+    t("M.2 is a slot, not two drives, while a real pair still asks", !ask("M.2 NVMe 512GB Samsung PM981", "25 €").flags.includes("QTY_UNCLEAR") && ask("2x SSD Kingston 480GB", "40 €").flags.includes("QTY_UNCLEAR"));
+    t("a known PSU series is valued by its quality, a stated rating wins", comp("Corsair RM750x", "PSU").name === "750W gold PSU" && comp("Corsair CX550M napajanje", "PSU").name === "550W bronze PSU" && comp("LC Power 500W napajanje", "PSU").name === "500W PSU" && ask("Corsair RM750x 750W napajanje", "50 €").marketRsd > ask("LC Power 750W napajanje", "50 €").marketRsd);
+    t("drive and PSU prices are kept per size and quality", new Set([comp("Kingston NV2 1TB NVMe", "STORAGE").key, comp("Kingston NV2 500GB NVMe", "STORAGE").key, comp("Kingston NV2 2TB NVMe", "STORAGE").key]).size === 3 && comp("SSD 480GB", "STORAGE").key === comp("SSD 512GB", "STORAGE").key && comp("Corsair RM750x", "PSU").key !== comp("LC Power 750W napajanje", "PSU").key);
+    const half = x => { const r = ask(x, "100 €"); return r.flags.includes("HALF_BUILD") && r.category === "BUNDLE"; };
+    t("half configurations are recognised however they are written", ["Polukonfiguracija Ryzen 5 5600 B450 Tomahawk 16GB DDR4", "Polu konfiguracija Ryzen 5 3600 + B450 + 16GB DDR4", "Pola konfiguracije Ryzen 5 3600, MSI B450M, 16GB 3200", "Ryzen 5 5600 + B550 ploca komplet"].every(half) && !ask("Gaming racunar Ryzen 5 3600 B450 16GB RTX 2060 500GB SSD", "300 €").flags.includes("HALF_BUILD"));
+    t("16GB 3200 in a half configuration counts as RAM and is asked about", comp("Pola konfiguracije Ryzen 5 3600, MSI B450M, 16GB 3200", "RAM").total !== 0 && act("Pola konfiguracije Ryzen 5 3600, MSI B450M, 16GB 3200", "100 €").checks.includes("RAM_GUESSED"));
+    t("CPU, GPU, PSU, SSD, NVMe and half configurations are main items; RAM, boards and hard disks are not", ["Ryzen 5 5600 procesor", "RX 6600 8GB", "Corsair RM750x", "SSD 500GB", "Samsung 970 EVO 1TB", "Ryzen 5 5600 + B550 ploca komplet"].every(x => E.mainItem(ask(x, "50 €"))) && ["Kingston Fury 16GB (2x8GB) DDR4 3200", "MSI B450 Tomahawk MAX", "WD Blue 1TB HDD"].every(x => !E.mainItem(ask(x, "20 €"))));
+    t("a main item ranks above a secondary part in the same group", (() => { const a = ask("Samsung 970 EVO Plus 500GB", "30 €"), b = ask("MSI B450 Tomahawk MAX", "35 €"); return act("Samsung 970 EVO Plus 500GB", "30 €").action === "MESSAGE" && E.decide(b).action === "MESSAGE" && E.savingOf(b) > E.savingOf(a) && E.compareActions(a, b) < 0; })());
+    t("haggling over a secondary part is suggested only when a build needs it", (() => { const r = ask("MSI B450 Tomahawk MAX", "60 €"); return E.decide(r).secondary && E.decide(Object.assign({}, r, {fits: [{name: "GHOUL"}]})).action === "OFFER"; })());
     t("ads RADAR cannot grade need a look and junk is skipped", E.decide({grade: "UNRATED", flags: []}).action === "LOOK" && E.decide({grade: "JUNK", flags: [], marketRsd: 10000, priceRsd: 100}).action === "SKIP");
     t("the owner's own target changes the action", act("RX 6600 8GB", "140 €").action === "MESSAGE" && act("RX 6600 8GB", "140 €", null, {dealPct: 35}).action !== "MESSAGE");
     t("a part for an open build ranks above a bigger saving that fits none", (() => { const a = Object.assign(ask("RX 6600 8GB", "150 €"), {fits: [{name: "GHOUL"}]}), b = ask("RX 6700 XT 12GB", "150 €"); return E.savingOf(b) > E.savingOf(a) && E.compareActions(a, b) < 0; })());
@@ -81,19 +92,37 @@ function fakeCloud(s, ledger){
     add("CHOSEN GPU", "PLANNED", {GPU: cat("GPU", "AMD RX 6600 8GB"), CPU: cat("CPU", "AMD Ryzen 5 5600", 10000)});
     add("BOUGHT GPU", "BUILDING", {GPU: cat("GPU", "AMD RX 6600 8GB", 18000), CPU: cat("CPU", "AMD Ryzen 5 5600", 10000)});
     add("SOLD RIG", "SOLD", {CPU: cat("CPU", "AMD Ryzen 5 5600", 10000)});
+    add("CORE RIG", "PLANNED", {GPU: cat("GPU", "AMD RX 6600 8GB", 18000), RAM: {kind: "PLANNED", label: "16GB DDR4", cost: 6000, currency: "RSD"}, PSU: cat("PSU", "Corsair CX650M", 4000), CASE: cat("CASE", "NZXT H510", 3000), COOLER: cat("COOLER", "Deepcool AK400", 2000), STORAGE: cat("STORAGE", "Kingston NV2 1TB", 5000)}, {expectedSalePrice: 80000});
     add("CLIENT GPU", "BUILDING", {CPU: cat("CPU", "AMD Ryzen 5 5600", 10000)}, {jobScope: {locked: {GPU: true}}});
-    const before = env.run(s, "JSON.stringify(Store.load())"), ads = [["RX 6700 XT 12GB", "200 €"], ["RX 5700 XT 8GB", "110 €"], ["GTX 1060 6GB", "40 €"], ["Core i5-12400F procesor", "90 €"], ["Ryzen 5 3600 procesor", "50 €"], ["Kingston Fury 16GB (2x8GB) DDR4 3200", "60 €"], ["Kingston Fury 32GB (2x16GB) DDR5 6000", "100 €"]];
+    const before = env.run(s, "JSON.stringify(Store.load())"), ads = [["RX 6700 XT 12GB", "200 €"], ["RX 5700 XT 8GB", "110 €"], ["GTX 1060 6GB", "40 €"], ["Core i5-12400F procesor", "90 €"], ["Ryzen 5 3600 procesor", "50 €"], ["Kingston Fury 16GB (2x8GB) DDR4 3200", "60 €"], ["Kingston Fury 32GB (2x16GB) DDR5 6000", "100 €"], ["Polukonfiguracija Ryzen 5 5600 B450 Tomahawk 16GB DDR4", "130 €"], ["Samsung 970 EVO Plus 500GB", "30 €"], ["WD Blue 1TB HDD", "10 €"], ["Corsair RM750x 750W napajanje", "50 €"]];
     s.__html = ads.map((a, i) => '<div><a href="https://www.kupujemprodajem.com/kompjuteri-desktop/x/y/oglas/19900' + (1000 + i) + '">' + a[0] + "</a><div>Novi Sad</div><div>Ispravno</div><div>" + a[1] + "</div><div>danas</div></div>").join("\n");
     s.window.postMessage = () => {};
     s.window.PN_RADAR_GRAB.receive({source: s.window, origin: s.window.location.origin, data: {type: "PN_RADAR_GRAB", v: 1, id: "fits-1", payload: "<!--RADAR_SRC https://www.kupujemprodajem.com/x -->\n" + s.__html}});
-    await until(() => UI.out && UI.out.results.length >= 6 && !UI.busy);
+    await until(() => UI.out && UI.out.results.length >= 10 && !UI.busy);
     const fits = i => { const r = UI.out.results.find(x => x.id === "19900" + (1000 + i)); return r ? r.fits.map(f => f.name).sort().join() : "missing"; };
     t("a strong card is offered to the build with no GPU and the one whose GPU is not bought", fits(0) === "CHOSEN GPU,NEEDS GPU", fits(0));
     t("bought, sold and client-owned slots never ask for a part", !/BOUGHT|SOLD|CLIENT/.test([0, 1, 2].map(fits).join()));
     t("a weak card fits no build", fits(2) === "", fits(2));
     t("memory must match the platform", /NEEDS GPU/.test(fits(5)) && fits(6) === "", fits(5) + " / " + fits(6));
-    t("a processor is not offered to builds that have one", fits(3) === "" && fits(4) === "", fits(3) + " / " + fits(4));
+    t("a half configuration goes only to builds that need both processor and board", fits(7) === "CORE RIG", fits(7));
+    t("the build's spare RAM is not counted as money saved", (() => { const r = UI.out.results.find(x => x.id === "199001007"), f = r.fits[0], i = UI.fitImpact(r, f), v = c => r.valueParts.find(p => p.cat === c).rsd; return f.slots.join() === "CPU,MOBO" && Math.abs(i.from - (38000 + v("CPU") + v("MOBO"))) <= 2 && i.roiTo > i.roiFrom; })());
+    t("SSDs and power supplies go to builds without one, hard disks do not", /NEEDS GPU/.test(fits(8)) && !/CORE RIG/.test(fits(8)) && fits(9) === "" && /NEEDS GPU/.test(fits(10)), [8, 9, 10].map(fits).join(" / "));
+    t("a processor is not offered to builds that have one", !/NEEDS|CHOSEN|BOUGHT/.test(fits(3) + fits(4)), fits(3) + " / " + fits(4));
     t("matching ads to builds writes nothing to the ledger", env.run(s, "JSON.stringify(Store.load())") === before);
+    {
+      const full = {CPU: cat("CPU", "AMD Ryzen 5 5600", 10000), MOBO: cat("MOBO", "MSI B450 TOMAHAWK MAX", 5000), PSU: cat("PSU", "Corsair CX650M", 4000), CASE: cat("CASE", "NZXT H510", 3000), COOLER: cat("COOLER", "Deepcool AK400", 2000), STORAGE: cat("STORAGE", "Kingston NV2 1TB", 5000)};
+      add("ROI RIG", "BUILDING", full, {expectedSalePrice: 70000, budgetPlan: {v: 1, alloc: {RAM: 6000}}, postagePaid: {CPU: {amount: 500}}});
+      add("GAP RIG", "BUILDING", full, {expectedSalePrice: 70000});
+      add("NO PRICE RIG", "BUILDING", full, {budgetPlan: {v: 1, alloc: {RAM: 6000}}});
+      const snap = env.run(s, "JSON.stringify(Store.load())"), html = env.run(s, "ROUTES.find(r=>r.key==='radar').render()");
+      const r = UI.out.results.find(x => x.id === "199001000"), by = n => r.fits.find(f => f.name === n), i = UI.fitImpact(r, by("ROI RIG")), pay = i.atOffer ? E.decide(r).offerRsd : r.priceRsd;
+      t("build cost counts bought parts, the allocation for missing ones and build postage", i.from === 35500 + r.marketRsd && i.to === 35500 + pay + (r.postageRsd || 0), JSON.stringify(i));
+      t("build ROI uses the app's formula on the whole build", Math.abs(i.roiTo - (70000 - i.to) / i.to * 100) < 1e-9 && i.roiTo > i.roiFrom);
+      t("no ROI is claimed while a part has neither a price nor an allocation", UI.fitImpact(r, by("GAP RIG")).roiTo === null && UI.fitImpact(r, by("GAP RIG")).gaps.join() === "RAM", UI.fitImpact(r, by("GAP RIG")).gaps.join());
+      t("no ROI is claimed without an expected sale price", UI.fitImpact(r, by("NO PRICE RIG")).roiTo === null && !UI.fitImpact(r, by("NO PRICE RIG")).gaps.length);
+      t("the row names the build whose ROI is known", r.fits[0].name === "ROI RIG" && /rd-impact[^]*?<b>ROI RIG<\/b> ROI /.test(html));
+      t("showing the effect on builds writes nothing to the ledger", env.run(s, "JSON.stringify(Store.load())") === snap);
+    }
   }
 
   let local = E.emptyHunt(), id = 190000000, over = 0;

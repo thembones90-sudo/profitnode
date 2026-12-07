@@ -21,7 +21,7 @@
   const GRADE_LABEL = {GOD: "GOD", S: "S", A: "A", B: "B", UNRATED: "?", JUNK: "JUNK"};
   const GRADE_NOTE = {GOD: "Exceptional", S: "Strong", A: "Good", B: "Fair", UNRATED: "Needs a look", JUNK: "Overpriced / junk"};
   const FLAG_LABEL = {
-    DEFECT: "defect", MINING: "mining", SWAP: "swap", FULL_PC: "full pc", BUNDLE: "bundle", AMBIGUOUS_VARIANT: "variant unclear",
+    DEFECT: "defect", MINING: "mining", SWAP: "swap", FULL_PC: "full pc", BUNDLE: "bundle", HALF_BUILD: "half configuration", AMBIGUOUS_VARIANT: "variant unclear",
     UNKNOWN_MODEL: "model not in catalog", UNIDENTIFIED: "not recognised", UNPRICED: "no price", TOO_CHEAP: "too cheap?", PRICE_IMPLAUSIBLE: "price not credible",
     VRAM_MISMATCH: "memory mismatch", MULTI_MODEL_TITLE: "several models", BOX_ONLY: "box only", PRICE_IN_TEXT: "price from text", VARIANT_APPROX: "close variant",
     PARTIAL_VALUE: "partly valued", RAM_UNKNOWN: "ram not stated", STORAGE_UNKNOWN: "storage not stated", FREE: "free",
@@ -39,11 +39,11 @@
   const TAG_MAX = 5;
   const ACTION_LABEL = {MESSAGE: "Message now", CHECK: "Check first", OFFER: "Make an offer", OTHER: "Other bargains", LOOK: "Needs a look", SKIP: "Skip"};
   const ACTION_NOTE = {MESSAGE: "Clearly under the normal price, nothing to clear up first", CHECK: "Clearly under the normal price, but clear something up before you buy", OFFER: "Parts you build with, worth it at a realistic discount", OTHER: "Cheap, but not on your hunting list and no open build needs them", LOOK: "RADAR cannot judge these from the ad", SKIP: "Too close to the normal price to lower your build cost"};
-  const CHECK_ASK = {POSSIBLY_SOLD: "Ask if it is still available", UNTESTED: "Seller did not test it: see it running first", REPAIRED: "Ask what was repaired", COOLING_ISSUE: "Ask about the cooling problem", PAY_FIRST: "Do not pay before you see it", TOO_CHEAP: "Suspiciously cheap: make sure it is real",
+  const CHECK_ASK = {RAM_GUESSED: "Ask what RAM comes with it", POSSIBLY_SOLD: "Ask if it is still available", UNTESTED: "Seller did not test it: see it running first", REPAIRED: "Ask what was repaired", COOLING_ISSUE: "Ask about the cooling problem", PAY_FIRST: "Do not pay before you see it", TOO_CHEAP: "Suspiciously cheap: make sure it is real",
     PRICE_MISMATCH: "The text names another price: confirm it", PRICE_FROM: "Looks like a starting price: confirm it", PRICE_PARTIAL: "Ask what the price covers", DEEP_UNVERIFIED: "Open the ad so RADAR can read the full text", AMBIGUOUS_VARIANT: "Ask which version it is", VRAM_MISMATCH: "Ask how much memory it has",
     MULTI_MODEL_TITLE: "Several models named: ask which one", MULTI_QTY: "Confirm the price is for all units", STOCK_PHOTO: "Ask for photos of the real item", CATEGORY_MISMATCH: "Listed in an odd category: confirm what it is", PARTIAL_VALUE: "Only part of it could be valued", MINING: "Ask about mining use",
     SHIP_ONLY: "Shipping only: ask for a video of it running", OEM_BOARD: "OEM board: check that it fits a normal case", LGA1700_DDR_VERIFY: "Ask if it takes DDR4 or DDR5", BOARD_MODEL_UNKNOWN: "Ask for the exact board model", BOARD_MODEL_UNCLEAR: "Ask for the exact board model", EXCLUDED_PART: "Contains a workstation or mining card", LOW_LIQUIDITY: "Old or unusual: it can make the rig harder to sell", LOW_CONFIDENCE: "The value is a rough estimate"};
-  const CATS = [["ALL", "All hardware"], ["GPU", "Graphics cards"], ["CPU", "Processors"], ["MOBO", "Motherboards"], ["RAM", "Memory"], ["STORAGE", "Storage"], ["PSU", "Power supplies"], ["BUNDLE", "Bundles"], ["FULL_PC", "Full PCs"], ["OTHER", "Other / unknown"]];
+  const CATS = [["ALL", "All hardware"], ["MAIN", "Main items"], ["HALF", "Half configurations"], ["GPU", "Graphics cards"], ["CPU", "Processors"], ["MOBO", "Motherboards"], ["RAM", "Memory"], ["STORAGE", "Storage"], ["PSU", "Power supplies"], ["BUNDLE", "Bundles"], ["FULL_PC", "Full PCs"], ["OTHER", "Other / unknown"]];
 
   const UI = {
     input: "", html: "", busy: false, status: "", statusTone: "", notes: [],
@@ -211,6 +211,8 @@
     [data-bw-radar] .rd-more{cursor:pointer}
     [data-bw-radar] .rd-act{min-width:230px;max-width:300px}
     [data-bw-radar] .rd-act b{display:block;font:600 14px/1.3 ${SANS};white-space:nowrap}
+    [data-bw-radar] .rd-act .rd-impact,[data-bw-radar] .rd-act .rd-impact b{color:#f2d272}
+    [data-bw-radar] .rd-act .rd-impact b{display:inline;font:inherit;font-weight:600;white-space:normal}
     [data-bw-radar] .rd-act span{display:block;margin-top:3px;font:400 12.5px/1.4 ${SANS};color:var(--rd-dim)}
     [data-bw-radar] .a-MESSAGE b{color:var(--rd-ok)}
     [data-bw-radar] .a-CHECK b{color:var(--rd-amber)}
@@ -304,6 +306,12 @@
     if (r.category === "FULL_PC" || r.category === "BUNDLE") return r.category;
     return ["GPU", "CPU", "MOBO", "RAM", "STORAGE", "PSU"].indexOf(r.category) >= 0 ? r.category : "OTHER";
   }
+  /* Main items: CPU, GPU, PSU, SSD / NVMe and half configurations. */
+  function inCat(r){
+    if (UI.cat === "MAIN") return E.mainItem(r);
+    if (UI.cat === "HALF") return (r.flags || []).indexOf("HALF_BUILD") >= 0;
+    return UI.cat === "ALL" || group(r) === UI.cat;
+  }
   function sortVal(r, key){
     switch (key) {
       case "grade": return E.GRADE_RANK[r.grade];
@@ -320,7 +328,7 @@
     if (!UI.out) return [];
     const q = UI.q.trim().toLowerCase();
     const cfg = SET();
-    let rows = UI.out.results.filter(r => (r.grade === "JUNK" || UI.show[r.grade]) && E.passesFilters(r, cfg) && (UI.cat === "ALL" || group(r) === UI.cat));
+    let rows = UI.out.results.filter(r => (r.grade === "JUNK" || UI.show[r.grade]) && E.passesFilters(r, cfg) && inCat(r));
     if (UI.view.watchOnly) rows = rows.filter(r => r.id && H.watch[r.id] && !H.watch[r.id].removed);
     if (UI.view.freshOnly) rows = rows.filter(r => r.track && (r.track.isNew || r.track.drop));
     if (q) rows = rows.filter(r => (String(r.hardwareName) + " " + r.title + " " + r.location).toLowerCase().indexOf(q) >= 0);
@@ -402,17 +410,37 @@
   function tagsHtml(r){
     const span = (cls, text, tip) => '<span class="rd-tag ' + cls + '"' + (tip ? ' title="' + esc2(tip) + '"' : "") + ">" + esc2(text) + "</span>";
     const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-    const shown = r.flags.filter(f => FLAG_LABEL[f] && !QUIET_FLAGS.has(f) && !(f === "PREFERRED" && (r.fits || []).length));
+    const shown = r.flags.filter(f => FLAG_LABEL[f] && !QUIET_FLAGS.has(f) && !(f === "PREFERRED" && (r.fits || []).length) && !(/^(BUNDLE|INCOMPLETE_BUILD)$/.test(f) && r.flags.indexOf("HALF_BUILD") >= 0));
     const of = test => shown.filter(test).map(f => [f, cap(FLAG_LABEL[f]), FLAG_WHY[f]]);
     const risk = of(f => WARN_FLAGS.has(f)).map(x => span("is-risk", x[1], x[2]));
     const proof = r.conditionClass === "MALFUNCTION" || r.conditionClass === "CONTRADICTORY" ? [] : (r.evidence || []).map(e => span("is-good", cap(e), "Mentioned in the ad. Ask to see it."));
     const good = of(f => GOOD_FLAGS.has(f)).map(x => span("is-good", x[1], x[2]));
     const info = of(f => !WARN_FLAGS.has(f) && !GOOD_FLAGS.has(f)).map(x => span("", x[1], x[2]));
     const all = risk.concat(proof, good, info), more = all.length - TAG_MAX;
-    const fits = (r.fits || []).slice(0, 2).map(f => span("is-fit", "For " + f.name, f.chosen ? "That build has " + f.chosen + " chosen but not bought. This is at least as strong and passes Build Check." : "That build has no " + f.slot + " yet, and this one suits it."));
+    const fits = (r.fits || []).slice(0, 2).map(f => span("is-fit", "For " + f.name, f.chosen ? "That build has " + f.chosen + " chosen but not bought. This could take its place." : "That build still needs: " + f.slots.map(slotName).join(", ") + "."));
     if ((r.fits || []).length > 2) fits.push(span("is-fit", "+" + (r.fits.length - 2) + " builds", r.fits.slice(2).map(f => f.name).join(", ")));
     const html = fits.join("") + trackBadges(r) + all.slice(0, TAG_MAX).join("") + (more > 0 ? '<button type="button" class="rd-tag rd-more" data-rd-expand="' + esc2(rowKey(r)) + '" title="Show the details">+' + more + "</button>" : "");
     return html ? '<div class="rd-tags">' + html + "</div>" : "";
+  }
+  const roiPct = v => (Math.round(v * 10) / 10 + "%").replace("-", "−");
+  function impactLine(r){
+    const f = (r.fits || [])[0], i = f && fitImpact(r, f);
+    if (!i || i.to >= i.from) return "";
+    const text = i.roiTo != null ? "ROI " + roiPct(i.roiFrom) + " → " + roiPct(i.roiTo) : money(i.from - i.to) + " off the build";
+    return '<span class="rd-impact" title="' + esc2("Against buying this part at its normal price" + (i.atOffer ? ", if the seller takes the offer" : "") + ". Open the row for the figures.") + '"><b>' + esc2(f.name) + "</b> " + esc2(text) + "</span>";
+  }
+  function impactHtml(r){
+    const rows = (r.fits || []).map(f => {
+      const i = fitImpact(r, f); if (!i) return "";
+      const note = [f.chosen ? "instead of " + f.chosen + ", not bought yet" : "still needs " + f.slots.map(slotName).join(", ")];
+      if (i.gaps.length) note.push("not counted: " + i.gaps.join(", ") + ". Add a price or a budget allocation to see ROI");
+      else if (!i.sale) note.push("set an expected sale price to see ROI");
+      else note.push("sells for " + money(i.sale));
+      return "<tr><td>" + esc2(f.name) + '<span class="rd-src">' + esc2(note.join(" · ")) + "</span></td><td>" + esc2(money(i.from)) + " → " + esc2(money(i.to)) + (i.roiTo != null ? '<span class="rd-src">ROI ' + roiPct(i.roiFrom) + " → " + roiPct(i.roiTo) + "</span>" : "") + "</td></tr>";
+    }).join("");
+    if (!rows) return "";
+    const offer = E.decide(r, SET()).action === "OFFER";
+    return "<h4>What it does to your builds</h4><table data-rd-impact>" + rows + "</table><p>Build cost with this part at its normal price → " + (offer ? "at the suggested offer" : "at the asking price") + (r.postageRsd ? ", postage included" : "") + ". Parts you have not bought count at their budget allocation.</p>";
   }
   function actionHtml(r){
     const d = E.decide(r, SET()), pctOf = v => Math.round(v / r.marketRsd * 100);
@@ -423,8 +451,9 @@
     else if (d.action === "OTHER") why = pctOf(d.savingRsd) + "% under the normal price, but not a part you usually build with.";
     else if (d.action === "LOOK" || r.grade === "JUNK") why = r.verdict;
     else if (d.firm) why = "Needs a lower price, and the seller says it is firm.";
+    else if (d.secondary) why = "Not cheap enough, and no open build needs it.";
     else why = d.savingRsd > 0 ? "Only " + pctOf(d.savingRsd) + "% under the normal price" + (d.unwanted ? ", and not a part you build with." : ".") : "No cheaper than the normal price" + (r.postageRsd ? " once postage is added." : ".");
-    return '<td class="rd-act a-' + d.action + '"><b>' + (d.action === "OFFER" ? "Offer up to " + esc2(money(d.offerRsd)) : ACTION_LABEL[d.action]) + "</b><span>" + esc2(why) + "</span></td>";
+    return '<td class="rd-act a-' + d.action + '"><b>' + (d.action === "OFFER" ? "Offer up to " + esc2(money(d.offerRsd)) : ACTION_LABEL[d.action]) + "</b><span>" + esc2(why) + "</span>" + (/^(MESSAGE|CHECK|OFFER)$/.test(d.action) ? impactLine(r) : "") + "</td>";
   }
   function savingCell(r){
     const p = E.savingOf(r);
@@ -449,7 +478,6 @@
     const parts = (r.valueParts || []).map(p => "<tr><td>" + esc2(p.name) + '<span class="rd-src">' + esc2(basisText(p.basis)) + (p.ref ? " · " + esc2(refLine(p.ref)) : "") + "</span></td><td>" + money(p.rsd) + "</td></tr>").join("") + adj;
     const pct = r.ratio == null ? null : Math.round(r.ratio * 100);
     const net = E.savingOf(r), cash = E.cashNeeded(r, cfg), target = E.dealPct(cfg);
-    const fitLine = (r.fits || []).length ? p2("Your builds.", r.fits.map(f => esc2(f.name) + (f.chosen ? " (instead of " + esc2(f.chosen) + ", not bought yet)" : " (no " + f.slot + " yet)")).join(", ") + ".") : "";
     const flagLines = (r.flags || []).filter(f => FLAG_WHY[f] && f !== "NEGOTIABLE" && f !== "INCOMPLETE_BUILD").map(f => "<p><b>" + esc2((FLAG_LABEL[f] || f).replace(/^./, c => c.toUpperCase())) + ".</b> " + esc2(FLAG_WHY[f]) + (f === "LOW_LIQUIDITY" && r.liquidity ? " (" + esc2(r.liquidity) + ")" : "") + "</p>").join("");
     const seen = r.id && H.seen[r.id] ? H.seen[r.id] : null;
     const hist = r.id && H.watch[r.id] && H.watch[r.id].history && H.watch[r.id].history.length ? "<p><b>Price history.</b> " + H.watch[r.id].history.map(h => money(h[1]) + " (" + ago(h[0]) + ")").join(" → ") + "</p>" : "";
@@ -460,13 +488,13 @@
     const o = r.offer;
     const offer = o && r.grade !== "UNRATED" ? p2("Offer ideas (suggestions only).", "At asking " + esc2(money(r.priceRsd)) + " the grade is " + esc2(GRADE_LABEL[r.grade]) + ". " + (o.alreadyAttractive ? "Asking is already at the attractive level." : "An attractive price is about " + esc2(money(o.attractiveRsd)) + " (grade " + esc2(GRADE_LABEL[o.gradeAtAttractive]) + "); the most that still makes sense is about " + esc2(money(o.maxRsd)) + " (grade " + esc2(GRADE_LABEL[o.gradeAtMax]) + "). Above that it is no longer " + target + "% under the normal price" + (r.postageRsd ? " with postage" : "") + ".") + " Nothing here assumes an offer was accepted.") : r.noOffer ? p2("Offer ideas.", "None. With postage, only an offer under half of its value would make it a good buy.") : "";
     const where = r.city ? p2("Location.", esc2(r.city) + (r.localCity ? ": you can inspect and test in person, which keeps the cost down." : ": not Novi Sad. Allow about " + esc2(money(r.postageRsd || 0)) + " to ship or travel and ask about testing. Distance never lowers the grade.")) : (r.postageRsd ? p2("Shipping.", "Allow about " + esc2(money(r.postageRsd)) + " for postage.") : "");
-    const left = '<div><h4>How the grade was reached</h4>' + fitLine + lvl +
+    const left = '<div><h4>How the grade was reached</h4>' + lvl +
       (pct == null ? "<p>" + esc2(r.verdict) + "</p>" :
         "<p>Asking " + esc2(money(r.priceRsd)) + " is " + pct + "% of the estimated value " + esc2(money(r.marketRsd)) + ". Grades by that share: GOD up to 60%, S up to 75%, A up to 90%, B up to 112%, above that JUNK. Small savings are capped (under €10 → B, under €25 → A, under €50 → S) and a POOR-tier part cannot beat B unless the saving is large.</p>") +
       claims + evid + flagLines + (r.altGrade && r.altGrade !== r.grade ? "<p><b>If it is the " + esc2(r.altName) + ":</b> grade " + esc2(GRADE_LABEL[r.altGrade]) + ".</p>" : "") + offer + "</div>";
     const unk = (r.unknownParts || []).length ? p2("Not stated.", esc2(r.unknownParts.join(", ")) + ". These add nothing to the value until the ad identifies them." + (r.completeRsd ? " If they do come with it the value would be about " + esc2(money(r.completeRsd)) + (r.completeGrade ? " (grade " + esc2(GRADE_LABEL[r.completeGrade]) + ")" : "") + ". That is not assumed." : "")) : "";
     const comp = r.completion && r.completion.missing && r.completion.missing.length ? p2("To finish a build.", "Missing " + esc2(r.completion.missing.join(", ")) + ": about " + esc2(money(r.completion.estRsd)) + " at market" + ((r.completion.unpriced || []).length ? " plus " + esc2(r.completion.unpriced.join(", ")) + " (not priced here)" : "") + ". " + (cash ? (cfg.haveStock ? "You said you hold spare parts, so the cash needed now is about " + esc2(money(cash.nowRsd)) + "; those parts are still worth " + esc2(money(cash.completionRsd)) + " at market, so the real cost is " + esc2(money(cash.economicRsd)) + "." : "Buying them takes the total outlay to about " + esc2(money(cash.economicRsd)) + ".") : "")) : "";
-    const right = '<div><h4>How the value was built</h4><table>' + (parts || "<tr><td>Not valued</td><td>—</td></tr>") + "</table>" +
+    const right = '<div>' + impactHtml(r) + '<h4>How the value was built</h4><table>' + (parts || "<tr><td>Not valued</td><td>—</td></tr>") + "</table>" +
       (r.comparables ? "<p>" + r.comparables + " comparable ads in this sweep were compared (the same card at the same price from the same place counts once).</p>" : "") +
       (net == null ? "" : "<p><b>You save.</b> Normal price " + esc2(money(r.marketRsd)) + ", minus asking " + esc2(money(r.priceRsd)) + (r.postageRsd ? ", minus " + esc2(money(r.postageRsd)) + " postage" : "") + " = <b>" + (net >= 0 ? "" : "−") + esc2(money(Math.abs(net))) + "</b>" + ((r.unknownParts || []).length || (r.flags || []).indexOf("PARTIAL_VALUE") >= 0 ? ", counting only what the ad identifies" : "") + ". That comes straight off the cost of the rig.</p>") +
       unk + comp + where + board +
@@ -731,47 +759,99 @@
 
   /* Open builds that still need a part: an empty slot, or a chosen part with no price yet (not bought). Reads the ledger, never writes it. */
   const OPEN_RIG = new Set(["PLANNED", "BUILDING"]);
+  const slotName = k => ({MOBO: "board", STORAGE: "drive"})[k] || k;
   function buildNeeds(){
     const out = [];
     let rigs = []; try { rigs = Store.all("rigs") || []; } catch (_e) {}
     rigs.forEach(rig => {
-      if (!rig || !rig.slots || !OPEN_RIG.has(rig.status)) return;
+      if (!rig || !rig.slots || !OPEN_RIG.has(rig.status) || !Object.keys(rig.slots).some(k => rig.slots[k])) return;
       const locked = (rig.jobScope && rig.jobScope.locked) || {};
+      const read = k => { try { return rigSlotResolved(rig.slots[k], k); } catch (_e) { return null; } };
       const name = [rig.family, rig.variantName && rig.variantName !== "MAIN" ? rig.variantName : ""].filter(Boolean).join(" ") || "Untitled rig";
-      const score = k => { try { const x = rigSlotResolved(rig.slots[k], k); return x && x.pn && isFinite(Number(x.pn.performance)) ? Number(x.pn.performance) : null; } catch (_e) { return null; } };
-      const platform = (() => { for (const k of ["MOBO", "CPU"]) { try { const x = rigSlotResolved(rig.slots[k], k), d = x && x.pn && x.pn.data; if (d && (d.socket || d.platform)) return String(d.socket || d.platform).toUpperCase(); } catch (_e) {} } return ""; })();
-      const started = Object.keys(rig.slots).some(k => rig.slots[k]);
-      ["CPU", "GPU", "MOBO", "RAM", "PSU"].forEach(k => {
+      const platform = ["MOBO", "CPU"].map(k => { const x = read(k), d = x && x.pn && x.pn.data; return d ? String(d.socket || d.platform || "").toUpperCase() : ""; }).find(Boolean) || "";
+      const open = {};
+      ["CPU", "GPU", "MOBO", "RAM", "PSU", "STORAGE"].forEach(k => {
         const sl = rig.slots[k];
         if (locked[k] || (sl && !(sl.kind === "PLANNED" && !(Number(sl.cost) > 0)))) return;
-        if (!started) return;
-        out.push({rig, name, slot: k, chosen: sl ? sl.label || "" : "", score: sl ? score(k) : null, platform});
+        const x = sl ? read(k) : null, perf = x && x.pn ? Number(x.pn.performance) : NaN;
+        open[k] = {chosen: sl ? sl.label || "" : "", score: isFinite(perf) ? perf : null};
       });
+      if (Object.keys(open).length) out.push({rig, name, platform, open});
     });
     return out;
   }
-  const rigFails = rig => { try { return (buildCheckModel(rig).counts || {}).FAIL || 0; } catch (_e) { return 99; } };
-  function fitsNeed(r, c, n){
-    if (n.score != null && !(Number(c.score) >= n.score * 0.97)) return false;
-    if (c.cat === "RAM") return !!c.ddr && (n.platform === "AM4" ? c.ddr === 4 : n.platform === "AM5" ? c.ddr === 5 : false);
-    if (c.cat === "PSU") return Number(c.watts) >= 500;
-    if (!c.model || (n.score == null && r.flags.indexOf("PREFERRED") < 0)) return false;
+  const sizeOf = text => { const m = String(text || "").match(/(\d+(?:[.,]\d+)?)\s?(TB|GB)/i); return m ? Number(m[1].replace(",", ".")) * (/t/i.test(m[2]) ? 1000 : 1) : 0; };
+  function trialFails(n, comps){
     const trial = Object.assign({}, n.rig, {slots: Object.assign({}, n.rig.slots)});
-    trial.slots[n.slot] = {kind: "PLANNED", catalogType: n.slot, label: ((c.brand || "") + " " + c.model).trim(), cost: 0, currency: "RSD"};
-    return rigFails(trial) <= rigFails(n.rig);
+    comps.forEach(c => { trial.slots[c.cat] = c.model ? {kind: "PLANNED", catalogType: c.cat, label: ((c.brand || "") + " " + c.model).trim(), cost: 0, currency: "RSD"} : null; });
+    return rigFails(trial) > rigFails(n.rig);
   }
+  /* Which of the build's open slots this ad fills, or null. */
+  function slotsFilled(r, n){
+    const comps = r.components || [], preferred = r.flags.indexOf("PREFERRED") >= 0;
+    const strong = c => { const o = n.open[c.cat]; return o.score == null ? preferred : Number(c.score) >= o.score * 0.97; };
+    if (r.flags.indexOf("HALF_BUILD") >= 0) {
+      /* a half configuration brings its own processor and board, so the build must still need both */
+      const cpu = comps.find(c => c.cat === "CPU"), board = comps.find(c => c.cat === "MOBO"), ram = comps.find(c => c.cat === "RAM");
+      if (!cpu || !board || !n.open.CPU || !n.open.MOBO || !strong(cpu) || (n.open.MOBO.score != null && board.score != null && !strong(board))) return null;
+      /* memory the build already has must suit the new board; without a known platform that cannot be told */
+      if (!n.open.RAM && !(board.modelKnown || /^[abx][3-5]\d0/i.test(board.chipset || ""))) return null;
+      if (trialFails(n, [cpu, board])) return null;
+      const extra = comps.filter(c => (c.cat === "PSU" && n.open.PSU && c.watts >= 500) || (c.cat === "STORAGE" && n.open.STORAGE && c.type !== "HDD" && c.gb >= Math.max(200, sizeOf(n.open.STORAGE.chosen) * 0.9)));
+      return ["CPU", "MOBO"].concat(ram && n.open.RAM ? ["RAM"] : [], extra.map(c => c.cat));
+    }
+    const c = comps.length === 1 ? comps[0] : null;
+    if (!c || !n.open[c.cat]) return null;
+    const ok = c.cat === "RAM" ? !!c.ddr && (n.open.RAM.score == null || strong(c)) && (n.platform === "AM4" ? c.ddr === 4 : n.platform === "AM5" ? c.ddr === 5 : false)
+      : c.cat === "PSU" ? Number(c.watts) >= 500
+      : c.cat === "STORAGE" ? c.type !== "HDD" && c.gb >= Math.max(200, sizeOf(n.open.STORAGE.chosen) * 0.9) && !(c.type === "SSD" && /nvme|m\.2/i.test(n.open.STORAGE.chosen))
+      : !!c.model && strong(c) && !trialFails(n, [c]);
+    return ok ? [c.cat] : null;
+  }
+  /* What the whole build costs without these slots: parts at their cost, parts not bought at their budget allocation, plus the
+     postage marked in the build. Anything with neither is a gap, and then no ROI is claimed. Amounts are RSD. */
+  function buildCostWithout(rig, slots){
+    const A = globalThis.PN_RIG_ALLOC, m = A.model(rig);
+    let rest = 0; const gaps = [];
+    const coolerFree = () => { try { return collectBuildCheckFindings(rig).some(f => f && /MISSING_COOLER$/.test(f.id) && /^(PASS|INFO)$/.test(f.status)); } catch (_e) { return false; } };
+    m.rows.forEach(row => {
+      if (slots.indexOf(row.key) >= 0 || row.locked) return;
+      rest += row.basis;
+      const mine = RIG_SLOTS.filter(k => A.catOfSlot(k) === row.key && rig.slots[k] && !(globalThis.PN_RIG_SCOPE && PN_RIG_SCOPE.isLocked(rig, k)));
+      const unpriced = mine.some(k => rig.slots[k].kind !== "INVENTORY" && !(Number(rig.slots[k].cost) > 0));
+      const empty = !mine.length && row.key !== "STORAGE_EXTRA" && !(row.key === "COOLER" && coolerFree());
+      if ((empty || unpriced) && (row.isPaid || !(row.allocated > 0))) gaps.push(row.label);
+    });
+    return {rest, gaps, sale: Number(rig.expectedSalePrice) > 0 ? Number(rig.expectedSalePrice) : 0};
+  }
+  /* The build at the normal price of this part against this ad: at the suggested offer when that is the advice, else at asking. */
+  function fitImpact(r, f){
+    if (!f.build || !(r.marketRsd > 0) || E.savingOf(r) == null) return null;
+    const d = E.decide(r, SET()), atOffer = d.action === "OFFER";
+    /* only the parts this build still needs count as money saved; spare RAM in a half configuration does not */
+    const parts = r.valueParts || [], all = parts.reduce((s, x) => s + x.rsd, 0), used = parts.filter(x => f.slots.indexOf(x.cat) >= 0).reduce((s, x) => s + x.rsd, 0);
+    const from = f.build.rest + r.marketRsd * (parts.length > 1 && all > 0 ? used / all : 1), to = f.build.rest + (atOffer ? d.offerRsd : r.priceRsd) + (r.postageRsd || 0);
+    const roi = cost => f.build.sale > 0 && !f.build.gaps.length ? Calc.roi(f.build.sale - cost, cost) : null;
+    return {atOffer, from, to, roiFrom: roi(from), roiTo: roi(to), gaps: f.build.gaps, sale: f.build.sale};
+  }
+  const rigFails = rig => { try { return (buildCheckModel(rig).counts || {}).FAIL || 0; } catch (_e) { return 99; } };
   function markFits(results){
-    const needs = buildNeeds(), memo = {};
+    const needs = buildNeeds(), memo = {}, costs = {};
+    const known = f => f.build && f.build.sale > 0 && !f.build.gaps.length ? 0 : 1;
     results.forEach(r => {
       r.fits = [];
-      if (!needs.length || r.grade === "JUNK" || r.grade === "UNRATED" || (r.components || []).length !== 1) return;
-      const c = r.components[0];
+      if (!needs.length || r.grade === "JUNK" || r.grade === "UNRATED") return;
+      const sig = (r.components || []).map(x => (x.key || x.name) + "/" + x.score + "/" + x.gb).join("+") + (r.flags.indexOf("PREFERRED") >= 0 ? "|p" : "") + (r.flags.indexOf("HALF_BUILD") >= 0 ? "|h" : "");
       needs.forEach((n, i) => {
-        if (n.slot !== c.cat) return;
-        const k = i + "|" + (c.key || c.name) + "|" + c.score + "|" + (r.flags.indexOf("PREFERRED") >= 0);
-        if (memo[k] == null) memo[k] = fitsNeed(r, c, n);
-        if (memo[k]) r.fits.push({name: n.name, slot: n.slot, chosen: n.chosen});
+        const k = i + "|" + sig;
+        if (memo[k] === undefined) memo[k] = slotsFilled(r, n);
+        const slots = memo[k]; if (!slots) return;
+        const ck = i + "|" + slots.join();
+        if (costs[ck] === undefined) { try { costs[ck] = buildCostWithout(n.rig, slots); } catch (_e) { costs[ck] = null; } }
+        r.fits.push({name: n.name, slots, chosen: slots.map(s => n.open[s].chosen).filter(Boolean).join(" + "), build: costs[ck]});
       });
+      /* builds whose ROI can be worked out come first: the row has room for one */
+      r.fits.sort((x, y) => known(x) - known(y));
     });
   }
   function analyzeNow(){
@@ -1131,6 +1211,7 @@
   ROUTES.splice(idx >= 0 ? idx + 1 : ROUTES.length, 0, route);
   if (typeof NAV_ICON !== "undefined") NAV_ICON.radar = "assets/nav/radar.svg";
   window.PN_RADAR_UI = UI; UI.grabHref = GRAB_HREF; UI.hunt = () => H; UI.sync = cloudSync; UI.toggleWatch = toggleWatch;
+  UI.fitImpact = fitImpact;
   UI.addHuntFor = function(name, url){
     const u = E.newestFirstUrl(url), key = E.searchKey(u);
     const ex = Object.keys(H.hunts).map(k => H.hunts[k]).find(h => h && !h.removed && E.searchKey(h.url) === key);

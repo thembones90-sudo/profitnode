@@ -80,7 +80,7 @@ t("CPU: a CPU not in the catalogs is flagged and kept", (() => { const x = one("
 t("motherboards are identified by chipset using catalog scores", (() => { const x = one("Gigabyte B550M DS3H maticna ploca", "7.500 din"); return x.category === "MOBO" && x.power != null && /B550/.test(x.hardwareName); })());
 t("RAM kits are read (capacity, sticks, DDR, speed)", nameOf("16GB (2x8GB) DDR4 3200MHz Corsair") === "2x8GB DDR4 3200");
 t("storage is read from the title", /NVME 500GB/.test(nameOf("Samsung 970 EVO 500GB NVMe M.2 SSD")));
-t("PSU wattage is read", nameOf("Corsair CX650 650W Bronze napajanje") === "650W PSU");
+t("PSU wattage is read", nameOf("Corsair CX650 650W Bronze napajanje") === "650W bronze PSU");
 t("unrecognised hardware is kept as UNRATED, never dropped", (() => { const x = one("Razno hardver paket", "5.000 din"); return x.grade === "UNRATED" && x.flags.indexOf("UNIDENTIFIED") >= 0; })());
 
 /* ---- exclusions ---- */
