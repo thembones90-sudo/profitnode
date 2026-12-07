@@ -1,7 +1,7 @@
 "use strict";
 (function installQuests(){
   if(typeof ROUTES==="undefined"||typeof Store==="undefined"||typeof document==="undefined"||globalThis.PN_QUESTS)return;
-  const ui={quickDiff:"STANDARD",newOpen:false,editId:null,deleteId:null,abandonId:null,stepEdit:null,archiveOpen:false,expanded:new Set(),notice:"",selected:undefined,quickCat:"MAIN"};
+  const ui={quickDiff:"STANDARD",newOpen:false,editId:null,deleteId:null,abandonId:null,stepEdit:null,archiveOpen:false,expanded:new Set(),notice:"",selected:undefined,quickCat:"MAIN",quickDaily:false};
   const icon={MAIN:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m3 7 4 4 5-6 5 6 4-4-2 12H5L3 7Z"/><path d="M5 19h14"/></svg>',SIDE:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 19 3-3M8 16l9-9 2-2-2-2-2 2-9 9M4 20l2-2"/><path d="m3 15 6 6"/></svg>'};
   const esc=v=>escHtml(String(v==null?"":v)),attr=v=>escAttr(String(v==null?"":v));
   const now=()=>new Date().toISOString();
@@ -13,7 +13,11 @@
   const DIFFS={EASY:{c:"green",l:"Easy"},STANDARD:{c:"yellow",l:"Standard"},DEMANDING:{c:"orange",l:"Demanding"},BRUTAL:{c:"red",l:"Brutal"}},DIFF_KEYS=Object.keys(DIFFS);
   const diffOf=q=>q&&DIFFS[q.difficulty]?q.difficulty:"STANDARD";
   const validDiff=d=>DIFFS[d]?d:null;
-  const closed=q=>!!q&&(q.status==="COMPLETED"||q.status==="ABANDONED");
+  const closed=q=>!!q&&(q.status==="ABANDONED"||(q.status==="COMPLETED"&&!q.daily));
+  const doneToday=q=>!!q&&!!q.daily&&q.status==="COMPLETED";
+  const dayKey=t=>{const d=t?new Date(t):new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+  const prevDay=day=>{const d=new Date(day+"T12:00:00");d.setDate(d.getDate()-1);return dayKey(d)};
+  const flame='<svg class="q-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.6 3.2 2.6 4.6 4.2 6.6 1.6 2 2.3 3.7 2.3 5.6A6.5 6.5 0 0 1 12 21.2a6.5 6.5 0 0 1-6.5-6.5c0-2.4 1.2-4.3 2.9-5.9-.1 1.6.4 3 1.6 3.9-.2-3.9.8-7.2 2-10.2Z"/></svg>';
   const dateOf=value=>/^\d{4}-\d{2}-\d{2}$/.test(String(value||""))?String(value):"";
   function showNotice(message){
     ui.notice=message;
@@ -28,24 +32,34 @@
     if(!Store.persist()){ledger.quests=JSON.parse(before);return showNotice(Store.error&&Store.error.message||"Quest could not be saved.");}
     ui.notice="";return result;
   }
-  function active(category){return list().filter(q=>q&&!closed(q)&&q.category===category).sort((a,b)=>(Number(a.position)||0)-(Number(b.position)||0)||String(a.createdAt||"").localeCompare(String(b.createdAt||""))||String(a.id).localeCompare(String(b.id)));}
+  function active(category){return list().filter(q=>q&&!closed(q)&&q.category===category).sort((a,b)=>(b.daily?1:0)-(a.daily?1:0)||(Number(a.position)||0)-(Number(b.position)||0)||String(a.createdAt||"").localeCompare(String(b.createdAt||""))||String(a.id).localeCompare(String(b.id)));}
   function nextPosition(category){return active(category).reduce((n,q)=>Math.max(n,Number(q.position)||0),0)+1;}
   function progress(q){const items=Array.isArray(q.subObjectives)?q.subObjectives:[];return items.length?{done:items.filter(x=>x&&x.done).length,total:items.length}:null;}
   function create(input){
     const title=titleOf(input&&input.title),category=input&&input.category,difficulty=validDiff(input&&input.difficulty)||"STANDARD";
     if(!title||!validCategory(category))return false;
-    return commit(quests=>{const stamp=now(),q={id:id(),title,category,difficulty,description:"",subObjectives:[],deadline:"",position:nextPosition(category),createdAt:stamp,completedAt:null,status:"ACTIVE"};quests.push(q);return q;});
+    return commit(quests=>{const stamp=now(),q={id:id(),title,category,difficulty,description:"",subObjectives:[],deadline:"",position:nextPosition(category),createdAt:stamp,completedAt:null,status:"ACTIVE"};if(input.daily){q.daily=true;q.dailyDay=dayKey();q.streak=0;}quests.push(q);return q;});
   }
   function update(questId,input){
-    const q=find(questId),title=titleOf(input&&input.title),category=input&&input.category,description=String(input&&input.description||"").trim().slice(0,4000),deadline=dateOf(input&&input.deadline),rewards=input&&input.rewards!==undefined?String(input.rewards||"").trim().slice(0,300):(q&&q.rewards||""),difficulty=validDiff(input&&input.difficulty)||diffOf(q);
+    const q=find(questId),title=titleOf(input&&input.title),category=input&&input.category,description=String(input&&input.description||"").trim().slice(0,4000),deadline=dateOf(input&&input.deadline),rewards=input&&input.rewards!==undefined?String(input.rewards||"").trim().slice(0,300):(q&&q.rewards||""),difficulty=validDiff(input&&input.difficulty)||diffOf(q),daily=input&&input.daily!==undefined?!!input.daily:!!(q&&q.daily);
     if(!q||!title||!validCategory(category))return false;
-    if(q.title===title&&q.category===category&&(q.description||"")===description&&(q.deadline||"")===deadline&&(q.rewards||"")===rewards&&diffOf(q)===difficulty){ui.notice="";return q;}
-    return commit(()=>{if(q.category!==category){q.position=nextPosition(category);q.category=category;}q.title=title;q.description=description;q.deadline=deadline;if(rewards)q.rewards=rewards;else delete q.rewards;q.difficulty=difficulty;q.updatedAt=now();return q;});
+    if(q.title===title&&q.category===category&&(q.description||"")===description&&(q.deadline||"")===deadline&&(q.rewards||"")===rewards&&diffOf(q)===difficulty&&!!q.daily===daily){ui.notice="";return q;}
+    return commit(()=>{if(q.category!==category){q.position=nextPosition(category);q.category=category;}q.title=title;q.description=description;q.deadline=deadline;if(rewards)q.rewards=rewards;else delete q.rewards;q.difficulty=difficulty;if(daily&&!q.daily){q.daily=true;q.dailyDay=dayKey();q.streak=0;}else if(!daily&&q.daily){delete q.daily;delete q.dailyDay;delete q.undo;}q.updatedAt=now();return q;});
   }
   function remove(questId){if(!find(questId))return false;return commit(quests=>{quests.splice(quests.findIndex(q=>q.id===questId),1);return true;});}
-  function complete(questId){const q=find(questId);if(!q||closed(q))return false;return commit(()=>{q.status="COMPLETED";q.completedAt=now();q.updatedAt=q.completedAt;delete q.tracked;return q;});}
+  function complete(questId){const q=find(questId);if(!q||closed(q)||q.status==="COMPLETED")return false;return commit(()=>{const stamp=now();
+    if(q.daily){const today=dayKey(),last=q.lastDoneDay||"";q.undo={streak:Number(q.streak)||0,lastDoneDay:last};q.streak=last===prevDay(today)?(Number(q.streak)||0)+1:1;q.bestStreak=Math.max(Number(q.bestStreak)||0,q.streak);q.lastDoneDay=today;q.dailyDay=today;const h=Array.isArray(q.dailyHistory)?q.dailyHistory.filter(d=>d!==today):[];h.push(today);q.dailyHistory=h.slice(-120);}
+    else delete q.tracked;q.status="COMPLETED";q.completedAt=stamp;q.updatedAt=stamp;return q;});}
   function abandon(questId){const q=find(questId);if(!q||closed(q))return false;return commit(()=>{q.status="ABANDONED";q.abandonedAt=now();q.updatedAt=q.abandonedAt;delete q.tracked;return q;});}
-  function reopen(questId){const q=find(questId);if(!closed(q))return false;return commit(()=>{q.status="ACTIVE";q.completedAt=null;delete q.abandonedAt;q.position=nextPosition(q.category);q.updatedAt=now();return q;});}
+  function reopen(questId){const q=find(questId);if(!q||(q.status!=="COMPLETED"&&q.status!=="ABANDONED"))return false;return commit(()=>{
+    if(doneToday(q)){if(q.undo){q.streak=q.undo.streak;q.lastDoneDay=q.undo.lastDoneDay;if(!q.lastDoneDay)delete q.lastDoneDay;}if(Array.isArray(q.dailyHistory))q.dailyHistory=q.dailyHistory.filter(d=>d!==dayKey());delete q.undo;}
+    else{q.position=nextPosition(q.category);if(q.daily)q.dailyDay=dayKey();}
+    q.status="ACTIVE";q.completedAt=null;delete q.abandonedAt;q.updatedAt=now();return q;});}
+  function rollDaily(){
+    const today=dayKey(),due=list().filter(q=>q&&q.daily&&q.status!=="ABANDONED"&&q.dailyDay!==today);if(!due.length)return false;
+    return commit(()=>{due.forEach(q=>{(Array.isArray(q.subObjectives)?q.subObjectives:[]).forEach(st=>{st.done=false;if(st.target)st.count=0;});if(q.status==="COMPLETED"){q.status="ACTIVE";q.completedAt=null;}if(q.lastDoneDay!==prevDay(today))q.streak=0;delete q.undo;q.dailyDay=today;});return true;});
+  }
+  function dailies(){const all=list().filter(q=>q&&q.daily&&q.status!=="ABANDONED");return {total:all.length,done:all.filter(doneToday).length};}
   function move(questId,direction){const q=find(questId);if(!q||closed(q))return false;const ordered=active(q.category),i=ordered.findIndex(x=>x.id===questId),to=i+direction;if(i<0||to<0||to>=ordered.length)return false;return commit(()=>{[ordered[i],ordered[to]]=[ordered[to],ordered[i]];ordered.forEach((x,j)=>{x.position=j+1;});return true;});}
   function track(questId){const q=find(questId);if(!q||closed(q))return false;if(q.tracked&&list().every(x=>x===q||!x.tracked))return q;return commit(quests=>{quests.forEach(x=>{if(x&&x!==q&&x.tracked)delete x.tracked;});q.tracked=true;return q;});}
   function untrack(questId){const q=find(questId);if(!q||!q.tracked)return false;return commit(()=>{delete q.tracked;return q;});}
@@ -77,7 +91,7 @@
   function removeStep(questId,stepId){const q=find(questId),i=q&&Array.isArray(q.subObjectives)?q.subObjectives.findIndex(x=>x.id===stepId):-1;if(i<0)return false;return commit(()=>{q.subObjectives.splice(i,1);q.updatedAt=now();return q;});}
   function displayDate(value){if(!value)return"";const d=new Date(String(value).slice(0,10)+"T12:00:00");return Number.isNaN(d.getTime())?String(value).slice(0,10):d.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});}
   function action(label,code,disabled){return '<button type="button" data-q-action="'+code+'" aria-label="'+attr(label)+'" title="'+attr(label)+'"'+(disabled?' disabled':'')+'>'+esc(label)+'</button>';}
-  function editForm(q){return '<form class="q-edit" data-q-form="edit"><label>Title<input name="title" required maxlength="160" value="'+attr(q.title)+'"></label><label>Category<select name="category"><option value="MAIN"'+(q.category==="MAIN"?' selected':'')+'>Main quest</option><option value="SIDE"'+(q.category==="SIDE"?' selected':'')+'>Side quest</option></select></label><label>Difficulty'+diffSelect(diffOf(q))+'</label><label class="q-wide">Description<textarea name="description" maxlength="4000" rows="3">'+esc(q.description||'')+'</textarea></label><label>Deadline <span>(optional)</span><input name="deadline" type="date" value="'+attr(q.deadline||'')+'"></label><label class="q-wide">Rewards <span>(optional, just for you)</span><input name="rewards" maxlength="300" value="'+attr(q.rewards||'')+'" placeholder="What finishing this gets you"></label><div class="q-form-actions"><button type="submit">Save changes</button>'+action('Cancel','cancel-edit')+'</div></form>';}
+  function editForm(q){return '<form class="q-edit" data-q-form="edit"><label>Title<input name="title" required maxlength="160" value="'+attr(q.title)+'"></label><label>Category<select name="category"><option value="MAIN"'+(q.category==="MAIN"?' selected':'')+'>Main quest</option><option value="SIDE"'+(q.category==="SIDE"?' selected':'')+'>Side quest</option></select></label><label>Difficulty'+diffSelect(diffOf(q))+'</label><label class="q-daily-opt"><input type="checkbox" name="daily"'+(q.daily?' checked':'')+'><span>Daily quest<small>Resets every midnight</small></span></label><label class="q-wide">Description<textarea name="description" maxlength="4000" rows="3">'+esc(q.description||'')+'</textarea></label><label>Deadline <span>(optional)</span><input name="deadline" type="date" value="'+attr(q.deadline||'')+'"></label><label class="q-wide">Rewards <span>(optional, just for you)</span><input name="rewards" maxlength="300" value="'+attr(q.rewards||'')+'" placeholder="What finishing this gets you"></label><div class="q-form-actions"><button type="submit">Save changes</button>'+action('Cancel','cancel-edit')+'</div></form>';}
   const MARK={new:'<span class="q-mark q-mark-new" title="New quest">!</span>',progress:'<span class="q-mark q-mark-progress" title="In progress">?</span>',turnin:'<span class="q-mark q-mark-turnin" title="Ready to turn in">?</span>',done:'<span class="q-mark q-mark-done" title="Completed">✓</span>',abandoned:'<span class="q-mark q-mark-abandoned" title="Abandoned">✕</span>'};
   function stepsHtml(q){
     const items=Array.isArray(q.subObjectives)?q.subObjectives:[],open=!closed(q);
@@ -139,9 +153,10 @@
   }
   function row(q,ordered,index,sel){
     const done=closed(q),p=progress(q),cat=q.category==="SIDE"?"SIDE":"MAIN",due=dueInfo(q),next=!done?nextStep(q):null,isSel=sel&&sel.id===q.id,mark=markOf(q),diff=difficulty(q),urg=done?"none":urgency(q);
-    const sub=q.status==="ABANDONED"?'<span>Abandoned '+esc(displayDate(q.abandonedAt))+'</span>':done?'<span>Completed '+esc(displayDate(q.completedAt))+'</span>'
-      :(mark==="turnin"?'<span class="q-row-ready">Ready to turn in</span>':'')+(due?'<span class="q-row-due">'+esc(due.text)+'</span>':'')+(next?'<span class="q-row-next">'+esc(next.title)+(next.target?' '+(Number(next.count)||0)+'/'+next.target:'')+'</span>':'');
-    return '<article class="q-card q-row q-'+cat.toLowerCase()+(done?' is-complete':'')+(q.status==="ABANDONED"?' is-abandoned':'')+(q.tracked&&!done?' is-tracked':'')+(isSel?' is-selected':'')+'" data-quest-id="'+attr(q.id)+'" data-q-category="'+cat+'" data-q-diff="'+diff+'" data-q-urg="'+urg+'" data-q-mark="'+mark+'"'+(done?'':' draggable="true"')+'>'
+    const today=doneToday(q),streak=Number(q.streak)||0,dailyTag=q.daily&&q.status!=="ABANDONED"?'<span class="q-daily-tag">Daily</span>'+(streak?'<span class="q-streak" title="'+streak+'-day streak">'+flame+streak+'</span>':''):'';
+    const sub=today?dailyTag+'<span class="q-row-ready q-daily-done">Done today</span>':q.status==="ABANDONED"?'<span>Abandoned '+esc(displayDate(q.abandonedAt))+'</span>':done?'<span>Completed '+esc(displayDate(q.completedAt))+'</span>'
+      :dailyTag+(mark==="turnin"?'<span class="q-row-ready">Ready to turn in</span>':'')+(due?'<span class="q-row-due">'+esc(due.text)+'</span>':'')+(next?'<span class="q-row-next">'+esc(next.title)+(next.target?' '+(Number(next.count)||0)+'/'+next.target:'')+'</span>':'');
+    return '<article class="q-card q-row q-'+cat.toLowerCase()+(q.daily?' is-daily':'')+(today?' is-done-today':'')+(done?' is-complete':'')+(q.status==="ABANDONED"?' is-abandoned':'')+(q.tracked&&!done?' is-tracked':'')+(isSel?' is-selected':'')+'" data-quest-id="'+attr(q.id)+'" data-q-category="'+cat+'" data-q-diff="'+diff+'" data-q-urg="'+urg+'" data-q-mark="'+mark+'"'+(done?'':' draggable="true"')+'>'
       +(done?'':'<span class="q-grip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="7" r="1.5"/><circle cx="15" cy="7" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="17" r="1.5"/><circle cx="15" cy="17" r="1.5"/></svg></span>')
       +MARK[mark]
       +'<div class="q-identity"><button type="button" class="q-title" data-q-action="select" aria-expanded="'+!!isSel+'">'+esc(q.title)+'</button><div class="q-meta">'+(q.tracked&&!done?'<span class="q-tag-tracked" title="Tracked quest">'+trackIcon+'</span>':'')+sub+'</div></div>'
@@ -159,19 +174,20 @@
         +(any?'':'<div class="q-suggest"><span>Accept one of these, or write your own</span><div>'+SUGGEST.map(s=>'<button type="button" class="q-suggest-chip q-'+s.c.toLowerCase()+'" data-q-action="suggest" data-q-suggest="'+attr(s.t)+'" data-q-suggest-cat="'+s.c+'"><span class="q-mark q-mark-new">!</span>'+esc(s.t)+'</button>').join('')+'</div></div>')+'</article>';
     }
     const done=closed(q),abandoned=q.status==="ABANDONED",p=progress(q),f=fraction(q),cat=q.category==="SIDE"?"SIDE":"MAIN",due=dueInfo(q),ordered=done?[]:active(cat),index=ordered.findIndex(x=>x.id===q.id),mark=markOf(q),diff=difficulty(q),urg=done?"none":urgency(q),dk=diffOf(q);
-    const tools=done?action(abandoned?'Pick up again':'Reopen','reopen')+action('Edit','edit')+action('Delete','delete')
+    const today=doneToday(q),streak=Number(q.streak)||0,best=Number(q.bestStreak)||0;
+    const tools=today?action('Undo today','reopen')+action('Edit','edit')+action('Abandon quest','abandon')+action('Delete','delete'):done?action(abandoned?'Pick up again':'Reopen','reopen')+action('Edit','edit')+action('Delete','delete')
       :(q.tracked?action('Stop tracking','untrack'):action('Track','track'))+(index>0?action('Move up','up'):'')+(index>=0&&index<ordered.length-1?action('Move down','down'):'')+action('Edit','edit')+action('Abandon quest','abandon')+action('Delete','delete');
     const pct=f!=null?Math.round(100*f):0;
-    const meta=[(q.tracked&&!done?'<span class="q-tag-tracked">'+trackIcon+'Tracking</span>':''),(abandoned?'<span>Abandoned '+esc(displayDate(q.abandonedAt))+'</span>':done?'<span>Completed '+esc(displayDate(q.completedAt))+'</span>':''),(due?'<span class="q-due" data-urg="'+urg+'">'+esc(due.text)+'</span><span>Due '+esc(displayDate(q.deadline))+'</span>':''),(q.createdAt?'<span>Accepted '+esc(displayDate(q.createdAt))+'</span>':'')].filter(Boolean).join('');
+    const meta=[(q.daily&&!abandoned?'<span class="q-daily-tag">Daily · resets at midnight</span><span class="q-streak'+(streak?'':' is-cold')+'">'+flame+(streak?streak+'-day streak':'No streak yet')+'</span>'+(best>1?'<span>Best '+best+' days</span>':''):''),(q.tracked&&!done?'<span class="q-tag-tracked">'+trackIcon+'Tracking</span>':''),(abandoned?'<span>Abandoned '+esc(displayDate(q.abandonedAt))+'</span>':done?'<span>Completed '+esc(displayDate(q.completedAt))+'</span>':''),(due?'<span class="q-due" data-urg="'+urg+'">'+esc(due.text)+'</span><span>Due '+esc(displayDate(q.deadline))+'</span>':''),(q.createdAt?'<span>Accepted '+esc(displayDate(q.createdAt))+'</span>':'')].filter(Boolean).join('');
     const text='<section class="q-text"><h3>Description</h3><div class="q-description">'+(q.description?'<p>'+esc(q.description)+'</p>':'<p class="q-muted">No quest text yet. Use Edit to write why this matters and what done looks like.</p>')+'</div></section>';
     const rewards='<section class="q-rewards"><h3>Rewards</h3>'+(q.rewards?'<p>'+esc(q.rewards)+'</p>':'<p class="q-muted">None set. Use Edit to write what finishing this gets you.</p>')+'</section>';
     const body=ui.editId===q.id?editForm(q):text+stepsHtml(q)+rewards;
     const confirm=ui.deleteId===q.id?'<div class="q-confirm" role="group" aria-label="Confirm deletion"><span>Delete this quest permanently?</span><button type="button" data-q-action="confirm-delete">Delete quest</button>'+action('Keep quest','cancel-delete')+'</div>'
       :ui.abandonId===q.id?'<div class="q-confirm is-abandon" role="group" aria-label="Confirm abandon"><span>Abandon this quest? It moves to the archive, and you can pick it up again later.</span><button type="button" data-q-action="confirm-abandon">Abandon quest</button>'+action('Keep it','cancel-abandon')+'</div>':'';
-    return '<article class="q-detail q-card q-'+cat.toLowerCase()+(done?' is-complete':'')+(abandoned?' is-abandoned':'')+(q.tracked&&!done?' is-tracked':'')+'" data-quest-id="'+attr(q.id)+'" data-open="true" data-q-mark="'+mark+'">'
-      +'<header class="q-detail-head"><span class="q-detail-mark">'+MARK[mark]+'</span><div class="q-detail-id"><span class="q-eyebrow">'+(cat==="MAIN"?'Main quest':'Side quest')+'</span><h2 data-q-diff="'+diff+'">'+esc(q.title)+'</h2><div class="q-meta">'+meta+'</div>'
+    return '<article class="q-detail q-card q-'+cat.toLowerCase()+(q.daily?' is-daily':'')+(today?' is-done-today':'')+(done?' is-complete':'')+(abandoned?' is-abandoned':'')+(q.tracked&&!done?' is-tracked':'')+'" data-quest-id="'+attr(q.id)+'" data-open="true" data-q-mark="'+mark+'">'
+      +'<header class="q-detail-head"><span class="q-detail-mark">'+MARK[mark]+'</span><div class="q-detail-id"><span class="q-eyebrow">'+(q.daily?'Daily ':'')+(cat==="MAIN"?(q.daily?'main quest':'Main quest'):(q.daily?'side quest':'Side quest'))+'</span><h2 data-q-diff="'+diff+'">'+esc(q.title)+'</h2><div class="q-meta">'+meta+'</div>'
       +'<div class="q-diff-pick" role="group" aria-label="Difficulty"><span>Difficulty</span>'+(done?'<b class="q-diff-chip is-on" data-q-diff="'+diff+'">'+DIFFS[dk].l+'</b>':DIFF_KEYS.map(k=>'<button type="button" class="q-diff-chip'+(k===dk?' is-on':'')+'" data-q-action="difficulty" data-q-difficulty="'+k+'" data-q-diff="'+DIFFS[k].c+'" aria-pressed="'+(k===dk)+'">'+DIFFS[k].l+'</button>').join(''))+'</div></div>'
-      +(done?'':'<button type="button" class="q-complete'+(mark==="turnin"?' is-ready':'')+'" data-q-action="complete">'+'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Complete quest</button>')+'</header>'
+      +(today?'<span class="q-complete q-daily-donebadge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Done today</span>':done?'':'<button type="button" class="q-complete'+(mark==="turnin"?' is-ready':'')+'" data-q-action="complete">'+'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Complete quest</button>')+'</header>'
       +'<div class="q-actions">'+tools+'</div>'
       +(f!=null?'<div class="q-progress"><div class="q-progress-bar"><i style="width:'+pct+'%"></i></div><span>'+p.done+' of '+p.total+' objectives · '+pct+'%</span></div>':'')
       +confirm+'<div class="q-card-body">'+body+'</div></article>';
@@ -180,18 +196,19 @@
     const act=list().filter(q=>q&&!closed(q)),week=act.filter(q=>{const d=dueInfo(q);return d&&d.days<=7}).length,overdue=act.filter(q=>{const d=dueInfo(q);return d&&d.days<0}).length;
     const since=Date.now()-30*864e5,doneRecent=list().filter(q=>q&&q.status==="COMPLETED"&&q.completedAt&&Date.parse(q.completedAt)>=since).length;
     const steps=act.reduce((t,q)=>{const p=progress(q);return p?{d:t.d+p.done,n:t.n+p.total}:t},{d:0,n:0});
-    const t=tracked(),n=t&&nextStep(t);
+    const t=tracked(),n=t&&nextStep(t),dl=dailies();
     const stat=(v,l,tone)=>'<div class="q-stat"'+(tone?' data-tone="'+tone+'"':'')+'><b>'+v+'</b><span>'+l+'</span></div>';
     return '<section class="q-hero">'+emblem()+'<div class="q-hero-text"><span class="q-eyebrow">Shadezy quest log</span><h2>Your journey</h2>'
       +(t?'<button type="button" class="q-hero-track" data-quest-id="'+attr(t.id)+'" data-q-action="jump">'+trackIcon+'<span>Tracking <b>'+esc(t.title)+'</b>'+(n?' · next: '+esc(n.title):'')+'</span></button>':'<p>Track a quest to keep it in front of you here and on Command.</p>')+'</div>'
-      +'<div class="q-stats-row">'+stat(act.length,'Active')+stat(week,overdue?'Due this week · '+overdue+' overdue':'Due this week',overdue?'bad':week?'warn':'')+stat(doneRecent,'Completed · 30 days',doneRecent?'ok':'')+stat(steps.n?Math.round(100*steps.d/steps.n)+'%':'—','Objectives done')+'</div></section>';
+      +'<div class="q-stats-row">'+(dl.total?stat(dl.done+' / '+dl.total,'Dailies today',dl.done===dl.total?'ok':'daily'):stat(act.length,'Active'))+stat(week,overdue?'Due this week · '+overdue+' overdue':'Due this week',overdue?'bad':week?'warn':'')+stat(doneRecent,'Completed · 30 days',doneRecent?'ok':'')+stat(steps.n?Math.round(100*steps.d/steps.n)+'%':'—','Objectives done')+'</div></section>';
   }
   function renderQuests(){
+    try{rollDaily();}catch(_){}
     const archived=list().filter(q=>closed(q)).sort((a,b)=>String(b.completedAt||b.abandonedAt||'').localeCompare(String(a.completedAt||a.abandonedAt||''))),nDone=archived.filter(q=>q.status==="COMPLETED").length,nGone=archived.length-nDone;
     const sel=selectedQuest();
-    const form=ui.newOpen?'<form class="q-create" data-q-form="create"><label>Quest title<input name="title" required maxlength="160" autofocus placeholder="What do you want to accomplish?"></label><label>Category<select name="category"><option value="MAIN">Main quest</option><option value="SIDE">Side quest</option></select></label><label>Difficulty'+diffSelect('STANDARD')+'</label><button type="submit">Create quest</button>'+action('Cancel','cancel-new')+'</form>':'';
+    const form=ui.newOpen?'<form class="q-create" data-q-form="create"><label>Quest title<input name="title" required maxlength="160" autofocus placeholder="What do you want to accomplish?"></label><label>Category<select name="category"><option value="MAIN">Main quest</option><option value="SIDE">Side quest</option></select></label><label>Difficulty'+diffSelect('STANDARD')+'</label><label class="q-daily-opt"><input type="checkbox" name="daily"><span>Daily quest<small>Resets every midnight</small></span></label><button type="submit">Create quest</button>'+action('Cancel','cancel-new')+'</form>':'';
     const cat=ui.quickCat==="SIDE"?"SIDE":"MAIN";
-    const quick='<form class="q-quick q-'+cat.toLowerCase()+'" data-q-form="quick" data-q-category="'+cat+'"><span class="q-quick-plus" aria-hidden="true">+</span><input name="title" maxlength="160" autocomplete="off" aria-label="New '+(cat==="MAIN"?'main':'side')+' quest" placeholder="New '+(cat==="MAIN"?'main':'side')+' quest…" title="Type a title and press Enter"><span class="q-quick-cat" role="group" aria-label="Quest type"><button type="button" data-q-action="quickcat" data-q-cat="MAIN" aria-pressed="'+(cat==="MAIN")+'">Main</button><button type="button" data-q-action="quickcat" data-q-cat="SIDE" aria-pressed="'+(cat==="SIDE")+'">Side</button></span><span class="q-quick-diff" role="group" aria-label="Difficulty">'+DIFF_KEYS.map(k=>'<button type="button" class="q-diff-dot" data-q-action="quickdiff" data-q-difficulty="'+k+'" data-q-diff="'+DIFFS[k].c+'" aria-pressed="'+(ui.quickDiff===k)+'" title="'+DIFFS[k].l+'" aria-label="'+DIFFS[k].l+'"></button>').join('')+'</span></form>';
+    const quick='<form class="q-quick q-'+cat.toLowerCase()+'" data-q-form="quick" data-q-category="'+cat+'"><span class="q-quick-plus" aria-hidden="true">+</span><input name="title" maxlength="160" autocomplete="off" aria-label="New '+(cat==="MAIN"?'main':'side')+' quest" placeholder="New '+(cat==="MAIN"?'main':'side')+' quest…" title="Type a title and press Enter"><button type="button" class="q-quick-daily" data-q-action="quickdaily" aria-pressed="'+!!ui.quickDaily+'" title="Daily quest: resets every midnight">Daily</button><span class="q-quick-cat" role="group" aria-label="Quest type"><button type="button" data-q-action="quickcat" data-q-cat="MAIN" aria-pressed="'+(cat==="MAIN")+'">Main</button><button type="button" data-q-action="quickcat" data-q-cat="SIDE" aria-pressed="'+(cat==="SIDE")+'">Side</button></span><span class="q-quick-diff" role="group" aria-label="Difficulty">'+DIFF_KEYS.map(k=>'<button type="button" class="q-diff-dot" data-q-action="quickdiff" data-q-difficulty="'+k+'" data-q-diff="'+DIFFS[k].c+'" aria-pressed="'+(ui.quickDiff===k)+'" title="'+DIFFS[k].l+'" aria-label="'+DIFFS[k].l+'"></button>').join('')+'</span></form>';
     const archive='<section class="q-archive"><button type="button" class="q-archive-toggle" data-q-action="archive" aria-expanded="'+ui.archiveOpen+'"><span>Quest archive</span><span>'+nDone+' completed'+(nGone?' · '+nGone+' abandoned':'')+'</span><i aria-hidden="true">⌄</i></button>'+(ui.archiveOpen?'<div class="q-archive-list">'+(archived.map((q,i)=>row(q,archived,i,sel)).join('')||'<div class="q-empty">Completed quests will rest here.</div>')+'</div>':'')+'</section>';
     return pageHeader('Quests','A private journal for the things you intend to do.','<button type="button" class="btn btn-primary" data-q-action="new">New quest</button>').replace('<div class="topbar"','<div class="topbar" data-q-top')
       +'<main class="content pn-quests" data-quests-page><div class="q-wrap">'+(ui.notice?'<div class="q-notice" role="alert">'+esc(ui.notice)+'</div>':'')+form+hero()
@@ -202,8 +219,8 @@
     try{
       document.querySelectorAll('.q-banner').forEach(n=>n.remove());
       const el=document.createElement('div');el.className='q-banner q-banner-'+kind;el.setAttribute('role','status');
-      el.innerHTML='<span class="q-banner-head">'+(kind==='complete'?'Quest complete!':kind==='abandoned'?'Quest abandoned':'Quest accepted')+'</span><span class="q-banner-title">'+esc(title)+'</span>';
-      document.body.appendChild(el);setTimeout(()=>el.remove(),kind==='complete'?3200:2400);
+      el.innerHTML='<span class="q-banner-head">'+(kind==='daily'?'Daily complete!':kind==='complete'?'Quest complete!':kind==='abandoned'?'Quest abandoned':'Quest accepted')+'</span><span class="q-banner-title">'+esc(title)+'</span>';
+      document.body.appendChild(el);setTimeout(()=>el.remove(),kind==='complete'||kind==='daily'?3200:2400);
     }catch(_){}
   }
   function refresh(focus){render();if(focus){const node=document.querySelector(focus);if(node&&node.focus)node.focus();}}
@@ -216,6 +233,7 @@
     if(code==='cancel-new'){ui.newOpen=false;ui.notice='';refresh();return;}
     if(code==='archive'){ui.archiveOpen=!ui.archiveOpen;refresh();return;}
     if(code==='quickdiff'){ui.quickDiff=validDiff(button.getAttribute('data-q-difficulty'))||'STANDARD';refresh('[data-q-form="quick"] [name="title"]');return;}
+    if(code==='quickdaily'){ui.quickDaily=!ui.quickDaily;refresh('[data-q-form="quick"] [name="title"]');return;}
     if(code==='quickcat'){ui.quickCat=button.getAttribute('data-q-cat')==='SIDE'?'SIDE':'MAIN';refresh('[data-q-form="quick"] [name="title"]');return;}
     if(code==='suggest'){const q=create({title:button.getAttribute('data-q-suggest'),category:button.getAttribute('data-q-suggest-cat')});if(q){ui.selected=q.id;refresh();banner('accepted',q.title);}return;}
     if(!questId)return;
@@ -226,7 +244,7 @@
     if(code==='delete'){ui.selected=questId;ui.abandonId=null;ui.deleteId=questId;refresh();return;}
     if(code==='cancel-delete'){ui.deleteId=null;refresh();return;}
     if(code==='confirm-delete'){if(remove(questId)){ui.deleteId=null;ui.selected=undefined;refresh();}return;}
-    if(code==='complete'){const q=find(questId);if(complete(questId)){ui.selected=questId;refresh();banner('complete',q.title);}return;}
+    if(code==='complete'){const q=find(questId);if(complete(questId)){ui.selected=questId;refresh();banner(q.daily?'daily':'complete',q.daily&&q.streak>1?q.title+' · '+q.streak+'-day streak':q.title);}return;}
     if(code==='abandon'){ui.selected=questId;ui.abandonId=questId;ui.deleteId=null;refresh('.q-detail [data-q-action="cancel-abandon"]');return;}
     if(code==='cancel-abandon'){ui.abandonId=null;refresh();return;}
     if(code==='confirm-abandon'){const q=find(questId);if(abandon(questId)){ui.abandonId=null;ui.selected=undefined;refresh();banner('abandoned',q.title);}return;}
@@ -246,9 +264,9 @@
   document.addEventListener('submit',ev=>{
     const form=ev.target&&ev.target.closest&&ev.target.closest('[data-q-form]');if(!form||!form.closest('[data-quests-page]'))return;ev.preventDefault();
     const kind=form.getAttribute('data-q-form'),host=form.closest('[data-quest-id]'),questId=host&&host.getAttribute('data-quest-id'),value=name=>(form.elements.namedItem(name)||{}).value||'';
-    if(kind==='quick'){const title=value('title'),category=form.getAttribute('data-q-category');if(!titleOf(title))return;const q=create({title,category,difficulty:ui.quickDiff});if(q){ui.selected=q.id;refresh('[data-q-form="quick"] [name="title"]');banner('accepted',q.title);}return;}
-    if(kind==='create'){const q=create({title:value('title'),category:value('category'),difficulty:form.elements.namedItem('difficulty')?value('difficulty'):'STANDARD'});if(q){ui.newOpen=false;ui.selected=q.id;refresh();banner('accepted',q.title);}return;}
-    if(kind==='edit'){if(update(questId,{title:value('title'),category:value('category'),description:value('description'),deadline:value('deadline'),rewards:form.elements.namedItem('rewards')?value('rewards'):undefined,difficulty:form.elements.namedItem('difficulty')?value('difficulty'):undefined})){ui.editId=null;refresh();}return;}
+    if(kind==='quick'){const title=value('title'),category=form.getAttribute('data-q-category');if(!titleOf(title))return;const q=create({title,category,difficulty:ui.quickDiff,daily:ui.quickDaily});if(q){ui.selected=q.id;refresh('[data-q-form="quick"] [name="title"]');banner('accepted',q.title);}return;}
+    if(kind==='create'){const dz=form.elements.namedItem('daily');const q=create({title:value('title'),category:value('category'),difficulty:form.elements.namedItem('difficulty')?value('difficulty'):'STANDARD',daily:!!(dz&&dz.checked)});if(q){ui.newOpen=false;ui.selected=q.id;refresh();banner('accepted',q.title);}return;}
+    if(kind==='edit'){if(update(questId,{title:value('title'),category:value('category'),description:value('description'),deadline:value('deadline'),rewards:form.elements.namedItem('rewards')?value('rewards'):undefined,difficulty:form.elements.namedItem('difficulty')?value('difficulty'):undefined,daily:form.elements.namedItem('daily')?form.elements.namedItem('daily').checked:undefined})){ui.editId=null;refresh();}return;}
     if(kind==='step-add'){if(addStep(questId,value('title'),value('target')))refresh('[data-quest-id="'+questId+'"] [data-q-form="step-add"] [name="title"]');return;}
     if(kind==='step-edit'&&ui.stepEdit){if(editStep(questId,ui.stepEdit.stepId,value('title'))){ui.stepEdit=null;refresh();}}
   });
@@ -258,9 +276,11 @@
   document.addEventListener('drop',ev=>{if(!dragId)return;const over=ev.target&&ev.target.closest&&ev.target.closest('.q-list .q-card');const id=dragId;dragId=null;if(!over)return;ev.preventDefault();const after=over.classList.contains('is-drop-after'),target=over.getAttribute('data-quest-id');let before=target;if(after){const next=over.nextElementSibling;before=next&&next.matches('.q-card')?next.getAttribute('data-quest-id'):null;}if(before!==id&&moveTo(id,before))refresh();else refresh();});
   document.addEventListener('dragend',()=>{dragId=null;document.querySelectorAll('.q-card.is-dragging,.q-card.is-drop-before,.q-card.is-drop-after').forEach(n=>n.classList.remove('is-dragging','is-drop-before','is-drop-after'));});
 
+  let shownDay=dayKey();const dayTimer=setInterval(()=>{const d=dayKey();if(d===shownDay)return;shownDay=d;if(typeof state!=="undefined"&&(state.route==="quests"||state.route==="dashboard"))render();else try{rollDaily();}catch(_){}},60000);if(dayTimer&&dayTimer.unref)dayTimer.unref();
   /* tracked quest on COMMAND (read-only) */
   const dash=ROUTES.find(r=>r&&r.key==='dashboard');
-  if(dash&&!dash.__pnQuestTracker){const prev=dash.render;dash.render=function(){const html=String(prev.apply(this,arguments));try{const t=tracked();if(!t)return html;const p=progress(t),n=nextStep(t),d=dueInfo(t),cat=t.category==="SIDE"?'side':'main';const chip='<a class="q-cmd-tracker q-'+cat+'" href="#" data-q-cmd-open="'+attr(t.id)+'"><span class="q-cmd-mark">'+trackIcon+'</span><span class="q-cmd-body"><span class="q-cmd-label">Tracked quest</span><b>'+esc(t.title)+'</b>'+(n?'<span>Next: '+esc(n.title)+'</span>':'')+'</span>'+(p?'<span class="q-cmd-progress">'+p.done+' / '+p.total+'</span>':'')+(d?'<span class="q-due" data-tone="'+d.tone+'">'+esc(d.text)+'</span>':'')+'</a>';const i=html.search(/<(?:main|div)[^>]*class="[^"]*\bcontent\b[^"]*"[^>]*>/);if(i<0)return html;const end=html.indexOf('>',i)+1;return html.slice(0,end)+chip+html.slice(end);}catch(_){return html;}};dash.__pnQuestTracker=true;}
+  if(dash&&!dash.__pnQuestTracker){const prev=dash.render;dash.render=function(){try{rollDaily();}catch(_){}const html=String(prev.apply(this,arguments));try{const t=tracked(),dl=dailies();if(!t&&!dl.total)return html;const dq=list().find(q=>q&&q.daily&&q.status==="ACTIVE")||list().find(q=>q&&q.daily&&q.status!=="ABANDONED");const dchip=dl.total?'<a class="q-cmd-tracker q-cmd-daily'+(dl.done===dl.total?' is-all-done':'')+'" href="#" data-q-cmd-open="'+attr(dq.id)+'"><span class="q-cmd-mark q-cmd-daily-mark">'+(dl.done===dl.total?'✓':'!')+'</span><span class="q-cmd-body"><span class="q-cmd-label">Daily quests</span><b>'+(dl.done===dl.total?'All done for today':dl.done+' of '+dl.total+' done today')+'</b></span><span class="q-cmd-progress">'+dl.done+' / '+dl.total+'</span></a>':'';const ins=c=>{const i=html.search(/<(?:main|div)[^>]*class="[^"]*\bcontent\b[^"]*"[^>]*>/);if(i<0)return html;const end=html.indexOf('>',i)+1;return html.slice(0,end)+c+html.slice(end);};if(!t)return ins(dchip);
+    const p=progress(t),n=nextStep(t),d=dueInfo(t),cat=t.category==="SIDE"?'side':'main';const chip=dchip+'<a class="q-cmd-tracker q-'+cat+'" href="#" data-q-cmd-open="'+attr(t.id)+'"><span class="q-cmd-mark">'+trackIcon+'</span><span class="q-cmd-body"><span class="q-cmd-label">Tracked quest</span><b>'+esc(t.title)+'</b>'+(n?'<span>Next: '+esc(n.title)+'</span>':'')+'</span>'+(p?'<span class="q-cmd-progress">'+p.done+' / '+p.total+'</span>':'')+(d?'<span class="q-due" data-tone="'+d.tone+'">'+esc(d.text)+'</span>':'')+'</a>';const i=html.search(/<(?:main|div)[^>]*class="[^"]*\bcontent\b[^"]*"[^>]*>/);if(i<0)return html;const end=html.indexOf('>',i)+1;return html.slice(0,end)+chip+html.slice(end);}catch(_){return html;}};dash.__pnQuestTracker=true;}
   document.addEventListener('click',ev=>{const a=ev.target&&ev.target.closest&&ev.target.closest('[data-q-cmd-open]');if(!a)return;ev.preventDefault();ui.selected=a.getAttribute('data-q-cmd-open');state.route='quests';render();});
 
   const style=document.createElement('style');style.id='pn-quests-style';style.textContent=`
@@ -601,5 +621,33 @@
     .pn-quests .q-row.is-complete .q-title{color:#8e8798!important}
     @media(max-width:520px){.pn-quests .q-quick{flex-wrap:wrap}.pn-quests .q-quick-diff{border-left:0}}
   `;
-  globalThis.PN_QUESTS=Object.freeze({setDifficulty,urgency,DIFFICULTIES:DIFF_KEYS,list,create,update,remove,complete,abandon,setStepCount,fraction,markOf,difficulty,reopen,move,moveTo,track,untrack,tracked,dueInfo,addStep,editStep,toggleStep,removeStep,progress,active});
+  const dailyStyle=document.createElement('style');dailyStyle.id='pn-quests-daily-style';dailyStyle.textContent=`
+    .pn-quests .is-daily,.q-cmd-daily{--q-accent:#4fb8ff;--q-wash:rgba(79,184,255,.08);--q-line:rgba(79,184,255,.3)}
+    .pn-quests .is-daily .q-mark-new{color:#5cc6ff;text-shadow:0 0 8px rgba(70,180,255,.95),0 0 20px rgba(40,150,255,.55),0 1px 0 #062743,0 0 1px #000}
+    .pn-quests .is-daily .q-mark-turnin{color:#5cc6ff;text-shadow:0 0 10px rgba(70,180,255,1),0 0 24px rgba(40,150,255,.6),0 1px 0 #062743;animation:q-daily-pulse 1.8s ease-in-out infinite}
+    .pn-quests .is-daily .q-mark-done{color:#7fd2ff;text-shadow:0 0 8px rgba(70,180,255,.6)}
+    @keyframes q-daily-pulse{0%,100%{text-shadow:0 0 8px rgba(70,180,255,.8),0 0 18px rgba(40,150,255,.4),0 1px 0 #062743}50%{text-shadow:0 0 14px rgba(110,200,255,1),0 0 32px rgba(40,150,255,.75),0 1px 0 #062743}}
+    .pn-quests .q-row.is-daily{border-color:rgba(79,184,255,.32)!important;background:linear-gradient(90deg,rgba(60,165,255,.13),rgba(60,165,255,.025) 55%,transparent)!important;box-shadow:inset 3px 0 0 #3fa9ff,0 0 18px rgba(50,160,255,.08)}
+    .pn-quests .q-row.is-daily:hover,.pn-quests .q-row.is-daily.is-selected{box-shadow:inset 3px 0 0 #6cc6ff,0 0 22px rgba(50,160,255,.2)}
+    .pn-quests .q-row.is-done-today{opacity:.7}.pn-quests .q-row.is-done-today .q-title{text-decoration:line-through;text-decoration-color:rgba(79,184,255,.6)}
+    .pn-quests .q-daily-tag{display:inline-flex;align-items:center;padding:1px 7px;border:1px solid rgba(79,184,255,.42);border-radius:999px;background:rgba(79,184,255,.12);color:#9ad9ff!important;font:700 10px/1.6 'IBM Plex Mono',monospace;letter-spacing:.1em;text-transform:uppercase;box-shadow:0 0 10px rgba(60,165,255,.18)}
+    .pn-quests .q-streak{display:inline-flex;align-items:center;gap:3px;color:#ffb44a!important;font-weight:700}.pn-quests .q-streak .q-flame{width:13px;height:13px;fill:currentColor;filter:drop-shadow(0 0 4px rgba(255,150,40,.7))}
+    .pn-quests .q-streak.is-cold{color:#7f768a!important}.pn-quests .q-streak.is-cold .q-flame{filter:none;opacity:.6}
+    .pn-quests .q-daily-done{color:#86d4ff!important}
+    .pn-quests .q-detail.is-daily{border-color:rgba(79,184,255,.38)!important;box-shadow:0 0 0 1px rgba(79,184,255,.12),0 0 36px rgba(50,160,255,.12),0 20px 50px rgba(0,0,0,.35)!important}
+    .pn-quests .q-detail.is-daily .q-detail-mark .q-mark{filter:drop-shadow(0 0 10px rgba(60,170,255,.55))}
+    .pn-quests .q-daily-donebadge{display:inline-flex;align-items:center;gap:8px;cursor:default;border:1px solid rgba(79,184,255,.55)!important;background:rgba(79,184,255,.13)!important;color:#a8e0ff!important;box-shadow:0 0 18px rgba(60,165,255,.22)!important;animation:none!important}
+    .pn-quests .q-daily-donebadge svg{width:16px;height:16px}
+    .pn-quests .q-quick-daily{flex:none;padding:4px 10px;border:1px solid rgba(79,184,255,.3);border-radius:999px;background:transparent;color:#8fb7d1;font:700 10.5px/1.4 'IBM Plex Mono',monospace;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;transition:all .15s ease}
+    .pn-quests .q-quick-daily[aria-pressed="true"]{border-color:#4fb8ff;background:rgba(79,184,255,.18);color:#d4efff;box-shadow:0 0 12px rgba(60,165,255,.45)}
+    .pn-quests .q-daily-opt{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;cursor:pointer}
+    .pn-quests .q-daily-opt input{width:18px;height:18px;accent-color:#4fb8ff;margin:0}
+    .pn-quests .q-daily-opt span{display:grid;gap:1px;color:#9ad9ff;font-weight:600}.pn-quests .q-daily-opt small{color:#8a8196;font-weight:400;font-size:11px}
+    .pn-quests .q-stat[data-tone="daily"] b{color:#6cc8ff;text-shadow:0 0 12px rgba(60,165,255,.6)}
+    .q-cmd-tracker.q-cmd-daily{border-color:rgba(79,184,255,.45)!important;background:linear-gradient(90deg,rgba(60,165,255,.14),rgba(60,165,255,.03))!important;box-shadow:0 0 20px rgba(50,160,255,.14)}
+    .q-cmd-daily .q-cmd-daily-mark{color:#5cc6ff;font:800 22px/1 Georgia,serif;text-shadow:0 0 8px rgba(70,180,255,.95),0 0 18px rgba(40,150,255,.5)}
+    .q-cmd-daily .q-cmd-label{color:#8fd2ff!important}.q-cmd-daily.is-all-done{opacity:.75}
+    @media(prefers-reduced-motion:reduce){.pn-quests .is-daily .q-mark-turnin{animation:none}}
+  `;document.head.appendChild(dailyStyle);
+  globalThis.PN_QUESTS=Object.freeze({rollDaily,dailies,dayKey,setDifficulty,urgency,DIFFICULTIES:DIFF_KEYS,list,create,update,remove,complete,abandon,setStepCount,fraction,markOf,difficulty,reopen,move,moveTo,track,untrack,tracked,dueInfo,addStep,editStep,toggleStep,removeStep,progress,active});
 })();
