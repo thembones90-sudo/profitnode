@@ -125,6 +125,22 @@ function fakeCloud(s, ledger){
     }
   }
 
+  {
+    const grab = (id, body) => s.window.PN_RADAR_GRAB.receive({source: s.window, origin: s.window.location.origin, data: {type: "PN_RADAR_GRAB", v: 1, id, payload: "<!--RADAR_SRC https://www.kupujemprodajem.com/x -->\n" + body}});
+    const page = () => env.run(s, "ROUTES.find(r=>r.key==='radar').render()"), n = UI.ads.length;
+    t("a finished sweep leaves no raw page in the paste box and folds it away", n >= 10 && UI.input === "" && /data-rd-pane="paste" hidden/.test(page()));
+    grab("empty-1", '<p>/oglas/1</p>');
+    await until(() => !UI.busy && !s.window.PN_RADAR_GRAB.status().active && UI.status);
+    t("a capture with no ads keeps the last sweep", UI.ads.length === n && !!UI.out && /last sweep is unchanged/.test(UI.status), UI.status);
+    const set = UI.hunt().settings.v, on = () => (page().match(/data-rd-grade="\w+" aria-pressed="true"/g) || []).map(x => x.split('"')[1]).join();
+    set.minGrade = "A"; const old = on(); set.minGrade = ""; set.hideGrades = {B: true}; const hid = on(); set.hideGrades = {};
+    t("the grade chips show a saved minimum grade and hidden grades", old === "GOD,S,A" && hid === "GOD,S,A,UNRATED", old + " / " + hid);
+    const html = page();
+    t("a build named in what to do is not repeated as a tag", /rd-impact[^]*?<b>ROI RIG<\/b>/.test(html) && !/>For ROI RIG</.test(html));
+    const a = UI.addHuntFor("One", "https://www.kupujemprodajem.com/one?x=1"), b = UI.addHuntFor("Two", "https://www.kupujemprodajem.com/two?x=1");
+    t("two searches saved in the same moment are both kept", a.id !== b.id && UI.hunt().hunts[a.id].name === "One" && UI.hunt().hunts[b.id].name === "Two");
+  }
+
   let local = E.emptyHunt(), id = 190000000, over = 0;
   for (let i = 0; i < 14; i++) {
     const rows = []; for (let j = 0; j < 300; j++) rows.push({id: String(++id), priceRsd: 10000, flags: [], grade: "B"});

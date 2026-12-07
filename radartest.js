@@ -173,7 +173,7 @@ const wiring = env.run(sandbox, `(() => {
 t("RADAR is a route placed right after BLOODWORKS", wiring.registered && wiring.afterRigbuild && wiring.label === "RADAR");
 t("the page renders the input, the sweep button and the grade tiles", wiring.hasInput && wiring.hasGo && wiring.hasTiles);
 t("the engine is loaded by the manifest", wiring.engine);
-const hunt = env.run(sandbox, `(() => { state.route = 'radar'; const html = ROUTES[ROUTES.findIndex(r => r.key === 'radar')].render(); return {hunts: /data-rd-hadd/.test(html), filters: /data-rd-mingrade/.test(html) && /data-rd-maxeur/.test(html) && /data-rd-hidejunk/.test(html), junkHidden: /data-rd-hidejunk checked/.test(html), settings: /data-rd-dealpct/.test(html), grab: /newest first/.test(html)}; })()`);
+const hunt = env.run(sandbox, `(() => { state.route = 'radar'; const html = ROUTES[ROUTES.findIndex(r => r.key === 'radar')].render(); return {hunts: /data-rd-hadd/.test(html), filters: /data-rd-cat/.test(html) && /data-rd-maxeur/.test(html) && !/data-rd-mingrade|data-rd-hidejunk/.test(html), junkHidden: /data-rd-grade="JUNK" aria-pressed="false"/.test(html) && /data-rd-grade="A" aria-pressed="true"/.test(html), settings: /data-rd-dealpct/.test(html), grab: /newest first/.test(html)}; })()`);
 t("the page offers hunting grounds, filters, profit settings and newest-first capture", hunt.hunts && hunt.filters && hunt.settings && hunt.grab);
 t("JUNK is hidden by default", hunt.junkHidden);
 

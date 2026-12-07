@@ -48,7 +48,7 @@
   const UI = {
     input: "", html: "", busy: false, status: "", statusTone: "", notes: [],
     ads: [], mode: "", at: "", out: null, gpuRules: null,
-    show: {GOD: true, S: true, A: true, B: true, UNRATED: true, JUNK: true},
+    panel: null,
     cat: "ALL", q: "", showExcluded: false, calOpen: false,
     sort: {key: "rank", dir: 1}, prices: {}
   };
@@ -112,16 +112,27 @@
   style.textContent = `
     .content[data-bw-radar]{--rd-bg:#100c16;--rd-card:#181320;--rd-field:rgba(255,255,255,.04);--rd-line:rgba(255,255,255,.08);--rd-line2:rgba(255,255,255,.14);
       --rd-text:#f4f0f8;--rd-mute:#9b92a6;--rd-dim:#c9c1d2;--rd-red:#ff2349;--rd-red2:#b3142f;--rd-amber:#f2c94c;--rd-ok:#3ecf7e;
-      padding:20px clamp(16px,2.2vw,32px) 56px!important;max-width:none!important;min-height:calc(100vh - 82px);background:var(--rd-bg)!important;color:var(--rd-text);font-family:${SANS}}
-    .content[data-bw-radar]>*{max-width:1600px;margin-left:auto!important;margin-right:auto!important}
-    .topbar:has(+ .content[data-bw-radar]){display:flex!important;align-items:center;justify-content:space-between;gap:12px 20px;min-height:0!important;padding:14px clamp(16px,2.2vw,32px)!important;background:#120e18!important;border-bottom:1px solid var(--rd-line,rgba(255,255,255,.08))!important;box-shadow:none!important}
+      padding:0 clamp(16px,2.2vw,32px) 40px!important;max-width:none!important;min-height:calc(100vh - 82px);background:var(--rd-bg)!important;color:var(--rd-text);font-family:${SANS}}
+    .content[data-bw-radar]>*{max-width:1760px;margin-left:auto!important;margin-right:auto!important}
+    .topbar:has(+ .content[data-bw-radar]){display:flex!important;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 20px;min-height:0!important;padding:9px max(clamp(16px,2.2vw,32px),calc((100% - 1760px) / 2))!important;background:#120e18!important;border-bottom:1px solid var(--rd-line,rgba(255,255,255,.08))!important;box-shadow:none!important}
     .topbar:has(+ .content[data-bw-radar]):before,.topbar:has(+ .content[data-bw-radar]):after{content:none!important;display:none!important}
-    .topbar:has(+ .content[data-bw-radar]) h1{margin:0!important;font:600 24px/1.15 ${SANS}!important;letter-spacing:.02em!important;text-transform:none!important;color:#f4f0f8!important;text-shadow:none!important}
+    .topbar:has(+ .content[data-bw-radar]) h1{margin:0!important;font:600 21px/1.15 ${SANS}!important;letter-spacing:.02em!important;text-transform:none!important;color:#f4f0f8!important;text-shadow:none!important}
     .topbar:has(+ .content[data-bw-radar]) h1:before{content:none!important;display:none!important}
-    .topbar:has(+ .content[data-bw-radar]) .sub{margin:4px 0 0!important;font:400 13px/1.3 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;color:#9b92a6!important}
+    .topbar:has(+ .content[data-bw-radar]) .sub{margin:3px 0 0!important;font:400 13px/1.35 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;color:#b4abc0!important}
+    .topbar:has(+ .content[data-bw-radar]) .topbar-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+    .rd-status.is-bad{color:#ff8a98}
+    .rd-status.is-warn{color:#f2c14e}
+    .rd-status.is-ok{color:#3ecf7e}
+    .rd-cloud{margin-right:6px;font:400 12px/1.4 ${SANS};color:#9b92a6}
+    .rd-cloud.is-bad{color:#ff8a98}
+    .topbar .rd-open{display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 13px!important;border:1px solid rgba(255,255,255,.14)!important;border-radius:8px!important;background:transparent!important;color:#c9c1d2!important;font:500 13px/1 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;cursor:pointer;clip-path:none!important;box-shadow:none!important}
+    .topbar .rd-open:hover{border-color:rgba(255,255,255,.3)!important;color:#fff!important}
+    .topbar .rd-open[aria-expanded="true"]{border-color:#ff2349!important;background:rgba(255,35,73,.1)!important;color:#fff!important}
+    .topbar .rd-open em{font-style:normal;font-variant-numeric:tabular-nums;color:#9b92a6}
 
-    [data-bw-radar] .rd-input{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 16px;align-items:stretch;padding:16px;border:1px solid var(--rd-line);border-radius:10px;background:var(--rd-card);margin-bottom:16px!important}
-    [data-bw-radar] .rd-input textarea{grid-column:1;width:100%;min-height:92px;max-height:260px;resize:vertical;box-sizing:border-box;padding:12px 14px!important;border:1px solid var(--rd-line2)!important;border-radius:8px!important;background:var(--rd-field)!important;color:var(--rd-text)!important;
+    [data-bw-radar] .rd-input{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 16px;align-items:stretch;padding:16px;border:1px solid var(--rd-line);border-radius:10px;background:var(--rd-card);margin-top:12px!important}
+    [data-bw-radar] [hidden]{display:none!important}
+    [data-bw-radar] .rd-input textarea{grid-column:1;width:100%;min-height:78px;max-height:260px;resize:vertical;box-sizing:border-box;padding:12px 14px!important;border:1px solid var(--rd-line2)!important;border-radius:8px!important;background:var(--rd-field)!important;color:var(--rd-text)!important;
       font:400 13px/1.45 ${MONO}!important;letter-spacing:0!important;text-transform:none!important;color-scheme:dark;outline:none}
     [data-bw-radar] .rd-input textarea:focus{border-color:var(--rd-red)!important}
     [data-bw-radar] .rd-input textarea::placeholder{color:#7d7589}
@@ -134,46 +145,51 @@
     [data-bw-radar] .rd-hint{grid-column:1/-1;margin:0;font:400 12.5px/1.5 ${SANS};color:var(--rd-mute)}
     [data-bw-radar] .rd-grablink{display:inline-block;padding:2px 10px;border-radius:6px;border:1px solid var(--rd-red,#ff2a52);color:#fff;background:rgba(255,42,82,.16);font-weight:600;text-decoration:none;cursor:grab}
     [data-bw-radar] .rd-hint b{color:var(--rd-dim);font-weight:500}
-    [data-bw-radar] .rd-status{grid-column:1/-1;min-height:18px;margin:0;font:500 13px/1.4 ${SANS};color:var(--rd-dim)}
-    [data-bw-radar] .rd-status.is-bad{color:#ff8a98}
-    [data-bw-radar] .rd-status.is-warn{color:#f2c14e}
-    [data-bw-radar] .rd-status.is-ok{color:var(--rd-ok)}
-    [data-bw-radar] .rd-notes{grid-column:1/-1;margin:0;padding:0;list-style:none;font:400 12.5px/1.5 ${SANS};color:var(--rd-amber)}
+    [data-bw-radar] .rd-notes{margin:10px 0 0;padding:0;list-style:none;font:400 12.5px/1.5 ${SANS};color:var(--rd-amber)}
 
-    [data-bw-radar] .rd-tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:14px!important}
-    [data-bw-radar] .rd-tile{display:flex;flex-direction:column;gap:4px;padding:12px 14px!important;border:1px solid var(--rd-line)!important;border-radius:8px!important;background:var(--rd-card)!important;color:var(--rd-text)!important;text-align:left;cursor:pointer;clip-path:none!important;box-shadow:none!important;font-family:${SANS}!important;letter-spacing:0!important;text-transform:none!important}
-    [data-bw-radar] .rd-tile[aria-pressed="false"]{opacity:.45}
-    [data-bw-radar] .rd-tile b{font:600 24px/1.1 ${SANS};font-variant-numeric:tabular-nums}
-    [data-bw-radar] .rd-tile span{font:500 12px/1.3 ${SANS};color:var(--rd-mute)}
-    [data-bw-radar] .rd-tile.g-GOD b{color:#ffe814}
-    [data-bw-radar] .rd-tile.g-S b{color:#b565ff}
-    [data-bw-radar] .rd-tile.g-A b{color:#4da3ff}
-    [data-bw-radar] .rd-tile.g-B b{color:#5cf04a}
-    [data-bw-radar] .rd-tile.g-UNRATED b{color:var(--rd-amber)}
-    [data-bw-radar] .rd-tile.g-JUNK b{color:#8a8a8a}
+    [data-bw-radar] .rd-quick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:12px;font:400 12.5px/1.2 ${SANS};color:var(--rd-mute)}
+    [data-bw-radar] .rd-quick a{display:inline-flex;align-items:center;gap:8px;min-height:30px;padding:0 12px;border:1px solid var(--rd-line);border-radius:8px;background:var(--rd-card);color:var(--rd-text);font-weight:500;text-decoration:none}
+    [data-bw-radar] .rd-quick a:hover{border-color:var(--rd-red)}
+    [data-bw-radar] .rd-quick small{font-size:12px;font-weight:400;color:var(--rd-mute)}
+    [data-bw-radar] .rd-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 0;background:var(--rd-bg)}
+    [data-bw-radar] .rd-tiles{display:flex;flex-wrap:wrap;gap:6px}
+    [data-bw-radar] .rd-tile{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 11px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background:var(--rd-card)!important;text-align:left;cursor:pointer;clip-path:none!important;box-shadow:none!important;letter-spacing:0!important;text-transform:none!important;font:600 13px/1 ${SANS}!important;color:var(--g,#8a8a8a)!important}
+    [data-bw-radar] .rd-tile:hover{border-color:rgba(255,255,255,.3)!important}
+    [data-bw-radar] .rd-tile b{font:500 13px/1 ${SANS};font-variant-numeric:tabular-nums;color:var(--rd-text)}
+    [data-bw-radar] .rd-tile[aria-pressed="false"]{border-style:dashed!important;background:transparent!important;color:var(--rd-mute)!important}
+    [data-bw-radar] .rd-tile[aria-pressed="false"] b{color:var(--rd-mute)}
+    [data-bw-radar] .rd-tile[aria-pressed="false"] span{text-decoration:line-through}
+    [data-bw-radar] .rd-tile.g-GOD{--g:#ffe814}
+    [data-bw-radar] .rd-tile.g-S{--g:#b565ff}
+    [data-bw-radar] .rd-tile.g-A{--g:#4da3ff}
+    [data-bw-radar] .rd-tile.g-B{--g:#5cf04a}
+    [data-bw-radar] .rd-tile.g-UNRATED{--g:#f2c94c}
 
-    [data-bw-radar] .rd-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:12px!important}
-    [data-bw-radar] .rd-controls input[type=text],[data-bw-radar] .rd-controls select{min-height:36px!important;padding:0 12px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background-color:var(--rd-field)!important;font:400 13.5px/1 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;color:var(--rd-text)!important;color-scheme:dark}
-    [data-bw-radar] .rd-controls input[type=text]{flex:1 1 220px;max-width:320px}
-    [data-bw-radar] .rd-controls select{flex:0 0 auto!important;width:auto!important;min-width:150px;max-width:220px}
+    [data-bw-radar] .rd-controls{display:flex;flex:1 1 auto;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0}
+    [data-bw-radar] .rd-controls input[type=text],[data-bw-radar] .rd-controls select{min-height:34px!important;padding:0 12px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background-color:var(--rd-field)!important;font:400 13.5px/1 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;color:var(--rd-text)!important;color-scheme:dark}
+    [data-bw-radar] .rd-controls input[type=text]{flex:1 1 150px;min-width:130px;max-width:260px}
+    [data-bw-radar] .rd-controls select{flex:0 0 auto!important;width:auto!important;min-width:130px;max-width:190px}
     [data-bw-radar] .rd-controls label{display:inline-flex;align-items:center;gap:8px;min-height:0!important;font:400 13px/1.2 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;color:var(--rd-dim)!important;cursor:pointer}
     [data-bw-radar] .rd-controls label input{min-height:0!important;width:auto!important;margin:0}
-    [data-bw-radar] .rd-count{margin-left:auto;font:400 12.5px/1.2 ${SANS};color:var(--rd-mute)}
+    [data-bw-radar] .rd-count{margin-left:auto;white-space:nowrap;font:400 12.5px/1.2 ${SANS};color:var(--rd-mute)}
 
     [data-bw-radar] .rd-tablewrap{overflow-x:auto;border:1px solid var(--rd-line);border-radius:10px;background:var(--rd-card)}
-    [data-bw-radar] table.rd-table{width:100%;min-width:1230px;border-collapse:collapse;font:400 13.5px/1.4 ${SANS}}
-    [data-bw-radar] .rd-table th{padding:11px 12px;border-bottom:1px solid var(--rd-line2);background:#150f1c;text-align:left;font:600 11.5px/1.2 ${SANS};letter-spacing:.06em;text-transform:uppercase;color:var(--rd-mute);white-space:nowrap;position:sticky;top:0}
+    [data-bw-radar] table.rd-table{width:100%;min-width:1120px;table-layout:fixed;border-collapse:collapse;font:400 13.5px/1.4 ${SANS}}
+    [data-bw-radar] .rd-table th{z-index:2;padding:9px 12px;box-shadow:inset 0 -1px 0 var(--rd-line2);background:#150f1c;text-align:left;font:600 11.5px/1.2 ${SANS};letter-spacing:.06em;text-transform:uppercase;color:var(--rd-mute);white-space:nowrap;position:sticky;top:0}
     [data-bw-radar] .rd-table th[data-rd-sort]{cursor:pointer;user-select:none}
     [data-bw-radar] .rd-table th[data-rd-sort]:hover{color:#fff}
     [data-bw-radar] .rd-table th.is-sorted{color:#fff}
-    [data-bw-radar] .rd-table td{padding:11px 12px;border-bottom:1px solid var(--rd-line);vertical-align:top}
+    [data-bw-radar] .rd-table td{padding:7px 12px;border-bottom:1px solid var(--rd-line);vertical-align:middle}
+    [data-bw-radar] .rd-row{cursor:pointer}
+    [data-bw-radar] .rd-row:hover>td{background:rgba(255,255,255,.022)}
+    [data-bw-radar] .rd-gradecell{display:flex;align-items:center;gap:6px}
     [data-bw-radar] .rd-table tr:last-child td{border-bottom:0}
     [data-bw-radar] .rd-table td.num,[data-bw-radar] .rd-table th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     [data-bw-radar] .rd-row.rw-GOD{background:rgba(255,232,20,.055)}
     [data-bw-radar] .rd-row.rw-S{background:rgba(163,53,238,.075)}
     [data-bw-radar] .rd-row.is-junk{opacity:.5}
     [data-bw-radar] .rd-row.is-junk:hover{opacity:.85}
-    [data-bw-radar] .rd-stamp{display:inline-flex;align-items:center;justify-content:center;min-width:52px;height:30px;padding:0 10px;border-radius:4px;font:700 13px/1 ${SANS};letter-spacing:.06em;border:1px solid transparent;box-sizing:border-box;position:relative;isolation:isolate}
+    [data-bw-radar] .rd-stamp{display:inline-flex;align-items:center;justify-content:center;min-width:50px;height:28px;padding:0 9px;border-radius:4px;font:700 13px/1 ${SANS};letter-spacing:.06em;border:1px solid transparent;box-sizing:border-box;position:relative;isolation:isolate}
     [data-bw-radar] .rd-stamp.g-GOD{background:#ffe814;color:#1a1500;border-color:rgba(255,250,170,.85);text-shadow:0 0 1px rgba(255,255,255,.4);animation:rd-god-flash 3.4s linear infinite}
     [data-bw-radar] .rd-stamp.g-GOD::before{content:"";position:absolute;inset:-4px;border-radius:7px;border:1px solid rgba(255,252,190,.98);pointer-events:none;opacity:0;filter:drop-shadow(0 0 4px #ffe814) drop-shadow(0 0 9px #ffd500);animation:rd-god-ring 3.4s linear infinite}
     [data-bw-radar] .rd-stamp.g-GOD::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(104deg,transparent 38%,rgba(255,255,255,.95) 50%,transparent 62%);background-size:260% 100%;background-position:130% 0;mix-blend-mode:overlay;animation:rd-god-sweep 3.4s linear infinite}
@@ -189,38 +205,40 @@
     [data-bw-radar] .rd-stamp.g-B{border-color:rgba(30,255,0,.5);color:#5cf04a;background:rgba(30,255,0,.06)}
     [data-bw-radar] .rd-stamp.g-UNRATED{border:1px dashed var(--rd-amber);color:var(--rd-amber)}
     [data-bw-radar] .rd-stamp.g-JUNK{border-color:rgba(157,157,157,.35);color:#8a8a8a;background:rgba(157,157,157,.05)}
-    [data-bw-radar] .rd-alt{display:block;margin-top:4px;font:500 11px/1.2 ${SANS};color:var(--rd-mute);white-space:nowrap}
-    [data-bw-radar] .rd-namerow{display:flex;align-items:baseline;gap:6px}
-    [data-bw-radar] .rd-name{display:inline;font:600 14px/1.3 ${SANS};color:var(--rd-text);text-decoration:none}
+    [data-bw-radar] .rd-alt{display:block;margin-top:3px;font:500 11px/1.2 ${SANS};color:var(--rd-mute);white-space:nowrap}
+    [data-bw-radar] .rd-namerow{display:flex;align-items:baseline;gap:6px;min-width:0}
+    [data-bw-radar] .rd-name{flex:0 1 auto;min-width:0;font:600 14px/1.3 ${SANS};color:var(--rd-text);text-decoration:none}
     [data-bw-radar] a.rd-name{cursor:pointer}
     [data-bw-radar] a.rd-name:hover{color:#ff8a9b;text-decoration:underline;text-decoration-color:rgba(255,138,155,.5);text-underline-offset:3px}
     [data-bw-radar] .rd-caret{flex:none;width:18px;height:18px;padding:0;border:0;background:none;color:var(--rd-mute);font:400 12px/1 ${SANS};cursor:pointer;transform:translateY(-1px);transition:transform .12s ease,color .12s ease}
     [data-bw-radar] .rd-caret:hover{color:#fff}
     [data-bw-radar] .rd-caret.is-open{transform:translateY(-1px) rotate(90deg)}
-    [data-bw-radar] .rd-orig{display:block;margin-top:2px;font:400 12px/1.35 ${SANS};color:var(--rd-mute);max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    [data-bw-radar] .rd-orig{flex:1 1 0;min-width:0;margin-left:4px;font:400 12.5px/1.35 ${SANS};color:var(--rd-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     [data-bw-radar] .rd-delta.is-good{color:var(--rd-ok)}
     [data-bw-radar] .rd-delta.is-bad{color:#ff8a98}
-    [data-bw-radar] .rd-tier{display:inline-flex;align-items:center;gap:7px;font:500 11px/1.4 ${SANS};letter-spacing:.14em;text-transform:uppercase;color:var(--t,#c9c1d2);white-space:nowrap}
-    [data-bw-radar] .rd-tier::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
-    [data-bw-radar] .rd-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;max-width:460px}
+    [data-bw-radar] .rd-tier{display:inline-flex;align-items:center;gap:7px;font:500 11px/1.4 ${SANS};letter-spacing:.08em;text-transform:uppercase;color:var(--t,#c9c1d2);white-space:nowrap}
+    [data-bw-radar] .rd-pow{display:inline-block;min-width:26px;font-variant-numeric:tabular-nums}
+    [data-bw-radar] .rd-tags{display:flex;flex-wrap:wrap;align-items:center;gap:4px 5px;margin:3px 0 0 24px;font:400 12.5px/1.35 ${SANS};color:var(--rd-mute)}
+    [data-bw-radar] .rd-where{margin-right:4px}
     [data-bw-radar] .rd-tag{display:inline-flex;align-items:center;min-height:20px;padding:0 7px!important;box-sizing:border-box;border:1px solid var(--rd-line2)!important;border-radius:4px!important;background:transparent!important;font:500 11.5px/1 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;white-space:nowrap;color:var(--rd-mute)!important;clip-path:none!important;box-shadow:none!important}
     [data-bw-radar] .rd-tag.is-risk{border-color:rgba(255,138,155,.38)!important;background:rgba(255,80,105,.07)!important;color:#ff9aa9!important}
     [data-bw-radar] .rd-tag.is-good{border-color:rgba(62,207,126,.34)!important;background:rgba(62,207,126,.06)!important;color:#79dca5!important}
     [data-bw-radar] .rd-badge.is-read{border-color:rgba(136,191,240,.45)!important;color:#a9d2f7!important}
     [data-bw-radar] .rd-tag.is-fit{border-color:rgba(242,201,76,.5)!important;background:rgba(242,201,76,.08)!important;color:#f2d272!important}
     [data-bw-radar] .rd-more{cursor:pointer}
-    [data-bw-radar] .rd-act{min-width:230px;max-width:300px}
-    [data-bw-radar] .rd-act b{display:block;font:600 14px/1.3 ${SANS};white-space:nowrap}
+    [data-bw-radar] .rd-act b{display:block;font:600 13.5px/1.35 ${SANS}}
+    [data-bw-radar] .rd-act p{margin:2px 0 0;font:400 12.5px/1.4 ${SANS};color:var(--rd-dim)}
     [data-bw-radar] .rd-act .rd-impact,[data-bw-radar] .rd-act .rd-impact b{color:#f2d272}
-    [data-bw-radar] .rd-act .rd-impact b{display:inline;font:inherit;font-weight:600;white-space:normal}
-    [data-bw-radar] .rd-act span{display:block;margin-top:3px;font:400 12.5px/1.4 ${SANS};color:var(--rd-dim)}
+    [data-bw-radar] .rd-act .rd-impact b{display:inline;font:inherit;font-weight:600}
+    [data-bw-radar] .rd-act .rd-impact+span:before{content:" · "}
+    [data-bw-radar] .rd-act.a-OTHER b,[data-bw-radar] .rd-act.a-LOOK b,[data-bw-radar] .rd-act.a-SKIP b{font-weight:400;font-size:13px}
     [data-bw-radar] .a-MESSAGE b{color:var(--rd-ok)}
     [data-bw-radar] .a-CHECK b{color:var(--rd-amber)}
     [data-bw-radar] .a-OFFER b{color:#88bff0}
     [data-bw-radar] .a-OTHER b,[data-bw-radar] .a-LOOK b{color:var(--rd-text)}
     [data-bw-radar] .a-SKIP b{color:var(--rd-mute)}
     [data-bw-radar] .rd-group td{padding:0!important;background:#150f1c}
-    [data-bw-radar] .rd-group button{display:flex;align-items:baseline;gap:10px;width:100%;padding:11px 14px!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;clip-path:none!important;text-align:left;text-transform:none!important;letter-spacing:0!important;font:400 13px/1.3 ${SANS}!important;color:var(--rd-mute)!important;cursor:pointer}
+    [data-bw-radar] .rd-group button{display:flex;align-items:baseline;gap:10px;width:100%;padding:8px 14px!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;clip-path:none!important;text-align:left;text-transform:none!important;letter-spacing:0!important;font:400 13px/1.3 ${SANS}!important;color:var(--rd-mute)!important;cursor:pointer}
     [data-bw-radar] .rd-group button:hover{background:rgba(255,255,255,.025)!important}
     [data-bw-radar] .rd-group b{font:600 14.5px/1.3 ${SANS}}
     [data-bw-radar] .rd-group em{font:600 14.5px/1.3 ${SANS};font-style:normal;font-variant-numeric:tabular-nums;color:var(--rd-text)}
@@ -229,7 +247,7 @@
     [data-bw-radar] .rd-empty{padding:42px 20px;text-align:center;color:var(--rd-mute);font:400 14px/1.6 ${SANS}}
     [data-bw-radar] .rd-empty b{display:block;margin-bottom:6px;color:var(--rd-dim);font:600 15px/1.3 ${SANS}}
 
-    [data-bw-radar] details.rd-cal{margin-top:16px;border:1px solid var(--rd-line);border-radius:10px;background:var(--rd-card)}
+    [data-bw-radar] details.rd-cal{margin-top:12px;border:1px solid var(--rd-line);border-radius:10px;background:var(--rd-card)}
     [data-bw-radar] details.rd-cal>summary{padding:13px 16px;cursor:pointer;font:600 13px/1.3 ${SANS};color:var(--rd-dim);list-style:none}
     [data-bw-radar] details.rd-cal>summary::-webkit-details-marker{display:none}
     [data-bw-radar] .rd-calbody{padding:0 16px 16px}
@@ -243,7 +261,7 @@
     [data-bw-radar] .rd-excl{margin-top:14px;padding:12px 16px;border:1px solid var(--rd-line);border-radius:10px;background:var(--rd-card);font:400 12.5px/1.6 ${SANS};color:var(--rd-mute)}
     [data-bw-radar] .rd-excl b{color:var(--rd-dim);font-weight:500}
 
-    [data-bw-radar] .rd-controls input[type=number]{width:104px;min-height:36px!important;padding:0 10px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background-color:var(--rd-field)!important;font:400 13.5px/1 ${SANS}!important;color:var(--rd-text)!important;color-scheme:dark;letter-spacing:0!important}
+    [data-bw-radar] .rd-controls input[type=number]{width:82px;min-height:34px!important;padding:0 10px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background-color:var(--rd-field)!important;font:400 13.5px/1 ${SANS}!important;color:var(--rd-text)!important;color-scheme:dark;letter-spacing:0!important}
     [data-bw-radar] .rd-star{width:30px;height:30px;padding:0!important;border:0!important;background:transparent!important;color:#7d7589!important;font:400 18px/1 ${SANS}!important;cursor:pointer;clip-path:none!important;box-shadow:none!important;border-radius:6px!important}
     [data-bw-radar] .rd-star:hover{color:#fff!important}
     [data-bw-radar] .rd-star.is-on{color:var(--rd-amber)!important}
@@ -251,22 +269,24 @@
     [data-bw-radar] .rd-badge.is-drop{border-color:rgba(62,207,126,.55)!important;color:var(--rd-ok)!important}
     [data-bw-radar] .rd-badge.is-rise{border-color:rgba(242,201,76,.5)!important;color:var(--rd-amber)!important}
     [data-bw-radar] span.rd-name[data-rd-expand]{cursor:pointer}
-    [data-bw-radar] .rd-detail td{padding:0 12px 14px!important;background:rgba(255,255,255,.02)}
-    [data-bw-radar] .rd-why{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:8px 28px;padding:12px 14px;border:1px solid var(--rd-line);border-radius:8px;background:var(--rd-card);font:400 12.5px/1.55 ${SANS};color:var(--rd-dim)}
-    [data-bw-radar] .rd-detail .rd-why{position:sticky;left:12px;box-sizing:border-box;width:min(1180px,calc(100vw - 330px))}
+    [data-bw-radar] .rd-detail td{padding:4px 12px 12px!important;cursor:auto;background:rgba(255,255,255,.02)}
+    [data-bw-radar] .rd-why{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 32px;padding:12px 16px;border:1px solid var(--rd-line);border-radius:8px;background:var(--rd-card);font:400 12.5px/1.55 ${SANS};color:var(--rd-dim)}
+    [data-bw-radar] .rd-detail .rd-why{position:sticky;left:12px;box-sizing:border-box;width:100%;max-width:calc(100vw - 60px)}
     [data-bw-radar] .rd-why h4{margin:0 0 4px;font:600 11.5px/1.3 ${SANS};letter-spacing:.07em;text-transform:uppercase;color:var(--rd-mute)}
-    [data-bw-radar] .rd-why p{margin:0 0 8px}
+    [data-bw-radar] .rd-why p{margin:0 0 6px}
+    [data-bw-radar] .rd-why table+p{margin-top:6px}
+    [data-bw-radar] .rd-why p b{color:var(--rd-text);font-weight:600}
     [data-bw-radar] .rd-why table{width:100%;border-collapse:collapse}
     [data-bw-radar] .rd-why td{padding:3px 0!important;border:0!important;background:none!important;vertical-align:top;font-size:12.5px}
     [data-bw-radar] .rd-why>div{min-width:0}
+    [data-bw-radar] .rd-why p+h4{margin-top:12px}
     [data-bw-radar] .rd-why td:first-child,[data-bw-radar] .rd-why .rd-src{white-space:normal!important;overflow-wrap:anywhere}
     [data-bw-radar] .rd-why table{min-width:0!important}
     [data-bw-radar] .rd-why td:last-child{padding-left:14px!important;text-align:right;white-space:nowrap}
     [data-bw-radar] .rd-why .rd-src{color:var(--rd-mute);font-size:11.5px;display:block}
-    [data-bw-radar] details.rd-panel{margin-bottom:14px;border:1px solid var(--rd-line);border-radius:10px;background:var(--rd-card)}
-    [data-bw-radar] details.rd-panel>summary{padding:12px 16px;cursor:pointer;font:600 13px/1.3 ${SANS};color:var(--rd-dim);list-style:none;display:flex;gap:10px;align-items:center}
-    [data-bw-radar] details.rd-panel>summary::-webkit-details-marker{display:none}
-    [data-bw-radar] details.rd-panel>summary small{margin-left:auto;font:400 12px/1.3 ${SANS};color:var(--rd-mute)}
+    [data-bw-radar] section.rd-panel{margin-top:12px;border:1px solid var(--rd-line);border-radius:10px;background:var(--rd-card)}
+    [data-bw-radar] .rd-panel h3{margin:0;padding:12px 16px 6px;font:600 13px/1.3 ${SANS};letter-spacing:0;text-transform:none;color:var(--rd-dim)}
+    [data-bw-radar] .rd-panel h3 small{margin-left:8px;font:400 12px/1.3 ${SANS};color:var(--rd-mute)}
     [data-bw-radar] .rd-panelbody{padding:0 16px 14px}
     [data-bw-radar] .rd-hrow{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--rd-line);font:400 13px/1.35 ${SANS}}
     [data-bw-radar] .rd-hrow:first-child{border-top:0}
@@ -285,14 +305,20 @@
     [data-bw-radar] .rd-setrow input{width:84px;min-height:32px!important;padding:0 8px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background:var(--rd-field)!important;color:var(--rd-text)!important;font:400 13px/1 ${SANS}!important;text-align:right;color-scheme:dark}
     [data-bw-radar] .rd-profit.is-pos{color:var(--rd-ok)}
     [data-bw-radar] .rd-profit.is-neg{color:#7d7589}
-    [data-bw-radar] .rd-cloud{font:400 12px/1.4 ${SANS};color:var(--rd-mute)}
-    [data-bw-radar] .rd-cloud.is-bad{color:#ff8a98}
-    [data-bw-radar] .rd-cloud.is-ok{color:var(--rd-ok)}
+    /* one-line filter bar and column names stay in view while the list scrolls */
+    @media (min-width:981px){.topbar:has(+ .content[data-bw-radar]){flex-wrap:nowrap}.topbar:has(+ .content[data-bw-radar]) .topbar-actions{flex:none;flex-wrap:nowrap}}
+    @media (min-width:1440px){[data-bw-radar] .rd-tablewrap{overflow:clip}}
+    @media (min-width:1760px){
+      [data-bw-radar] .rd-bar{position:sticky;top:0;z-index:5;flex-wrap:nowrap;height:54px;box-sizing:border-box}
+      [data-bw-radar] .rd-tiles,[data-bw-radar] .rd-controls{flex-wrap:nowrap}
+      [data-bw-radar] .rd-controls label{white-space:nowrap}
+      [data-bw-radar] .rd-table th{top:54px}
+    }
+    @media (max-width:1300px){[data-bw-radar] .rd-why{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media (max-width:980px){
       [data-bw-radar] .rd-input{grid-template-columns:1fr}
       [data-bw-radar] .rd-why{grid-template-columns:1fr}
       [data-bw-radar] .rd-side{grid-column:1;flex-direction:row;align-items:center;min-width:0}
-      [data-bw-radar] .rd-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
     }
   `;
   document.head.appendChild(style);
@@ -324,24 +350,39 @@
       default: return null;
     }
   }
-  function visibleRows(){
+  /* The grade chips are the only grade filter. Hidden grades are a saved setting; an older "minimum grade" still counts until a chip is used. */
+  function gradeOn(g){
+    const c = SET();
+    if (g === "JUNK") return !c.hideJunk && !c.minGrade;
+    return !(c.hideGrades || {})[g] && E.passesFilters({grade: g}, {minGrade: c.minGrade});
+  }
+  function toggleGrade(g){
+    const c = SET(), on = {}; GRADES.forEach(k => { on[k] = gradeOn(k); }); on[g] = !on[g];
+    c.minGrade = ""; c.hideJunk = !on.JUNK; c.hideGrades = {};
+    GRADES.forEach(k => { if (k !== "JUNK" && !on[k]) c.hideGrades[k] = true; });
+    touchSettings();
+  }
+  function filtersOn(){ const c = SET(); return UI.cat !== "ALL" || !!UI.q.trim() || UI.view.freshOnly || UI.view.watchOnly || (c.maxEur != null && c.maxEur !== "") || GRADES.some(g => g !== "JUNK" && !gradeOn(g)); }
+  function resetFilters(){ const c = SET(); UI.cat = "ALL"; UI.q = ""; UI.view.freshOnly = UI.view.watchOnly = false; c.maxEur = null; c.minGrade = ""; c.hideGrades = {}; touchSettings(); }
+  /* Rows and decisions are worked out once per paint. */
+  let shown = null, decisions = new Map();
+  function freshPaint(){ shown = null; decisions = new Map(); }
+  function decided(r){ let d = decisions.get(r); if (!d) decisions.set(r, d = E.decide(r, SET())); return d; }
+  function visibleRows(){ return shown || (shown = pickRows()); }
+  function pickRows(){
     if (!UI.out) return [];
     const q = UI.q.trim().toLowerCase();
     const cfg = SET();
-    let rows = UI.out.results.filter(r => (r.grade === "JUNK" || UI.show[r.grade]) && E.passesFilters(r, cfg) && inCat(r));
+    let rows = UI.out.results.filter(r => gradeOn(r.grade) && E.passesFilters(r, cfg) && inCat(r));
     if (UI.view.watchOnly) rows = rows.filter(r => r.id && H.watch[r.id] && !H.watch[r.id].removed);
     if (UI.view.freshOnly) rows = rows.filter(r => r.track && (r.track.isNew || r.track.drop));
     if (q) rows = rows.filter(r => (String(r.hardwareName) + " " + r.title + " " + r.location).toLowerCase().indexOf(q) >= 0);
-    if (UI.sort.key === "rank") rows = rows.slice().sort((a, b) => E.compareActions(a, b, cfg));
+    if (UI.sort.key === "rank") rows = rows.slice().sort((a, b) => E.compareActions(a, b, cfg, decided));
     else {
       const k = UI.sort.key, d = UI.sort.dir;
       rows = rows.slice().sort((a, b) => { const x = sortVal(a, k), y = sortVal(b, k); return (x < y ? -1 : x > y ? 1 : 0) * d; });
     }
     return rows;
-  }
-  function hiddenCount(){
-    if (!UI.out) return 0;
-    return UI.out.results.length - visibleRows().length;
   }
   const BASIS_NAME = {USER: "pinned by you", REF: "dated reference", SEED: "reference price", CURVE: "power-score curve", RULE: "rule of thumb", DONOR: "donor value only"};
   function basisText(b){
@@ -417,17 +458,21 @@
     const good = of(f => GOOD_FLAGS.has(f)).map(x => span("is-good", x[1], x[2]));
     const info = of(f => !WARN_FLAGS.has(f) && !GOOD_FLAGS.has(f)).map(x => span("", x[1], x[2]));
     const all = risk.concat(proof, good, info), more = all.length - TAG_MAX;
-    const fits = (r.fits || []).slice(0, 2).map(f => span("is-fit", "For " + f.name, f.chosen ? "That build has " + f.chosen + " chosen but not bought. This could take its place." : "That build still needs: " + f.slots.map(slotName).join(", ") + "."));
-    if ((r.fits || []).length > 2) fits.push(span("is-fit", "+" + (r.fits.length - 2) + " builds", r.fits.slice(2).map(f => f.name).join(", ")));
+    /* the build named in "What to do" needs no tag as well */
+    const named = impactLine(r) ? 1 : 0, rest = (r.fits || []).slice(named);
+    const fits = rest.slice(0, 2).map(f => span("is-fit", "For " + f.name, f.chosen ? "That build has " + f.chosen + " chosen but not bought. This could take its place." : "That build still needs: " + f.slots.map(slotName).join(", ") + "."));
+    if (rest.length > 2) fits.push(span("is-fit", "+" + (rest.length - 2) + " more", rest.slice(2).map(f => f.name).join(", ")));
     const html = fits.join("") + trackBadges(r) + all.slice(0, TAG_MAX).join("") + (more > 0 ? '<button type="button" class="rd-tag rd-more" data-rd-expand="' + esc2(rowKey(r)) + '" title="Show the details">+' + more + "</button>" : "");
-    return html ? '<div class="rd-tags">' + html + "</div>" : "";
+    const where = [r.location, r.age].filter(Boolean).join(" · ");
+    return html || where ? '<div class="rd-tags">' + (where ? '<span class="rd-where">' + esc2(where) + "</span>" : "") + html + "</div>" : "";
   }
   const roiPct = v => (Math.round(v * 10) / 10 + "%").replace("-", "−");
   function impactLine(r){
+    if (!/^(MESSAGE|CHECK|OFFER)$/.test(decided(r).action)) return "";
     const f = (r.fits || [])[0], i = f && fitImpact(r, f);
     if (!i || i.to >= i.from) return "";
     const text = i.roiTo != null ? "ROI " + roiPct(i.roiFrom) + " → " + roiPct(i.roiTo) : money(i.from - i.to) + " off the build";
-    return '<span class="rd-impact" title="' + esc2("Against buying this part at its normal price" + (i.atOffer ? ", if the seller takes the offer" : "") + ". Open the row for the figures.") + '"><b>' + esc2(f.name) + "</b> " + esc2(text) + "</span>";
+    return '<span class="rd-impact" title="' + esc2("Against buying this part at its normal price" + (i.atOffer ? ", if the seller takes the offer" : "") + ". " + (f.chosen ? "That build has " + f.chosen + " chosen but not bought." : "That build still needs: " + f.slots.map(slotName).join(", ") + ".") + " Open the row for the figures.") + '"><b>' + esc2(f.name) + "</b> " + esc2(text) + "</span>";
   }
   function impactHtml(r){
     const rows = (r.fits || []).map(f => {
@@ -439,21 +484,24 @@
       return "<tr><td>" + esc2(f.name) + '<span class="rd-src">' + esc2(note.join(" · ")) + "</span></td><td>" + esc2(money(i.from)) + " → " + esc2(money(i.to)) + (i.roiTo != null ? '<span class="rd-src">ROI ' + roiPct(i.roiFrom) + " → " + roiPct(i.roiTo) + "</span>" : "") + "</td></tr>";
     }).join("");
     if (!rows) return "";
-    const offer = E.decide(r, SET()).action === "OFFER";
-    return "<h4>What it does to your builds</h4><table data-rd-impact>" + rows + "</table><p>Build cost with this part at its normal price → " + (offer ? "at the suggested offer" : "at the asking price") + (r.postageRsd ? ", postage included" : "") + ". Parts you have not bought count at their budget allocation.</p>";
+    const offer = decided(r).action === "OFFER";
+    return "<h4>Your builds</h4><table data-rd-impact>" + rows + "</table><p>Build cost with this part at its normal price → " + (offer ? "at the suggested offer" : "at the asking price") + (r.postageRsd ? ", postage included" : "") + ".</p>";
   }
+  /* Inside a group the heading already names the action, so the row leads with the thing to do. */
   function actionHtml(r){
-    const d = E.decide(r, SET()), pctOf = v => Math.round(v / r.marketRsd * 100);
-    let why;
-    if (d.action === "MESSAGE") why = (r.evidence || []).length ? "Nothing to clear up. Ask to see the " + r.evidence[0] + "." : "Ask for a video of it running.";
-    else if (d.action === "CHECK") why = d.checks.slice(0, 2).map(c => CHECK_ASK[c]).join(". ") + ".";
-    else if (d.action === "OFFER") why = Math.round(d.discount * 100) + "% below asking puts it " + Math.round((1 - (d.offerRsd + (r.postageRsd || 0)) / r.marketRsd) * 100) + "% under the normal price" + (r.postageRsd ? ", postage included." : ".") + (d.checks.length ? " " + CHECK_ASK[d.checks[0]] + "." : "");
-    else if (d.action === "OTHER") why = pctOf(d.savingRsd) + "% under the normal price, but not a part you usually build with.";
-    else if (d.action === "LOOK" || r.grade === "JUNK") why = r.verdict;
-    else if (d.firm) why = "Needs a lower price, and the seller says it is firm.";
-    else if (d.secondary) why = "Not cheap enough, and no open build needs it.";
-    else why = d.savingRsd > 0 ? "Only " + pctOf(d.savingRsd) + "% under the normal price" + (d.unwanted ? ", and not a part you build with." : ".") : "No cheaper than the normal price" + (r.postageRsd ? " once postage is added." : ".");
-    return '<td class="rd-act a-' + d.action + '"><b>' + (d.action === "OFFER" ? "Offer up to " + esc2(money(d.offerRsd)) : ACTION_LABEL[d.action]) + "</b><span>" + esc2(why) + "</span>" + (/^(MESSAGE|CHECK|OFFER)$/.test(d.action) ? impactLine(r) : "") + "</td>";
+    const d = decided(r), pctOf = v => Math.round(v / r.marketRsd * 100), grouped = UI.sort.key === "rank";
+    let lead, more = "";
+    if (d.action === "MESSAGE") lead = (r.evidence || []).length ? "Ask to see the " + r.evidence[0] : "Ask for a video of it running";
+    else if (d.action === "CHECK") { lead = CHECK_ASK[d.checks[0]]; more = d.checks[1] ? CHECK_ASK[d.checks[1]] : ""; }
+    else if (d.action === "OFFER") { lead = "Offer up to " + money(d.offerRsd); more = Math.round(d.discount * 100) + "% below asking" + (d.checks.length ? ". " + CHECK_ASK[d.checks[0]] : ""); }
+    else if (d.action === "OTHER") lead = pctOf(d.savingRsd) + "% under the normal price, but not a part you usually build with";
+    else if (d.action === "LOOK" || r.grade === "JUNK") lead = r.verdict;
+    else if (d.firm) lead = "Needs a lower price, and the seller says it is firm";
+    else if (d.secondary) lead = "Not cheap enough, and no open build needs it";
+    else lead = d.savingRsd > 0 ? "Only " + pctOf(d.savingRsd) + "% under the normal price" + (d.unwanted ? ", and not a part you build with" : "") : "No cheaper than the normal price" + (r.postageRsd ? " once postage is added" : "");
+    if (!grouped && d.action !== "OFFER") { more = lead + (more ? ". " + more : ""); lead = ACTION_LABEL[d.action]; }
+    const line = impactLine(r) + (more ? "<span>" + esc2(more) + "</span>" : "");
+    return '<td class="rd-act a-' + d.action + '"><b>' + esc2(lead) + "</b>" + (line ? "<p>" + line + "</p>" : "") + "</td>";
   }
   function savingCell(r){
     const p = E.savingOf(r);
@@ -478,30 +526,28 @@
     const parts = (r.valueParts || []).map(p => "<tr><td>" + esc2(p.name) + '<span class="rd-src">' + esc2(basisText(p.basis)) + (p.ref ? " · " + esc2(refLine(p.ref)) : "") + "</span></td><td>" + money(p.rsd) + "</td></tr>").join("") + adj;
     const pct = r.ratio == null ? null : Math.round(r.ratio * 100);
     const net = E.savingOf(r), cash = E.cashNeeded(r, cfg), target = E.dealPct(cfg);
-    const flagLines = (r.flags || []).filter(f => FLAG_WHY[f] && f !== "NEGOTIABLE" && f !== "INCOMPLETE_BUILD").map(f => "<p><b>" + esc2((FLAG_LABEL[f] || f).replace(/^./, c => c.toUpperCase())) + ".</b> " + esc2(FLAG_WHY[f]) + (f === "LOW_LIQUIDITY" && r.liquidity ? " (" + esc2(r.liquidity) + ")" : "") + "</p>").join("");
+    const skipFlag = new Set(["NEGOTIABLE", "INCOMPLETE_BUILD", "CLAIM_ONLY", "EVIDENCE", "PREFERRED", "BUNDLE"]);
+    const flagLines = (r.flags || []).filter(f => FLAG_WHY[f] && !skipFlag.has(f)).map(f => "<p><b>" + esc2((FLAG_LABEL[f] || f).replace(/^./, c => c.toUpperCase())) + ".</b> " + esc2(FLAG_WHY[f]) + (f === "LOW_LIQUIDITY" && r.liquidity ? " (" + esc2(r.liquidity) + ")" : "") + "</p>").join("");
     const seen = r.id && H.seen[r.id] ? H.seen[r.id] : null;
     const hist = r.id && H.watch[r.id] && H.watch[r.id].history && H.watch[r.id].history.length ? "<p><b>Price history.</b> " + H.watch[r.id].history.map(h => money(h[1]) + " (" + ago(h[0]) + ")").join(" → ") + "</p>" : "";
-    const lvl = r.level != null ? p2("Hardware level.", r.level + "/100" + (r.tier ? ", " + esc2(r.tier) + " tier" : "") + ". Level and tier describe the hardware, not the deal. The grade uses asking price against the normal price, condition and risk, so strong hardware can still be a poor buy.") : "";
-    const claims = (r.claims || []).length ? p2("Seller claims.", esc2(r.claims.join(", ")) + ". A claim is the seller's word, not verification.") : "";
-    const evid = (r.evidence || []).length ? p2("Evidence mentioned.", esc2(r.evidence.join(", ")) + ". Ask to see it.") : (r.condition !== "DEFECT" && (r.category === "GPU" || r.category === "CPU") ? p2("Evidence.", "None mentioned (no stress test, temperatures, warranty or receipt).") : "");
-    const board = (r.components || []).filter(c => c.cat === "MOBO").map(c => c.modelKnown ? p2("Board.", esc2(c.name) + " is in the catalog" + (c.form ? " (" + esc2(c.form) + ")" : "") + (c.vrm != null ? ", power-delivery rating " + c.vrm : "") + ". DIMM count and whether M.2 is NVMe are not assumed: check the ad.") : "").join("");
+    const claims = (r.claims || []).length ? p2("Seller claims.", esc2(r.claims.join(", ")) + ". Their word, nothing to check it by.") : "";
+    const evid = (r.evidence || []).length ? p2("Evidence mentioned.", esc2(r.evidence.join(", ")) + ". Ask to see it.") : (r.condition !== "DEFECT" && (r.category === "GPU" || r.category === "CPU") ? p2("Evidence.", "None mentioned.") : "");
+    const board = (r.components || []).filter(c => c.cat === "MOBO").map(c => c.modelKnown ? p2("Board.", esc2(c.name) + " is in the catalog" + (c.form ? " (" + esc2(c.form) + ")" : "") + (c.vrm != null ? ", power-delivery rating " + c.vrm : "") + ". Check the ad for RAM slots and NVMe.") : "").join("");
     const o = r.offer;
-    const offer = o && r.grade !== "UNRATED" ? p2("Offer ideas (suggestions only).", "At asking " + esc2(money(r.priceRsd)) + " the grade is " + esc2(GRADE_LABEL[r.grade]) + ". " + (o.alreadyAttractive ? "Asking is already at the attractive level." : "An attractive price is about " + esc2(money(o.attractiveRsd)) + " (grade " + esc2(GRADE_LABEL[o.gradeAtAttractive]) + "); the most that still makes sense is about " + esc2(money(o.maxRsd)) + " (grade " + esc2(GRADE_LABEL[o.gradeAtMax]) + "). Above that it is no longer " + target + "% under the normal price" + (r.postageRsd ? " with postage" : "") + ".") + " Nothing here assumes an offer was accepted.") : r.noOffer ? p2("Offer ideas.", "None. With postage, only an offer under half of its value would make it a good buy.") : "";
-    const where = r.city ? p2("Location.", esc2(r.city) + (r.localCity ? ": you can inspect and test in person, which keeps the cost down." : ": not Novi Sad. Allow about " + esc2(money(r.postageRsd || 0)) + " to ship or travel and ask about testing. Distance never lowers the grade.")) : (r.postageRsd ? p2("Shipping.", "Allow about " + esc2(money(r.postageRsd)) + " for postage.") : "");
-    const left = '<div><h4>How the grade was reached</h4>' + lvl +
-      (pct == null ? "<p>" + esc2(r.verdict) + "</p>" :
-        "<p>Asking " + esc2(money(r.priceRsd)) + " is " + pct + "% of the estimated value " + esc2(money(r.marketRsd)) + ". Grades by that share: GOD up to 60%, S up to 75%, A up to 90%, B up to 112%, above that JUNK. Small savings are capped (under €10 → B, under €25 → A, under €50 → S) and a POOR-tier part cannot beat B unless the saving is large.</p>") +
-      claims + evid + flagLines + (r.altGrade && r.altGrade !== r.grade ? "<p><b>If it is the " + esc2(r.altName) + ":</b> grade " + esc2(GRADE_LABEL[r.altGrade]) + ".</p>" : "") + offer + "</div>";
+    const offer = o && r.grade !== "UNRATED" ? (o.alreadyAttractive ? "" : p2("Offer ideas.", "An attractive price is about " + esc2(money(o.attractiveRsd)) + " (grade " + esc2(GRADE_LABEL[o.gradeAtAttractive]) + "); the most that still makes sense is about " + esc2(money(o.maxRsd)) + " (grade " + esc2(GRADE_LABEL[o.gradeAtMax]) + "). Above that it is no longer " + target + "% under the normal price" + (r.postageRsd ? " with postage" : "") + ".")) : r.noOffer ? p2("Offer ideas.", "None. With postage, only an offer under half of its value would make it a good buy.") : "";
+    const where = r.city ? p2("Location.", esc2(r.city) + (r.localCity ? ": you can test it in person." : ": not Novi Sad. Allow about " + esc2(money(r.postageRsd || 0)) + " to ship or travel.")) : (r.postageRsd ? p2("Shipping.", "Allow about " + esc2(money(r.postageRsd)) + " for postage.") : "");
+    const grade = "<h4>About this ad</h4><p>“" + esc2(r.title) + "”</p>" + (pct == null ? "<p>" + esc2(r.verdict) + "</p>" : "<p><b>Grade " + esc2(GRADE_LABEL[r.grade]) + ".</b> Asking is " + pct + "% of the normal price.</p>") +
+      (r.altGrade && r.altGrade !== r.grade ? "<p><b>If it is the " + esc2(r.altName) + ":</b> grade " + esc2(GRADE_LABEL[r.altGrade]) + ".</p>" : "") + flagLines + claims + evid;
     const unk = (r.unknownParts || []).length ? p2("Not stated.", esc2(r.unknownParts.join(", ")) + ". These add nothing to the value until the ad identifies them." + (r.completeRsd ? " If they do come with it the value would be about " + esc2(money(r.completeRsd)) + (r.completeGrade ? " (grade " + esc2(GRADE_LABEL[r.completeGrade]) + ")" : "") + ". That is not assumed." : "")) : "";
     const comp = r.completion && r.completion.missing && r.completion.missing.length ? p2("To finish a build.", "Missing " + esc2(r.completion.missing.join(", ")) + ": about " + esc2(money(r.completion.estRsd)) + " at market" + ((r.completion.unpriced || []).length ? " plus " + esc2(r.completion.unpriced.join(", ")) + " (not priced here)" : "") + ". " + (cash ? (cfg.haveStock ? "You said you hold spare parts, so the cash needed now is about " + esc2(money(cash.nowRsd)) + "; those parts are still worth " + esc2(money(cash.completionRsd)) + " at market, so the real cost is " + esc2(money(cash.economicRsd)) + "." : "Buying them takes the total outlay to about " + esc2(money(cash.economicRsd)) + ".") : "")) : "";
-    const right = '<div>' + impactHtml(r) + '<h4>How the value was built</h4><table>' + (parts || "<tr><td>Not valued</td><td>—</td></tr>") + "</table>" +
-      (r.comparables ? "<p>" + r.comparables + " comparable ads in this sweep were compared (the same card at the same price from the same place counts once).</p>" : "") +
-      (net == null ? "" : "<p><b>You save.</b> Normal price " + esc2(money(r.marketRsd)) + ", minus asking " + esc2(money(r.priceRsd)) + (r.postageRsd ? ", minus " + esc2(money(r.postageRsd)) + " postage" : "") + " = <b>" + (net >= 0 ? "" : "−") + esc2(money(Math.abs(net))) + "</b>" + ((r.unknownParts || []).length || (r.flags || []).indexOf("PARTIAL_VALUE") >= 0 ? ", counting only what the ad identifies" : "") + ". That comes straight off the cost of the rig.</p>") +
-      unk + comp + where + board +
-      ((r.preferred || []).length ? p2("Our platform.", esc2(r.preferred.join(", ")) + " is on the BLOODWORKS list. Preferred hardware gets a small ranking edge among equal grades, never a better grade.") : "") +
-      (seen ? "<p>RADAR first saw this ad " + esc2(ago(seen.first)) + (r.age ? "; the ad says “" + esc2(r.age) + "”" : "") + ".</p>" : "") + hist +
-      "<p>Asking prices are not sale prices. Evidence ranks: your realized sales, your manual valuations and pinned values, your acquisitions, comparable ads, then estimates. Pinned and manual values always win over anything RADAR learns.</p></div>";
-    return '<tr class="rd-detail"><td colspan="10"><div class="rd-why">' + left + right + "</div></td></tr>";
+    const value = "<h4>Normal price</h4><table>" + (parts || "<tr><td>Not valued</td><td>—</td></tr>") + "</table>" +
+      (r.comparables ? "<p>Compared with " + r.comparables + " similar ad" + (r.comparables === 1 ? "" : "s") + " in this sweep.</p>" : "") +
+      (net == null ? "" : "<p><b>You save.</b> Normal price " + esc2(money(r.marketRsd)) + ", minus asking " + esc2(money(r.priceRsd)) + (r.postageRsd ? ", minus " + esc2(money(r.postageRsd)) + " postage" : "") + " = <b>" + (net >= 0 ? "" : "−") + esc2(money(Math.abs(net))) + "</b>" + ((r.unknownParts || []).length || (r.flags || []).indexOf("PARTIAL_VALUE") >= 0 ? ", counting only what the ad identifies" : "") + "." + (net > 0 ? " That comes straight off the cost of the rig." : "") + "</p>") + unk;
+    const tips = offer + where + comp + board +
+      ((r.preferred || []).length ? p2("On your hunting list.", esc2(r.preferred.join(", ")) + ".") : "") +
+      (seen ? "<p>RADAR first saw this ad " + esc2(ago(seen.first)) + ".</p>" : "") + hist;
+    const buy = impactHtml(r) + (tips ? "<h4>Buying it</h4>" + tips : "");
+    return '<tr class="rd-detail"><td colspan="8"><div class="rd-why"><div>' + buy + "</div><div>" + value + "</div><div>" + grade + "</div></div></td></tr>";
   }
   function rowKey(r){ return r.id || r.title; }
   function rowHtml(r){
@@ -509,7 +555,7 @@
     const delta = r.ratio == null ? "—" : Math.round(Math.abs(1 - r.ratio) * 100) === 0 ? "0%" : (r.ratio <= 1 ? "−" : "+") + Math.round(Math.abs(1 - r.ratio) * 100) + "%";
     const dCls = r.ratio == null ? "" : r.ratio <= 0.9 ? "is-good" : r.ratio > 1.12 ? "is-bad" : "";
     const alt = r.altGrade && r.altGrade !== r.grade ? '<span class="rd-alt">if ' + esc2(r.altName) + ": " + esc2(GRADE_LABEL[r.altGrade]) + "</span>" : r.listingGrade && r.listingGrade !== r.grade ? '<span class="rd-alt" title="The listing alone reads ' + esc2(GRADE_LABEL[r.listingGrade]) + '. Open the ad: if the full text holds up, it gets that grade">' + esc2(GRADE_LABEL[r.listingGrade]) + " if text is ok</span>" : "";
-    const tier = r.tier ? '<span class="rd-tier ' + tierClass(r.tier) + '">' + esc2(r.tier) + "</span>" : "—";
+    const tier = r.tier ? '<span class="rd-tier ' + tierClass(r.tier) + '">' + esc2(r.tier) + "</span>" : "";
     const caret = '<button type="button" class="rd-caret' + (UI.open[rowKey(r)] ? " is-open" : "") + '" data-rd-expand="' + esc2(rowKey(r)) + '" aria-expanded="' + (UI.open[rowKey(r)] ? "true" : "false") + '" title="Why this grade">\u25B8</button>';
     const nameEl = r.url
       ? '<a class="rd-name" href="' + esc2(r.url) + '" target="_blank" rel="noopener noreferrer" title="Open this ad on KupujemProdajem">' + esc2(r.hardwareName) + "</a>"
@@ -519,17 +565,16 @@
     const key = rowKey(r), open = !!UI.open[key];
     const w = r.id && H.watch[r.id] && !H.watch[r.id].removed;
     const star = r.id ? '<button type="button" class="rd-star' + (w ? " is-on" : "") + '" data-rd-watch="' + esc2(r.id) + '" title="' + (w ? "Remove from watchlist" : "Add to watchlist") + '" aria-pressed="' + (w ? "true" : "false") + '">' + (w ? "★" : "☆") + "</button>" : "";
+    const orig = String(r.title || "").trim().toLowerCase() === String(r.hardwareName).toLowerCase() ? "" : '<span class="rd-orig" title="' + esc2(r.title) + '">' + esc2(r.title) + "</span>";
     return '<tr class="rd-row' + (hot ? " is-hot rw-" + r.grade : "") + (r.grade === "JUNK" ? " is-junk" : "") + '">' +
-      '<td><span class="rd-stamp g-' + r.grade + '" title="' + esc2(GRADE_NOTE[r.grade]) + '">' + esc2(GRADE_LABEL[r.grade]) + "</span>" + alt + "</td>" +
-      "<td>" + star + "</td>" +
-      '<td><div class="rd-namerow">' + caret + nameEl + '</div><span class="rd-orig" title="' + esc2(r.title) + '">' + esc2(r.title) + (r.location ? " · " + esc2(r.location) : "") + (r.age ? " · " + esc2(r.age) : "") + "</span>" + tagsHtml(r) + "</td>" +
+      '<td><div class="rd-gradecell"><span class="rd-stamp g-' + r.grade + '" title="' + esc2(GRADE_NOTE[r.grade]) + '">' + esc2(GRADE_LABEL[r.grade]) + "</span>" + star + "</div>" + alt + "</td>" +
+      '<td><div class="rd-namerow">' + caret + nameEl + orig + "</div>" + tagsHtml(r) + "</td>" +
       actionHtml(r) +
       '<td class="num">' + priceTxt + "</td>" +
       '<td class="num"' + basis + ">" + money(r.marketRsd) + "</td>" +
       '<td class="num rd-delta ' + dCls + '">' + delta + "</td>" +
       savingCell(r) +
-      '<td class="num">' + (r.power == null ? "—" : r.power) + "</td>" +
-      "<td>" + tier + "</td>" +
+      '<td><span class="rd-pow">' + (r.power == null ? "—" : r.power) + "</span>" + tier + "</td>" +
       "</tr>" + (open ? whyHtml(r) : "");
   }
   function th(key, label, cls){
@@ -540,20 +585,21 @@
   /* Deals are open; the rest is folded unless it is all there is, or the owner is searching. */
   function groupOpen(a, first){ return UI.groups[a] != null ? UI.groups[a] : (a !== "SKIP" && a !== "LOOK" && a !== "OTHER") || first || !!UI.q.trim() || UI.view.watchOnly; }
   function groupsHtml(rows){
-    const by = {}; rows.forEach(r => { const a = E.decide(r, SET()).action; (by[a] = by[a] || []).push(r); });
+    const by = {}; rows.forEach(r => { const a = decided(r).action; (by[a] = by[a] || []).push(r); });
     const have = E.ACTIONS.filter(a => by[a]);
     return have.map(a => {
       const open = groupOpen(a, a === have[0]);
-      return '<tbody><tr class="rd-group a-' + a + '"><td colspan="10"><button type="button" data-rd-group="' + a + '" aria-expanded="' + (open ? "true" : "false") + '"><i aria-hidden="true">\u25B8</i><b>' + ACTION_LABEL[a] + "</b><em>" + by[a].length + "</em><span>" + ACTION_NOTE[a] + "</span></button></td></tr>" + (open ? by[a].map(rowHtml).join("") : "") + "</tbody>";
+      return '<tbody><tr class="rd-group a-' + a + '"><td colspan="8"><button type="button" data-rd-group="' + a + '" aria-expanded="' + (open ? "true" : "false") + '"><i aria-hidden="true">\u25B8</i><b>' + ACTION_LABEL[a] + "</b><em>" + by[a].length + "</em><span>" + ACTION_NOTE[a] + "</span></button></td></tr>" + (open ? by[a].map(rowHtml).join("") : "") + "</tbody>";
     }).join("");
   }
   function tableHtml(){
     if (!UI.out) {
-      return '<div class="rd-tablewrap"><div class="rd-empty"><b>No sweep yet</b>Paste a KP ad link, a KP search link, or a whole copied results page above, then press Initiate sweep.</div></div>';
+      return '<div class="rd-tablewrap"><div class="rd-empty"><b>No sweep yet</b>Open a search on KupujemProdajem and press RADAR GRAB, or paste a copied results page above.</div></div>';
     }
     const rows = visibleRows();
-    const head = "<thead><tr>" + th("grade", "Grade") + "<th></th>" + th("name", "Hardware") + "<th>What to do</th>" + th("price", "Asking", "num") + th("value", "Normal price", "num") + th("delta", "vs normal", "num") + th("saving", "You save", "num") + th("power", "Power", "num") + "<th>Tier</th></tr></thead>";
-    const body = rows.length ? (UI.sort.key === "rank" ? groupsHtml(rows) : "<tbody>" + rows.map(rowHtml).join("") + "</tbody>") : '<tbody><tr><td colspan="10"><div class="rd-empty"><b>Nothing matches</b>Loosen the filters: minimum grade, maximum price, Hide JUNK, or the search box.</div></td></tr></tbody>';
+    const cols = "<colgroup>" + ["104px", "", "23%", "108px", "118px", "90px", "116px", "128px"].map(w => "<col" + (w ? ' style="width:' + w + '"' : "") + ">").join("") + "</colgroup>";
+    const head = cols + "<thead><tr>" + th("grade", "Grade") + th("name", "Hardware") + "<th>What to do</th>" + th("price", "Asking", "num") + th("value", "Normal price", "num") + th("delta", "vs normal", "num") + th("saving", "You save", "num") + th("power", "Power") + "</tr></thead>";
+    const body = rows.length ? (UI.sort.key === "rank" ? groupsHtml(rows) : "<tbody>" + rows.map(rowHtml).join("") + "</tbody>") : '<tbody><tr><td colspan="8"><div class="rd-empty"><b>Nothing matches</b>Every ad in this sweep is hidden by the filters above.</div></td></tr></tbody>';
     let ex = "";
     if (UI.showExcluded && UI.out.excluded.length) {
       ex = '<div class="rd-excl"><b>Excluded (' + UI.out.excluded.length + ")</b><br>" + UI.out.excluded.slice(0, 80).map(e => esc2(e.title) + " — " + esc2(e.verdict)).join("<br>") + "</div>";
@@ -563,29 +609,25 @@
   function tilesHtml(){
     const by = UI.out ? UI.out.summary.byGrade : {};
     return GRADES.map(g => {
-      const on = g === "JUNK" ? !SET().hideJunk : UI.show[g];
-      return '<button type="button" class="rd-tile g-' + g + '" data-rd-grade="' + g + '" aria-pressed="' + (on ? "true" : "false") + '"><b>' + (by[g] || 0) + "</b><span>" + esc2(g === "UNRATED" ? "? Needs a look" : g === "JUNK" ? "JUNK" : g + " · " + GRADE_NOTE[g].toLowerCase()) + "</span></button>";
+      const on = gradeOn(g);
+      return '<button type="button" class="rd-tile g-' + g + '" data-rd-grade="' + g + '" aria-pressed="' + on + '" title="' + esc2(GRADE_NOTE[g] + ". Click to " + (on ? "hide" : "show")) + '"><span>' + esc2(GRADE_LABEL[g]) + "</span><b>" + (by[g] || 0) + "</b></button>";
     }).join("");
   }
-  const MIN_GRADES = [["", "Any grade"], ["B", "B or better"], ["A", "A or better"], ["S", "S or better"], ["GOD", "GOD only"]];
   function countText(){
     if (!UI.out) return "";
     const n = visibleRows().length, total = UI.out.results.length;
-    return n + " of " + total + " shown" + (total - n > 0 ? " · " + (total - n) + " hidden by filters" : "");
+    return n + " of " + total + " shown";
   }
   function controlsHtml(){
-    const n = UI.out ? visibleRows().length : 0, total = UI.out ? UI.out.results.length : 0;
     const ex = UI.out ? UI.out.excluded.length : 0, cfg = SET();
     const watchN = Object.keys(H.watch).filter(k => !H.watch[k].removed).length;
     return '<select data-rd-cat aria-label="Category">' + CATS.map(c => '<option value="' + c[0] + '"' + (UI.cat === c[0] ? " selected" : "") + ">" + c[1] + "</option>").join("") + "</select>" +
-      '<select data-rd-mingrade aria-label="Minimum grade">' + MIN_GRADES.map(c => '<option value="' + c[0] + '"' + (cfg.minGrade === c[0] ? " selected" : "") + ">" + c[1] + "</option>").join("") + "</select>" +
       '<input type="number" min="0" step="1" data-rd-maxeur placeholder="Max €" value="' + (cfg.maxEur == null || cfg.maxEur === "" ? "" : esc2(cfg.maxEur)) + '" aria-label="Maximum asking price in euros">' +
       '<input type="text" data-rd-q placeholder="Filter by name or city" value="' + esc2(UI.q) + '" autocomplete="off">' +
-      '<label><input type="checkbox" data-rd-hidejunk' + (cfg.hideJunk ? " checked" : "") + "> Hide JUNK</label>" +
-      '<label><input type="checkbox" data-rd-fresh' + (UI.view.freshOnly ? " checked" : "") + "> New / dropped only</label>" +
-      (watchN ? '<label><input type="checkbox" data-rd-watchonly' + (UI.view.watchOnly ? " checked" : "") + "> Watchlist only</label>" : "") +
-      (ex ? '<label><input type="checkbox" data-rd-excl' + (UI.showExcluded ? " checked" : "") + "> Show " + ex + " excluded</label>" : "") +
-      '<span class="rd-count" data-rd-count>' + countText() + "</span>";
+      '<label><input type="checkbox" data-rd-fresh' + (UI.view.freshOnly ? " checked" : "") + "> New or cheaper</label>" +
+      (watchN ? '<label><input type="checkbox" data-rd-watchonly' + (UI.view.watchOnly ? " checked" : "") + "> Watched</label>" : "") +
+      (ex ? '<label><input type="checkbox" data-rd-excl' + (UI.showExcluded ? " checked" : "") + "> " + ex + " excluded</label>" : "") +
+      '<button type="button" class="rd-mini" data-rd-reset' + (filtersOn() ? "" : " hidden") + '>Reset filters</button><span class="rd-count" data-rd-count>' + countText() + "</span>";
   }
   function calHtml(){
     if (!UI.out) return settingsHtml();
@@ -608,28 +650,32 @@
   }
   function settingsHtml(){
     const c = SET();
-    return '<details class="rd-cal" data-rd-profitset' + (UI.setOpen ? " open" : "") + ' style="margin-top:12px"><summary>What counts as a good deal</summary><div class="rd-calbody"><p>You buy parts to build rigs, so RADAR compares each ad with the normal used price. The bigger the gap, the cheaper your build and the higher its ROI.</p><div class="rd-setrow"><label>At least <input type="number" min="1" max="60" step="1" data-rd-dealpct value="' + esc2(E.dealPct(c)) + '"> % under the normal price</label><label><input type="checkbox" data-rd-stock' + (c.haveStock ? " checked" : "") + '> I hold spare parts (cooler, RAM, storage, PSU, case)</label></div><p>Spare parts cut the cash you need to finish a half build, but they are not free: their market worth still counts as cost. Postage is added for ads that ship only or sit outside Novi Sad.</p></div></details>';
+    return '<details class="rd-cal" data-rd-profitset' + (UI.setOpen ? " open" : "") + ' style="margin-top:12px"><summary>What counts as a good deal, and how ads are graded</summary><div class="rd-calbody"><p>You buy parts to build rigs, so RADAR compares each ad with the normal used price. The bigger the gap, the cheaper your build and the higher its ROI.</p><div class="rd-setrow"><label>At least <input type="number" min="1" max="60" step="1" data-rd-dealpct value="' + esc2(E.dealPct(c)) + '"> % under the normal price</label><label><input type="checkbox" data-rd-stock' + (c.haveStock ? " checked" : "") + '> I hold spare parts (cooler, RAM, storage, PSU, case)</label></div><p>Spare parts cut the cash you need to finish a half build, but they are not free: their market worth still counts as cost. Postage is added for ads that ship only or sit outside Novi Sad.</p><p>Grades compare asking with the normal price: GOD up to 60%, S up to 75%, A up to 90%, B up to 112%, JUNK above that. Small savings are capped (under €10 is B at best, under €25 A, under €50 S), and so is a POOR-tier part unless the saving is large. Power and tier describe the hardware, not the deal. Hardware on your hunting list ranks first among equals but never gets a better grade.</p><p>Normal prices come from your own sales first, then your manual and pinned values, what you paid, similar ads, and estimates last. In “Your builds”, parts you have not bought count at their budget allocation.</p></div></details>';
+  }
+  function huntList(){ return Object.keys(H.hunts).map(k => H.hunts[k]).filter(h => !h.removed).sort((a, b) => String(a.name).localeCompare(String(b.name))); }
+  function watchList(){ return Object.keys(H.watch).map(k => H.watch[k]).filter(w => !w.removed).sort((a, b) => String(b.added).localeCompare(String(a.added))); }
+  /* Saved searches, one click away: each opens on KP, newest first. */
+  function quickHtml(){
+    const list = huntList(); if (!list.length) return "";
+    return '<div class="rd-quick"><span>Open on KP</span>' + list.map(h => '<a href="' + esc2(E.newestFirstUrl(h.url)) + '" target="_blank" rel="noopener noreferrer" title="Opens this search newest first">' + esc2(h.name) + "<small>" + (h.lastSweep ? esc2(ago(h.lastSweep)) : "not swept yet") + "</small></a>").join("") + "</div>";
   }
   function huntsHtml(){
-    const list = Object.keys(H.hunts).map(k => H.hunts[k]).filter(h => !h.removed).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-    const rows = list.map(h => '<div class="rd-hrow"><span class="rd-hname" title="' + esc2(h.url) + '">' + esc2(h.name) + '</span><span class="rd-hmeta">' + (h.lastSweep ? "swept " + esc2(ago(h.lastSweep)) + " · " + (h.lastCount || 0) + " ads" : "not swept yet") + '</span><a href="' + esc2(E.newestFirstUrl(h.url)) + '" target="_blank" rel="noopener noreferrer" title="Opens the search sorted newest first">Open newest first</a><button type="button" class="rd-mini" data-rd-hdel="' + esc2(h.id) + '">Remove</button></div>').join("");
-    const cl = UI.cloud, cls = cl.state === "ok" ? "is-ok" : cl.state === "err" ? "is-bad" : "";
-    return '<details class="rd-panel" data-rd-hunts' + (UI.huntsOpen !== false ? " open" : "") + '><summary>Hunting grounds (' + list.length + ')<small class="rd-cloud ' + cls + '" data-rd-cloud>' + esc2(cloudText()) + '</small></summary><div class="rd-panelbody">' + (rows || '<p class="rd-hint" style="margin:0 0 4px">Save the KP searches you hunt on. Open one newest first, press RADAR GRAB on it, and paste here.</p>') +
-      '<div class="rd-hadd"><input type="text" data-rd-hname placeholder="Name, e.g. GPUs under €180" maxlength="60"><input type="text" data-rd-hurl placeholder="Paste the KP search link" autocomplete="off"><button type="button" class="rd-mini" data-rd-hadd>Save search</button></div></div></details>';
+    const rows = huntList().map(h => '<div class="rd-hrow"><span class="rd-hname" title="' + esc2(h.url) + '">' + esc2(h.name) + '</span><span class="rd-hmeta">' + (h.lastSweep ? "swept " + esc2(ago(h.lastSweep)) + " · " + (h.lastCount || 0) + " ads" : "not swept yet") + '</span><button type="button" class="rd-mini" data-rd-hdel="' + esc2(h.id) + '">Remove</button></div>').join("");
+    return '<section class="rd-panel"><h3>Hunting grounds</h3><div class="rd-panelbody">' + (rows || '<p class="rd-hint" style="margin:0 0 4px">Save the KP searches you hunt on. They appear at the top of this page and open newest first.</p>') +
+      '<div class="rd-hadd"><input type="text" data-rd-hname placeholder="Name, e.g. GPUs under €180" maxlength="60"><input type="text" data-rd-hurl placeholder="Paste the KP search link" autocomplete="off"><button type="button" class="rd-mini" data-rd-hadd>Save search</button></div></div></section>';
   }
   function watchHtml(){
-    const list = Object.keys(H.watch).map(k => H.watch[k]).filter(w => !w.removed).sort((a, b) => String(b.added).localeCompare(String(a.added)));
-    if (!list.length) return "";
+    const list = watchList();
     const rows = list.map(w => {
       const chg = w.addPrice && w.price ? Math.round((w.price / w.addPrice - 1) * 100) : 0;
       const lost = H.lastSweep && w.lastSeen && w.lastSeen < H.lastSweep;
       return '<div class="rd-hrow"><span class="rd-stamp g-' + esc2(w.grade || "B") + '" style="min-width:44px;height:26px">' + esc2(GRADE_LABEL[w.grade] || "—") + '</span><span class="rd-hname" title="' + esc2(w.title) + '">' + esc2(w.hw || w.title) + '</span><span class="rd-hmeta">' + esc2(money(w.price)) + (chg ? " · " + (chg < 0 ? "↓ " : "↑ ") + Math.abs(chg) + "% since added" : "") + (lost ? " · not in the latest sweep" : "") + '</span>' + (w.url ? '<a href="' + esc2(w.url) + '" target="_blank" rel="noopener noreferrer">Open ad</a>' : "") + '<button type="button" class="rd-mini" data-rd-watch="' + esc2(w.id) + '">Remove</button></div>';
     }).join("");
-    return '<details class="rd-panel" data-rd-watchlist' + (UI.watchOpen !== false ? " open" : "") + '><summary>Watchlist (' + list.length + ')<small>price and grade refresh on every sweep that includes the ad</small></summary><div class="rd-panelbody">' + rows + "</div></details>";
+    return '<section class="rd-panel"><h3>Watchlist<small>price and grade refresh on every sweep that includes the ad</small></h3><div class="rd-panelbody">' + (rows || '<p class="rd-hint">Press the star on an ad to follow its price here.</p>') + "</div></section>";
   }
   function cloudText(){
     const c = UI.cloud;
-    return c.state === "ok" ? "Synced across devices · " + ago(c.at) : c.state === "err" ? "Sync problem: " + c.msg : c.state === "out" ? "This device only. Sign in to PROFITNODE cloud to sync." : c.state === "busy" ? "Syncing…" : "";
+    return c.state === "ok" ? "Synced" : c.state === "err" ? "Sync problem: " + c.msg : c.state === "out" ? "This device only" : c.state === "busy" ? "Syncing…" : "";
   }
 
   /* RADAR GRAB: a bookmarklet that runs ON the KP page (same origin, so it can read it and
@@ -709,53 +755,82 @@
   }
   const GRAB_HREF = "javascript:" + encodeURIComponent("(" + grabber.toString() + ")();void 0");
   function inputHtml(){
-    const notes = UI.notes.length ? '<ul class="rd-notes">' + UI.notes.map(n => "<li>" + esc2(n) + "</li>").join("") + "</ul>" : "";
     return '<section class="rd-input">' +
-      '<textarea data-rd-input spellcheck="false" placeholder="Paste a KP ad link, a KP search link, or a whole copied KP results page">' + esc2(UI.input) + "</textarea>" +
-      '<div class="rd-side"><button type="button" class="rd-go" data-rd-go' + (UI.busy ? " disabled" : "") + ">" + (UI.busy ? "Sweeping…" : "Initiate sweep") + '</button><button type="button" class="rd-ghost" data-rd-clear>Clear</button></div>' +
-      '<p class="rd-hint"><b>Best input:</b> open a KP results page, press Ctrl+A then Ctrl+C, and paste here. Copying from the page keeps every ad link. Links alone cannot be read by the browser, so they identify the ad but cannot price it.</p>' +
-      '<p class="rd-hint rd-grab"><b>One-click capture:</b> drag <a class="rd-grablink" data-rd-grab href="' + GRAB_HREF.replace(/"/g, "&quot;") + '" title="Drag this to your bookmarks bar">RADAR GRAB</a> to your bookmarks bar. On any KP results page, click it, choose how many pages (add n, like 3n, to read them newest first), then paste here.</p>' +
-      '<p class="rd-status ' + UI.statusTone + '" data-rd-status role="status">' + esc2(UI.status) + "</p>" + notes + "</section>";
+      '<textarea data-rd-input spellcheck="false" placeholder="Paste a whole copied KP results page, or a KP ad link">' + esc2(UI.input) + "</textarea>" +
+      '<div class="rd-side"><button type="button" class="rd-go" data-rd-go' + (UI.busy ? " disabled" : "") + ">" + (UI.busy ? "Sweeping…" : "Initiate sweep") + '</button><button type="button" class="rd-ghost" data-rd-clear>Clear results</button></div>' +
+      '<p class="rd-hint">On a KP results page press Ctrl+A, then Ctrl+C, and paste here. A link alone identifies an ad but cannot price it. No extension in this browser? Drag <a class="rd-grablink" data-rd-grab href="' + GRAB_HREF.replace(/"/g, "&quot;") + '" title="Drag this to your bookmarks bar">RADAR GRAB</a> to the bookmarks bar, click it on a results page (3n reads three pages, newest first), then paste.</p></section>';
   }
+  function notesHtml(){ return UI.notes.length ? '<ul class="rd-notes">' + UI.notes.map(n => "<li>" + esc2(n) + "</li>").join("") + "</ul>" : ""; }
+  /* One line about the sweep on screen; a message takes its place while there is one. */
+  function summaryText(){
+    if (!UI.out) return "Finds KP ads that make your builds cheaper";
+    const n = {}; UI.out.results.forEach(r => { const a = decided(r).action; n[a] = (n[a] || 0) + 1; });
+    const todo = [[n.MESSAGE, "to message"], [n.CHECK, "to check first"], [n.OFFER, "to make an offer on"]].filter(x => x[0]).map(x => x[0] + " " + x[1]).join(", ");
+    return UI.out.summary.total + " ads swept " + ago(UI.at) + ": " + (todo || "nothing worth buying") + "." + (UI.sweepNote || "");
+  }
+  const PANELS = [["paste", "Paste ads"], ["watch", "Watchlist"], ["hunts", "Hunting grounds"]];
+  const panelOpen = k => UI.panel == null ? k === "paste" && !UI.out : UI.panel === k;
+  const panelCount = k => k === "watch" ? watchList().length : k === "hunts" ? huntList().length : 0;
+  function panelLabel(k, label){ const n = panelCount(k); return label + (n ? " <em>" + n + "</em>" : ""); }
+  function cloudCls(){ return "rd-cloud" + (UI.cloud.state === "err" ? " is-bad" : ""); }
+  function cloudTip(){ return UI.cloud.state === "out" ? "Sign in to the PROFITNODE cloud to share searches, watchlist and prices across devices" : UI.cloud.at ? "Searches, watchlist and prices synced " + ago(UI.cloud.at) : ""; }
+  function openPanel(k){ UI.panel = k; paintOpen(); }
   function pageHtml(){
-    const head = typeof pageHeader === "function" ? pageHeader("RADAR", "Sift Kupujemprodajem · identify · value · grade · rank") : '<div class="topbar"><div><h1>RADAR</h1></div></div>';
-    return head + '<div class="content" data-bw-radar>' + inputHtml() + '<div data-rd-hunts-wrap>' + huntsHtml() + '</div><div data-rd-watch-wrap>' + watchHtml() + '</div><div class="rd-tiles" data-rd-tiles>' + tilesHtml() + '</div><div class="rd-controls" data-rd-controls>' + controlsHtml() + '</div><div data-rd-results>' + tableHtml() + '</div><div data-rd-cal>' + calHtml() + "</div></div>";
+    freshPaint();
+    const status = '<span class="rd-status ' + UI.statusTone + '" data-rd-status role="status">' + esc2(UI.status || summaryText()) + "</span>";
+    const actions = '<span class="' + cloudCls() + '" data-rd-cloud title="' + esc2(cloudTip()) + '">' + esc2(cloudText()) + "</span>" + PANELS.map(p => '<button type="button" class="rd-open" data-rd-panel="' + p[0] + '" aria-expanded="' + panelOpen(p[0]) + '">' + panelLabel(p[0], p[1]) + "</button>").join("");
+    const head = typeof pageHeader === "function" ? pageHeader("RADAR", status, actions) : '<div class="topbar"><div><h1>RADAR</h1><div class="sub">' + status + "</div></div><div>" + actions + "</div></div>";
+    const hid = k => panelOpen(k) ? "" : " hidden";
+    return head + '<div class="content" data-bw-radar><div data-rd-quick>' + quickHtml() + '</div><div data-rd-pane="paste"' + hid("paste") + ">" + inputHtml() + '</div><div data-rd-pane="watch" data-rd-watch-wrap' + hid("watch") + ">" + watchHtml() + '</div><div data-rd-pane="hunts" data-rd-hunts-wrap' + hid("hunts") + ">" + huntsHtml() + "</div><div data-rd-notes>" + notesHtml() + '</div><div class="rd-bar"><div class="rd-tiles" data-rd-tiles>' + tilesHtml() + '</div><div class="rd-controls" data-rd-controls>' + controlsHtml() + '</div></div><div data-rd-results>' + tableHtml() + '</div><div data-rd-cal>' + calHtml() + "</div></div>";
   }
 
   function mount(){ return document.querySelector(".content[data-bw-radar]"); }
   function paintStatus(){
     const m = mount(); if (!m) return;
-    const s = m.querySelector("[data-rd-status]"); if (s) { s.textContent = UI.status; s.className = "rd-status " + UI.statusTone; }
+    const s = document.querySelector("[data-rd-status]"); if (s) { s.textContent = UI.status || summaryText(); s.className = "rd-status " + UI.statusTone; }
     const go = m.querySelector("[data-rd-go]"); if (go) { go.disabled = UI.busy; go.textContent = UI.busy ? "Sweeping…" : "Initiate sweep"; }
   }
   function paintResults(opts){
+    freshPaint();
     const m = mount(); if (!m) return;
     const t = m.querySelector("[data-rd-tiles]"); if (t) t.innerHTML = tilesHtml();
     const r = m.querySelector("[data-rd-results]"); if (r) r.innerHTML = tableHtml();
     if (!opts || !opts.keepControls) { const c = m.querySelector("[data-rd-controls]"); if (c) c.innerHTML = controlsHtml(); }
-    else { const n = m.querySelector("[data-rd-count]"); if (n) n.textContent = countText(); }
+    else { const n = m.querySelector("[data-rd-count]"); if (n) n.textContent = countText(); const z = m.querySelector("[data-rd-reset]"); if (z) z.hidden = !filtersOn(); }
+    paintStatus(); paintOpen();
     if (!opts || !opts.keepCal) { const c = m.querySelector("[data-rd-cal]"); if (c) c.innerHTML = calHtml(); }
     if (!opts || !opts.keepPanels) paintPanels();
   }
+  function paintOpen(){
+    const m = mount(); if (!m) return;
+    PANELS.forEach(p => {
+      const b = document.querySelector('[data-rd-panel="' + p[0] + '"]'), d = m.querySelector('[data-rd-pane="' + p[0] + '"]');
+      if (b) { b.setAttribute("aria-expanded", String(panelOpen(p[0]))); b.innerHTML = panelLabel(p[0], p[1]); }
+      if (d) d.hidden = !panelOpen(p[0]);
+    });
+  }
   function paintPanels(){
     const m = mount(); if (!m) return;
+    const k = m.querySelector("[data-rd-quick]"); if (k) k.innerHTML = quickHtml();
+    paintOpen();
     const h = m.querySelector("[data-rd-hunts-wrap]"); if (h) { const f = h.querySelector("[data-rd-hname]"), u = h.querySelector("[data-rd-hurl]"); const keep = f && u && (document.activeElement === f || document.activeElement === u) ? {n: f.value, u: u.value, a: document.activeElement === f ? "n" : "u"} : null; h.innerHTML = huntsHtml(); if (keep) { const f2 = h.querySelector("[data-rd-hname]"), u2 = h.querySelector("[data-rd-hurl]"); f2.value = keep.n; u2.value = keep.u; (keep.a === "n" ? f2 : u2).focus(); } }
     const w = m.querySelector("[data-rd-watch-wrap]"); if (w) w.innerHTML = watchHtml();
   }
   function paintCloud(){
     const m = mount(); if (!m) return;
-    const c = m.querySelector("[data-rd-cloud]"); if (!c) return;
-    c.textContent = cloudText(); c.className = "rd-cloud " + (UI.cloud.state === "ok" ? "is-ok" : UI.cloud.state === "err" ? "is-bad" : "");
+    const c = document.querySelector("[data-rd-cloud]"); if (!c) return;
+    c.textContent = cloudText(); c.className = cloudCls(); c.title = cloudTip();
   }
   function paintInputNotes(){
     const m = mount(); if (!m) return;
-    const sec = m.querySelector(".rd-input"); if (!sec) return;
-    let ul = sec.querySelector(".rd-notes");
-    if (!UI.notes.length) { if (ul) ul.remove(); return; }
-    if (!ul) { ul = document.createElement("ul"); ul.className = "rd-notes"; sec.appendChild(ul); }
-    ul.innerHTML = UI.notes.map(n => "<li>" + esc2(n) + "</li>").join("");
+    const n = m.querySelector("[data-rd-notes]"); if (n) n.innerHTML = notesHtml();
   }
-  function setStatus(msg, tone){ UI.status = msg; UI.statusTone = tone || ""; paintStatus(); }
+  let statusTimer = null;
+  function setStatus(msg, tone){
+    if (statusTimer) { clearTimeout(statusTimer); statusTimer = null; }
+    UI.status = msg; UI.statusTone = tone || ""; paintStatus();
+    if (msg && tone === "is-ok") statusTimer = setTimeout(() => { statusTimer = null; if (UI.status === msg) setStatus(""); }, 15000);
+  }
 
   /* Open builds that still need a part: an empty slot, or a chosen part with no price yet (not bought). Reads the ledger, never writes it. */
   const OPEN_RIG = new Set(["PLANNED", "BUILDING"]);
@@ -945,8 +1020,11 @@
     if (mount()) paintResults({keepControls: false});
   }
 
+  function emptyInput(){ UI.input = ""; UI.html = ""; const m = mount(), ta = m && m.querySelector("[data-rd-input]"); if (ta) ta.value = ""; }
   async function runSweep(deepScans){
     if (UI.busy) return {ok: false, count: 0, error: "BUSY"};
+    if (!String(UI.input).trim() && !UI.html) { setStatus("Paste a KP results page first.", "is-warn"); return {ok: false, count: 0, error: "NO_ADS"}; }
+    const lastNotes = UI.notes;
     UI.busy = true; UI.notes = []; paintInputNotes(); setStatus("Reading the input…");
     try {
       await ensureRules();
@@ -970,9 +1048,13 @@
         }
       }
       if(deepScans)for(const a of parsed.ads){if(a.id&&Object.prototype.hasOwnProperty.call(deepScans,String(a.id)))a.deep=deepScans[String(a.id)];}
+      if (!parsed.ads.length) {
+        UI.notes = UI.out ? lastNotes : []; paintInputNotes();
+        const link = parsed.mode === "URLS" && parsed.listUrls && parsed.listUrls.length;
+        setStatus((link ? "A search link cannot be read from here. Use RADAR GRAB on that page, or copy the page and paste it." : "No advertisements recognised. Copy the whole KP results page (Ctrl+A, Ctrl+C) and paste it.") + (UI.out ? " Your last sweep is unchanged." : ""), parsed.mode === "URLS" ? "is-warn" : "is-bad");
+        return {ok: false, count: 0, error: "NO_ADS"};
+      }
       UI.ads = parsed.ads; UI.mode = parsed.mode; UI.notes = parsed.notes || []; UI.at = new Date().toISOString();
-      if (!UI.ads.length) { UI.out = null; paintResults(); paintInputNotes(); setStatus(parsed.mode === "URLS" && parsed.listUrls && parsed.listUrls.length ? "A search link cannot be read from here. Use RADAR GRAB on that page, or copy the page and paste it." : "No advertisements recognised.", parsed.mode === "URLS" ? "is-warn" : "is-bad"); persist(); return {ok: false, count: 0, error: "NO_ADS"}; }
-      UI.show = {GOD: true, S: true, A: true, B: true, UNRATED: true, JUNK: true};
       UI.cat = "ALL"; UI.q = ""; UI.sort = {key: "rank", dir: 1};
       analyzeNow();
       {
@@ -987,7 +1069,8 @@
       }
       persist();
       const s = UI.out.summary;
-      setStatus("Sifted " + s.total + " ads: " + s.byGrade.GOD + " GOD, " + s.byGrade.S + " S, " + s.byGrade.A + " A, " + s.byGrade.B + " B, " + s.byGrade.JUNK + " junk" + (s.excluded ? ", " + s.excluded + " excluded" : "") + (s.flagged ? ", " + s.flagged + " flagged" : "") + "." + UI.sweepNote, "is-ok");
+      emptyInput(); UI.panel = null;
+      freshPaint(); setStatus("");
       paintResults(); paintInputNotes();
       return {ok: true, count: s.total, error: ""};
     } catch (err) {
@@ -1093,11 +1176,10 @@
     try {
       UI.input = q.payload; UI.html = "";
       if (typeof state !== "undefined" && state && state.route !== "radar") { state.route = "radar"; if (typeof render === "function") { try { render(); } catch (_e) {} } }
-      const m = mount(), ta = m && m.querySelector("[data-rd-input]"); if (ta) ta.value = q.payload;
       res = await runSweep(q.deepScans);
       if (res && res.ok && !(UI.out && UI.out.summary && UI.out.summary.total === res.count)) res = {ok: false, count: 0, error: "SWEEP_FAILED"};
     } catch (_e) { res = {ok: false, count: 0, error: "SWEEP_FAILED"}; }
-    finally { GRAB.active = ""; }
+    finally { GRAB.active = ""; if (UI.input === q.payload) emptyInput(); }
     if (res.ok) grabRemember(q.id, res.count);
     grabAck(q.id, res.ok, res.count, res.error);
     if (GRAB.queue.length) pumpGrab();
@@ -1121,41 +1203,54 @@
     }
     saveHunt(); paintResults({keepCal: true});
   }
+  function newHuntId(){ let n = Date.now(); while (H.hunts["h" + n.toString(36)]) n++; return "h" + n.toString(36); }
   function addHunt(m){
     const n = m.querySelector("[data-rd-hname]"), u = m.querySelector("[data-rd-hurl]");
     const name = (n && n.value || "").trim(), url = (u && u.value || "").trim();
     if (!/^https?:\/\/(www\.)?kupujemprodajem\.com\//i.test(url)) { setStatus("Paste a kupujemprodajem.com search link to save it as a hunting ground.", "is-warn"); return; }
-    const id = "h" + Date.now().toString(36);
+    const id = newHuntId();
     H.hunts[id] = {id, name: name || E.searchKey(url).split("/").slice(-2, -1)[0] || "Hunting ground", url, created: new Date().toISOString(), u: Date.now()};
-    saveHunt(); UI.huntsOpen = true; paintPanels(); setStatus("Saved. Open it newest first, press RADAR GRAB, and paste the result here.", "is-ok");
+    saveHunt(); UI.panel = "hunts"; if (n) n.value = ""; if (u) u.value = ""; paintPanels(); setStatus("Saved. Open it from the top of this page and press RADAR GRAB.", "is-ok");
+  }
+  function refocus(sel){ const m = mount(), e = m && m.querySelector(sel); if (e && e.focus) e.focus({preventScroll: true}); }
+  /* Opens or closes one ad's details in place, so nothing else is redrawn. */
+  function toggleRow(tr){
+    const caret = tr && tr.querySelector(".rd-caret"); if (!caret) return;
+    const k = caret.getAttribute("data-rd-expand"), next = tr.nextElementSibling, open = !(next && next.classList.contains("rd-detail"));
+    UI.open[k] = open;
+    if (!open) next.remove();
+    else { const r = visibleRows().find(x => rowKey(x) === k); if (r) tr.insertAdjacentHTML("afterend", whyHtml(r)); }
+    caret.classList.toggle("is-open", open); caret.setAttribute("aria-expanded", String(open));
   }
   document.addEventListener("click", ev => {
     const t = ev.target;
     if (!t || typeof t.closest !== "function") return;
+    const pb = t.closest("[data-rd-panel]");
+    if (pb) { const k = pb.getAttribute("data-rd-panel"); openPanel(panelOpen(k) ? "" : k); if (!UI.busy && /is-(bad|warn)/.test(UI.statusTone)) setStatus(""); return; }
     const m = t.closest(".content[data-bw-radar]"); if (!m) return;
+    if (t.closest("[data-rd-reset]")) { resetFilters(); paintResults({keepCal: true, keepPanels: true}); return; }
     if (t.closest("[data-rd-go]")) { ev.preventDefault(); runSweep(); return; }
     if (t.closest("[data-rd-clear]")) {
-      UI.input = ""; UI.html = ""; UI.out = null; UI.ads = []; UI.notes = []; UI.status = ""; saveLast({ads: []});
+      UI.input = ""; UI.html = ""; UI.out = null; UI.ads = []; UI.notes = []; UI.status = ""; UI.statusTone = ""; UI.sweepNote = ""; UI.panel = null; saveLast({ads: []});
       const ta = m.querySelector("[data-rd-input]"); if (ta) ta.value = "";
       paintResults(); paintInputNotes(); paintStatus(); return;
     }
     const g = t.closest("[data-rd-grade]");
     if (g) {
       const k = g.getAttribute("data-rd-grade");
-      if (k === "JUNK") { SET().hideJunk = !SET().hideJunk; touchSettings(); } else UI.show[k] = !UI.show[k];
-      paintResults({keepCal: true, keepPanels: true}); return;
+      toggleGrade(k); paintResults({keepCal: true, keepPanels: true}); refocus('[data-rd-grade="' + k + '"]'); return;
     }
     const gr = t.closest("[data-rd-group]");
-    if (gr) { UI.groups[gr.getAttribute("data-rd-group")] = gr.getAttribute("aria-expanded") !== "true"; paintResults({keepControls: true, keepCal: true, keepPanels: true}); return; }
+    if (gr) { const a = gr.getAttribute("data-rd-group"); UI.groups[a] = gr.getAttribute("aria-expanded") !== "true"; paintResults({keepControls: true, keepCal: true, keepPanels: true}); refocus('[data-rd-group="' + a + '"]'); return; }
     const ex = t.closest("[data-rd-expand]");
-    if (ex) { const k = ex.getAttribute("data-rd-expand"); UI.open[k] = !UI.open[k]; paintResults({keepControls: true, keepCal: true, keepPanels: true}); return; }
+    if (ex) { toggleRow(ex.closest("tr.rd-row")); return; }
     const wt = t.closest("[data-rd-watch]");
-    if (wt) { ev.preventDefault(); toggleWatch(wt.getAttribute("data-rd-watch")); return; }
+    if (wt) { ev.preventDefault(); const id = wt.getAttribute("data-rd-watch"); toggleWatch(id); refocus('.rd-star[data-rd-watch="' + id + '"]'); return; }
+    const row = t.closest("tr.rd-row");
+    if (row && !t.closest("a,button,input") && !String(window.getSelection ? window.getSelection() : "")) { toggleRow(row); return; }
     if (t.closest("[data-rd-hadd]")) { ev.preventDefault(); addHunt(m); return; }
     const hd = t.closest("[data-rd-hdel]");
     if (hd) { const h = H.hunts[hd.getAttribute("data-rd-hdel")]; if (h) { h.removed = true; h.u = Date.now(); saveHunt(); paintPanels(); } return; }
-    const pn = t.closest("details.rd-panel > summary");
-    if (pn) { const d = pn.parentElement; if (d.hasAttribute("data-rd-hunts")) UI.huntsOpen = !d.open; else if (d.hasAttribute("data-rd-watchlist")) UI.watchOpen = !d.open; return; }
     const s = t.closest("[data-rd-sort]");
     if (s) {
       const k = s.getAttribute("data-rd-sort");
@@ -1179,8 +1274,6 @@
     if (!t || typeof t.matches !== "function") return;
     if (t.matches("[data-rd-stock]")) { SET().haveStock = !!t.checked; touchSettings(); paintResults({keepControls: true, keepCal: true, keepPanels: true}); return; }
     if (t.matches("[data-rd-cat]")) { UI.cat = t.value; paintResults({keepCal: true, keepPanels: true}); return; }
-    if (t.matches("[data-rd-mingrade]")) { SET().minGrade = t.value; touchSettings(); paintResults({keepCal: true, keepPanels: true}); return; }
-    if (t.matches("[data-rd-hidejunk]")) { SET().hideJunk = t.checked; touchSettings(); paintResults({keepCal: true, keepPanels: true}); return; }
     if (t.matches("[data-rd-fresh]")) { UI.view.freshOnly = t.checked; paintResults({keepCal: true, keepPanels: true}); return; }
     if (t.matches("[data-rd-watchonly]")) { UI.view.watchOnly = t.checked; paintResults({keepCal: true, keepPanels: true}); return; }
     if (t.matches("[data-rd-excl]")) { UI.showExcluded = t.checked; paintResults({keepCal: true, keepPanels: true}); return; }
@@ -1215,9 +1308,9 @@
   UI.addHuntFor = function(name, url){
     const u = E.newestFirstUrl(url), key = E.searchKey(u);
     const ex = Object.keys(H.hunts).map(k => H.hunts[k]).find(h => h && !h.removed && E.searchKey(h.url) === key);
-    UI.huntsOpen = true;
+    UI.panel = "hunts";
     if (ex) return {ok: true, existed: true, id: ex.id};
-    const id = "h" + Date.now().toString(36);
+    const id = newHuntId();
     H.hunts[id] = {id, name: String(name || "").trim() || "Hunting ground", url: u, created: new Date().toISOString(), u: Date.now()};
     saveHunt();
     return {ok: true, existed: false, id};

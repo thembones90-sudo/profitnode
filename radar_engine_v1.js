@@ -1938,8 +1938,8 @@
     }
     return d("SKIP");
   }
-  function compareActions(a,b,settings){
-    const x=decide(a,settings),y=decide(b,settings),i=ACTIONS.indexOf(x.action),j=ACTIONS.indexOf(y.action);
+  function compareActions(a,b,settings,known){
+    const of=known||(r=>decide(r,settings)),x=of(a),y=of(b),i=ACTIONS.indexOf(x.action),j=ACTIONS.indexOf(y.action);
     if(i!==j)return i-j;
     if(x.action==="MESSAGE"||x.action==="CHECK"||x.action==="OFFER"){const f=r=>(mainItem(r)?0:3)+(r.fits&&r.fits.length?0:(r.flags||[]).indexOf("PREFERRED")>=0?1:2);if(f(a)!==f(b))return f(a)-f(b)}
     if(x.action==="MESSAGE"||x.action==="CHECK"||x.action==="OTHER")return y.savingRsd-x.savingRsd;
