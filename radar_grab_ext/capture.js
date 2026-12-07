@@ -5,6 +5,16 @@ async function captureKP(options) {
   const isKP = u => { try { return new URL(u).origin === origin; } catch (_) { return false; } };
   if (!isKP(source) || /\/oglas\/\d+/.test(source)) throw Error('Open a KP results page.');
   const idOf = a => { try { const u = new URL(a.getAttribute('href'), source); return isKP(u.href) ? (u.pathname.match(/\/oglas\/(\d+)(?:\/|$)/)||[])[1] : null; } catch (_) { return null; } };
+  // Everything on the card up to its price: title, place, preview text. Views and age come after it and change on their own.
+  function signature(el) {
+    const walk=document.createTreeWalker(el,NodeFilter.SHOW_TEXT), parts=[];
+    for(let n=walk.nextNode();n;n=walk.nextNode()){
+      const text=n.textContent.replace(/\s+/g,' ').trim(); if(!text)continue;
+      parts.push(text);
+      if(parts.length>1&&/^\d[\d.,\s]*(?:€|eur|din|rsd)\.?$/i.test(text))return parts.join('|').slice(0,1000);
+    }
+    return '';
+  }
   function cards(doc, url) {
     const seen = new Set(), result = [];
     for (const a of doc.querySelectorAll('a[href*="/oglas/"]')) {
@@ -28,7 +38,7 @@ async function captureKP(options) {
         if (href) n.setAttribute('href',href);
       }
       // Preserve block structure because RADAR extracts price/location/age by lines.
-      result.push({id,html:clone.outerHTML,url:new URL(a.getAttribute("href"),url).href.split(/[?#]/)[0]});
+      result.push({id,sig:signature(clone),html:clone.outerHTML,url:new URL(a.getAttribute("href"),url).href.split(/[?#]/)[0]});
     }
     return result;
   }
@@ -77,7 +87,10 @@ async function captureKP(options) {
   const payload='<!--RADAR_SRC '+source.replace(/--/g,'-')+' -->\n'+[...all.values()].map(a=>a.html).join('\n');
   if(payload.length>4000000)throw Error('Capture exceeds 4 MB. Try fewer pages.');
   const deepScans=Object.create(null), queue=[...all.values()];
-  let cursor=0, verified=0, bytes=0, blocked=false;
+  const known=options.known||{}, fresh=[], MAX_AGE=6*3600*1000;
+  let cursor=0, verified=0, bytes=0, blocked=false, checked=0, reused=0;
+  const progress=()=>{try{Promise.resolve(chrome.runtime.sendMessage({type:'PROGRESS',checked,total:all.size})).catch(()=>{});}catch(_){}};
+  const reusable=a=>{const k=Object.hasOwn(known,a.id)?known[a.id]:null, age=k?Date.now()-Date.parse(k.rec?.scannedAt):NaN;return a.sig&&k?.sig===a.sig&&k.rec.status==='OK'&&age>=0&&age<MAX_AGE?k.rec:null;};
   async function scan(a){
     const fail=error=>({v:1,status:"FAILED",adId:a.id,url:a.url,error});
     const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),12000);
@@ -104,14 +117,19 @@ async function captureKP(options) {
   }
   async function worker(){
     while(cursor<queue.length&&!blocked){
-      const a=queue[cursor++],rec=await scan(a),size=JSON.stringify(rec).length;
+      const started=Date.now(),a=queue[cursor++],old=reusable(a),rec=old||await scan(a),size=JSON.stringify(rec).length;
       if(bytes+size>2000000){blocked=true;break}
       bytes+=size;deepScans[a.id]=rec;if(rec.status==="OK")verified++;
-      await delay(500);
+      checked++;if(checked%4===0||checked===all.size)progress();
+      if(old){reused++;continue;}
+      if(rec.status==="OK"&&a.sig)fresh.push({id:a.id,sig:a.sig,rec});
+      // At most one ad per 900 ms for each of the four workers, counting the load itself.
+      const rest=900-(Date.now()-started);if(rest>0)await delay(rest);
     }
   }
-  await Promise.all([worker(),worker()]);
+  progress();
+  await Promise.all([worker(),worker(),worker(),worker()]);
   warning+=(warning?"\n":"")+"Full descriptions: "+verified+"/"+all.size+(blocked?" (scan stopped: limit reached)":"")+".";
-  return {payload,deepScans,count:all.size,pages,warning,verified};
+  return {payload,deepScans,count:all.size,pages,warning,verified,reused,fresh};
 }
 if(typeof module!=='undefined')module.exports={captureKP};

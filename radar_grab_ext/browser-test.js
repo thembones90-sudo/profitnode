@@ -34,9 +34,9 @@ async function main(){
   const get=async p=>(await fetch(base+p)).json(), list=()=>get('/json/list');
   const b=await new CDP((await get('/json/version')).webSocketDebuggerUrl).open();sockets.push(b);
   async function page(){const {targetId}=await b.send('Target.createTarget',{url:'about:blank'});const t=await until(async()=>(await list()).find(t=>t.id===targetId));const c=await new CDP(t.webSocketDebuggerUrl).open();sockets.push(c);await c.send('Page.enable');return c;}
-  const pn=await page(),kp=await page();let fail=false;
+  const pn=await page(),kp=await page();let fail=false,opened=0,repriced=false;
   await intercept(pn,url=>{const u=new URL(url);if(u.origin!==PN||u.pathname.startsWith('/vendor/supabase-js'))return {status:200,type:'text/javascript',body:''};const f=path.resolve(ROOT,u.pathname==='/'?'index.html':'.'+decodeURIComponent(u.pathname));if(!f.startsWith(ROOT+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile())return{status:404,body:''};return {body:fs.readFileSync(f),type:mime[path.extname(f)]||'application/octet-stream'}});
-  if(!LIVE)await intercept(kp,url=>{if(new URL(url).origin!==KP)return{status:404,body:''};if(new URL(url).pathname.endsWith('x.png'))return{status:404,body:''};return fixture(url,fail)});
+  if(!LIVE)await intercept(kp,async url=>{if(new URL(url).origin!==KP)return{status:404,body:''};if(new URL(url).pathname.endsWith('x.png'))return{status:404,body:''};if(/\/oglas\/\d+/.test(url)){opened++;await sleep(900);}const r=fixture(url,fail);return repriced?{...r,body:r.body.replace(/(oglas\/197800105"><div>.*?)13000 din/,'$112500 din')}:r});
   await pn.send('Page.navigate',{url:PN+'/'});
   await kp.send('Page.navigate',{url:SEARCH});
   await until(()=>pn.eval('typeof PN_RADAR_GRAB !== "undefined" && typeof HardwareCatalog !== "undefined"'));
@@ -78,6 +78,19 @@ async function main(){
     const report=await pn.eval('PN_RADAR_UI.out.results.map(x=>({id:x.id,grade:x.grade,deepStatus:x.deepStatus,condition:x.conditionClass}))'); console.log(JSON.stringify(report)); assert(report.some(x=>x.deepStatus==='VERIFIED')); assert(report.some(x=>x.id==='197800001'&&x.grade==='JUNK'));
     console.log('PASS '+depth+' pages: '+j.count+' distinct ads captured, transferred, priced and sifted');
   }
+  const sweep=async()=>{opened=0;const t=Date.now();await worker.eval('run({type:"START_JOB",tabId:'+tabId+',options:{depth:3}})');const j=await worker.eval('chrome.storage.session.get("pnRadarJob").then(x=>x.pnRadarJob)');assert.equal(j.status,'done',j.error);assert.equal(j.count,88);return{j,opened,s:(Date.now()-t)/1000};};
+  await worker.eval('chrome.storage.local.remove("pnRadarKnownAds")');
+  const seen=[];const poll=setInterval(()=>popup.eval('document.getElementById("status").textContent').then(x=>seen.push(x)).catch(()=>{}),400);
+  const cold=await sweep();clearInterval(poll);assert.equal(cold.opened,88);
+  assert(seen.some(x=>/^Checking ads \d+\/88/.test(x)),'progress: '+[...new Set(seen)].join(' / '));
+  const again=await sweep();assert.equal(again.opened,0);assert.equal(again.j.reused,88);assert.equal(again.j.verified,cold.j.verified);
+  assert.equal(await pn.eval('PN_RADAR_UI.out.results.filter(x=>x.deepStatus==="VERIFIED").length'),88);
+  console.log('PASS 3 pages at 900 ms per ad: first sweep '+cold.s.toFixed(1)+' s, repeat '+again.s.toFixed(1)+' s without opening an ad, progress shown');
+  repriced=true;await kp.send('Page.reload');await until(()=>kp.eval('document.body.textContent.includes("12500 din")'));
+  const changed=await sweep();assert.equal(changed.opened,1);
+  console.log('PASS an ad whose price changed is opened again');
+  await worker.eval('chrome.storage.local.get("pnRadarKnownAds").then(x=>{for(const k of Object.values(x.pnRadarKnownAds))k.rec.scannedAt=new Date(Date.now()-7*3600e3).toISOString();return chrome.storage.local.set(x)})');
+  const old=await sweep();assert.equal(old.opened,88);console.log('PASS ads checked over 6 hours ago are opened again');
   return;
   fail=true;await worker.eval('run({type:"START_JOB",tabId:'+tabId+',options:{depth:5,newest:false}})');
   const partial=await worker.eval('chrome.storage.session.get("pnRadarJob").then(x=>x.pnRadarJob)');

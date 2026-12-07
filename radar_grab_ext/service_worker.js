@@ -1,9 +1,20 @@
 importScripts('capture.js');
 const PN='https://profitnode.vercel.app', KP='https://www.kupujemprodajem.com';
-const JOB='pnRadarJob', SETTINGS='pnRadarGrabSettings';
+const JOB='pnRadarJob', SETTINGS='pnRadarGrabSettings', KNOWN='pnRadarKnownAds', KNOWN_AGE=6*3600*1000, KNOWN_MAX=1500;
 const isOrigin=(u,o)=>{try{return new URL(u).origin===o;}catch(_){return false;}};
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-let running=false;
+let running=false, current=null;
+// Full ad texts checked in the last few hours, so a repeat sweep does not open the same unchanged ads again.
+async function loadKnown(){
+  const all=(await chrome.storage.local.get(KNOWN))[KNOWN]||{}, now=Date.now();
+  return Object.fromEntries(Object.entries(all).filter(([,k])=>now-Date.parse(k?.rec?.scannedAt)<KNOWN_AGE));
+}
+async function saveKnown(known,fresh){
+  for(const f of fresh)known[f.id]={sig:f.sig,rec:f.rec};
+  const keep=Object.entries(known).sort((a,b)=>Date.parse(b[1].rec.scannedAt)-Date.parse(a[1].rec.scannedAt)).slice(0,KNOWN_MAX);
+  let size=0;const kept=keep.filter(e=>(size+=JSON.stringify(e).length)<3000000);
+  await chrome.storage.local.set({[KNOWN]:Object.fromEntries(kept)}).catch(()=>chrome.storage.local.remove(KNOWN));
+}
 async function save(job){await chrome.storage.session.set({[JOB]:job});}
 async function deliver(tabId,id,payload,deepScans) {
   // Isolated-world listener on the PROFITNODE tab, never on KP.
@@ -46,21 +57,26 @@ async function run(m){
       if(!job?.payload)throw Error('No capture to retry.');
     } else {
       job={id:crypto.randomUUID(),status:'capturing',count:0,pages:0};
-      await save(job);
+      await save(job);current=job;
       const tab=await chrome.tabs.get(m.tabId);
       if(!isOrigin(tab.url,KP))throw Error('Open a KP results page.');
       const d=m.options?.depth, options={depth:Number.isInteger(d)&&d>=1&&d<=10?d:3};
       await chrome.storage.local.set({[SETTINGS]:options});
+      const known=await loadKnown();
       await chrome.scripting.executeScript({target:{tabId:tab.id},files:['capture.js']});
-      const result=(await chrome.scripting.executeScript({target:{tabId:tab.id},func:options=>captureKP(options),args:[options]}))[0]?.result;
+      const result=(await chrome.scripting.executeScript({target:{tabId:tab.id},func:options=>captureKP(options),args:[{...options,known}]}))[0]?.result;
+      current=null;
       if(!result?.count)throw Error('No advertisements captured.');
-      Object.assign(job,result);
+      const {fresh,...captured}=result;
+      await saveKnown(known,fresh||[]);
+      Object.assign(job,captured);
     }
     await sendJob(job);
   }catch(e){job=job||{id:crypto.randomUUID()};job.status='error';job.error=e.message||String(e);await save(job);}
-  finally{clearInterval(keepAlive);running=false;}
+  finally{clearInterval(keepAlive);running=false;current=null;}
 }
 chrome.runtime.onMessage.addListener((m,s,reply)=>{
+  if(s.id===chrome.runtime.id&&m?.type==='PROGRESS'){if(current&&isOrigin(s.url,KP)){current.checked=m.checked;current.total=m.total;save(current);}return;}
   if(s.id!==chrome.runtime.id||!m||!['START_JOB','RETRY','STATUS'].includes(m.type))return;
   if(m.type==='STATUS'){
     (async()=>{const j=(await chrome.storage.session.get(JOB))[JOB];if(!running&&j&&['capturing','delivering'].includes(j.status)){j.status='error';j.error='Capture interrupted. Retry delivery or start a new sweep.';await save(j);}return {ok:true};})().then(reply,e=>reply({ok:false,error:e.message}));return true;
