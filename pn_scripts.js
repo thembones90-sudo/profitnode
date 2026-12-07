@@ -90,6 +90,7 @@ window.__PN_SCRIPTS = [
   "road_to_workspace_v1.js?v=road-to-workspace-v1-20261129",
   "my_rig_workspace_v1.js?v=my-rig-workspace-v1-20261129",
   "my_rig_v2.js?v=my-rig-v2d-onepage-20261207",
+  "my_rig_console_v1.js?v=my-rig-console-v1-20261207",
   "roulette_workspace_v1.js?v=roulette-workspace-v1-20261129",
   "roulette_wheel_v2.js?v=roulette-wheel-v2-20261129",
   "scroll_preserve_extension.js?v=scroll-preserve-v1-20261003",
