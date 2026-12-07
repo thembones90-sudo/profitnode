@@ -1,0 +1,22 @@
+"use strict";
+const vm=require("node:vm"),env=require("./pn_test_env.js");
+const sandbox=env.createSandbox();env.loadAll(sandbox,__dirname);env.fireDOMContentLoaded(sandbox);
+const results=vm.runInContext(`(()=>{
+  const out=[],check=(n,ok)=>out.push([n,!!ok]),page=()=>ROUTES.find(r=>r.key==="projects").render();
+  const empty=page();
+  check("empty BUILDS page shows the workspace and a start hint",empty.includes("data-bw-builds")&&empty.includes("No builds yet")&&empty.includes('data-open-form="project"'));
+  const a=Store.insert("projects",{name:"REVENANT III",status:"SOLD",purpose:"FLIP",currency:"RSD",componentIds:[],startDate:"2026-10-01",completionDate:"2026-10-10",additionalCosts:0,salePrice:40000,saleCurrency:"RSD"});
+  const b=Store.insert("projects",{name:"WRAITH",status:"BUILDING",purpose:"CLIENT",currency:"EUR",componentIds:[],startDate:"2026-11-01",additionalCosts:0});
+  const html=page();
+  check("every build is a clickable card that opens the existing project view",html.includes('data-open-entity="project" data-id="'+a.id+'"')&&html.includes('data-open-entity="project" data-id="'+b.id+'"'));
+  check("builds are grouped into In progress and Closed",html.indexOf("In progress")<html.indexOf("WRAITH")&&html.indexOf("WRAITH")<html.indexOf(">Closed<")&&html.indexOf(">Closed<")<html.indexOf("REVENANT III"));
+  check("summary tiles, search and status chips are present",html.includes("Realized profit")&&html.includes('data-filter="projects.q"')&&html.includes('data-bw-builds-status="OPEN"'));
+  check("cards show score ring, lifecycle steps and part completion",html.includes("bw-b-ring")&&html.includes("bw-b-steps")&&html.includes("parts"));
+  state.filters.projects.status="OPEN";const open=page();
+  check("In progress filter hides closed builds",open.includes("WRAITH")&&!open.includes("REVENANT III"));
+  state.filters.projects.status="ALL";state.filters.projects.q="wraith";const q=page();
+  check("search still filters by name",q.includes("WRAITH")&&!q.includes("REVENANT III"));
+  state.filters.projects.q="";
+  return out;
+})()`,sandbox);
+let f=0;for(const [n,ok] of results){console.log((ok?"PASS":"FAIL")+" "+n);if(!ok)f++}console.log(f?f+" FAILED":"BUILDS WORKSPACE: "+results.length+" checks passed");if(f)process.exitCode=1;
