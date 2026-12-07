@@ -460,10 +460,13 @@
     .pn-quests .q-detail .q-step{padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.05);border-radius:6px}
     .pn-quests .q-detail .q-step:hover{background:rgba(255,255,255,.025)}
     .pn-quests .q-detail .q-step>label{font-size:14px;gap:12px;cursor:pointer}
-    .pn-quests .q-detail .q-step input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:18px;height:18px;margin:0;border:1.5px solid color-mix(in srgb,var(--q-accent) 55%,transparent);border-radius:5px;background:transparent;display:grid;place-items:center;cursor:pointer;transition:background-color .15s ease}
-    .pn-quests .q-detail .q-step input[type=checkbox]:checked{background:var(--q-accent);border-color:var(--q-accent);box-shadow:0 0 10px color-mix(in srgb,var(--q-accent) 50%,transparent)}
-    .pn-quests .q-detail .q-step input[type=checkbox]:checked:after{content:"";width:5px;height:9px;margin-top:-2px;border:solid #1a1320;border-width:0 2px 2px 0;transform:rotate(45deg)}
+    .pn-quests .q-detail .q-step input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:20px;height:20px;margin:0;border:1.5px solid color-mix(in srgb,var(--q-accent) 48%,transparent);border-radius:6px;background:linear-gradient(180deg,#1d1625,#130e19);box-shadow:inset 0 1px 2px rgba(0,0,0,.55),0 1px 0 rgba(255,255,255,.04);cursor:pointer;transition:border-color .15s ease,background .15s ease,box-shadow .15s ease,transform .12s ease}
+    .pn-quests .q-detail .q-step input[type=checkbox]:hover{border-color:color-mix(in srgb,var(--q-accent) 85%,transparent);box-shadow:inset 0 1px 2px rgba(0,0,0,.55),0 0 0 3px color-mix(in srgb,var(--q-accent) 12%,transparent)}
+    .pn-quests .q-detail .q-step input[type=checkbox]:active{transform:scale(.92)}
+    .pn-quests .q-detail .q-step input[type=checkbox]:checked{border-color:color-mix(in srgb,var(--q-accent) 70%,#fff 30%);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.4 8.4l3 3 6.2-6.6' fill='none' stroke='%23170f1c' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/15px 15px no-repeat,linear-gradient(180deg,color-mix(in srgb,var(--q-accent) 72%,#fff 28%) 0%,var(--q-accent) 55%,color-mix(in srgb,var(--q-accent) 80%,#000 20%) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(0,0,0,.25),0 0 0 3px color-mix(in srgb,var(--q-accent) 14%,transparent);animation:q-tick-pop .22s ease-out}
     .pn-quests .q-detail .q-step input[type=checkbox]:focus-visible{outline:2px solid var(--q-accent);outline-offset:2px}
+    .pn-quests .q-detail .q-step.is-done>label span{color:#8c8295;text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--q-accent) 55%,transparent);text-decoration-thickness:1.5px}
+    @keyframes q-tick-pop{0%{transform:scale(.8)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
     .pn-quests .q-detail .q-step.is-done>label span{color:#7f768a}
     .pn-quests .q-detail .q-steps>form input,.pn-quests .q-detail .q-edit input,.pn-quests .q-detail .q-edit select,.pn-quests .q-detail .q-edit textarea{background:#1d1724;border-color:rgba(255,255,255,.12)}
     /* empty detail */
