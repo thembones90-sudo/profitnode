@@ -107,9 +107,9 @@
   const M='.content[data-mr2]';
   const style=document.createElement("style");style.id="pn-my-rig-v2";style.textContent=`
     ${M}{background:radial-gradient(1200px 500px at 30% -10%,color-mix(in srgb,var(--pn-t-legendary,#ff9a3c) 7%,transparent),transparent 70%),#100c16!important;padding:14px clamp(16px,2vw,32px) 18px!important}
-    ${M}>*{max-width:1560px!important;margin-left:auto!important;margin-right:auto!important}
-    ${M} .mr2-board{display:grid;gap:14px;margin-bottom:14px}
-    ${M} .mr2-hero{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(220px,.55fr) minmax(250px,.75fr);grid-template-areas:"main side radar" "spec spec radar" "notes notes notes";gap:14px 26px;padding:18px 26px;border:1px solid color-mix(in srgb,var(--t) 35%,rgba(255,255,255,.06));border-radius:20px;background:linear-gradient(135deg,color-mix(in srgb,var(--t) 13%,#17111f),#130e1a 55%,#110c17);overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.04)}
+    ${M}>*{max-width:1880px!important;margin-left:auto!important;margin-right:auto!important}
+    ${M} .mr2-board{display:grid;gap:clamp(12px,1.6vh,22px);margin-bottom:clamp(12px,1.6vh,22px)}
+    ${M} .mr2-hero{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(220px,.55fr) minmax(250px,.75fr);grid-template-areas:"main side radar" "spec spec radar" "notes notes notes";gap:14px 26px;padding:clamp(16px,2.2vh,30px) 28px;border:1px solid color-mix(in srgb,var(--t) 35%,rgba(255,255,255,.06));border-radius:20px;background:linear-gradient(135deg,color-mix(in srgb,var(--t) 13%,#17111f),#130e1a 55%,#110c17);overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.04)}
     ${M} .mr2-hero-glow{position:absolute;inset:-40% -10% auto auto;width:70%;height:160%;z-index:-1;background:radial-gradient(closest-side,color-mix(in srgb,var(--t) 22%,transparent),transparent);filter:blur(10px);pointer-events:none}
     ${M} .mr2-hero:after{content:"";position:absolute;inset:0;z-index:-1;background-image:${(globalThis.PN_RIG_BACKDROP&&PN_RIG_BACKDROP.circuit)||"none"};background-size:260px;opacity:.05;-webkit-mask-image:linear-gradient(100deg,#000,transparent 65%);mask-image:linear-gradient(100deg,#000,transparent 65%)}
     ${M} .mr2-hero-main{grid-area:main;display:flex;gap:26px;align-items:center;min-width:0}
@@ -140,7 +140,7 @@
     ${M} .mr2-facts dt{color:#8a8096;font-size:11px}${M} .mr2-facts dd{margin:2px 0 0;color:#f0eaf6;font:600 14px 'IBM Plex Sans',system-ui,sans-serif}
     ${M} .mr2-hero-radar{grid-area:radar;display:grid;align-content:center;justify-items:center;gap:4px}
     ${M} .mr2-label{color:#8a8096;font:600 10.5px 'IBM Plex Mono',monospace;letter-spacing:.16em;text-transform:uppercase}
-    ${M} .mr2-radar{width:100%;max-width:210px;max-height:190px;overflow:visible}
+    ${M} .mr2-radar{width:100%;max-width:clamp(200px,22vh,300px);max-height:clamp(180px,20vh,280px);overflow:visible}
     ${M} .mr2-r-ring{fill:none;stroke:rgba(255,255,255,.07)}${M} .mr2-r-spoke{stroke:rgba(255,255,255,.07)}
     ${M} .mr2-r-fill{fill:color-mix(in srgb,var(--t) 22%,transparent);stroke:var(--t);stroke-width:1.8;stroke-linejoin:round;filter:drop-shadow(0 0 8px color-mix(in srgb,var(--t) 55%,transparent))}
     ${M} .mr2-r-dot{stroke:#120d18;stroke-width:1.5}
@@ -178,7 +178,8 @@
     ${M} .mr2-editor{margin-top:-8px}
     ${M} .mr2-lower{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
     ${M} .mr2-lower>*{margin:0!important}
-        ${M} .mr2-stack{display:flex;align-items:center;gap:5px;margin-top:4px;color:#9b92a6;font-size:11.5px}${M} .mr2-stack span{margin-right:4px}
+        ${M} .mr2-grid:not(.mr2-grid-setup) .mr2-tile{min-height:clamp(96px,11.5vh,170px)}${M} .mr2-grid-setup .mr2-tile{min-height:clamp(64px,7vh,110px)}
+    ${M} .mr2-stack{display:flex;align-items:center;gap:5px;margin-top:4px;color:#9b92a6;font-size:11.5px}${M} .mr2-stack span{margin-right:4px}
     ${M} .mr2-stack i{width:8px;height:8px;border-radius:2px;background:#5d566a}${M} .mr2-stack i[data-h=ok]{background:#3ecf7e}${M} .mr2-stack i[data-h=warn]{background:#f2c94c}${M} .mr2-stack i[data-h=bad]{background:#ff6b6b}
     ${M} .mr2-grid-setup .mr2-tile{padding:9px 14px}${M} .mr2-grid-setup .mr2-model{margin-top:3px;font-size:14px}${M} .mr2-grid-setup .mr2-spec{font-size:12px}
     ${M} .mr2-lower .pn-myrig-acc{min-width:0}${M} .mr2-lower .pn-myrig-acc.is-open{grid-column:1/-1}
