@@ -7526,9 +7526,9 @@ function renderHistory() {
       : '<p class="hint">No history yet — actions across the shop will appear here automatically.</p>';
   return (
     pageHeader("History", e.length + " events logged", "") +
-    '<div class="content" style="max-width:720px">' +
+    '<div class="content"><div class="tl-wrap" style="max-width:860px;margin:0 auto">' +
     r +
-    "</div>"
+    "</div></div>"
   );
 }
 ((style2.textContent =

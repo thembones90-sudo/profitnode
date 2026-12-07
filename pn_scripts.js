@@ -1,7 +1,7 @@
 "use strict";
 window.__PN_SCRIPTS = [
   "fx_rate_v1.js?v=fx-rate-v1-20261201",
-  "app_core.js?v=quests-ledger-v1-20261204-ram-config",
+  "app_core.js?v=archive-width-v1-20261207",
   "cpu_revaluation_extension.js?v=cpu-passmark-v5-hardening-20261004",
   "gpu_revaluation_extension.js?v=gpu-alias-policy-export-v1-20261202",
   "catalog_match_v1.js?v=catalog-match-psu-v1-20261203",
