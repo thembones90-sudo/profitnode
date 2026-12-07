@@ -46,8 +46,30 @@
   function lsSet(key, val){ try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (_e) { return false; } }
   UI.prices = ls(LS_PRICES, {}) || {};
   UI.tracks = {}; UI.open = {}; UI.view = {watchOnly: false, freshOnly: false}; UI.sweepNote = ""; UI.cloud = {state: "idle", msg: "", at: ""};
+  /* The last sweep carries full ad texts (megabytes), so it lives in IndexedDB and leaves localStorage to the ledger. */
+  let idbPromise = null, lastTouched = false;
+  function idb(){
+    if (typeof indexedDB === "undefined") return Promise.resolve(null);
+    if (!idbPromise) idbPromise = new Promise(res => { try { const rq = indexedDB.open("profitnode_radar", 1); rq.onupgradeneeded = () => rq.result.createObjectStore("kv"); rq.onsuccess = () => res(rq.result); rq.onerror = () => res(null); rq.onblocked = () => res(null); } catch (_e) { res(null); } });
+    return idbPromise;
+  }
+  async function idbPut(key, val){
+    const db = await idb(); if (!db) return false;
+    return new Promise(res => { try { const tx = db.transaction("kv", "readwrite"); tx.objectStore("kv").put(val, key); tx.oncomplete = () => res(true); tx.onerror = tx.onabort = () => res(false); } catch (_e) { res(false); } });
+  }
+  async function idbGet(key){
+    const db = await idb(); if (!db) return null;
+    return new Promise(res => { try { const rq = db.transaction("kv").objectStore("kv").get(key); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => res(null); } catch (_e) { res(null); } });
+  }
+  let lastWrite = Promise.resolve();
+  function saveLast(val){
+    lastTouched = true;
+    lastWrite = lastWrite.then(() => idbPut("last", val)).then(ok => { if (ok) { try { localStorage.removeItem(LS_LAST); } catch (_e) {} } else lsSet(LS_LAST, val); });
+    return lastWrite;
+  }
+  function applySaved(saved){ UI.ads = saved.ads; UI.mode = saved.mode || ""; UI.at = saved.at || ""; UI.notes = saved.notes || []; UI.tracks = saved.tracks || {}; UI.sweepNote = saved.sweepNote || ""; }
   const saved = ls(LS_LAST, null);
-  if (saved && Array.isArray(saved.ads)) { UI.ads = saved.ads; UI.mode = saved.mode || ""; UI.at = saved.at || ""; UI.notes = saved.notes || []; UI.tracks = saved.tracks || {}; UI.sweepNote = saved.sweepNote || ""; }
+  if (saved && Array.isArray(saved.ads)) applySaved(saved);
 
   /* Hunting memory: saved searches, watchlist, what has been seen, remembered asks, pinned values and filters.
      Lives in this browser and, when signed in to the PROFITNODE cloud, syncs to its own row (never the ledger). */
@@ -385,7 +407,7 @@
     const evid = (r.evidence || []).length ? p2("Evidence mentioned.", esc2(r.evidence.join(", ")) + ". Ask to see it.") : (r.condition !== "DEFECT" && (r.category === "GPU" || r.category === "CPU") ? p2("Evidence.", "None mentioned (no stress test, temperatures, warranty or receipt).") : "");
     const board = (r.components || []).filter(c => c.cat === "MOBO").map(c => c.modelKnown ? p2("Board.", esc2(c.name) + " is in the catalog" + (c.form ? " (" + esc2(c.form) + ")" : "") + (c.vrm != null ? ", power-delivery rating " + c.vrm : "") + ". DIMM count and whether M.2 is NVMe are not assumed: check the ad.") : "").join("");
     const o = r.offer;
-    const offer = o && r.grade !== "UNRATED" ? p2("Offer ideas (suggestions only).", "At asking " + esc2(money(r.priceRsd)) + " the grade is " + esc2(GRADE_LABEL[r.grade]) + ". " + (o.alreadyAttractive ? "Asking is already at the attractive level." : "An attractive price is about " + esc2(money(o.attractiveRsd)) + " (grade " + esc2(GRADE_LABEL[o.gradeAtAttractive]) + "); the most that still makes sense is about " + esc2(money(o.maxRsd)) + " (grade " + esc2(GRADE_LABEL[o.gradeAtMax]) + ").") + " Nothing here assumes an offer was accepted.") : "";
+    const offer = o && r.grade !== "UNRATED" ? p2("Offer ideas (suggestions only).", "At asking " + esc2(money(r.priceRsd)) + " the grade is " + esc2(GRADE_LABEL[r.grade]) + ". " + (o.alreadyAttractive ? "Asking is already at the attractive level." : "An attractive price is about " + esc2(money(o.attractiveRsd)) + " (grade " + esc2(GRADE_LABEL[o.gradeAtAttractive]) + "); the most that still makes sense is about " + esc2(money(o.maxRsd)) + " (grade " + esc2(GRADE_LABEL[o.gradeAtMax]) + "). Above that the projected profit drops under €" + floors.A + " or the price gets too close to the value.") + " Nothing here assumes an offer was accepted.") : r.noOffer ? p2("Offer ideas.", "None. After resale %, deal cost and postage, only an offer under half of its value would leave €" + floors.A + " profit.") : "";
     const where = r.city ? p2("Location.", esc2(r.city) + (r.localCity ? ": you can inspect and test in person, which keeps the cost down." : ": not Novi Sad. Allow about " + esc2(money(r.postageRsd || 0)) + " to ship or travel and ask about testing. Distance never lowers the grade.")) : (r.postageRsd ? p2("Shipping.", "Allow about " + esc2(money(r.postageRsd)) + " for postage.") : "");
     const left = '<div><h4>How the grade was reached</h4>' + lvl + floorNote +
       (pct == null ? "<p>" + esc2(r.verdict) + "</p>" :
@@ -498,7 +520,7 @@
   }
   function settingsHtml(){
     const c = SET();
-    return '<details class="rd-cal" style="margin-top:12px"><summary>Expected profit settings</summary><div class="rd-calbody"><p>Expected profit = estimated value × resale % − asking price − cost per deal. It is a planning figure, not a promise.</p><div class="rd-setrow"><label>Resell at <input type="number" min="1" max="150" step="1" data-rd-resale value="' + esc2(c.resalePct) + '"> % of value</label><label>Cost per deal <input type="number" min="0" step="100" data-rd-cost value="' + esc2(c.costRsd) + '"> din</label><label><input type="checkbox" data-rd-stock' + (c.haveStock ? " checked" : "") + '> I hold spare parts (cooler, RAM, storage, PSU, case)</label></div><p>Spare parts cut the cash you need to finish a half build, but they are not free: their market worth still counts as cost. Postage is added for ads that ship only or sit outside Novi Sad.</p></div></details>';
+    return '<details class="rd-cal" data-rd-profitset' + (UI.setOpen ? " open" : "") + ' style="margin-top:12px"><summary>Expected profit settings</summary><div class="rd-calbody"><p>Expected profit = estimated value × resale % − asking price − cost per deal. It is a planning figure, not a promise.</p><div class="rd-setrow"><label>Resell at <input type="number" min="1" max="150" step="1" data-rd-resale value="' + esc2(c.resalePct) + '"> % of value</label><label>Cost per deal <input type="number" min="0" step="100" data-rd-cost value="' + esc2(c.costRsd) + '"> din</label><label><input type="checkbox" data-rd-stock' + (c.haveStock ? " checked" : "") + '> I hold spare parts (cooler, RAM, storage, PSU, case)</label></div><p>Spare parts cut the cash you need to finish a half build, but they are not free: their market worth still counts as cost. Postage is added for ads that ship only or sit outside Novi Sad.</p></div></details>';
   }
   function huntsHtml(){
     const list = Object.keys(H.hunts).map(k => H.hunts[k]).filter(h => !h.removed).sort((a, b) => String(a.name).localeCompare(String(b.name)));
@@ -653,7 +675,7 @@
   }
   function persist(){
     const ads = UI.ads.slice(0, 900).map(a => ({id: a.id, url: a.url, title: a.title, location: a.location, desc: String(a.desc || ""), deep: a.deep, priceRaw: a.priceRaw, age: a.age, sponsored: a.sponsored, priceInline: a.priceInline, urlOnly: a.urlOnly, categoryHint: a.categoryHint, duplicates: a.duplicates}));
-    lsSet(LS_LAST, {ads, mode: UI.mode, at: UI.at, notes: UI.notes, tracks: UI.tracks, sweepNote: UI.sweepNote});
+    saveLast({ads, mode: UI.mode, at: UI.at, notes: UI.notes, tracks: UI.tracks, sweepNote: UI.sweepNote});
   }
   async function ensureRules(){
     if (UI.gpuRules || typeof fetch !== "function") return;
@@ -697,17 +719,19 @@
     return data;
   }
   async function cloudSync(){
-    if (UI.cloud.busy || typeof fetch !== "function") return;
+    if (typeof fetch !== "function") return;
+    if (UI.cloud.busy) { UI.cloud.again = true; return; }
     const auth = cloudAuth();
     if (!auth) { UI.cloud.state = "out"; paintCloud(); return; }
     UI.cloud.busy = true; UI.cloud.state = "busy"; paintCloud();
     const dev = String(navigator.userAgent || "").slice(0, 120);
+    let done = false;
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
         const rows = await rest("GET", "profitnode_ledger?id=eq." + CLOUD_ROW + "&owner_id=eq." + encodeURIComponent(auth.uid) + "&select=ledger,revision", auth);
         const row = rows && rows[0], now = new Date().toISOString();
         if (!row) {
-          try { await rest("POST", "profitnode_ledger", auth, {id: CLOUD_ROW, owner_id: auth.uid, ledger: H, revision: 1, source_device: dev, updated_at: now}, {Prefer: "return=minimal"}); break; }
+          try { await rest("POST", "profitnode_ledger", auth, {id: CLOUD_ROW, owner_id: auth.uid, ledger: H, revision: 1, source_device: dev, updated_at: now}, {Prefer: "return=minimal"}); done = true; break; }
           catch (e) { if (e.code === "23505" || e.status === 409) continue; throw e; }
         }
         const merged = E.mergeHunt(H, row.ledger && row.ledger.v === 1 ? row.ledger : null);
@@ -716,12 +740,19 @@
           const upd = await rest("PATCH", "profitnode_ledger?id=eq." + CLOUD_ROW + "&owner_id=eq." + encodeURIComponent(auth.uid) + "&revision=eq." + Number(row.revision), auth, {ledger: merged, revision: Number(row.revision) + 1, source_device: dev, updated_at: now}, {Prefer: "return=representation"});
           if (!upd || !upd.length) continue;
         }
-        if (localDiffers) { H = merged; lsSet(LS_HUNT, H); pricesFromHunt(); lsSet(LS_PRICES, UI.prices); afterRemoteMerge(); }
-        break;
+        /* H may have changed while the upload was running, so merge into it instead of replacing it */
+        if (localDiffers) { H = E.mergeHunt(H, merged); lsSet(LS_HUNT, H); pricesFromHunt(); lsSet(LS_PRICES, UI.prices); afterRemoteMerge(); }
+        done = true; break;
       }
+      if (!done) throw new Error("another device kept saving at the same time. RADAR will retry.");
       UI.cloud.state = "ok"; UI.cloud.at = new Date().toISOString(); UI.cloud.msg = "";
-    } catch (e) { UI.cloud.state = "err"; UI.cloud.msg = String(e && e.message || "unknown").slice(0, 80); }
-    finally { UI.cloud.busy = false; paintCloud(); }
+    } catch (e) { UI.cloud.state = "err"; UI.cloud.msg = String(e && e.message || "unknown").slice(0, 80); UI.cloud.retry = e && e.status ? 0 : (UI.cloud.retry || 0) + 1; }
+    finally {
+      UI.cloud.busy = false; paintCloud();
+      if (UI.cloud.state === "ok") UI.cloud.retry = 0;
+      if (UI.cloud.again) { UI.cloud.again = false; scheduleCloud(); }
+      else if (UI.cloud.state === "err" && UI.cloud.retry > 0 && UI.cloud.retry <= 3) scheduleCloud();
+    }
   }
   function afterRemoteMerge(){
     if (UI.ads.length && catalogReady()) { try { analyzeNow(); } catch (_e) {} }
@@ -900,7 +931,7 @@
     const m = t.closest(".content[data-bw-radar]"); if (!m) return;
     if (t.closest("[data-rd-go]")) { ev.preventDefault(); runSweep(); return; }
     if (t.closest("[data-rd-clear]")) {
-      UI.input = ""; UI.html = ""; UI.out = null; UI.ads = []; UI.notes = []; UI.status = ""; lsSet(LS_LAST, {ads: []});
+      UI.input = ""; UI.html = ""; UI.out = null; UI.ads = []; UI.notes = []; UI.status = ""; saveLast({ads: []});
       const ta = m.querySelector("[data-rd-input]"); if (ta) ta.value = "";
       paintResults(); paintInputNotes(); paintStatus(); return;
     }
@@ -926,7 +957,7 @@
       paintResults({keepControls: true, keepCal: true, keepPanels: true}); return;
     }
     const sum = t.closest("details.rd-cal > summary");
-    if (sum) UI.calOpen = !sum.parentElement.open;
+    if (sum) { const d = sum.parentElement; if (d.hasAttribute("data-rd-profitset")) UI.setOpen = !d.open; else UI.calOpen = !d.open; }
   });
   document.addEventListener("input", ev => {
     const t = ev.target;
@@ -987,11 +1018,13 @@
   UI.say = (msg, tone) => setStatus(msg, tone);
   if (typeof document.addEventListener === "function") document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && mount()) scheduleCloud(); });
 
-  if (UI.ads.length) {
+  function restoreView(){
     const tryRestore = (n) => {
       if (catalogReady()) { try { analyzeNow(); if (typeof state !== "undefined" && state.route === "radar" && typeof render === "function") render(); } catch (_e) {} }
       else if (n > 0) setTimeout(() => tryRestore(n - 1), 400);
     };
     tryRestore(30);
   }
+  if (UI.ads.length) { restoreView(); saveLast(saved); }
+  else idbGet("last").then(v => { if (!lastTouched && !UI.busy && v && Array.isArray(v.ads) && v.ads.length) { applySaved(v); restoreView(); } });
 })();

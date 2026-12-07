@@ -1405,6 +1405,7 @@
 
   /* ---------- analysis ---------- */
   const PROFIT_FLOORS_EUR=Object.freeze({GOD:40,S:25,A:15});
+  const OFFER_MIN_SHARE=0.5;   /* below half of the value an offer is not realistic, so none is suggested */
   function profitCappedGrade(grade,projectedRsd){
     if(projectedRsd==null||!Number.isFinite(projectedRsd))return grade;
     const eur=projectedRsd/FX_EUR_RSD;
@@ -1649,9 +1650,9 @@
       const capTo=(g,max)=>GRADE_RANK[g]<GRADE_RANK[max]?max:g;
       const condCap=g=>cls==="UNTESTED"?capTo(g,"B"):g;
       const gateCap=g=>provisional?capTo(g,PROVISIONAL_MAX_GRADE):g;
-      const gradeRaw=(priceRsd,mRsd)=>{
+      const gradeRaw=(priceRsd,mRsd,tierFor)=>{
         const rt=priceRsd/mRsd;
-        let g=gradeFor(rt,(mRsd-priceRsd)/FX_EUR_RSD,tier,{suspicious:rt<0.35||riskCap});
+        let g=gradeFor(rt,(mRsd-priceRsd)/FX_EUR_RSD,tierFor||tier,{suspicious:rt<0.35||riskCap});
         if(base.flags.indexOf("DEFECT")>=0&&GRADE_RANK[g]<GRADE_RANK.B)g="B";
         if(quality<0.6&&GRADE_RANK[g]<GRADE_RANK.A)g="A";
         // A grade needs real resale margin after the default 90% resale estimate and fixed deal costs.
@@ -1659,7 +1660,7 @@
         g=profitCappedGrade(g,projected);
         return condCap(g);
       };
-      const gradeAt=(priceRsd,mRsd)=>gateCap(gradeRaw(priceRsd,mRsd));
+      const gradeAt=(priceRsd,mRsd,tierFor)=>gateCap(gradeRaw(priceRsd,mRsd,tierFor));
       const grade=gradeAt(base.priceRsd,base.marketRsd);
       base.grade=grade;
       if(provisional)base.listingGrade=gradeRaw(base.priceRsd,base.marketRsd);
@@ -1667,16 +1668,22 @@
       /* asking is not the final opportunity (brief 14): suggestions only, never an accepted offer */
       if(base.flags.indexOf("DEFECT")<0&&!placeholder){
         const r100=v=>Math.max(100,Math.round(v/100)*100);
-        const att=Math.min(r100(base.marketRsd*0.70),base.priceRsd),mx=Math.min(r100(base.marketRsd*0.88),base.priceRsd);
-        base.offer={attractiveRsd:att,maxRsd:mx,gradeAtAttractive:gradeAt(att,base.marketRsd),gradeAtMax:gradeAt(mx,base.marketRsd),gradeNow:grade,alreadyAttractive:base.priceRsd<=r100(base.marketRsd*0.70)};
-        if(ratio>0.75&&ratio<=1.30&&base.marketRsd>=eurToRsd(40)&&GRADE_RANK[base.offer.gradeAtAttractive]<=GRADE_RANK.S&&!/^(DEFECT|UNTESTED)$/.test(base.condition))base.flags.push("NEGOTIABLE");
+        /* the most worth paying still leaves the grade A profit floor after resale %, deal cost and postage */
+        const atZero=profitOf(Object.assign({},base,{priceRsd:0}),opts.profitSettings);
+        const ceiling=atZero==null?0:Math.floor((atZero-eurToRsd(PROFIT_FLOORS_EUR.A))/100)*100;
+        const mxRaw=Math.min(r100(base.marketRsd*0.88),ceiling),attRaw=Math.min(r100(base.marketRsd*0.70),mxRaw);
+        if(base.priceRsd<=mxRaw||mxRaw>=base.marketRsd*OFFER_MIN_SHARE){
+          const att=Math.min(attRaw,base.priceRsd),mx=Math.min(mxRaw,base.priceRsd);
+          base.offer={attractiveRsd:att,maxRsd:mx,gradeAtAttractive:gradeAt(att,base.marketRsd),gradeAtMax:gradeAt(mx,base.marketRsd),gradeNow:grade,alreadyAttractive:base.priceRsd<=attRaw};
+        }else{base.offer=null;base.noOffer=true}
+        if(base.offer&&ratio>0.75&&ratio<=1.30&&base.marketRsd>=eurToRsd(40)&&GRADE_RANK[base.offer.gradeAtAttractive]<=GRADE_RANK.S&&!/^(DEFECT|UNTESTED)$/.test(base.condition))base.flags.push("NEGOTIABLE");
       }
       if(comp.some(c=>c.ambiguous&&c.alts&&c.alts.length)){
         const best=comp.find(c=>c.ambiguous);
         const altMarket=valueComponent(Object.assign({},best,{entry:best.alts[best.alts.length-1],key:null}),ctx);
         if(altMarket){
-          const altRatio=base.priceRsd/(base.marketRsd+eurToRsd(altMarket.eur-(parts.find(p=>p.cat===best.cat)||{eur:0}).eur));
-          base.altGrade=gateCap(condCap(gradeFor(altRatio,(base.marketRsd-base.priceRsd)/FX_EUR_RSD+(altMarket.eur-(parts.find(p=>p.cat===best.cat)||{eur:0}).eur),tierName(best.alts[best.alts.length-1],Number(best.alts[best.alts.length-1].overall),null)||tier,{suspicious:altRatio<0.35})));
+          const altRsd=base.marketRsd+eurToRsd(altMarket.eur-(parts.find(p=>p.cat===best.cat)||{eur:0}).eur);
+          base.altGrade=gradeAt(base.priceRsd,altRsd,tierName(best.alts[best.alts.length-1],Number(best.alts[best.alts.length-1].overall),null));
           base.altName=best.alts[best.alts.length-1].model;
         }
       }
@@ -1778,6 +1785,13 @@
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
   const ANNOTATE_SKIP=["CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
+  /* Keeps the newest SEEN_CAP ads plus every watched one. Ties break by id so every device keeps the same set. */
+  function pruneSeen(st){
+    const ids=Object.keys(st.seen);
+    if(ids.length<=SEEN_CAP)return;
+    const last=i=>String(st.seen[i].last||"");
+    ids.sort((a,b)=>last(a)<last(b)?1:last(a)>last(b)?-1:numId(b)-numId(a)).slice(SEEN_CAP).forEach(i=>{if(!(st.watch[i]&&!st.watch[i].removed))delete st.seen[i]});
+  }
   /* Records what a sweep saw and annotates every result with: new to RADAR, old-ad-refreshed, price change. Pure; returns a new state. */
   function trackSweep(state,results,nowIso,opts){
     const st=JSON.parse(JSON.stringify(state||emptyHunt()));
@@ -1830,8 +1844,7 @@
         w.price=r.priceRsd||0;w.grade=r.grade;w.hw=r.hardwareName;w.title=r.title;w.url=r.url||w.url;w.market=r.marketRsd||0;w.lastSeen=now;w.u=Date.parse(now)||Date.now();
       }
     });
-    const ids=Object.keys(st.seen);
-    if(ids.length>SEEN_CAP){ids.sort((a,b)=>String(st.seen[b].last).localeCompare(String(st.seen[a].last))).slice(SEEN_CAP).forEach(i=>{if(!(st.watch[i]&&!st.watch[i].removed))delete st.seen[i]})}
+    pruneSeen(st);
     st.sweeps=(st.sweeps||0)+1;st.lastSweep=now;st.u=Date.parse(now)||Date.now();
     return {state:st,summary:sum};
   }
@@ -1888,6 +1901,7 @@
       if(p&&q){const lat=String(p.last)>=String(q.last)?p:q;o.seen[i]=Object.assign({},lat,{first:String(p.first)<String(q.first)?p.first:q.first})}
       else o.seen[i]=p||q;
     });
+    pruneSeen(o);
     o.settings=lww(x.settings,y.settings)||o.settings;
     o.maxId=Math.max(x.maxId||0,y.maxId||0);
     o.sweeps=Math.max(x.sweeps||0,y.sweeps||0);

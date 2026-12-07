@@ -45,7 +45,7 @@ Set-Location A:\PROFITNODE
 $env:TEMP = "A:\AI-CACHE\tmp"; $env:TMP = $env:TEMP; New-Item -ItemType Directory -Force $env:TEMP | Out-Null
 $tests = "smoketest","rendertest","hardwaretest","mailparsertest","costintegritytest","mailworkflowtest","manifestintegritytest",
          "cloudsyncregressiontest","cloudsingleauthoritytest","ledgermergetest","syncreviewtest","queststest",
-         "buildsworkspacetest","myrigtest","auditcorrectnesstest","auditintegritytest","browsertest","rigassemblycompactbrowsertest"
+         "buildsworkspacetest","myrigtest","radartest","radarreliabilitytest","auditcorrectnesstest","auditintegritytest","browsertest","rigassemblycompactbrowsertest"
 foreach ($t in $tests) { node "$t.js" *> "$env:TEMP\t_$t.log"; "{0,-32} exit {1}" -f $t, $LASTEXITCODE }
 ```
 At handoff every suite passed (smoke 473, render 74, hardware 371, browser 118, quests 85, cloud E2E, merge 12, etc.).

@@ -101,8 +101,8 @@ window.__PN_SCRIPTS = [
   "hall_of_legends_extension.js?v=hall-progression-v3-20261021",
   "hall_of_legends_visual_v2.js?v=hall-campaign-v3-20261021",
   "catalog_picker_visual_v1.js?v=catalog-picker-v4-20261129",
-  "radar_engine_v1.js?v=radar-profit-floor-v12-20261202",
-  "bloodworks_radar_v1.js?v=radar-hunt-from-bloodworks-v12-20261203",
+  "radar_engine_v1.js?v=radar-offer-floor-v13-20261207",
+  "bloodworks_radar_v1.js?v=radar-sync-storage-v13-20261207",
   "builds_workspace_v1.js?v=builds-workspace-v1-20261207",
   "route_memory_v1.js?v=route-memory-v1-20261205"
 ];
