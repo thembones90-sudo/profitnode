@@ -99,15 +99,15 @@ const results=vm.runInContext(`(()=>{
   check("editing without a difficulty keeps it; the page shows it as the title colour",dq.difficulty==="EASY"&&ROUTES.find(r=>r.key==="quests").render().includes('data-q-diff="green"'));
   /* daily quests */
   const today=Q.dayKey(),shift=(day,n)=>{const d=new Date(day+"T12:00:00");d.setDate(d.getDate()+n);return Q.dayKey(d)};
-  const push=isolated("daily create",()=>Q.create({title:"50 pushups",category:"SIDE",daily:true}));
+  const push=isolated("daily create",()=>Q.create({title:"50 pushups",category:"DAILY"}));
   [1,2,3,4,5].forEach(i=>Q.addStep(push.id,"Set "+i+" — 10 pushups"));
-  const guitar=Q.create({title:"Practice guitar",category:"SIDE",daily:true});const gs=Q.addStep(guitar.id,"Minutes played",20);
+  const guitar=Q.create({title:"Practice guitar",category:"DAILY"});const gs=Q.addStep(guitar.id,"Minutes played",20);
   check("daily quest is flagged, dated today and starts without a streak",push.daily===true&&push.dailyDay===today&&push.streak===0&&push.subObjectives.length===5);
-  check("daily quests list first in their category",Q.active("SIDE")[0].daily===true);
+  check("daily quests are their own type, not side quests",push.category==="DAILY"&&Q.active("DAILY").length===2&&!Q.active("SIDE").some(q=>q.daily)&&ROUTES.find(r=>r.key==="quests").render().includes("Daily quests"));
   push.subObjectives.forEach(st=>Q.toggleStep(push.id,st.id));
   check("ticking every objective does not complete a daily by itself",push.status==="ACTIVE");
   isolated("daily complete",()=>Q.complete(push.id));
-  check("completing a daily starts a 1-day streak and keeps it in the active list",push.status==="COMPLETED"&&push.streak===1&&push.lastDoneDay===today&&Q.active("SIDE").some(q=>q.id===push.id));
+  check("completing a daily starts a 1-day streak and keeps it in the active list",push.status==="COMPLETED"&&push.streak===1&&push.lastDoneDay===today&&Q.active("DAILY").some(q=>q.id===push.id));
   check("a daily cannot be completed twice in a day",Q.complete(push.id)===false&&push.streak===1);
   const done=ROUTES.find(r=>r.key==="quests").render();
   check("the page shows the daily as done today with its blue daily styling",done.includes("Done today")&&done.includes("is-daily")&&done.includes("Dailies today"));
@@ -124,8 +124,19 @@ const results=vm.runInContext(`(()=>{
   push.dailyDay=shift(today,-3);push.lastDoneDay=shift(today,-3);push.status="COMPLETED";Store.persist();Q.rollDaily();
   check("a missed day breaks the streak",push.streak===0&&push.status==="ACTIVE");
   check("rollover is idempotent on the same day",Q.rollDaily()===false);
-  Q.update(guitar.id,{title:"Practice guitar",category:"SIDE",description:"",deadline:"",daily:false});
-  check("turning daily off makes it a normal quest again",!guitar.daily&&!guitar.dailyDay);
+  Q.update(guitar.id,{title:"Practice guitar",category:"SIDE",description:"",deadline:""});
+  check("changing a daily to a side quest makes it a normal quest again",!guitar.daily&&!guitar.dailyDay&&guitar.category==="SIDE");
+  const legacy=Q.create({title:"Old style daily",category:"SIDE"});legacy.daily=true;Store.persist();Q.rollDaily();
+  check("older dailies stored as side quests move into the Daily type",legacy.category==="DAILY");
+  /* completed tracker */
+  const jq=Q.create({title:"Ship the album",category:"MAIN"}),js=Q.addStep(jq.id,"Mix track 1")&&jq.subObjectives[0];
+  Q.toggleStep(jq.id,js.id);
+  check("ticking an objective records when it was done",typeof js.doneAt==="string");
+  Q.complete(jq.id);
+  const page=ROUTES.find(r=>r.key==="quests").render();
+  check("the Completed tracker lists finished quests, dailies and objectives under Today",page.includes("data-q-journal")&&page.includes("Today")&&page.includes("Ship the album")&&page.includes("Mix track 1")&&page.includes("q-j-daily"));
+  Q.reopen(jq.id);Q.toggleStep(jq.id,js.id);
+  check("unticking removes the objective from the tracker",!js.doneAt&&!ROUTES.find(r=>r.key==="quests").render().split("data-q-journal")[1].includes("Mix track 1"));
   return out;
 })()`,sandbox);
 let failures=0;for(const [name,ok] of results){console.log((ok?"PASS":"FAIL")+" "+name);if(!ok)failures++}console.log(failures?failures+" FAILED":results.length+" QUESTS assertions passed");if(failures)process.exitCode=1;
