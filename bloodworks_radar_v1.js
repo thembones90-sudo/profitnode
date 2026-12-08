@@ -25,21 +25,21 @@
     UNKNOWN_MODEL: "model not in catalog", UNIDENTIFIED: "not recognised", UNPRICED: "no price", TOO_CHEAP: "too cheap?", PRICE_IMPLAUSIBLE: "price not credible",
     VRAM_MISMATCH: "memory mismatch", MULTI_MODEL_TITLE: "several models", BOX_ONLY: "box only", PRICE_IN_TEXT: "price from text", VARIANT_APPROX: "close variant",
     PARTIAL_VALUE: "partly valued", RAM_UNKNOWN: "ram not stated", STORAGE_UNKNOWN: "storage not stated", FREE: "free",
-    MINING_EDITION: "mining card, no video output", PAY_FIRST: "pay first", SHIP_ONLY: "shipping only", UNTESTED: "untested", REPAIRED: "repaired", COOLING_ISSUE: "cooling issue", MULTI_QTY: "several units", QTY_UNCLEAR: "verify lot price", COOLER_BUNDLE: "cooler included", RAM_GUESSED: "ram guessed", DEALER_LIST: "dealer list", CUT_DOWN: "cut-down variant", PER_UNIT: "price per unit",
+    MINING_EDITION: "mining card, no video output", PAY_FIRST: "pay first", SHIP_ONLY: "shipping only", NO_CABLES: "cables missing", RISKY_PSU: "known bad model", UNTESTED: "untested", REPAIRED: "repaired", COOLING_ISSUE: "cooling issue", MULTI_QTY: "several units", QTY_UNCLEAR: "verify lot price", COOLER_BUNDLE: "cooler included", RAM_GUESSED: "ram guessed", DEALER_LIST: "dealer list", CUT_DOWN: "cut-down variant", PER_UNIT: "price per unit",
     MINING_DENIED: "mining denied (claim)", POSSIBLY_SOLD: "maybe sold", STOCK_PHOTO: "stock photo?", EVIDENCE: "evidence shown", CLAIM_ONLY: "seller claim only", PRICE_FROM: "starting price?",
     PLACEHOLDER_PRICE: "placeholder price", PRICE_MISMATCH: "price differs in text", PRICE_PARTIAL: "price may be partial", CATEGORY_MISMATCH: "wrong category?", PREFERRED: "our platform",
     LOW_LIQUIDITY: "hard to sell in a rig", PREMIUM_COOLER: "premium cooler", BASIC_COOLER: "basic cooler", NEGOTIABLE: "negotiate", INCOMPLETE_BUILD: "incomplete build", PARTS_UNSTATED: "parts not stated",
     BOARD_MODEL_UNKNOWN: "board model unknown", BOARD_MODEL_UNCLEAR: "board model unclear", OEM_BOARD: "OEM board", LGA1700_DDR_VERIFY: "check DDR4/DDR5", DDR5_PLATFORM: "DDR5 platform", M2_SATA_ONLY: "M.2 SATA only", EXCLUDED_PART: "excluded part inside",
     DEEP_UNVERIFIED: "full text not read", PRICE_FIRM: "price is firm", PRICE_OPEN: "open to offers"
   };
-  const WARN_FLAGS = new Set(["QTY_UNCLEAR", "DEFECT", "TOO_CHEAP", "PRICE_IMPLAUSIBLE", "VRAM_MISMATCH", "BOX_ONLY", "MINING_EDITION", "PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE", "POSSIBLY_SOLD", "STOCK_PHOTO", "PLACEHOLDER_PRICE", "PRICE_MISMATCH", "PRICE_PARTIAL", "PRICE_FROM", "CATEGORY_MISMATCH", "OEM_BOARD", "LOW_LIQUIDITY", "INCOMPLETE_BUILD", "MINING", "DEEP_UNVERIFIED", "AMBIGUOUS_VARIANT", "MULTI_MODEL_TITLE", "PRICE_FIRM"]);
+  const WARN_FLAGS = new Set(["NO_CABLES", "RISKY_PSU", "QTY_UNCLEAR", "DEFECT", "TOO_CHEAP", "PRICE_IMPLAUSIBLE", "VRAM_MISMATCH", "BOX_ONLY", "MINING_EDITION", "PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE", "POSSIBLY_SOLD", "STOCK_PHOTO", "PLACEHOLDER_PRICE", "PRICE_MISMATCH", "PRICE_PARTIAL", "PRICE_FROM", "CATEGORY_MISMATCH", "OEM_BOARD", "LOW_LIQUIDITY", "INCOMPLETE_BUILD", "MINING", "DEEP_UNVERIFIED", "AMBIGUOUS_VARIANT", "MULTI_MODEL_TITLE", "PRICE_FIRM"]);
   /* Already said by the action, the evidence tags or the table itself, or true of nearly every ad: kept in the details, not on the row. */
   const QUIET_FLAGS = new Set(["CLAIM_ONLY", "EVIDENCE", "NEGOTIABLE", "SWAP", "PRICE_IN_TEXT", "UNPRICED", "UNIDENTIFIED", "BASIC_COOLER", "RAM_UNKNOWN", "STORAGE_UNKNOWN", "PARTS_UNSTATED", "VARIANT_APPROX", "MINING_DENIED", "DEEP_UNVERIFIED"]);
   const GOOD_FLAGS = new Set(["PRICE_OPEN", "PREFERRED", "PREMIUM_COOLER"]);
   const TAG_MAX = 2, COLS = 9;
   const ACTION_LABEL = {MESSAGE: "Message now", CHECK: "Check first", OFFER: "Make an offer", OTHER: "Other bargains", LOOK: "Needs a look", SKIP: "Skip"};
   const ACTION_NOTE = {MESSAGE: "Clearly under the normal price, nothing to clear up first", CHECK: "Clearly under the normal price, but clear something up before you buy", OFFER: "Parts you build with, worth it at a realistic discount", OTHER: "Cheap, but not on your hunting list and no open build needs them", LOOK: "RADAR cannot judge these from the ad", SKIP: "Too close to the normal price to lower your build cost"};
-  const CHECK_ASK = {RAM_GUESSED: "Ask what RAM comes with it", POSSIBLY_SOLD: "Ask if it is still available", UNTESTED: "Seller did not test it: see it running first", REPAIRED: "Ask what was repaired", COOLING_ISSUE: "Ask about the cooling problem", PAY_FIRST: "Do not pay before you see it", TOO_CHEAP: "Suspiciously cheap: make sure it is real",
+  const CHECK_ASK = {NO_CABLES: "Cables are missing: ask which ones", RAM_GUESSED: "Ask what RAM comes with it", POSSIBLY_SOLD: "Ask if it is still available", UNTESTED: "Seller did not test it: see it running first", REPAIRED: "Ask what was repaired", COOLING_ISSUE: "Ask about the cooling problem", PAY_FIRST: "Do not pay before you see it", TOO_CHEAP: "Suspiciously cheap: make sure it is real",
     PRICE_MISMATCH: "The text names another price: confirm it", PRICE_FROM: "Looks like a starting price: confirm it", PRICE_PARTIAL: "Ask what the price covers", DEEP_UNVERIFIED: "Open the ad", AMBIGUOUS_VARIANT: "Ask which version it is", VRAM_MISMATCH: "Ask how much memory it has",
     MULTI_MODEL_TITLE: "Several models named: ask which one", MULTI_QTY: "Confirm the price is for all units", STOCK_PHOTO: "Ask for photos of the real item", CATEGORY_MISMATCH: "Listed in an odd category: confirm what it is", PARTIAL_VALUE: "Only part of it could be valued", MINING: "Ask about mining use",
     SHIP_ONLY: "Shipping only: ask for a video of it running", OEM_BOARD: "OEM board: check that it fits a normal case", LGA1700_DDR_VERIFY: "Ask if it takes DDR4 or DDR5", BOARD_MODEL_UNKNOWN: "Ask for the exact board model", BOARD_MODEL_UNCLEAR: "Ask for the exact board model", EXCLUDED_PART: "Contains a workstation or mining card", LOW_LIQUIDITY: "Old or unusual: it can make the rig harder to sell", LOW_CONFIDENCE: "The value is a rough estimate"};
@@ -405,6 +405,7 @@
     CUT_DOWN: "A cut-down variant (2048SP). Valued at 85% of a normal one.",
     PAY_FIRST: "The seller asks for payment first. Grade capped at A.", SHIP_ONLY: "Shipping only, no chance to check it in person. Grade capped at A.",
     UNTESTED: "The seller did not test it. Grade capped at A.", REPAIRED: "Repaired or reflowed, so it may fail again. Grade capped at A.",
+    NO_CABLES: "Some or all cables are missing, and cables from another model can destroy the rig. Valued lower.", RISKY_PSU: "Gigabyte P750GM and P850GM units were known to fail violently and were exchanged in 2021.",
     COOLING_ISSUE: "A cooling problem is mentioned. Grade capped at A.",
     COOLER_BUNDLE: "GPU and additional cooling equipment are offered together; excluded from standalone GPU market comparisons.",
     QTY_UNCLEAR: "Quantity or price scope is unclear. The single-item reference is not multiplied.",
@@ -485,6 +486,7 @@
     else if (d.action === "OTHER") lead = pctOf(d.savingRsd) + "% under the normal price, but not a part you usually build with";
     else if (d.action === "LOOK" || r.grade === "JUNK") lead = r.verdict;
     else if (d.sold) lead = "The seller marked it reserved or sold";
+    else if (d.unsafe) lead = d.unsafe === "MODEL" ? "This model is known for blowing up" : "Untested power supply: it can take the whole rig with it";
     else if (d.firm) lead = "Needs a lower price, and the seller says it is firm";
     else if (d.secondary) lead = "Not cheap enough, and no open build needs it";
     else lead = d.savingRsd > 0 ? "Only " + pctOf(d.savingRsd) + "% under the normal price" + (d.unwanted ? ", and not a part you build with" : "") : "No cheaper than the normal price" + (r.postageRsd ? " once postage is added" : "");

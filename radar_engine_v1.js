@@ -93,7 +93,7 @@
   const HEDGE_WORDS={ako:1,ukoliko:1,mozda:1,eventualno:1,slucaju:1,if:1};
   const COND={
     defect:["ne ispravna","ne ispravan","rusenja sistema","igrica se samo ugasi","ne da slike","ne baca sliku","malfunction","faulty","not working","doesnt work","does not work","broken","for parts","no display","no signal","no post","artifact","neispravn","neispravan","poluispravan","ne radi","nije ispravn","nije ispravan","pokvaren","kvar","za delove","za deo","donor","delovi","artefakt","ne pali","ne dize","ne podize","ne startuje","ne butuje","ne bootuje","nema post","mrtv","bez slike","nema slike","ne daje sliku","ne daje signal","nema signala","gubi sliku","gubi signal","nestaje slika","ne prolazi test","za popravku","za popravak","defekt","poluispravn","polu ispravn","ostecen","greska","sa greskom","ne prepoznaje","ne detektuje","crni ekran","plavi ekran","blue screen","bsod","pada drajver","puca drajver","driver crash","gasi se","restartuje","resetuje se","zamrzava","kocka se","pruge na ekranu","radi sve osim","sve radi osim","radi osim","burned","spaljen","izgoreo","izgorela","pregorel","pregoreo","pocrnel","kratak spoj","dead","lose","artefakat","crn ekran","crnog ekrana","crna slika","dok se ne zagreje","dok se zagreje","kad se zagreje","kada se zagreje","posle zagrevanja","pregreva se","pregrejava se"],
-    untested:["nije testiran","netestiran","nisam u mogucnosti da testiram","nisam u mogucnosti da proverim","nisam u mogucnosti testirati","nisam u mogucnosti da isprobam","nemam mogucnost da testiram","nemam mogucnost da proverim","nemam mogucnosti da testiram","nemam mogucnosti da proverim","nisam testirao","nisam testirala","ne znam da li radi","kako je tako je","nemam mogucnost testiranja","nemam kako da testiram","nemam kako da proverim","ne mogu da testiram","bez testiranja","bez testa","nije proveren","neproveren","untested","not tested"],
+    untested:["nije testiran","netestiran","neispitan","nije ispitan","nisam ispita","nisam u mogucnosti da testiram","nisam u mogucnosti da proverim","nisam u mogucnosti testirati","nisam u mogucnosti da isprobam","nemam mogucnost da testiram","nemam mogucnost da proverim","nemam mogucnosti da testiram","nemam mogucnosti da proverim","nisam testirao","nisam testirala","ne znam da li radi","kako je tako je","nemam mogucnost testiranja","nemam kako da testiram","nemam kako da proverim","ne mogu da testiram","bez testiranja","bez testa","nije proveren","neproveren","untested","not tested"],
     repaired:["reball","reflow","fenovan","peceno","pecena","u rerni","zamenjen cip","zamenjena memorija","popravljan","servisirana ploca","lemljen"],
     mining:["mining","rudaren","rudarila","rudario","rudarsk","miner"],
     claims:["potpuno ispravn","ispravn","ispravan","kao nova","kao nov","nije otvaran","malo koriscen","testiran","ocuvan","radi savrseno","radi odlicno","radi bez problema","radi besprekorno","radi kako treba","radi normalno","bez kvara","bez greske","fully working","working perfectly"],
@@ -1071,6 +1071,28 @@
     return {watts:Number(w[1]),quality:plat?1.6:gold?1.35:bronze?1.05:white?0.85:0.8};
   }
 
+  /* An ad in the power supply section. Sellers leave out the word "napajanje", the W or the rating, so the text helps.
+     {excluded} = does not fit a normal rig or is not a power supply; {list} = several models under one price. */
+  const PSU_GOOD_RE=/\b(?:corsair|seasonic|be ?quiet|evga|cooler ?master|thermaltake|super ?flower|msi|fsp|enermax|chieftec|antec|fractal|nzxt|xpg|deepcool|gigabyte|asus|silverstone|tagan|sharkoon|xilence)\b/;
+  const PSU_OEM_RE=/\b(?:hp|dell|lenovo|fujitsu|f\.? ?siemens|siemens|acer|prodesk|elitedesk|optiplex|esprimo|thinkcentre|proliant|dps ?-?\d{3}\w*)\b/;
+  const PSU_WATTS=[300,350,400,420,430,450,460,470,480,500,520,530,550,560,580,600,620,630,650,700,730,735,750,800,850,1000,1050,1200,1300,1600];
+  function readPsu(t1,d1){
+    if(/^ (?:(?:modularn\w*|original\w*|set|novi) ){0,2}kabl|\btester\b|\b(?:sata|pin|molex) to\b|^ (?:razdelnik|produzn)/.test(t1))return {excluded:"PSU_ACCESSORY"};
+    if((PSU_OEM_RE.test(t1)&&!PSU_GOOD_RE.test(t1))||/\b(?:tfx|sff|flex ?atx|uskoprofiln\w*|ip20|adapter|punjac)\b|\b\d{1,2}(?:\.\d+)? ?v \d+(?:\.\d+)? ?a\b/.test(t1))return {excluded:"PSU_NOT_ATX"};
+    const near=uniq((t1.match(/(?:^|[^\d.])\d{3,4}(?![\d.]| ?(?:mm|din|rsd|eur|€|rpm)(?![a-z]))/g)||[]).map(x=>Number(x.replace(/\D/g,""))).filter(x=>PSU_WATTS.indexOf(x)>=0));
+    if(near.length>=3)return {list:near.length};
+    const tw=t1.match(/\b(\d{3,4}) ?w\b/),dw=d1.match(/\b([2-9]\d\d|1[0-6]\d\d) ?w\b/),series=psuSeries(t1)||psuSeries(d1);
+    const watts=tw?Number(tw[1]):series?series.watts:near.length?near[0]:dw?Number(dw[1]):0;
+    if(!watts)return null;
+    const word=(t1.match(/\b(titanium|platin\w*|gold|silver|bronz[ea])\b/)||d1.match(/\b(?:80 ?\+? ?(?:plus )?|\d{3,4} ?w )(titanium|platin\w*|gold|silver|bronz[ea])\b/)||[])[1]||"";
+    const eighty=/\b80 ?(?:\+|plus\b)/.test(t1+d1);
+    const quality=/^(?:tit|plat)/.test(word)?1.6:word==="gold"?1.35:word?1.05:series?series.quality:eighty?0.85:PSU_GOOD_RE.test(t1+d1)?0.8:0.5;
+    const gap=/\b(?:bez|nema|nemam|nedostaj[eu]|fal[ei]) (?:(?:sve|svih|samo|jedan|ostal\w*|dodatn\w*|modularn\w*|originaln\w*|pcie|sata|gpu|cpu) ){0,2}kabl\w*\b(?! (?:za struju|za uticnicu|za zid))/g,f=t1+d1;
+    let m,noCables=false;while((m=gap.exec(f)))if(!/\bne $/.test(f.slice(0,m.index)))noCables=true;
+    /* Gigabyte swapped these two models in 2021 after units blew up in tests */
+    return {watts,quality,basic:quality<=0.5,rated:!!(word||series||eighty),noCables,risky:/\bp ?(?:750|850) ?gm\b/.test(f)};
+  }
+
   /* A price belongs to one size of drive and one quality of power supply, never to all of them. */
   function storageComponent(s,pos){
     const size=[120,250,500,1000,2000,4000,8000].find(x=>s.gb>=x*0.9&&s.gb<=x*1.1)||s.gb,score={HDD:8,SSD:30,NVME:55}[s.type];
@@ -1078,7 +1100,7 @@
   }
   function psuComponent(p){
     const q=p.quality>=1.5?"platinum":p.quality>=1.2?"gold":p.quality>=1?"bronze":"";
-    return {cat:"PSU",name:p.watts+"W "+(q?q+" ":"")+"PSU",watts:p.watts,quality:p.quality,score:null,tier:null,key:"psu:"+p.watts+(q?":"+q:""),pos:900};
+    return {cat:"PSU",name:p.watts+"W "+(q?q+" ":"")+"PSU",watts:p.watts,quality:p.quality,score:null,tier:null,key:"psu:"+p.watts+(q?":"+q:p.basic?":basic":""),basic:!!p.basic,rated:!!p.rated,noCables:!!p.noCables,pos:900};
   }
 
   /* ---------- valuation ---------- */
@@ -1175,7 +1197,7 @@
     if(comp.cat==="PSU"&&comp.watts){
       let base=PSU_EUR[0][1];
       for(const [w,e] of PSU_EUR)if(comp.watts>=w)base=e;
-      return {eur:base*(comp.quality||0.8),basis:"RULE",quality:0.5};
+      return {eur:base*(comp.quality||0.8)*(comp.noCables?0.6:1),basis:"RULE",quality:comp.rated?0.65:0.5};
     }
     if(comp.cat==="CASE")return {eur:20,basis:"RULE",quality:0.4};
     if(comp.cat==="COOLER")return {eur:15,basis:"RULE",quality:0.4};
@@ -1309,7 +1331,12 @@
     let ram=(gpu||legacy)?null:findRam(t1,t2);
     if(ram&&gpuMarker&&!hasAny(t1,KEYWORDS.ramWords.map(w=>" "+w+" ")))ram=null;
     const sto=findStorage(t1);
-    const psu=findPsu(t1);
+    const psuAd=!cpu&&!gpu&&!mobo&&(hint==="PSU"||(!hint&&/\b(?:napajanj\w*|psu)\b/.test(t1)&&!ram&&!sto&&!hasAny(" "+t1,KEYWORDS.pc.map(w=>w.charAt(0)===" "?w:" "+w))));
+    const psu=psuAd?readPsu(t1,d1):findPsu(t1);
+    if(psu&&psu.excluded){out.category="PSU";out.excluded=psu.excluded;return out}
+    if(psu&&psu.list){out.category="DEALER_LIST";out.dealer=psu.list;flags.push("DEALER_LIST");return out}
+    if(psu&&psu.noCables)flags.push("NO_CABLES");
+    if(psu&&psu.risky)flags.push("RISKY_PSU");
     const comps=[];
 
     if(gpu){
@@ -1343,7 +1370,7 @@
     if(ram&&ram.total&&(ram.ddr||!gpu&&!cpu))comps.push(ramComponent(ram));
     if(sto&&sto.gb&&(!gpu||sto.gb))comps.push(storageComponent(sto,900));
     if(psu&&!cpu&&(!gpu||/\+[^+]*\b(?:napajanj|psu)/i.test(title)))comps.push(psuComponent(psu));
-    if(!comps.length){
+    if(!comps.length&&!psuAd){
       if(hasAny(t1,KEYWORDS.caseWords.map(w=>" "+w)))comps.push({cat:"CASE",name:"PC case",score:null,tier:null,key:"case",pos:0});
       else if(hasAny(t1,KEYWORDS.coolerWords.map(w=>" "+w)))comps.push({cat:"COOLER",name:"CPU cooler",score:null,tier:null,key:"cooler",pos:0});
     }
@@ -1407,8 +1434,8 @@
     return tierOf(rr&&rr.overall);
   }
 
-  const COMP_SKIP=["CONDITION_CONFLICT","COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
-  const RISK_CAP_FLAGS=["PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","MINING_EDITION","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","LOW_LIQUIDITY","CATEGORY_MISMATCH","PRICE_MISMATCH","PRICE_PARTIAL","OEM_BOARD"];
+  const COMP_SKIP=["NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
+  const RISK_CAP_FLAGS=["NO_CABLES","RISKY_PSU","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","MINING_EDITION","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","LOW_LIQUIDITY","CATEGORY_MISMATCH","PRICE_MISMATCH","PRICE_PARTIAL","OEM_BOARD"];
   /* Money amounts written in the description, to compare with the listed price (brief 09). */
   /* What the seller says about the price. "Hitno" is ignored on purpose: dealers put it on their whole stock. */
   const PRICE_OPEN_RE=/\b(?:nije|nisu) fiksn\w*|\b(?:moguc\w*|moze|ima mesta za) (?:je )?(?:manj\w* |mal\w* |blag\w* )?(?:dogovor\w*|korekcij\w*|cenkanj\w*|pogadjanj\w*)(?! (?:oko |za )?(?:preuzimanj|isporuk|slanj|dostav|termin))|\bcena (?:je )?(?:po dogovoru|podlozna)/;
@@ -1571,7 +1598,7 @@
       base.condition=base.flags.indexOf("DEFECT")>=0?"DEFECT":base.flags.indexOf("UNTESTED")>=0?"UNTESTED":base.flags.indexOf("REPAIRED")>=0?"REPAIRED":base.claims.length?"CLAIMED_WORKING":"UNKNOWN";
       const hardwareName=comp.length?comp.map(c=>c.name).join(" + "):(ad.title||"Unknown hardware");
       base.hardwareName=hardwareName;
-      base.components=comp.map(c=>({cat:c.cat,name:c.name,score:c.score,tier:c.tier,ambiguous:!!c.ambiguous,unidentified:!!c.unidentified,key:c.key||null,ddr:c.ddr||null,type:c.type||null,gb:c.gb||null,chipset:c.chipset||null,watts:c.watts||null,brand:c.entry&&c.entry.brand||null,model:c.entry&&c.entry.model||null,form:c.form||null,vrm:c.vrm!=null?c.vrm:null,modelKnown:!!c.modelKnown}));
+      base.components=comp.map(c=>({cat:c.cat,name:c.name,score:c.score,tier:c.tier,ambiguous:!!c.ambiguous,unidentified:!!c.unidentified,key:c.key||null,ddr:c.ddr||null,type:c.type||null,gb:c.gb||null,chipset:c.chipset||null,watts:c.watts||null,basic:!!c.basic,brand:c.entry&&c.entry.brand||null,model:c.entry&&c.entry.model||null,form:c.form||null,vrm:c.vrm!=null?c.vrm:null,modelKnown:!!c.modelKnown}));
       let power=null,tier=null;
       const gp=comp.find(c=>c.cat==="GPU"&&c.entry),cp=comp.find(c=>c.cat==="CPU"&&c.entry),mb=comp.find(c=>c.cat==="MOBO"&&c.score!=null);
       if(idn.category==="FULL_PC"||idn.category==="BUNDLE"){
@@ -1797,7 +1824,7 @@
     return c>=0.85?"HIGH":c>=0.62?"MEDIUM":"LOW";
   }
   function excludeReason(code){
-    return {WANTED:"Buy-wanted ad, not for sale.",LAPTOP:"Laptop or mobile part. BLOODWORKS is desktop only.",MOBILE_OR_PRO_GPU:"Mobile or workstation GPU. Excluded by the GPU rules.",SERVICE:"Service ad, not hardware.",PARTS_ONLY:"Donor board or parts only. Not a working card.",MINING_ONLY:"Mining-only card without display output. Not a desktop gaming card."}[code]||"Excluded.";
+    return {WANTED:"Buy-wanted ad, not for sale.",LAPTOP:"Laptop or mobile part. BLOODWORKS is desktop only.",MOBILE_OR_PRO_GPU:"Mobile or workstation GPU. Excluded by the GPU rules.",SERVICE:"Service ad, not hardware.",PSU_NOT_ATX:"Made for one brand of PC or another device. Does not fit a normal rig.",PSU_ACCESSORY:"Cables or a tester, not a power supply.",PARTS_ONLY:"Donor board or parts only. Not a working card.",MINING_ONLY:"Mining-only card without display output. Not a desktop gaming card."}[code]||"Excluded.";
   }
   function fmtRsd(v){return v==null?"—":Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g,".")+" din"}
   function unpricedVerdict(base,unpriced){
@@ -1872,7 +1899,7 @@
   function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
-  const ANNOTATE_SKIP=["CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
+  const ANNOTATE_SKIP=["NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
   /* Keeps the newest SEEN_CAP ads plus every watched one. Ties break by id so every device keeps the same set. */
   function pruneSeen(st){
     const ids=Object.keys(st.seen);
@@ -1955,15 +1982,15 @@
      r.fits (set by the page) lists open builds that still need this part. */
   const ACTIONS=["MESSAGE","CHECK","OFFER","OTHER","LOOK","SKIP"];
   const OFFER_MAX_DISCOUNT=0.20;
-  const CHECK_FLAGS=["POSSIBLY_SOLD","UNTESTED","REPAIRED","COOLING_ISSUE","PAY_FIRST","TOO_CHEAP","PRICE_MISMATCH","PRICE_FROM","PRICE_PARTIAL","DEEP_UNVERIFIED","AMBIGUOUS_VARIANT","VRAM_MISMATCH","MULTI_MODEL_TITLE","MULTI_QTY","STOCK_PHOTO","CATEGORY_MISMATCH","PARTIAL_VALUE","MINING","SHIP_ONLY","OEM_BOARD","LGA1700_DDR_VERIFY","BOARD_MODEL_UNKNOWN","BOARD_MODEL_UNCLEAR","EXCLUDED_PART","RAM_GUESSED","LOW_LIQUIDITY"];
+  const CHECK_FLAGS=["POSSIBLY_SOLD","NO_CABLES","UNTESTED","REPAIRED","COOLING_ISSUE","PAY_FIRST","TOO_CHEAP","PRICE_MISMATCH","PRICE_FROM","PRICE_PARTIAL","DEEP_UNVERIFIED","AMBIGUOUS_VARIANT","VRAM_MISMATCH","MULTI_MODEL_TITLE","MULTI_QTY","STOCK_PHOTO","CATEGORY_MISMATCH","PARTIAL_VALUE","MINING","SHIP_ONLY","OEM_BOARD","LGA1700_DDR_VERIFY","BOARD_MODEL_UNKNOWN","BOARD_MODEL_UNCLEAR","EXCLUDED_PART","RAM_GUESSED","LOW_LIQUIDITY"];
   /* The owner's main items: processors, graphics cards, power supplies, SSD and NVMe drives, and half configurations. The rest is secondary. */
   function mainItem(r){
     return (r.flags||[]).indexOf("HALF_BUILD")>=0||(r.components||[]).some(c=>c.cat==="GPU"||c.cat==="CPU"||c.cat==="PSU"||(c.cat==="STORAGE"&&c.type!=="HDD"));
   }
-  /* A power supply or drive any rig can use, so it needs no hunting list. */
+  /* A power supply or drive any rig can use, so it needs no hunting list. A no-name supply without 80 Plus is not one. */
   function anyRigPart(r){
     const c=(r.components||[]).length===1?r.components[0]:null;
-    return !!c&&((c.cat==="PSU"&&c.watts>=450)||(c.cat==="STORAGE"&&c.type!=="HDD"&&c.gb>=200));
+    return !!c&&((c.cat==="PSU"&&c.watts>=450&&!c.basic)||(c.cat==="STORAGE"&&c.type!=="HDD"&&c.gb>=200));
   }
   function decide(r,settings){
     const flags=r.flags||[],saving=savingOf(r);
@@ -1971,6 +1998,8 @@
     if(r.grade==="UNRATED")return d("LOOK");
     if(r.grade==="JUNK"||saving==null)return d("SKIP");
     if(flags.indexOf("SOLD_IN_TITLE")>=0)return d("SKIP",{sold:true});
+    /* a bad power supply can take the rest of the rig with it */
+    if((r.components||[]).length===1&&r.components[0].cat==="PSU"&&(flags.indexOf("UNTESTED")>=0||flags.indexOf("RISKY_PSU")>=0))return d("SKIP",{unsafe:flags.indexOf("RISKY_PSU")>=0?"MODEL":"UNTESTED"});
     const checks=CHECK_FLAGS.filter(f=>flags.indexOf(f)>=0);
     if(r.confidence==="LOW")checks.push("LOW_CONFIDENCE");
     /* any rig can use a power supply or a drive; the rest must be on the hunting list or needed by an open build */

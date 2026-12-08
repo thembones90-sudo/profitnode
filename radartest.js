@@ -399,6 +399,18 @@ t("PRICE FORGE premium cooler uses approved premium reference", oneP("Sapphire N
   t("real: shipping only after payment is a warning", hasF(c("Ryzen 5 3600", "60 €", "slanje posle uplate na racun"), "PAY_FIRST"));
   t("a used AM5 processor is not valued at the price of a new one", c("Ryzen 5 7600", "111 €").marketRsd <= 125 * E.fx && c("Ryzen 5 7600X", "110 €").marketRsd <= 130 * E.fx);
 }
+{
+  /* Wording from the owner's power supply search, December 2026. */
+  const ps = (title, price, desc) => { const r = E.analyze([{id: "190000001", url: "https://www.kupujemprodajem.com/kompjuteri-desktop/napajanja/x/oglas/190000001", title, desc: desc || "", priceRaw: price || "20 €", location: "Novi Sad", age: "danas"}], O); return r.results[0] || r.excluded[0]; };
+  const n = (title, desc) => ps(title, "20 €", desc).hardwareName;
+  t("real: a supply is read without the word napajanje, the W or the rating in the title", n("LC Power 650W", "650 W ukupne snage 80 Plus Bronze") === "650W bronze PSU" && n("Corsair VS450") === "450W PSU" && n("MS 500 napajanje") === "500W PSU" && n("Napajanje", "ispravno napajanje Corsair tc650 snage 650w") === "650W PSU" && n("ZUS-FOR600S 80+ Bronze (NEKORISTENO)") === "600W bronze PSU" && n("Napajanje Raidmax Vortex 500w", "Veoma kvalitetno napajanje Raidmax Vortex 500w Bronze") === "500W bronze PSU");
+  t("real: brand PC supplies, adapters and slim ones do not fit a rig", ["HP EliteDesk 800 G1 G2 SFF NAPAJANJE", "Hitno! Dell Precision Tower 3620 Napajanje L290EM-01", "HP 8000/8100/8200/8300 Tower napajanje", "Strujni adapter F.Siemens 12V/4A", "Napajanje 24V MST100W24V IP20 100W 4.16A", "FSP Napajanje 240W TFX - Uskoprofilno", "DPS-300AB-56 A 300W napajanje"].every(x => ps(x).excluded === "PSU_NOT_ATX"));
+  t("real: cables and testers are not power supplies, a supply with cables is", ["Modularni kablovi za napajanje 6 komada SET", "Kablovi modular PCU Corsair Type 4/Power/CPU 4+4", "Tester napajanja Power supply tester digitalni", "Male SATA to na EVGA Supernova 450-850 G2 G3 B3 6 Pin to 2X"].every(x => ps(x).excluded === "PSU_ACCESSORY") && n("Napajanje sa kablovima Corsair CX650") === "650W bronze PSU");
+  t("real: several wattages under one price is a list", hasF(ps("Pc Napajanja Gejming (400v 500v 600v 750v)"), "DEALER_LIST"));
+  t("real: missing cables are flagged and lower the value, the wall cord is not", ["došlo bez kablova iz Nemačke", "Nema sve kablove.", "Nema kablova za grafiku", "fali samo kabl za graficku"].every(d => { const x = ps("Be quiet System Power 9 500W Bronze", "10 €", d); return hasF(x, "NO_CABLES") && x.marketRsd < ps("Be quiet System Power 9 500W Bronze", "10 €").marketRsd; }) && ["Ne fali kabl", "bez kabla za struju", "Svi kablovi su tu"].every(d => !hasF(ps("Be quiet System Power 9 500W Bronze", "10 €", d), "NO_CABLES")));
+  t("real: an untested or known bad supply is never a deal", E.decide(ps("Be quiet Straith Power 11 Gold 850W", "21 €", "kvalitetno, neispitano")).unsafe === "UNTESTED" && E.decide(ps("Gigabyte P750GM 750W Gold", "25 €", "Ispravno")).unsafe === "MODEL");
+  t("real: a rated supply at a good price can be messaged, a no-name one is not a rig part", E.decide(ps("Gigabyte P650B 650W – 80 PLUS Bronze", "26 €")).action === "MESSAGE" && !/^(MESSAGE|CHECK|OFFER)$/.test(E.decide(ps("MS napajanje 550w ispravno", "5 €")).action));
+}
 t("PRICE FORGE dedicated mining editions never create profit", ["Sapphire GPRO X080 RX 6700 10GB","CMP 40HX 8GB","P106-100"].every(n=>{const x=oneP(n,"10 eur");return x.grade==="JUNK"&&E.savingOf(x)===null}));
 /* ---- phase 1 Deep Scan: condition classes, official KP condition, comparisons, deepGate ---- */
 (function deepScanPhase1(){
