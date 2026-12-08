@@ -342,6 +342,17 @@ t("14 an ad already at the attractive price is not called negotiable", !hasF(one
 t("15 VALKYRIE I: the Ryzen 5 5600 + ASUS B450 bundle is a bundle with our platform, a missing-parts list and an unidentified board", (() => { const x = oneP("Ryzen 5 5600 + ASUS B450 maticna ploca", "12.000 din"); return x.category === "BUNDLE" && hasF(x, "PREFERRED") && hasF(x, "BOARD_MODEL_UNKNOWN") && x.completion.missing.length >= 4; })());
 t("15 VALKYRIE I: the MSI GTX 1080 Ti at 15.000 din is a preferred card, not a GOD", (() => { const x = oneP("MSI GTX 1080 Ti 11GB Gaming X", "15.000 din"); return hasF(x, "PREFERRED") && x.grade !== "GOD" && GR[x.grade] <= GR.B; })());
 t("15 VALKYRIE I: the Sapphire GPRO X080 at €130 needs variant verification and is not a normal RX 6700", (() => { const x = oneP("Sapphire GPRO X080 RX 6700 10GB", "130 €"); return hasF(x, "MINING_EDITION") && x.grade === "JUNK" && x.marketRsd === null; })());
+/* blower coolers */
+{
+  const B = (t0, d, p) => oneP(t0, p || "100 €", d || ""), is = (t0, d) => hasF(B(t0, d), "BLOWER");
+  t("blower: said in the title or the text, or known from the model name", is("RTX 2070 8GB blower") && is("RTX 2070 8GB", "Blower verzija, radi odlicno") && is("ASUS Turbo RTX 2070 8GB") && is("RTX 2070 8GB Turbo 2x8pin") && is("MSI RTX 2070 Aero 8GB") && is("GTX 1080 Ti 11GB Founders Edition") && is("RX 5700 XT 8GB referentni model") && is("RX 5700 XT 8GB", "Hladjenje je turbina"));
+  t("blower: look-alikes are not blowers", !is("MSI GTX 1660 Super Aero ITX 6GB") && !is("Gigabyte RTX 3070 Aero 8GB") && !is("RTX 3070 8GB Founders Edition") && !is("RTX 2070 8GB", "Turbo boost 1800 MHz") && !is("RTX 2070 8GB turbo cena") && !is("RX 6700 XT 12GB reference"));
+  t("blower: denied, compared or replaced coolers do not count", !is("RTX 2070 8GB", "Nije blower verzija") && !is("RTX 2070 8GB", "Mnogo tisa od blower kartica") && !is("RX 5700 XT 8GB referentna", "Zamenjen kuler, Morpheus"));
+  const a = B("RX 5700 XT 8GB", "", "110 €"), b = B("RX 5700 XT 8GB blower", "", "110 €");
+  t("blower: valued 15% lower, so the grade and the top offer drop too", Math.abs(b.marketRsd - a.marketRsd * 0.85) <= 1 && GR[b.grade] > GR[a.grade] && b.offer.maxRsd < a.offer.maxRsd, JSON.stringify([a.grade, b.grade, a.marketRsd, b.marketRsd, a.offer, b.offer]));
+  t("blower: never better than A, and never counted as a premium cooler", GR[B("RTX 2070 8GB blower", "", "70 €").grade] >= GR.A && !hasF(B("ASUS ROG Strix RTX 2070 8GB", "blower"), "PREMIUM_COOLER"));
+  t("blower: in a whole PC only the card is worth less", (() => { const s = "Gaming racunar Ryzen 5 3600 B450 16GB DDR4 RX 5700 XT 8GB", x = B(s, "", "300 €"), y = B(s, "Kartica je blower", "300 €"); const g = x.valueParts.find(p => p.cat === "GPU"); return hasF(y, "BLOWER") && Math.abs(x.marketRsd - y.marketRsd - g.rsd * 0.15) <= 2; })());
+}
 /* 16 liquidity */
 t("16 a hot, power-hungry Vega 64 is capped however cheap", (() => { const x = oneP("RX Vega 64 8GB", "20 €"); return hasF(x, "LOW_LIQUIDITY") && GR[x.grade] >= GR.A; })());
 t("16 limited display outputs and unusual form factors count against liquidity", hasF(oneP("RX 6600 8GB low profile", "100 €"), "LOW_LIQUIDITY"));

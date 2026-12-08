@@ -562,9 +562,27 @@
   const LGA1700_CHIPSETS={h610:1,b660:1,h670:1,b760:1,z690:1,z790:1};
   /* Liquidity (brief 16): hardware that is slow to resell however good it is on paper. */
   const LOW_LIQUIDITY_GPU=[[/\bvega\b|radeon vii/i,"hot, power-hungry and a narrow buyer pool"],[/\bR9\b|\bfury\b|\bgtx (590|690)\b|\btitan\b/i,"old, very power-hungry cards"],[/\b3090 ti\b/i,"extreme power draw limits who can use it"]];
-  const NICHE_FORM_RE=/\b(low ?profile|half ?height|mini ?itx|blower|single ?fan|1 ?fan|slim)\b/;
+  const NICHE_FORM_RE=/\b(low ?profile|half ?height|mini ?itx|single ?fan|1 ?fan|slim)\b/;
   const PREMIUM_COOLER_RE=/\b(gaming oc|aorus (?:elite|master|xtreme)|nitro ?\+?|toxic|rog strix|strix|suprim|gaming (?:x|z) trio|gaming x\b|red devil|taichi|merc ?3\d\d)\b/;
   const BASIC_COOLER_RE=/\b(blower|turbo|reference|single ?fan)\b/;
+  /* Blower cards push the heat out with one small fan: hotter and louder, so worth less in a rig. Either the ad says so, or the model name does:
+     ASUS and Gigabyte Turbo, MSI Aero (not the Aero ITX, and Gigabyte's Aero has three fans), and reference or Founders cards of the years when those were blowers. */
+  const BLOWER_SHARE=0.85;
+  const BLOWER_SAID=/\bblow?v?er\w*|\bturbin(?:a|e|u|om|sk\w*)\b|\bturbo (?:hladj\w*|hladnj\w*|kuler\w*|ventilator\w*|cooler|fan)\b|\bradijaln\w* (?:ventilator|kuler|hladnjak)\w*/g;
+  const BLOWER_TURBO=/\bturbo\b(?! ?(?:boost|clock|takt|frekv|mod|brz|povolj|cena|ponud|\d{3,4} ?mhz|\d[.,]\d))/;
+  const BLOWER_REF_GPU=/^(?:GeForce )?(?:GTX (?:9[78]0|10[678]0)\b|RX 480\b|RX Vega (?:56|64)\b|RX 5700\b|R9 (?:290|390))/i;
+  const OTHER_COOLER=/\b(?:aftermarket|morpheus|accelero|water ?block|vodeni blok|zamenjen\w* (?:kuler|hladnjak|hladjenje))\b/;
+  function isBlower(ad,comp){
+    const gpu=(comp||[]).filter(c=>c.cat==="GPU");
+    if(gpu.length!==1)return false;
+    const title=condText(ad.title||""),all=condText((ad.title||"")+". "+(ad.desc||"")),model=String(gpu[0].entry?gpu[0].entry.model:gpu[0].name||"");
+    if(OTHER_COOLER.test(all))return false;
+    BLOWER_SAID.lastIndex=0;let m,denied=false;
+    while((m=BLOWER_SAID.exec(all))){if(condNeg(all,m.index)||/\b(?:od|nego|umesto)\s+$/.test(all.slice(0,m.index)))denied=true;else return true}
+    if(denied)return false;
+    if(comp.length===1&&(BLOWER_TURBO.test(title)||(/\bmsi\b/.test(title)&&/\baero\b(?! ?itx)/.test(title))))return true;
+    return BLOWER_REF_GPU.test(model)&&(/\b(?:reference|referentn\w*)\b/.test(title)||/\breferentn\w* (?:model|dizajn|verzij|hladj|hladnj|kuler|karti)\w*|\breference (?:design|model|card|cooler|edition)\b/.test(all)||(/^(?:GeForce )?GTX/i.test(model)&&/\bfounders?\b/.test(all)));
+  }
   const CITIES=[["novi sad","Novi Sad",1],["petrovaradin","Petrovaradin",1],["sremska kamenica","Sremska Kamenica",1],["futog","Futog",1],["veternik","Veternik",1],["temerin","Temerin",1],["beocin","Beocin",1],
     ["beograd","Beograd",0],["zemun","Beograd",0],["novi beograd","Beograd",0],["nis","Nis",0],["kragujevac","Kragujevac",0],["subotica","Subotica",0],["pancevo","Pancevo",0],["zrenjanin","Zrenjanin",0],["sombor","Sombor",0],["svilajnac","Svilajnac",0],["cacak","Cacak",0],["kraljevo","Kraljevo",0],["leskovac","Leskovac",0],["valjevo","Valjevo",0],["smederevo","Smederevo",0],["sabac","Sabac",0],["krusevac","Krusevac",0],["uzice","Uzice",0],["vranje","Vranje",0],["sremska mitrovica","Sremska Mitrovica",0],["kikinda","Kikinda",0],["vrsac","Vrsac",0],["jagodina","Jagodina",0],["pozarevac","Pozarevac",0],["pirot","Pirot",0],["loznica","Loznica",0],["zajecar","Zajecar",0],["indjija","Indjija",0],["ruma","Ruma",0],["backa palanka","Backa Palanka",0],["vrbas","Vrbas",0],["kula","Kula",0],["becej","Becej",0],["senta","Senta",0]];
   function cityOf(loc){
@@ -1446,8 +1464,8 @@
     return tierOf(rr&&rr.overall);
   }
 
-  const COMP_SKIP=["NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
-  const RISK_CAP_FLAGS=["NO_CABLES","RISKY_PSU","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","MINING_EDITION","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","LOW_LIQUIDITY","CATEGORY_MISMATCH","PRICE_MISMATCH","PRICE_PARTIAL","OEM_BOARD"];
+  const COMP_SKIP=["BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
+  const RISK_CAP_FLAGS=["BLOWER","NO_CABLES","RISKY_PSU","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","MINING_EDITION","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","LOW_LIQUIDITY","CATEGORY_MISMATCH","PRICE_MISMATCH","PRICE_PARTIAL","OEM_BOARD"];
   /* Money amounts written in the description, to compare with the listed price (brief 09). */
   /* What the seller says about the price. "Hitno" is ignored on purpose: dealers put it on their whole stock. */
   const PRICE_OPEN_RE=/\b(?:nije|nisu) fiksn\w*|\b(?:moguc\w*|moze|ima mesta za) (?:je )?(?:manj\w* |mal\w* |blag\w* )?(?:dogovor\w*|korekcij\w*|cenkanj\w*|pogadjanj\w*)(?! (?:oko |za )?(?:preuzimanj|isporuk|slanj|dostav|termin))|\bcena (?:je )?(?:po dogovoru|podlozna)/;
@@ -1567,6 +1585,7 @@
       }
       const price=ad.priceRaw?parseMoney(ad.priceRaw):null;
       const idn=identify(ad,ctx);
+      if(!idn.excluded&&isBlower(ad,idn.components))idn.flags.push("BLOWER");
       return {ad,listing,price,idn,deep};
     });
     const comps={},compSigs={};
@@ -1670,7 +1689,7 @@
         if(!liq&&base.flags.indexOf("OEM_BOARD")>=0)liq="a proprietary board only fits its own case and power supply";
         if(liq){base.flags.push("LOW_LIQUIDITY");base.liquidity=liq}
         if(comp.length===1&&comp[0].cat==="GPU"&&comp[0].tier&&comp[0].tier!=="POOR"&&!comp[0].legacy){
-          if(PREMIUM_COOLER_RE.test(txt))base.flags.push("PREMIUM_COOLER");else if(BASIC_COOLER_RE.test(txt))base.flags.push("BASIC_COOLER");
+          if(base.flags.indexOf("BLOWER")>=0){}else if(PREMIUM_COOLER_RE.test(txt))base.flags.push("PREMIUM_COOLER");else if(BASIC_COOLER_RE.test(txt))base.flags.push("BASIC_COOLER");
         }
       }
       /* logistics (brief 13): all of Serbia is hunting ground; location informs cost, never grade */
@@ -1682,7 +1701,7 @@
       const parts=[];
       let marketEur=0,quality=1,valuedAll=comp.length>0,basisSet={};
       comp.forEach(c=>{
-        const v=valueComponent(c,Object.assign({},ctx,{premiumGpu:comp.length===1&&c.cat==="GPU"&&PREMIUM_COOLER_RE.test(fold(ad.title||""))&&!BASIC_COOLER_RE.test(fold(ad.title||""))}));
+        const v=valueComponent(c,Object.assign({},ctx,{premiumGpu:base.flags.indexOf("BLOWER")<0&&comp.length===1&&c.cat==="GPU"&&PREMIUM_COOLER_RE.test(fold(ad.title||""))&&!BASIC_COOLER_RE.test(fold(ad.title||""))}));
         if(!v){valuedAll=false;return}
         let eur=v.eur,basis=v.basis;
         const sw=comps[c.key];
@@ -1699,7 +1718,7 @@
          /* What the owner really paid moves a value both ways. One bargain alone never lowers it, and a typo cannot wreck it. */
          if(pd&&basis.indexOf("USER")<0&&pd.eur>eur*0.4&&pd.eur<eur*2.5&&(pd.eur>eur||pd.n>=2)){const w=pd.n>=3?0.5:pd.n===2?0.4:0.25;eur=eur*(1-w)+pd.eur*w;basis=basis+"+PAID"}}
         parts.push({cat:c.cat,name:c.name,eur,basis,key:c.key,ref:v.ref||null});
-        marketEur+=eur;quality=Math.min(quality,v.quality);basisSet[basis]=1;
+        marketEur+=c.cat==="GPU"&&base.flags.indexOf("BLOWER")>=0?eur*BLOWER_SHARE:eur;quality=Math.min(quality,v.quality);basisSet[basis]=1;
       });
       /* a whole PC or half build: identified parts only get a resale value. Unknown parts add nothing until identified (brief 06, 17). */
       const have=cat=>comp.some(c=>c.cat===cat);
@@ -1862,6 +1881,7 @@
     else if(b.flags.indexOf("AMBIGUOUS_VARIANT")>=0)s+=" Variant not stated; valued as the cheaper one.";
     if(b.flags.indexOf("VRAM_MISMATCH")>=0)s+=" Stated memory does not match any real variant.";
     if(b.flags.indexOf("MINING")>=0)s+=" Mining mentioned; not proof of damage, but buyers pay a little less.";
+    if(b.flags.indexOf("BLOWER")>=0)s+=" Blower cooler, hotter and louder; valued 15% lower.";
     if(b.flags.indexOf("CUT_DOWN")>=0)s+=" Cut-down 2048SP variant, a little slower than a normal RX 580.";
     if(b.flags.indexOf("PER_UNIT")>=0)s+=" Several units for sale; the price reads as per unit.";
     if(b.flags.indexOf("MINING_EDITION")>=0)s+=" Mining-edition board: display outputs may be missing or limited, verify before buying.";
@@ -1915,7 +1935,7 @@
   function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
-  const ANNOTATE_SKIP=["NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
+  const ANNOTATE_SKIP=["BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
   /* Keeps the newest SEEN_CAP ads plus every watched one. Ties break by id so every device keeps the same set. */
   function pruneSeen(st){
     const ids=Object.keys(st.seen);
@@ -1930,7 +1950,7 @@
     ids.sort((a,b)=>(Number(st.picks[b].u)||0)-(Number(st.picks[a].u)||0)||(a<b?1:-1)).slice(PICK_CAP).forEach(i=>{delete st.picks[i]});
   }
   /* The part a purchase says something about: one sound part at one price, or nothing. */
-  const PICK_SKIP=["DEFECT","UNTESTED","REPAIRED","NO_CABLES","MINING_EDITION","CUT_DOWN","COOLER_BUNDLE","MULTI_QTY","QTY_UNCLEAR","CONDITION_CONFLICT","DEALER_LIST","EXCLUDED_PART","PARTIAL_VALUE","AMBIGUOUS_VARIANT"];
+  const PICK_SKIP=["BLOWER","DEFECT","UNTESTED","REPAIRED","NO_CABLES","MINING_EDITION","CUT_DOWN","COOLER_BUNDLE","MULTI_QTY","QTY_UNCLEAR","CONDITION_CONFLICT","DEALER_LIST","EXCLUDED_PART","PARTIAL_VALUE","AMBIGUOUS_VARIANT"];
   function pickKey(r){
     if(!r||r.category==="FULL_PC"||r.category==="BUNDLE"||(r.valueParts||[]).length!==1||(r.flags||[]).some(f=>PICK_SKIP.indexOf(f)>=0))return null;
     return r.valueParts[0].key||null;
@@ -2051,7 +2071,7 @@
      r.fits (set by the page) lists open builds that still need this part. */
   const ACTIONS=["MESSAGE","CHECK","OFFER","OTHER","LOOK","SKIP"];
   const OFFER_MAX_DISCOUNT=0.20;
-  const CHECK_FLAGS=["POSSIBLY_SOLD","NO_CABLES","UNTESTED","REPAIRED","COOLING_ISSUE","PAY_FIRST","TOO_CHEAP","PRICE_MISMATCH","PRICE_FROM","PRICE_PARTIAL","DEEP_UNVERIFIED","AMBIGUOUS_VARIANT","VRAM_MISMATCH","MULTI_MODEL_TITLE","MULTI_QTY","STOCK_PHOTO","CATEGORY_MISMATCH","PARTIAL_VALUE","MINING","SHIP_ONLY","OEM_BOARD","LGA1700_DDR_VERIFY","BOARD_MODEL_UNKNOWN","BOARD_MODEL_UNCLEAR","EXCLUDED_PART","RAM_GUESSED","LOW_LIQUIDITY"];
+  const CHECK_FLAGS=["POSSIBLY_SOLD","NO_CABLES","UNTESTED","REPAIRED","COOLING_ISSUE","PAY_FIRST","TOO_CHEAP","PRICE_MISMATCH","PRICE_FROM","PRICE_PARTIAL","DEEP_UNVERIFIED","AMBIGUOUS_VARIANT","VRAM_MISMATCH","MULTI_MODEL_TITLE","MULTI_QTY","STOCK_PHOTO","CATEGORY_MISMATCH","PARTIAL_VALUE","MINING","SHIP_ONLY","OEM_BOARD","LGA1700_DDR_VERIFY","BOARD_MODEL_UNKNOWN","BOARD_MODEL_UNCLEAR","EXCLUDED_PART","RAM_GUESSED","BLOWER","LOW_LIQUIDITY"];
   /* The owner's main items: processors, graphics cards, power supplies, SSD and NVMe drives, and half configurations. The rest is secondary. */
   function mainItem(r){
     return (r.flags||[]).indexOf("HALF_BUILD")>=0||(r.components||[]).some(c=>c.cat==="GPU"||c.cat==="CPU"||c.cat==="PSU"||(c.cat==="STORAGE"&&c.type!=="HDD"));
