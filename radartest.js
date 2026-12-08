@@ -387,6 +387,18 @@ t("PRICE FORGE premium cooler uses approved premium reference", oneP("Sapphire N
   t("real: one denial covers the whole list, so the card is not repaired", ["Kartice nikada nisu otvarane , popravljane niti čačkane", "Nisu nikada popravljane i slicno, ne bavim se prodajom popravljanih kartica"].every(d => !hasF(nm("RX 5700 XT 8GB", "140 €", d), "REPAIRED")) && hasF(nm("RX 5700 XT 8GB", "140 €", "Kartica je otvarana, popravljana"), "REPAIRED"));
   t("real: a power supply sold with the card counts, a recommended one does not", nm("nVidia GTX1070 Phenix 8GB DDR5 256bit + 700W napajanje", "149 €").components.map(c => c.cat).join() === "GPU,PSU" && nm("GTX 1070 8GB", "90 €", "Preporuceno napajanje 500W").components.length === 1);
 }
+{
+  /* Wording from the owner's Ryzen 5 search, December 2026. */
+  const c = (title, price, desc) => oneP(title, price || "60 €", desc), cats = x => x.components ? x.components.map(y => y.cat).join() : "";
+  t("real: a Ryzen 5 5600XT is one processor, not a processor and an RX 5600 XT", (() => { const x = c("Ryzen 5 5600xt / odmah dostupno", "145 €"); return x.hardwareName === "Ryzen 5 5600XT" && cats(x) === "CPU" && x.grade !== "GOD"; })());
+  t("real: a PC with both a Ryzen and an RX card keeps both", cats(c("Ryzen 5 3600, RX 5600 XT, 16GB DDR4", "250 €")).indexOf("CPU") >= 0 && cats(c("Ryzen 5 3600, RX 5600 XT, 16GB DDR4", "250 €")).indexOf("GPU") >= 0);
+  t("real: bent or missing pins are a fault, straight ones are not", ["sa par blago iskrivljenih pinova na obodu procesora", "Pinovi su malo savijeni", "Fali jedan pin"].every(d => c("Ryzen 5 2400G", "25 €", d).grade === "JUNK") && ["Svi pinovi pravi", "Nema krivih pinova", "bez savijenih pinova", "Pinovi nisu krivi"].every(d => !hasF(c("Ryzen 5 2400G", "25 €", d), "DEFECT")) && hasF(c("Ryzen 5 2400G", "25 €", "Ispravljeni pinovi, radi"), "REPAIRED"));
+  t("real: shop spelling 'Ryzen 5 76 00 X' is read", c("28153 Cpu Am 5 Amd Ryzen 5 76 00 X, 6 C / 12 T", "139 €").hardwareName === "Ryzen 5 7600X" && c("116 AMD Ryzen 5 56 00 6 cores 3.5 GHz", "130 €").hardwareName === "Ryzen 5 5600");
+  t("real: a list of processors is a dealer list", hasF(c("Ryzen 5 2600 3600 3600x 5600x Ryzen 7 5700x 5800x amd am4", "50 €"), "DEALER_LIST") && hasF(c("Ryzen 5 procesori 1600 , 2600, 3600 , 4500, 5500 , 5600", "40 €"), "DEALER_LIST") && !hasF(c("Ryzen 5 3600 + B450 + 16GB DDR4 3200"), "DEALER_LIST"));
+  t("real: REZERVISANO opening the text is never a deal", E.decide(c("Ryzen 5 3600+wraith cooler", "50 €", "REZERVISANO Procesor radi ekstra")).action === "SKIP" && E.decide(c("Ryzen 5 3600", "50 €", "Radi ekstra")).action !== "SKIP");
+  t("real: shipping only after payment is a warning", hasF(c("Ryzen 5 3600", "60 €", "slanje posle uplate na racun"), "PAY_FIRST"));
+  t("a used AM5 processor is not valued at the price of a new one", c("Ryzen 5 7600", "111 €").marketRsd <= 125 * E.fx && c("Ryzen 5 7600X", "110 €").marketRsd <= 130 * E.fx);
+}
 t("PRICE FORGE dedicated mining editions never create profit", ["Sapphire GPRO X080 RX 6700 10GB","CMP 40HX 8GB","P106-100"].every(n=>{const x=oneP(n,"10 eur");return x.grade==="JUNK"&&E.savingOf(x)===null}));
 /* ---- phase 1 Deep Scan: condition classes, official KP condition, comparisons, deepGate ---- */
 (function deepScanPhase1(){

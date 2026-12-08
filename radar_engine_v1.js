@@ -36,7 +36,7 @@
   };
   const SEED_CPU = {
     "Ryzen 3 1200":25,"Ryzen 5 1600":35,"Ryzen 5 2600":45,"Ryzen 5 3600":75,"Ryzen 5 3600X":85,"Ryzen 5 5500":90,"Ryzen 5 5600":110,"Ryzen 5 5600X":125,"Ryzen 5 5600G":95,"Ryzen 5 5600GT":105,"Ryzen 5 2600X":52,"Ryzen 7 5700G":130,"Ryzen 7 5700X":150,"Ryzen 7 5800X":170,"Ryzen 7 5800X3D":280,
-    "Ryzen 9 5900X":230,"Ryzen 9 5950X":300,"Ryzen 7 3700X":110,"Ryzen 7 3800X":120,"Ryzen 9 3900X":160,"Ryzen 5 7600":190,"Ryzen 7 7700":230,"Ryzen 7 7800X3D":380,"Ryzen 7 9800X3D":450,
+    "Ryzen 9 5900X":230,"Ryzen 9 5950X":300,"Ryzen 7 3700X":110,"Ryzen 7 3800X":120,"Ryzen 9 3900X":160,"Ryzen 5 7500F":100,"Ryzen 5 7600":120,"Ryzen 5 7600X":125,"Ryzen 5 9600":150,"Ryzen 5 9600X":160,"Ryzen 5 5600XT":125,"Ryzen 7 7700":230,"Ryzen 7 7800X3D":380,"Ryzen 7 9800X3D":450,
     "Core i3-6100":18,"Core i3-8100":40,"Core i3-9100F":45,"Core i5-6500":25,"Core i5-7500":28,"Core i5-8400":55,"Core i5-8500":60,"Core i5-9400F":70,"Core i5-9600K":85,"Core i5-10400F":85,"Core i5-11400F":100,"Core i5-12400F":130,
     "Core i7-6700":40,"Core i7-7700":50,"Core i7-8700":85,"Core i7-8700K":95,"Core i7-9700":110,"Core i7-10700":150,"Core i9-9900K":150,"Core i7-12700":210
   };
@@ -48,7 +48,7 @@
     defect: ["neispravn","ne radi","nije ispravn","pokvaren","kvar ","kvarom","za delove","donor","delovi","za deo","artefakt","ne pali","mrtv","bez slike","za popravku","za popravak","defekt","poluispravn","polu ispravn","ostecen","greska","ne prepoznaje","nema slike","lose","crni ekran","crn ekran","artefakat","dok se ne zagreje","sa greskom","burned","spaljen","izgoreo","dead"],
     positive: ["bez kvara","bez greske","bez problema","bez ostecenja","potpuno ispravn","ispravn","radi savrseno","radi odlicno","testiran","kao nova","kao nov","ocuvan","sa garancijom"],
     mining: ["mining","rudarenje","rudaren","rudarsk","miner"],
-    payFirst: ["avans","uplata unapred","uplatu unapred","unapred uplat","prvo uplat","pre uplate","prvo novac"],
+    payFirst: ["avans","uplata unapred","uplatu unapred","posle uplate","nakon uplate","po uplati","unapred uplat","prvo uplat","pre uplate","prvo novac"],
     shipOnly: ["samo slanje","samo postom","samo preko poste","samo kurir","ne licno","bez licnog preuzimanja","samo dostava"],
     untested: ["nije testiran","netestiran","nisam testirao","nisam testirala","ne znam da li radi","kako je tako je","nemam mogucnost testiranja","bez testiranja","nije proveren","neproveren"],
     repaired: ["reball","reflow","fenovan","peceno","pecena","u rerni","zamenjen cip","zamenjena memorija","popravljana","popravljan","servisirana ploca","lemljen","lemljena"],
@@ -134,9 +134,18 @@
     });
     return {hits:uniq(hits),denied:uniq(denied)};
   }
+  /* Processor pins: bent or missing ones are a fault, straightened ones a repair, "nema krivih pinova" neither. */
+  function pinState(t){
+    const bad="(?:iskrivljen|savijen|kriv|polomljen|slomljen|otkinut)\\w*",re=new RegExp("\\b"+bad+" (?:\\w+ )?(?:pin|nozic)\\w*|\\b(?:pin|nozic)\\w* (?:(?:je|su|malo|blago|bio|bili) ){0,3}"+bad+"|\\b(?:fali|fale|nedostaje|nedostaju) (?:\\w+ ){0,2}(?:pin|nozic)\\w*","g");
+    if(/\bispravljen\w* (?:\w+ )?(?:pin|nozic)\w*|\b(?:pin|nozic)\w* (?:(?:je|su) )?ispravljen/.test(t))return "FIXED";
+    let m;while((m=re.exec(t)))if(!condNeg(t,m.index)&&!/\b(?:nije|nisu|ne)\b/.test(m[0]))return "BENT";
+    return "";
+  }
   function interpretCondition(text){
     const t=condText(text);
+    const pins=pinState(t);
     const d=condScan(t,COND.defect),u=condScan(t,COND.untested),r=condScan(t,COND.repaired),m=condScan(t,COND.mining),c=condScan(t,COND.claims);
+    if(pins==="BENT")d.hits.push("bent pins");else if(pins==="FIXED")r.hits.push("straightened pins");
     const evidence=[];
     EVIDENCE.forEach(([label,re])=>{const rg=new RegExp(re.source,"g");let x;while((x=rg.exec(t))){if(condNeg(t,x.index)!=="neg"){evidence.push(label);break}}});
     const claims=c.hits.slice();
@@ -1223,7 +1232,9 @@
   function identifyAd(ad,ctx){
     const rawTitle=String(ad.title||""),rawDesc=String(ad.desc||"");
     /* the name written twice, "GTX1660 GTX 1660 Super", is the fuller one; with a slash between them it may be two cards */
-    const title=stripComparisons(rawTitle).replace(/\b(?:gtx|rtx|rx) ?(\d{4}) +(?=(?:(?:gtx|rtx|rx) ?)?\1 ?(?:super|ti|xtx?)\b)/gi,"");
+    const title=stripComparisons(rawTitle).replace(/\b(?:gtx|rtx|rx) ?(\d{4}) +(?=(?:(?:gtx|rtx|rx) ?)?\1 ?(?:super|ti|xtx?)\b)/gi,"")
+      /* shops write "Ryzen 5 76 00 X" */
+      .replace(/\b(ryzen ?[3579] (?:pro )?)(\d\d) (00)(?: (x3d|xt|x|gt|g|f)\b)?/gi,(_m,a,b,c,d)=>a+b+c+(d||""));
     const desc=stripComparisons(rawDesc);
     const t1=n1(title),t2=n2(title);
     const d1=n1(desc),d2=n2(desc);
@@ -1270,7 +1281,7 @@
     if(cond.repaired.length)flags.push("REPAIRED");
     if(hasAny(f1,KEYWORDS.coolingIssue.map(w=>" "+w)))flags.push("COOLING_ISSUE");
     if(cond.sold)flags.push("POSSIBLY_SOLD");
-    if(condScan(condText(rawTitle),COND.sold).hits.length)flags.push("SOLD_IN_TITLE");
+    if(condScan(condText(rawTitle),COND.sold).hits.length||/^ ?(?:rezervisan|prodat)[oa]?\b/.test(d1))flags.push("SOLD_IN_TITLE");
     if(cond.stock)flags.push("STOCK_PHOTO");
     if(cond.evidence.length)flags.push("EVIDENCE");
     else if(cond.claims.length&&!cond.defect.length)flags.push("CLAIM_ONLY");
@@ -1280,11 +1291,17 @@
     if(/\b(kutij\w*)\b/.test(t1)&&(/^ ?(kutij\w*|prazna kutija|box)\b/.test(t1)||/^ ?(?:na prodaju |prodajem )?(?:samo |prazn[au] |originaln[au] |fabrick[au] )*kutij[au] (?:za|od)\b/.test(d1)))out.accessoryBox=true;
 
     const cpu=findCpu(t1,t2,cat,hint,f1);
-    const gpu=donorGpu?null:(findGpu(t2,cat,ctx.gpuRules,cpu?null:hint)||(hint==="GPU"&&!cpu?findGpu(n2(slugTitle(ad.url)),cat,ctx.gpuRules,hint):null));
+    /* "Ryzen 5 5600XT" is a processor, not an RX 5600 XT: its name is blanked before looking for a graphics card */
+    const g2=t2.replace(/\bryzen (?:[3579] )?(?:pro )?\d{4}(?: (?:x 3 ?d|xt|x|gt|g|f)\b)?/g,x=>" ".repeat(x.length));
+    const gpu=donorGpu?null:(findGpu(g2,cat,ctx.gpuRules,cpu?null:hint)||(hint==="GPU"&&!cpu?findGpu(n2(slugTitle(ad.url)),cat,ctx.gpuRules,hint):null));
     const mobo=findMobo(t1,cat,d1);
     {
       const segs=title.split(/\s*[\/|]\s*|(?<=\d{3,4} ?(?:xtx?|ti|super|gre)?) ?[-,] ?(?=(?:(?:rx|rtx|gtx) ?)?\d{3,4} ?(?:xtx?|ti|super|gre)?(?![\w.]))/i).filter(x=>/\d{3,4}/.test(x)&&!/\b(ryzen|core|i[3579]|ssd|nvme|hdd|ddr\d?|gb|tb|mhz|w)\b/i.test(x.replace(/\b(rtx|gtx|rx) ?\d+ ?(gb|g)\b/ig,""))).length;
       if(segs>=3&&!cpu&&!hasAny(" "+t1,KEYWORDS.pc.map(w=>w.charAt(0)===" "?w:" "+w))&&(gpu||/\b(kartic|graficke|rtx|gtx|rx)\b/.test(t1))){out.category="DEALER_LIST";out.dealer=segs;flags.push("DEALER_LIST");out.components=[];return out}
+    }
+    if(!gpu&&!mobo&&/\bryzen\b/.test(t1)&&!/\b(?:ddr\d?|\d+ ?gb)\b/.test(t1)){
+      const nums=uniq((t1.match(/\b[1-9][1-9]00(?:x3d|xt|x|gt|g|f)?\b(?! ?mhz)/g)||[]).filter(x=>buildIndex(cat).cpuByNum[x]));
+      if(nums.length>=3){out.category="DEALER_LIST";out.dealer=nums.length;flags.push("DEALER_LIST");out.components=[];return out}
     }
     if(gpu&&gpu.ambiguous){const g3=findGpu(f2,cat,ctx.gpuRules,null);if(g3&&g3.fam===gpu.fam&&!g3.ambiguous)Object.assign(gpu,g3)}
     const legacy=(!gpu&&!cpu&&!donorGpu)?(findLegacyGpu(t2)||findLegacyGpu(t1)):null;
@@ -1681,7 +1698,7 @@
       }
       if(idn.category==="DEALER_LIST"){
         base.hardwareName=(ad.title||"Dealer listing");base.grade="UNRATED";base.ratio=null;base.saving=null;base.score=-0.5;
-        base.verdict="Dealer listing with "+idn.dealer+" different cards. The price is probably the cheapest one. Open the ad.";
+        base.verdict="Dealer listing with "+idn.dealer+" different models. The price is probably the cheapest one. Open the ad.";
         results.push(base);return;
       }
       const cls=base.conditionClass,kpNote=base.kpCondition?" Official KP condition: "+base.kpCondition+".":"";

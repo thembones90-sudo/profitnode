@@ -410,7 +410,7 @@
     QTY_UNCLEAR: "Quantity or price scope is unclear. The single-item reference is not multiplied.",
     MULTI_QTY: "Reads as several units; the value is multiplied and the asking price is treated as the total.",
     PER_UNIT: "Several units are for sale and the price is per unit.",
-    DEALER_LIST: "A dealer listing many cards. The price is probably the cheapest, so it is not graded.",
+    DEALER_LIST: "A dealer listing many models. The price is probably the cheapest, so it is not graded.",
     RAM_GUESSED: "RAM size was not tied to DDR wording; a likely figure was assumed.",
     RAM_UNKNOWN: "RAM is not stated, so it is left out of the value.", STORAGE_UNKNOWN: "Storage is not stated, so it is left out of the value.",
     PARTIAL_VALUE: "Part of the offer could not be valued.", UNKNOWN_MODEL: "A part is not in the catalogs, so only the rest is valued.",
