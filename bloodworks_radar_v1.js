@@ -40,7 +40,7 @@
   const ACTION_LABEL = {MESSAGE: "Message now", CHECK: "Check first", OFFER: "Make an offer", OTHER: "Other bargains", LOOK: "Needs a look", SKIP: "Skip"};
   const ACTION_NOTE = {MESSAGE: "Clearly under the normal price, nothing to clear up first", CHECK: "Clearly under the normal price, but clear something up before you buy", OFFER: "Parts you build with, worth it at a realistic discount", OTHER: "Cheap, but not on your hunting list and no open build needs them", LOOK: "RADAR cannot judge these from the ad", SKIP: "Too close to the normal price to lower your build cost"};
   const CHECK_ASK = {RAM_GUESSED: "Ask what RAM comes with it", POSSIBLY_SOLD: "Ask if it is still available", UNTESTED: "Seller did not test it: see it running first", REPAIRED: "Ask what was repaired", COOLING_ISSUE: "Ask about the cooling problem", PAY_FIRST: "Do not pay before you see it", TOO_CHEAP: "Suspiciously cheap: make sure it is real",
-    PRICE_MISMATCH: "The text names another price: confirm it", PRICE_FROM: "Looks like a starting price: confirm it", PRICE_PARTIAL: "Ask what the price covers", DEEP_UNVERIFIED: "Open the ad so RADAR can read the full text", AMBIGUOUS_VARIANT: "Ask which version it is", VRAM_MISMATCH: "Ask how much memory it has",
+    PRICE_MISMATCH: "The text names another price: confirm it", PRICE_FROM: "Looks like a starting price: confirm it", PRICE_PARTIAL: "Ask what the price covers", DEEP_UNVERIFIED: "Open the ad", AMBIGUOUS_VARIANT: "Ask which version it is", VRAM_MISMATCH: "Ask how much memory it has",
     MULTI_MODEL_TITLE: "Several models named: ask which one", MULTI_QTY: "Confirm the price is for all units", STOCK_PHOTO: "Ask for photos of the real item", CATEGORY_MISMATCH: "Listed in an odd category: confirm what it is", PARTIAL_VALUE: "Only part of it could be valued", MINING: "Ask about mining use",
     SHIP_ONLY: "Shipping only: ask for a video of it running", OEM_BOARD: "OEM board: check that it fits a normal case", LGA1700_DDR_VERIFY: "Ask if it takes DDR4 or DDR5", BOARD_MODEL_UNKNOWN: "Ask for the exact board model", BOARD_MODEL_UNCLEAR: "Ask for the exact board model", EXCLUDED_PART: "Contains a workstation or mining card", LOW_LIQUIDITY: "Old or unusual: it can make the rig harder to sell", LOW_CONFIDENCE: "The value is a rough estimate"};
   const CATS = [["ALL", "All hardware"], ["MAIN", "Main items"], ["HALF", "Half configurations"], ["GPU", "Graphics cards"], ["CPU", "Processors"], ["MOBO", "Motherboards"], ["RAM", "Memory"], ["STORAGE", "Storage"], ["PSU", "Power supplies"], ["BUNDLE", "Bundles"], ["FULL_PC", "Full PCs"], ["OTHER", "Other / unknown"]];
@@ -203,6 +203,7 @@
     [data-bw-radar] a.rd-name:hover{text-decoration:underline;text-decoration-color:rgba(255,255,255,.4);text-underline-offset:3px}
     [data-bw-radar] .rd-where{display:block;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--rd-mute)}
     [data-bw-radar] .rd-act b{display:block;font:600 14px/1.35 ${SANS}}
+    [data-bw-radar] .rd-act b a{color:inherit;text-decoration:underline;text-decoration-color:rgba(242,201,76,.45);text-underline-offset:3px}
     [data-bw-radar] .rd-impact{display:block;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--rd-mute)}
     [data-bw-radar] .rd-impact b{display:inline;font:inherit;color:inherit}
     [data-bw-radar] .a-MESSAGE b{color:var(--rd-ok)}
@@ -487,12 +488,12 @@
     else if (d.firm) lead = "Needs a lower price, and the seller says it is firm";
     else if (d.secondary) lead = "Not cheap enough, and no open build needs it";
     else lead = d.savingRsd > 0 ? "Only " + pctOf(d.savingRsd) + "% under the normal price" + (d.unwanted ? ", and not a part you build with" : "") : "No cheaper than the normal price" + (r.postageRsd ? " once postage is added" : "");
-    return {lead, more};
+    return {lead, more, open: d.action === "CHECK" && d.checks[0] === "DEEP_UNVERIFIED"};
   }
   /* A deal says the one thing to do. The rest say nothing: their group heading already does, and the reason is in the details. */
   function actionHtml(r){
     const d = decided(r), a = adviceOf(r), deal = /^(MESSAGE|CHECK|OFFER)$/.test(d.action);
-    return '<td class="rd-act a-' + d.action + '" title="' + esc2(a.lead + (a.more ? ". " + a.more : "")) + '">' + (deal ? "<b>" + esc2(a.lead) + "</b>" + impactLine(r) : UI.sort.key === "rank" ? "" : "<b>" + ACTION_LABEL[d.action] + "</b>") + "</td>";
+    return '<td class="rd-act a-' + d.action + '" title="' + esc2(a.open ? "RADAR has only seen the preview. Open the ad: RADAR reads it and updates this row by itself" : a.lead + (a.more ? ". " + a.more : "")) + '">' + (deal ? "<b>" + (a.open && r.url ? '<a href="' + esc2(r.url) + '" target="_blank" rel="noopener noreferrer">' + esc2(a.lead) + "</a>" : esc2(a.lead)) + "</b>" + impactLine(r) : UI.sort.key === "rank" ? "" : "<b>" + ACTION_LABEL[d.action] + "</b>") + "</td>";
   }
   /* The currency is named once, in the column heading. */
   const figure = rsd => money(rsd).replace(/\s*(RSD|€)\s*/g, "");
@@ -548,7 +549,7 @@
   }
   function rowKey(r){ return r.id || r.title; }
   function rowHtml(r){
-    const where = [r.location, r.age].filter(Boolean).join(" · ");
+    const where = [r.location, r.age, r.gradeStatus === "FINAL" ? "ad read ✓" : ""].filter(Boolean).join(" · ");
     const other = r.altGrade && r.altGrade !== r.grade ? ". If it is the " + r.altName + ": " + GRADE_LABEL[r.altGrade] : r.listingGrade && r.listingGrade !== r.grade ? ". The listing alone reads " + GRADE_LABEL[r.listingGrade] + ": open the ad, and if the full text holds up it gets that grade" : "";
     const caret = '<button type="button" class="rd-caret' + (UI.open[rowKey(r)] ? " is-open" : "") + '" data-rd-expand="' + esc2(rowKey(r)) + '" aria-expanded="' + (UI.open[rowKey(r)] ? "true" : "false") + '" title="Details" aria-label="Details">\u25B8</button>';
     const nameEl = r.url
@@ -815,7 +816,9 @@
   function setStatus(msg, tone){
     if (statusTimer) { clearTimeout(statusTimer); statusTimer = null; }
     UI.status = msg; UI.statusTone = tone || ""; paintStatus();
-    if (msg && tone === "is-ok") statusTimer = setTimeout(() => { statusTimer = null; if (UI.status === msg) setStatus(""); }, 15000);
+    /* a message that arrives while the owner is on another tab stays until they are back */
+    const fade = () => { statusTimer = setTimeout(() => { statusTimer = null; if (UI.status !== msg) return; if (document.hidden) fade(); else setStatus(""); }, 15000); };
+    if (msg && tone === "is-ok") fade();
   }
 
   /* Open builds that still need a part: an empty slot, or a chosen part with no price yet (not bought). Reads the ledger, never writes it. */
@@ -1095,10 +1098,10 @@
     if(scans!=null&&(typeof scans!=="object"||Array.isArray(scans)||Object.keys(scans).length>900||JSON.stringify(scans).length>2200000))return {id:data.id,error:"BAD_DEEP_SCANS"};
     return {id: data.id, payload: p, deepScans:scans||null};
   }
-  function grabAck(id, ok, count, error){
+  function grabAck(id, ok, count, error, say){
     const origin = winOrigin();
     if (!origin || typeof window.postMessage !== "function") return;
-    try { window.postMessage({type: GRAB.ACK, v: GRAB.V, id, ok: !!ok, count: ok ? Number(count) || 0 : 0, error: ok ? "" : String(error || "FAILED")}, origin); } catch (_e) {}
+    try { window.postMessage({type: GRAB.ACK, v: GRAB.V, id, ok: !!ok, count: ok ? Number(count) || 0 : 0, error: ok ? "" : String(error || "FAILED"), say: say || null}, origin); } catch (_e) {}
   }
   function grabPhase(){
     try { const de = document.documentElement; const p = de && typeof de.getAttribute === "function" ? de.getAttribute("data-pn-cloud") : null; return p ? String(p).toLowerCase() : ""; } catch (_e) { return ""; }
@@ -1109,21 +1112,31 @@
     while (keys.length > GRAB.DONE_MAX) delete GRAB.done[keys.shift()];
     lsSet(LS_GRAB, GRAB.done);
   }
+  /* What the extension shows on the KP page itself. Plain text only. */
+  function verdictOf(id){
+    const r = UI.out && UI.out.results.find(x => String(x.id) === String(id));
+    if (!r) return {tone: "SKIP", head: "Skip", todo: "Not a part for your rigs", part: ""};
+    const d = decided(r), a = adviceOf(r);
+    return {tone: d.action, head: ACTION_LABEL[d.action] + " · grade " + GRADE_LABEL[r.grade], todo: a.lead + (a.more ? ". " + a.more : ""),
+      part: r.hardwareName + (r.priceRsd == null ? "" : " · asking " + money(r.priceRsd)) + (r.marketRsd == null ? "" : ", normal " + money(r.marketRsd))};
+  }
   /* One ad the owner opened on KP: bind its full text to the ad in this sweep and regrade. */
   function adReceive(data){
     if (typeof data.id !== "string" || !GRAB_ID.test(data.id)) return false;
     const scan = data.scan;
     if (data.v !== GRAB.V || !scan || typeof scan !== "object" || Array.isArray(scan) || JSON.stringify(scan).length > 120000) { grabAck(data.id, false, 0, "BAD_SCAN"); return true; }
     if (grabPhase() === "signed_out") { grabAck(data.id, false, 0, "SIGNED_OUT"); return true; }
+    /* still loading or sweeping: no answer, so the extension asks again in a moment */
+    if (UI.busy || !catalogReady() || grabPhase() === "booting") return true;
     const ad = UI.ads.find(a => a.id && String(a.id) === String(scan.adId));
-    if (!ad || UI.busy || !catalogReady()) { grabAck(data.id, false, 0, ad ? "BUSY" : "NOT_IN_SWEEP"); return true; }
-    if (ad.deep && ad.deep.scannedAt === scan.scannedAt) { grabAck(data.id, true, 1, ""); return true; }
+    if (!ad) { grabAck(data.id, false, 0, "NOT_IN_SWEEP"); return true; }
+    if (ad.deep && ad.deep.scannedAt === scan.scannedAt) { grabAck(data.id, true, 1, "", verdictOf(scan.adId)); return true; }
     const check = E.verifyDeepScan(ad, scan);
-    if (!check.ok) { setStatus("Opened ad not used: " + check.reason, "is-warn"); grabAck(data.id, false, 0, check.status); return true; }
+    if (!check.ok) { setStatus("Opened ad not used: " + check.reason, "is-warn"); grabAck(data.id, false, 0, check.status, {tone: "LOOK", head: "Not updated", todo: check.status === "PRICE_MISMATCH" ? "The price changed since your sweep. Sweep again to grade it." : check.reason, part: ""}); return true; }
     ad.deep = scan; analyzeNow(); persist(); paintResults({keepCal: true, keepPanels: true});
     const r = UI.out.results.find(x => String(x.id) === String(scan.adId));
     setStatus("Full text read: " + (r ? r.hardwareName + ", grade " + GRADE_LABEL[r.grade] + ", " + ACTION_LABEL[E.decide(r, SET()).action].toLowerCase() + "." : ad.title + " is now excluded."), "is-ok");
-    grabAck(data.id, true, 1, "");
+    grabAck(data.id, true, 1, "", verdictOf(scan.adId));
     return true;
   }
   function grabReceive(ev){

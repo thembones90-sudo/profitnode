@@ -81,10 +81,12 @@ async function main(){
   const open=id=>ad.send('Page.navigate',{url:KP+'/kompjuteri-desktop/graficke-kartice/rx-5700-xt/oglas/'+id});
   await open('197800105');await until(async()=>(await grade('197800105')).status==='FINAL');
   assert.equal((await grade('197800106')).status,'PROVISIONAL');
-  console.log('PASS opening an ad by hand regrades that ad only');
+  const seen=()=>ad.eval('document.getElementById("pn-radar-verdict")?.shadowRoot.querySelector(".box").innerText||""');
+  assert.match(await until(seen),/RADAR[^]*grade [A-Z]+[^]*RX 5700 XT 8GB · asking/);
+  console.log('PASS opening an ad by hand regrades that ad only and shows the verdict on KP');
   await open('197800001');await until(async()=>(await grade('197800001')).grade==='JUNK');
   console.log('PASS a fault found in the full text turns the ad into JUNK');
-  await open('199999999');await sleep(1500);
+  await open('199999999');await sleep(1500);assert.equal(await seen(),'');
   assert.equal(await worker.eval('chrome.storage.local.get("pnRadarKnownAds").then(x=>Object.keys(x.pnRadarKnownAds).sort().join())'),'197800001,197800105');
   console.log('PASS ads outside the last sweep are ignored');
   const again=await sweep(3);assert.equal(again.read,2);assert.equal(opened,0);assert.equal((await grade('197800105')).status,'FINAL');

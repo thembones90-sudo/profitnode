@@ -37,8 +37,16 @@ async function adRead(rec,sender){
   const last=(await chrome.storage.local.get(LAST))[LAST]||{};
   if(!Object.hasOwn(last,id))return;
   await saveKnown(await loadKnown(),[{id,sig:last[id],rec}]);
-  const tabs=await chrome.tabs.query({url:PN+'/*'}), tab=tabs.find(t=>t.active)||tabs[0];
-  if(tab)await deliver(tab.id,{type:'PN_RADAR_AD',v:1,id:crypto.randomUUID(),scan:rec});
+  const note=todo=>({tone:'LOOK',head:'Not updated',todo,part:''});
+  // A tab the browser put to sleep cannot answer, so prefer one that is awake and wake one only if there is no other.
+  const tabs=await chrome.tabs.query({url:PN+'/*'}), awake=tabs.filter(t=>!t.discarded);
+  let tab=awake.find(t=>t.active)||awake[0];
+  if(!tab&&tabs[0]){await chrome.tabs.reload(tabs[0].id);tab=await targetTab();}
+  if(!tab)return note('Open PROFITNODE, then reload this ad to see the verdict.');
+  const ack=await deliver(tab.id,{type:'PN_RADAR_AD',v:1,id:crypto.randomUUID(),scan:rec});
+  if(ack?.say)return ack.say;
+  if(ack?.ok||ack?.error==='NOT_IN_SWEEP')return null;
+  return note(ack?.error==='SIGNED_OUT'?'Sign in to PROFITNODE, then reload this ad.':'PROFITNODE did not answer. Refresh it, then reload this ad.');
 }
 async function targetTab(){
   const tabs=await chrome.tabs.query({url:PN+'/*'});
@@ -85,7 +93,7 @@ async function run(m){
   finally{clearInterval(keepAlive);running=false;}
 }
 chrome.runtime.onMessage.addListener((m,s,reply)=>{
-  if(s.id===chrome.runtime.id&&m?.type==='AD_READ'){reading=reading.then(()=>adRead(m.rec,s)).catch(()=>{});return;}
+  if(s.id===chrome.runtime.id&&m?.type==='AD_READ'){reading=reading.then(()=>adRead(m.rec,s)).catch(()=>null);reading.then(say=>reply(say||null));return true;}
   if(s.id!==chrome.runtime.id||!m||!['START_JOB','RETRY','STATUS'].includes(m.type))return;
   if(m.type==='STATUS'){
     (async()=>{const j=(await chrome.storage.session.get(JOB))[JOB];if(!running&&j&&['capturing','delivering'].includes(j.status)){j.status='error';j.error='Capture interrupted. Retry delivery or start a new sweep.';await save(j);}return {ok:true};})().then(reply,e=>reply({ok:false,error:e.message}));return true;
