@@ -83,10 +83,10 @@ async function main(){
   assert.equal((await grade('197800106')).status,'PROVISIONAL');
   const seen=()=>ad.eval('document.getElementById("pn-radar-verdict")?.shadowRoot.querySelector(".box").innerText||""');
   const explanation=await until(seen);
-  assert.match(explanation,/RADAR · PRICE SIGNAL[^]*Grade [A-Z]+, \d+% (?:below|above) normal[^]*RX 5700 XT 8GB/);
+  assert.match(explanation,/RADAR · PRICE[^]*Grade [A-Z]+, \d+% (?:below|above) normal[^]*RX 5700 XT 8GB/);
   assert.match(explanation,/Cost:[^]*asking[^]*estimated postage[^]*Reference:[^]*Gap:/);
   assert.match(explanation,/Read: listing title, seller description and KP condition\. Photos not analyzed\./);
-  assert.match(explanation,/Next · /);
+  assert.match(explanation,/Most to pay/);assert.doesNotMatch(explanation,/Next ·|inspection|build needs/);
   console.log('PASS opening an ad by hand regrades that ad only and shows the verdict on KP');
   await open('197800001');await until(async()=>(await grade('197800001')).grade==='JUNK');
   console.log('PASS a fault found in the full text turns the ad into JUNK');

@@ -9,6 +9,6 @@ function showVerdict(say) {
   const box=make('div','box','');box.setAttribute('role','status');
   box.style.setProperty('--c',({MESSAGE:'#3ecf7e',CHECK:'#f2c94c',OFFER:'#88bff0'})[say.tone]||'#b4abc0');
   const close=make('button','','×');close.setAttribute('aria-label','Close');close.addEventListener('click',()=>host.remove());
-  box.append(make('div','tag',say.cost||say.evidence?'RADAR · PRICE SIGNAL':'RADAR'),make('div','head',say.head),make('div','part',say.part),make('div','cost',say.cost),make('div','reference',say.reference),make('div','math',say.math),make('div','evidence',say.evidence),make('div','caveat',say.caveat),make('div','todo',say.todo?'Next · '+say.todo:''),close);
+  box.append(make('div','tag',say.cost||say.evidence?'RADAR · PRICE':'RADAR'),make('div','head',say.head),make('div','part',say.part),make('div','cost',say.cost),make('div','reference',say.reference),make('div','math',say.math),make('div','evidence',say.evidence),make('div','caveat',say.caveat),make('div','todo',say.todo),close);
   root.append(style,box);document.documentElement.append(host);
 }

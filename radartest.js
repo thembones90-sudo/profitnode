@@ -420,7 +420,7 @@ t("PRICE FORGE premium cooler uses approved premium reference", oneP("Sapphire N
   t("real: several wattages under one price is a list", hasF(ps("Pc Napajanja Gejming (400v 500v 600v 750v)"), "DEALER_LIST"));
   t("real: missing cables are flagged and lower the value, the wall cord is not", ["došlo bez kablova iz Nemačke", "Nema sve kablove.", "Nema kablova za grafiku", "fali samo kabl za graficku"].every(d => { const x = ps("Be quiet System Power 9 500W Bronze", "10 €", d); return hasF(x, "NO_CABLES") && x.marketRsd < ps("Be quiet System Power 9 500W Bronze", "10 €").marketRsd; }) && ["Ne fali kabl", "bez kabla za struju", "Svi kablovi su tu"].every(d => !hasF(ps("Be quiet System Power 9 500W Bronze", "10 €", d), "NO_CABLES")));
   t("real: an untested or known bad supply is never a deal", E.decide(ps("Be quiet Straith Power 11 Gold 850W", "21 €", "kvalitetno, neispitano")).unsafe === "UNTESTED" && E.decide(ps("Gigabyte P750GM 750W Gold", "25 €", "Ispravno")).unsafe === "MODEL");
-  t("real: a rated supply at a good price can be messaged, a no-name one is not a rig part", E.decide(ps("Gigabyte P650B 650W – 80 PLUS Bronze", "26 €")).action === "MESSAGE" && !/^(MESSAGE|CHECK|OFFER)$/.test(E.decide(ps("MS napajanje 550w ispravno", "5 €")).action));
+  t("real: a rated supply at a good price can be messaged, a no-name one is never recommended", E.decide(ps("Gigabyte P650B 650W – 80 PLUS Bronze", "26 €")).action === "MESSAGE" && !/^(MESSAGE|CHECK|OFFER)$/.test(E.decide(ps("MS napajanje 550w ispravno", "5 €")).action));
 }
 {
   /* the owner's decisions and what is new */

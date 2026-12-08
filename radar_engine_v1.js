@@ -2109,17 +2109,12 @@
      OFFER: hardware the owner builds with, and a realistic discount makes it a good buy. OTHER: a good buy on hardware the owner does not build with.
      LOOK: RADAR cannot judge it. SKIP: the rest.
      r.fits (set by the page) lists open builds that still need this part. */
-  const ACTIONS=["MESSAGE","CHECK","OFFER","OTHER","LOOK","SKIP"];
+  const ACTIONS=["MESSAGE","CHECK","OFFER","LOOK","SKIP"];
   const OFFER_MAX_DISCOUNT=0.20;
   const CHECK_FLAGS=["POSSIBLY_SOLD","NO_CABLES","MISSING_IO_SHIELD","UNTESTED","REPAIRED","COOLING_ISSUE","PAY_FIRST","TOO_CHEAP","PRICE_MISMATCH","PRICE_FROM","PRICE_PARTIAL","DEEP_UNVERIFIED","AMBIGUOUS_VARIANT","VRAM_MISMATCH","MULTI_MODEL_TITLE","MULTI_QTY","STOCK_PHOTO","CATEGORY_MISMATCH","PARTIAL_VALUE","MINING","SHIP_ONLY","OEM_BOARD","LGA1700_DDR_VERIFY","BOARD_MODEL_UNKNOWN","BOARD_MODEL_UNCLEAR","EXCLUDED_PART","RAM_GUESSED","BLOWER","LOW_LIQUIDITY"];
   /* The owner's main items: processors, graphics cards, power supplies, SSD and NVMe drives, and half configurations. The rest is secondary. */
   function mainItem(r){
     return (r.flags||[]).indexOf("HALF_BUILD")>=0||(r.components||[]).some(c=>c.cat==="GPU"||c.cat==="CPU"||c.cat==="PSU"||(c.cat==="STORAGE"&&c.type!=="HDD"));
-  }
-  /* A power supply or drive any rig can use, so it needs no hunting list. A no-name supply without 80 Plus is not one. */
-  function anyRigPart(r){
-    const c=(r.components||[]).length===1?r.components[0]:null;
-    return !!c&&((c.cat==="PSU"&&c.watts>=450&&!c.basic)||(c.cat==="STORAGE"&&c.type!=="HDD"&&c.gb>=200));
   }
   function decide(r,settings){
     const flags=r.flags||[],saving=savingOf(r);
@@ -2131,11 +2126,10 @@
     if((r.components||[]).length===1&&r.components[0].cat==="PSU"&&(flags.indexOf("UNTESTED")>=0||flags.indexOf("RISKY_PSU")>=0))return d("SKIP",{unsafe:flags.indexOf("RISKY_PSU")>=0?"MODEL":"UNTESTED"});
     const checks=CHECK_FLAGS.filter(f=>flags.indexOf(f)>=0);
     if(r.confidence==="LOW")checks.push("LOW_CONFIDENCE");
-    /* any rig can use a power supply or a drive; the rest must be on the hunting list or needed by an open build */
-    const needed=!!(r.fits&&r.fits.length),wanted=flags.indexOf("PREFERRED")>=0||anyRigPart(r)||needed;
-    if(r.priceRsd<=goodPrice(r,settings))return d(!wanted?"OTHER":checks.length?"CHECK":"MESSAGE",{checks});
-    if(!wanted)return d("SKIP",{unwanted:true});
-    if(!needed&&!mainItem(r))return d("SKIP",{secondary:true});   /* haggling over a secondary part is only worth it when a build needs it */
+    /* a no-name supply without 80 Plus is never recommended, however cheap */
+    if((r.components||[]).length===1&&r.components[0].cat==="PSU"&&r.components[0].basic)return d("SKIP");
+    /* the owner hunts good deals overall: no build and no list has to ask for the part */
+    if(r.priceRsd<=goodPrice(r,settings))return d(checks.length?"CHECK":"MESSAGE",{checks});
     if(r.offer&&r.offer.maxRsd>0&&r.offer.maxRsd<r.priceRsd){
       const discount=1-r.offer.maxRsd/r.priceRsd;
       if(discount<=OFFER_MAX_DISCOUNT)return flags.indexOf("PRICE_FIRM")>=0?d("SKIP",{firm:true}):d("OFFER",{checks,offerRsd:r.offer.maxRsd,discount});
@@ -2145,8 +2139,8 @@
   function compareActions(a,b,settings,known){
     const of=known||(r=>decide(r,settings)),x=of(a),y=of(b),i=ACTIONS.indexOf(x.action),j=ACTIONS.indexOf(y.action);
     if(i!==j)return i-j;
-    if(x.action==="MESSAGE"||x.action==="CHECK"||x.action==="OFFER"){const f=r=>(mainItem(r)?0:3)+(r.fits&&r.fits.length?0:(r.flags||[]).indexOf("PREFERRED")>=0?1:2);if(f(a)!==f(b))return f(a)-f(b)}
-    if(x.action==="MESSAGE"||x.action==="CHECK"||x.action==="OTHER")return y.savingRsd-x.savingRsd;
+    if(x.action==="MESSAGE"||x.action==="CHECK"||x.action==="OFFER"){if(mainItem(a)!==mainItem(b))return mainItem(a)?-1:1}
+    if(x.action==="MESSAGE"||x.action==="CHECK")return y.savingRsd-x.savingRsd;
     if(x.action==="OFFER")return x.discount-y.discount;
     return compareResults(a,b);
   }

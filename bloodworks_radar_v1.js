@@ -52,7 +52,7 @@
   function ls(key, fallback){ try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (_e) { return fallback; } }
   function lsSet(key, val){ try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (_e) { return false; } }
   UI.prices = ls(LS_PRICES, {}) || {};
-  UI.tracks = {}; UI.open = {}; UI.groups = {}; UI.view = {watchOnly: false, freshOnly: false, review: "ALL"}; UI.sweepNote = ""; UI.cloud = {state: "idle", msg: "", at: ""};
+  UI.tracks = {}; UI.open = {}; UI.groups = {}; UI.view = {watchOnly: false, freshOnly: false}; UI.sweepNote = ""; UI.cloud = {state: "idle", msg: "", at: ""};
   /* The last sweep carries full ad texts (megabytes), so it lives in IndexedDB and leaves localStorage to the ledger. */
   let idbPromise = null, lastTouched = false;
   function idb(){
@@ -84,7 +84,6 @@
   let H = ls(LS_HUNT, null);
   H = H && H.v === 1 ? Object.assign(E.emptyHunt(), H) : E.emptyHunt();
   ["hunts", "watch", "seen", "memory", "prices", "picks", "reviews", "observations", "realized"].forEach(k => { if (!H[k] || typeof H[k] !== "object") H[k] = {}; });
-  UI.reviewOpen = {};
   if (!H.settings || !H.settings.v) H.settings = E.emptyHunt().settings;
   H.settings.v = Object.assign({hideJunk: true, maxEur: null, minGrade: "", dealPct: E.DEAL_PCT, haveStock: false}, H.settings.v);
   Object.keys(UI.prices).forEach(k => { if (!H.prices[k]) H.prices[k] = {v: UI.prices[k], u: 1}; });
@@ -306,8 +305,11 @@
     [data-bw-radar] .rd-setrow{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center}
     [data-bw-radar] .rd-setrow label{display:inline-flex;align-items:center;gap:8px;font:400 13px/1.2 ${SANS};color:var(--rd-dim);text-transform:none;letter-spacing:0}
     [data-bw-radar] .rd-setrow input{width:84px;min-height:32px!important;padding:0 8px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background:var(--rd-field)!important;color:var(--rd-text)!important;font:400 13px/1 ${SANS}!important;text-align:right;color-scheme:dark}
-    /* Keep the complete model visible; supporting details sit beneath it. */
+    /* one line per ad. The whole model name stays visible: the place is shortened first and only a very long name wraps. */
     @media (min-width:1440px){
+      [data-bw-radar] .rd-line{display:flex;align-items:baseline;gap:12px}
+      [data-bw-radar] .rd-line .rd-namewrap{flex:0 1 auto;min-width:46%;max-width:80%}
+      [data-bw-radar] .rd-line .rd-where{flex:1 1 0;min-width:0;margin:0}
       .content[data-bw-radar]{scrollbar-gutter:stable}
       .topbar:has(+ .content[data-bw-radar]){padding-top:7px!important;padding-bottom:7px!important;border-right:10px solid transparent!important;background-clip:border-box!important}
       .topbar:has(+ .content[data-bw-radar])>div:first-child{display:flex;align-items:baseline;gap:16px;min-width:0}
@@ -339,30 +341,6 @@
     [data-bw-radar] .rd-deal{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:16px 0 0;color:var(--rd-dim)}
     [data-bw-radar] .rd-deal b{font:600 25px/1.2 ${SANS};color:var(--rd-text)}
     [data-bw-radar] .rd-deal.is-pos b{color:var(--rd-ok)}
-    [data-bw-radar] .rd-next{margin:16px 0 0;padding:12px 14px;border:1px solid var(--rd-line2);border-radius:8px;background:rgba(255,255,255,.035)}
-    [data-bw-radar] .rd-next>span{display:block;color:var(--rd-mute);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
-    [data-bw-radar] .rd-next>b{display:block;margin-top:3px;color:var(--rd-text);font-size:16px;line-height:1.35}
-    [data-bw-radar] .rd-next.is-offer{border-color:rgba(124,214,165,.35);background:rgba(65,160,112,.075)}
-    [data-bw-radar] .rd-next.is-risk{border-color:rgba(255,138,152,.35)}
-    [data-bw-radar] .rd-next.is-needs{border-color:rgba(242,201,76,.4);background:rgba(242,201,76,.055)}
-    [data-bw-radar] .rd-next.is-ready{border-color:rgba(124,214,165,.4);background:rgba(65,160,112,.075)}
-    [data-bw-radar] .rd-next small{display:block;margin-top:5px;color:var(--rd-dim);line-height:1.45}
-    [data-bw-radar] .rd-review{margin-top:12px;border-top:1px solid var(--rd-line);padding-top:10px}
-    [data-bw-radar] .rd-review summary{cursor:pointer;color:var(--rd-dim);font-weight:600}
-    [data-bw-radar] .rd-review-grid{display:grid;gap:12px;margin-top:12px}
-    [data-bw-radar] .rd-review-grid label{display:block;color:var(--rd-text);font-weight:600}
-    [data-bw-radar] .rd-review-grid select,[data-bw-radar] .rd-review-grid textarea{box-sizing:border-box;width:100%;margin-top:6px;border:1px solid var(--rd-line2);border-radius:6px;background:var(--rd-field);color:var(--rd-text);font:400 13px/1.4 ${SANS};color-scheme:dark}
-    [data-bw-radar] .rd-review-grid select{min-height:34px;padding:5px 8px}
-    [data-bw-radar] .rd-review-grid textarea{min-height:56px;padding:8px;resize:vertical}
-    [data-bw-radar] .rd-review-grid button{margin-top:6px}
-    [data-bw-radar] .rd-review-grid p{margin:0;color:var(--rd-mute);font-size:12px}
-    [data-bw-radar] .rd-readstate{display:block;margin-top:3px;color:var(--rd-amber);font-size:12px}
-    [data-bw-radar] .rd-readstate.is-ready{color:var(--rd-ok)}
-    [data-bw-radar] .rd-readstate.is-pass,[data-bw-radar] .rd-readstate.is-waiting{color:var(--rd-mute)}
-    [data-bw-radar] .rd-offer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin-top:10px}
-    [data-bw-radar] .rd-offer span{display:block;color:var(--rd-mute);font-size:12px}
-    [data-bw-radar] .rd-offer strong{display:block;color:var(--rd-text);font-size:17px;font-variant-numeric:tabular-nums}
-    [data-bw-radar] .rd-offer small{grid-column:1/-1;color:var(--rd-dim);line-height:1.4}
     [data-bw-radar] .rd-figures{display:flex;gap:30px;margin-top:12px}
     [data-bw-radar] .rd-figures em{display:block;font-style:normal;color:var(--rd-mute)}
     [data-bw-radar] .rd-figures strong{display:block;font:600 18px/1.3 ${SANS};font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--rd-text)}
@@ -490,8 +468,8 @@
     GRADES.forEach(k => { if (k !== "JUNK" && !on[k]) c.hideGrades[k] = true; });
     touchSettings();
   }
-  function filtersOn(){ const c = SET(); return UI.cat !== "ALL" || !!UI.q.trim() || UI.view.freshOnly || UI.view.watchOnly || UI.view.review !== "ALL" || (c.maxEur != null && c.maxEur !== "") || GRADES.some(g => g !== "JUNK" && !gradeOn(g)); }
-  function resetFilters(){ const c = SET(); UI.cat = "ALL"; UI.q = ""; UI.view.freshOnly = UI.view.watchOnly = false; UI.view.review = "ALL"; c.maxEur = null; c.minGrade = ""; c.hideGrades = {}; touchSettings(); }
+  function filtersOn(){ const c = SET(); return UI.cat !== "ALL" || !!UI.q.trim() || UI.view.freshOnly || UI.view.watchOnly || (c.maxEur != null && c.maxEur !== "") || GRADES.some(g => g !== "JUNK" && !gradeOn(g)); }
+  function resetFilters(){ const c = SET(); UI.cat = "ALL"; UI.q = ""; UI.view.freshOnly = UI.view.watchOnly = false; c.maxEur = null; c.minGrade = ""; c.hideGrades = {}; touchSettings(); }
   /* Rows and decisions are worked out once per paint. */
   let shown = null, decisions = new Map();
   function freshPaint(){ shown = null; decisions = new Map(); }
@@ -523,7 +501,6 @@
     let rows = liveResults().filter(r => gradeOn(r.grade) && E.passesFilters(r, cfg) && inCat(r));
     if (UI.view.watchOnly) rows = rows.filter(r => r.id && H.watch[r.id] && !H.watch[r.id].removed);
     if (UI.view.freshOnly) rows = rows.filter(r => r.track && (r.track.isNew || r.track.drop));
-    if (UI.view.review !== "ALL") rows = rows.filter(r => readiness(r).state === UI.view.review);
     if (q) rows = rows.filter(r => (String(r.hardwareName) + " " + r.title + " " + r.location).toLowerCase().indexOf(q) >= 0);
     if (UI.sort.key === "rank") rows = rows.slice().sort(byDeal);
     else {
@@ -667,31 +644,6 @@
     return ev.status === "PRICE_MISMATCH" ? "Price changed, sweep again" : "Full ad could not be read";
   }
   function evidenceHtml(r){ const ev = evidence(r); return '<span class="rd-ev is-' + ev.state + '" data-rd-ev="' + ev.state + '">' + esc2(evidenceText(ev)) + "</span>"; }
-  function reviewSignature(r){
-    const ad = UI.ads.find(a => String(a.id) === String(r.id)), text = ad ? [ad.desc || "", ad.deep && ad.deep.description || "", ad.deep && ad.deep.kpCondition || ""].join("|") : "";
-    let hash = 2166136261;
-    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
-    return [r.id, r.priceRsd, r.title, hash >>> 0].join("|");
-  }
-  function reviewOf(r){ const v = r.id && H.reviews[r.id]; return v && v.signature === reviewSignature(r) ? v : null; }
-  function readiness(r){
-    const p = pickOf(r.id), d = decided(r), ev = evidence(r), v = reviewOf(r);
-    if (gone(r) || r.grade === "JUNK" || d.action === "SKIP" || d.action === "OTHER") return {state: "pass", label: "Pass", reason: d.sold ? "Reserved or sold." : d.unsafe ? "Unsafe or untested hardware." : d.firm ? "The seller says the price is firm." : d.unwanted || d.action === "OTHER" ? "No current build needs this part." : "The price or risk does not justify this ad."};
-    if (v && ((v.photo && v.photo.status === "CONFLICT") || (v.seller && v.seller.status === "CONFLICT"))) return {state: "needs", label: "Needs inspection", reason: "Your review found a contradiction. Resolve it before contacting or paying."};
-    if (p && p.s === "MESSAGED") return {state: "waiting", label: "Waiting for seller", reason: "You already messaged about this ad."};
-    if (ev.state !== "FINAL") return {state: "needs", label: "Needs inspection", reason: evidenceText(ev) + ". Open the ad before relying on this grade."};
-    if (!v || !v.photo) return {state: "needs", label: "Needs inspection", reason: "Check the listing photos for the exact model, condition and included parts."};
-    if (v.photo.status !== "CLEAR") return {state: "needs", label: "Needs inspection", reason: v.photo.status === "CONFLICT" ? "Your photo note conflicts with the listing. Resolve it before contacting." : "The photos did not settle the model or condition. Ask for clearer evidence."};
-    const checks = (d.checks || []).filter(f => f !== "DEEP_UNVERIFIED");
-    if (checks.length && (!v.seller || v.seller.status !== "CLEAR")) return {state: "needs", label: "Needs inspection", reason: "Ask the seller about " + (FLAG_LABEL[checks[0]] || checks[0].toLowerCase().replace(/_/g, " ")) + ". Record the response below."};
-    if (d.action === "LOOK") return {state: "needs", label: "Needs inspection", reason: "RADAR still cannot grade this ad. Confirm the model and price."};
-    return {state: "ready", label: "Ready to contact", reason: d.action === "OFFER" ? "Open with the suggested offer; keep the maximum as your limit." : "Confirm availability and arrange to inspect it before paying."};
-  }
-  function reviewHtml(r){
-    if (!r.id) return "";
-    const v = reviewOf(r) || {}, field = (kind, title, saved) => '<div><label>' + title + '<select data-rd-review-status="' + kind + '"><option value="">Select what you found</option><option value="CLEAR"' + (saved && saved.status === "CLEAR" ? " selected" : "") + '>Checked, no contradiction seen</option><option value="UNCLEAR"' + (saved && saved.status === "UNCLEAR" ? " selected" : "") + '>Still unclear</option><option value="CONFLICT"' + (saved && saved.status === "CONFLICT" ? " selected" : "") + '>Contradicts the listing</option></select></label><textarea data-rd-review-note="' + kind + '" maxlength="400" placeholder="What did you actually see or hear?">' + esc2(saved && saved.note || "") + '</textarea><button type="button" class="rd-mini" data-rd-review-save="' + kind + '">Save ' + (kind === "photo" ? "photo check" : "seller response") + "</button></div>";
-    return '<details class="rd-review" data-rd-review="' + esc2(r.id) + '"' + (UI.reviewOpen[r.id] ? " open" : "") + '><summary>Record what you checked' + (v.photo || v.seller ? " · notes saved" : "") + '</summary><div class="rd-review-grid"><p>Your notes change review readiness only. They do not verify a claim or change RADAR’s price grade.</p>' + field("photo", "Listing photos", v.photo) + field("seller", "Seller response or claim", v.seller) + "</div></details>";
-  }
   /* [tone, what is known, what to do about it]. The seller's words are quoted, never confirmed. */
   function conditionText(r){
     const c = E.conditionOf(r), said = c.said ? " The ad says “" + c.said + "”." : c.note ? " The ad mentions " + c.note + "." : "";
@@ -709,18 +661,17 @@
     }
   }
   function dealHtml(r){
-    const d = dealOf(r), cond = conditionText(r), decision = decided(r), state = readiness(r), o = r.grade === "UNRATED" || gone(r) ? null : r.offer;
+    const d = dealOf(r), cond = conditionText(r), decision = decided(r), o = r.grade === "UNRATED" || gone(r) ? null : r.offer;
     const fig = (label, rsd) => "<div><em>" + label + "</em><strong>" + (rsd == null ? "—" : esc2(money(rsd))) + "</strong></div>";
     const line = d ? '<p class="rd-deal' + (d.good ? " is-pos" : "") + '" data-rd-deal><b>' + d.text + (d.pct ? " normal" : "") + "</b>" + (r.postageRsd ? "<span>with " + esc2(money(r.postageRsd)) + " postage</span>" : "") + "</p>" : '<p class="rd-deal" data-rd-deal><span>' + esc2(r.verdict || "") + "</span></p>";
-    const offer = state.state !== "pass" && state.state !== "waiting" && decision.action === "OFFER" && o ? '<div class="rd-offer" data-rd-offer><div><span>Opening offer</span><strong>' + esc2(money(o.attractiveRsd)) + '</strong></div><div><span>Maximum offer</span><strong>' + esc2(money(o.maxRsd)) + '</strong></div><small>If the seller accepts the opening offer, the gap to normal is ' + esc2(money(Math.max(0, r.marketRsd - o.attractiveRsd - (r.postageRsd || 0)))) + ' including postage. No offer is assumed accepted.</small></div>' : "";
     const warning = decision.sold ? '<p class="rd-cond is-risk" data-rd-cond><b>Reserved or sold.</b></p>' : cond ? '<p class="rd-cond ' + cond[0] + '" data-rd-cond><b>' + esc2(cond[1]) + "</b>" + esc2(cond[2]) + "</p>" : "";
-    return '<div class="rd-next is-' + state.state + '" data-rd-next data-rd-state="' + state.state + '"><span>' + state.label + '</span><b>' + esc2(state.reason) + "</b>" + offer + "</div>" + warning + line + '<div class="rd-figures">' + fig("Asking", r.priceRsd) + fig("Normal", r.marketRsd) + (o ? fig("Most to pay", o.maxRsd) : "") + "</div>";
+    return line + '<div class="rd-figures">' + fig("Asking", r.priceRsd) + fig("Normal", r.marketRsd) + (o ? fig("Most to pay", o.maxRsd) : "") + "</div>" + warning;
   }
   function moreHtml(r){
     const f = adFacts(r);
     return '<details class="rd-facts" data-rd-facts' + (UI.factsOpen ? " open" : "") + '><summary>Details</summary><div class="rd-why"><div>' + f.value + "</div>" + (f.buy ? '<div class="rd-buy">' + f.buy + "</div>" : "") + "<div>" + f.grade + "</div></div></details>";
   }
-  function whyHtml(r){ return '<tr class="rd-detail"><td colspan="' + COLS + '">' + evidenceHtml(r) + dealHtml(r) + reviewHtml(r) + pickBar(r) + moreHtml(r) + "</td></tr>"; }
+  function whyHtml(r){ return '<tr class="rd-detail"><td colspan="' + COLS + '">' + pickBar(r) + evidenceHtml(r) + dealHtml(r) + moreHtml(r) + "</td></tr>"; }
   /* Wide screens keep the chosen ad open beside the list, so nothing moves while going through the ads. */
   const wide = typeof window.matchMedia === "function" ? window.matchMedia("(min-width:1760px)") : null;
   const split = () => !!(wide && wide.matches);
@@ -731,7 +682,7 @@
     if (!r) return '<div class="rd-empty">Choose an ad to see it here.</div>';
     return '<div class="rd-sidehead"><span class="rd-stamp g-' + r.grade + '" title="' + esc2(GRADE_NOTE[r.grade]) + '">' + esc2(GRADE_LABEL[r.grade]) + "</span><div><h2>" + esc2(r.hardwareName) + hwBadge(r) + "</h2>" + evidenceHtml(r) + "</div>" + kpLink(r) + "</div>" +
       '<p class="rd-quote" title="' + esc2(r.title) + '">' + esc2([r.location, r.age].filter(Boolean).join(" · ")) + (r.title && r.title !== r.hardwareName ? " · “" + esc2(r.title) + "”" : "") + "</p>" +
-      dealHtml(r) + reviewHtml(r) + pickBar(r) + moreHtml(r);
+      dealHtml(r) + pickBar(r) + moreHtml(r);
   }
   const kpLink = r => r.url ? '<a class="rd-kp" href="' + esc2(r.url) + '" target="_blank" rel="noopener noreferrer">Open on KP</a>' : "";
   function choose(key, scroll){
@@ -756,7 +707,7 @@
   }
   function rowKey(r){ return r.id || r.title; }
   function rowHtml(r){
-    const ev = evidence(r), state = readiness(r);
+    const ev = evidence(r);
     const where = (ev.state === "FINAL" ? '<span class="rd-read" title="RADAR read the full ad">✓</span> ' : ev.state === "LISTING" ? "" : '<span class="rd-again" title="' + esc2(evidenceText(ev)) + '">' + (ev.status === "PRICE_MISMATCH" ? "Price changed" : "Read again") + "</span> · ") + [r.location, r.age].filter(Boolean).map(esc2).join(" · ");
     const other = r.altGrade && r.altGrade !== r.grade ? ". If it is the " + r.altName + ": " + GRADE_LABEL[r.altGrade] : r.listingGrade && r.listingGrade !== r.grade ? ". The listing alone reads " + GRADE_LABEL[r.listingGrade] + ": open the ad, and if the full text holds up it gets that grade" : "";
     const caret = '<button type="button" class="rd-caret' + (UI.open[rowKey(r)] ? " is-open" : "") + '" data-rd-expand="' + esc2(rowKey(r)) + '" aria-expanded="' + (UI.open[rowKey(r)] ? "true" : "false") + '" title="Details" aria-label="Details">\u25B8</button>';
@@ -772,7 +723,7 @@
     drawn.push(String(key));
     return '<tr data-key="' + esc2(key) + '" class="rd-row' + (gone(r) ? " w-SKIP" : "") + (r.grade === "JUNK" ? " is-junk" : "") + (split() && String(UI.sel) === String(key) ? " is-sel" : "") + '">' +
       '<td><span class="rd-stamp g-' + r.grade + '" title="' + esc2(GRADE_NOTE[r.grade] + ". " + evidenceText(ev) + other) + '">' + esc2(GRADE_LABEL[r.grade]) + "</span></td>" +
-      '<td><div class="rd-line"><span class="rd-namewrap">' + nameEl + hwBadge(r) + "</span>" + (where ? '<span class="rd-where">' + where + "</span>" : "") + '<span class="rd-readstate is-' + state.state + '" title="' + esc2(state.reason) + '">' + state.label + "</span></div></td>" +
+      '<td><div class="rd-line"><span class="rd-namewrap">' + nameEl + hwBadge(r) + "</span>" + (where ? '<span class="rd-where">' + where + "</span>" : "") + "</div></td>" +
       "<td>" + noteHtml(r) + "</td>" +
       '<td class="num rd-ask">' + priceTxt + "</td>" +
       '<td class="num"' + basis + ">" + figure(r.marketRsd) + "</td>" +
@@ -833,7 +784,6 @@
   }
   function controlsHtml(){
     return '<select data-rd-cat aria-label="Category">' + CATS.map(c => '<option value="' + c[0] + '"' + (UI.cat === c[0] ? " selected" : "") + ">" + c[1] + "</option>").join("") + "</select>" +
-      '<select data-rd-review-filter aria-label="Review state">' + [["ALL", "All decisions"], ["needs", "Needs inspection"], ["ready", "Ready to contact"], ["waiting", "Waiting for seller"], ["pass", "Pass"]].map(c => '<option value="' + c[0] + '"' + (UI.view.review === c[0] ? " selected" : "") + ">" + c[1] + "</option>").join("") + "</select>" +
       '<input type="text" data-rd-q placeholder="Filter by name or city" value="' + esc2(UI.q) + '" autocomplete="off">' +
       '<button type="button" class="rd-mini" data-rd-reset' + (filtersOn() ? "" : " hidden") + '>Reset filters</button><span class="rd-count" data-rd-count>' + countText() + "</span>" + (UI.out ? '<button type="button" class="rd-mini rd-clear" data-rd-clear title="Remove this sweep from the page. Watchlist, decisions, saved searches and prices stay.">Clear ads</button>' : "");
   }
@@ -1290,7 +1240,7 @@
         return {ok: false, count: 0, error: "NO_ADS"};
       }
       UI.ads = parsed.ads; UI.mode = parsed.mode; UI.notes = parsed.notes || []; UI.at = new Date().toISOString();
-      UI.cat = "ALL"; UI.q = ""; UI.view.review = "ALL"; UI.sort = {key: "rank", dir: 1};
+      UI.cat = "ALL"; UI.q = ""; UI.sort = {key: "rank", dir: 1};
       analyzeNow();
       {
         const src = (String(UI.input).match(/<!--RADAR_SRC (\S+) -->/) || [])[1] || "", nowIso = new Date().toISOString();
@@ -1395,8 +1345,8 @@
   const dealWords = d => d ? ", " + d.text + (d.pct ? " normal" : "") : "";
   function verdictOf(id){
     const r = UI.out && UI.out.results.find(x => String(x.id) === String(id));
-    if (!r) return {tone: "SKIP", head: "Skip", todo: "Not a part for your rigs", part: ""};
-    const d = dealOf(r), cond = conditionText(r), decision = decided(r), state = readiness(r), o = gone(r) ? null : r.offer;
+    if (!r) return {tone: "SKIP", head: "Skip", todo: "RADAR does not grade this kind of ad", part: ""};
+    const d = dealOf(r), cond = conditionText(r), decision = decided(r), o = gone(r) ? null : r.offer;
     const post = r.postageRsd || 0, total = r.priceRsd == null ? null : r.priceRsd + post;
     const gap = E.savingOf(r), parts = (r.valueParts || []).map(p => p.name + " " + money(p.rsd) + " (" + basisText(p.basis).split(",")[0] + ")");
     const partSum = (r.valueParts || []).reduce((n,p) => n + p.rsd, 0);
@@ -1407,12 +1357,12 @@
     const cost = total == null ? "" : "Cost: " + money(r.priceRsd) + " asking" + (post ? " + " + money(post) + " estimated postage" : " + no postage estimate") + " = " + money(total);
     const reference = r.marketRsd == null ? "" : "Reference: " + money(r.marketRsd) + (parts.length ? " from " + parts.join(" + ") + (Math.abs(r.marketRsd - partSum) > 50 ? " (adjusted)" : "") : "");
     const math = gap == null ? "" : "Gap: " + money(r.marketRsd) + " − " + money(total) + " = " + money(gap) + " (" + d.pct + "% " + (gap >= 0 ? "below" : "above") + ")";
-    return {tone: state.state === "needs" || cond || gone(r) || (r.flags || []).includes("MISSING_IO_SHIELD") ? "CHECK" : d && d.good && state.state === "ready" ? "MESSAGE" : "SKIP",
+    return {tone: cond || gone(r) || (r.flags || []).includes("MISSING_IO_SHIELD") ? "CHECK" : d && d.good ? "MESSAGE" : "SKIP",
       head: r.grade === "UNRATED" ? "Not graded" : "Grade " + GRADE_LABEL[r.grade] + dealWords(d),
       part: r.hardwareName, cost, reference, math,
       evidence: "Read: listing title, seller description and KP condition. Photos not analyzed.",
-      caveat: caveats.length ? caveats.join("; ") + "." : "Condition and exact parts still need your inspection.",
-      todo: decision.sold ? "Reserved or sold." : cond ? cond[1] + cond[2] : state.state === "needs" ? state.reason : state.state === "pass" ? state.reason : o && o.maxRsd < r.priceRsd ? "Suggested ceiling " + money(o.maxRsd) + ". " + state.reason : state.reason};
+      caveat: caveats.length ? caveats.join("; ") + "." : "",
+      todo: decision.sold ? "Reserved or sold." : cond ? cond[1] + cond[2] : !d ? r.verdict || "" : o ? "Most to pay " + money(o.maxRsd) : ""};
   }
   /* One ad the owner opened on KP: bind its full text to the ad in this sweep and regrade. */
   function adReceive(data){
@@ -1564,22 +1514,6 @@
     }
     const removeSale = t.closest('[data-rd-sale-remove]');
     if (removeSale) { const rec = H.realized[removeSale.getAttribute('data-rd-sale-remove')]; if (rec) { rec.removed = true; rec.u = Date.now(); saveHunt(); UI.auditOpen = true; paintResults({keepControls:true,keepPanels:true}); setStatus('Sale evidence removed.', 'is-ok'); } return; }
-    const rv = t.closest("[data-rd-review-save]");
-    if (rv) {
-      ev.preventDefault();
-      const box = rv.closest("[data-rd-review]"), id = box && box.getAttribute("data-rd-review"), kind = rv.getAttribute("data-rd-review-save"), r = UI.out && UI.out.results.find(x => String(x.id) === String(id));
-      const status = box && box.querySelector('[data-rd-review-status="' + kind + '"]'), note = box && box.querySelector('[data-rd-review-note="' + kind + '"]');
-      if (!r || !/^(photo|seller)$/.test(kind)) return;
-      if (!status.value || !note.value.trim()) { setStatus("Choose an outcome and write what you found before saving.", "is-warn"); (status.value ? note : status).focus(); return; }
-      const other = kind === "photo" ? "seller" : "photo", otherStatus = box.querySelector('[data-rd-review-status="' + other + '"]'), otherNote = box.querySelector('[data-rd-review-note="' + other + '"]');
-      const draft = {status: otherStatus.value, note: otherNote.value};
-      const old = reviewOf(r) || {}, now = Math.max(Date.now(), (Number(old.u) || 0) + 1);
-      H.reviews[id] = Object.assign({}, old, {signature: reviewSignature(r), u: now, [kind]: {status: status.value, note: note.value.trim().slice(0, 400), at: new Date().toISOString(), u: now}});
-      UI.reviewOpen[id] = true; saveHunt(); paintResults({keepCal: true, keepPanels: true});
-      const fresh = m.querySelector('[data-rd-review="' + id + '"]');
-      if (fresh && draft.note) { fresh.querySelector('[data-rd-review-status="' + other + '"]').value = draft.status; fresh.querySelector('[data-rd-review-note="' + other + '"]').value = draft.note; }
-      setStatus("Review note saved. The price grade is unchanged.", "is-ok"); return;
-    }
     const pk = t.closest("[data-rd-pick]");
     if (pk) { ev.preventDefault(); const f = pk.parentElement.querySelector("[data-rd-paid]"); setPick(pk.getAttribute("data-id"), pk.getAttribute("data-rd-pick"), f && f.value); return; }
     const up = t.closest("[data-rd-unpick]");
@@ -1615,8 +1549,8 @@
       if (UI.sort.key === k) UI.sort = UI.sort.dir === first ? {key: k, dir: -first} : {key: "rank", dir: 1}; else UI.sort = {key: k, dir: (k === "name" || k === "price" || k === "delta" || k === "grade") ? 1 : -1};
       paintResults({keepControls: true, keepCal: true, keepPanels: true}); return;
     }
-    const sum = t.closest("details.rd-cal > summary,details.rd-review > summary");
-    if (sum) { const d = sum.parentElement; if (d.hasAttribute("data-rd-review")) UI.reviewOpen[d.getAttribute("data-rd-review")] = !d.open; else if (d.hasAttribute("data-rd-facts")) UI.factsOpen = !d.open; else if (d.hasAttribute("data-rd-profitset")) UI.setOpen = !d.open; else if (d.hasAttribute("data-rd-audit")) UI.auditOpen = !d.open; else UI.calOpen = !d.open; }
+    const sum = t.closest("details.rd-cal > summary,details.rd-facts > summary");
+    if (sum) { const d = sum.parentElement; if (d.hasAttribute("data-rd-facts")) UI.factsOpen = !d.open; else if (d.hasAttribute("data-rd-profitset")) UI.setOpen = !d.open; else if (d.hasAttribute("data-rd-audit")) UI.auditOpen = !d.open; else UI.calOpen = !d.open; }
   });
   document.addEventListener("input", ev => {
     const t = ev.target;
@@ -1637,7 +1571,6 @@
     }
     if (t.matches("[data-rd-stock]")) { SET().haveStock = !!t.checked; touchSettings(); paintResults({keepControls: true, keepCal: true, keepPanels: true}); return; }
     if (t.matches("[data-rd-cat]")) { UI.cat = t.value; paintResults({keepCal: true, keepPanels: true}); return; }
-    if (t.matches("[data-rd-review-filter]")) { UI.view.review = t.value; paintResults({keepCal: true, keepPanels: true}); return; }
     if (t.matches("[data-rd-fresh]")) { UI.view.freshOnly = t.checked; paintResults({keepCal: true, keepPanels: true}); return; }
     if (t.matches("[data-rd-watchonly]")) { UI.view.watchOnly = t.checked; paintResults({keepCal: true, keepPanels: true}); return; }
     if (t.matches("[data-rd-excl]")) { UI.showExcluded = t.checked; paintResults({keepCal: true, keepPanels: true}); return; }
