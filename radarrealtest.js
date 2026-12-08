@@ -1,5 +1,5 @@
 "use strict";
-/* BLOODWORKS RADAR on real searches: every ad of the owner's graphics card, processor and power supply searches (December 2026) must
+/* BLOODWORKS RADAR on real searches: every ad of the owner's graphics card, processor, power supply and drive searches (December 2026) must
    still be read, valued and sorted the way it was last approved. A new rule that changes any of them shows up here by name.
    If a change is right, look at each line, then run: node radarrealtest.js --approve
    radar_real_ads.json is test-only: ad numbers are made up, phone numbers, links and e-mail addresses are removed. */
@@ -14,7 +14,8 @@ const tn = (s, m) => TIERS[m.findIndex(x => s <= x)];
 const catalog = {
   cpus: hardware.cpus.map(c => Object.assign({}, c, {pn_tier: tn(c.overall, CM)})),
   gpus: gpuMaster.entries.map(g => Object.assign({}, g, {overall: g.score, pn_score: g.score, pn_tier: tn(g.score, GM)})),
-  boards: motherboards.boards
+  boards: motherboards.boards,
+  storage: J("profitnode_storage_catalog_v1.json").entries.concat(J("profitnode_nvme_registry_v1.json").models)
 };
 const E = require("./radar_engine_v1.js");
 const data = J("radar_real_ads.json"), approve = process.argv.includes("--approve");
@@ -38,7 +39,7 @@ if (approve) {
   console.log("Approved " + changed.length + " changes in " + total + " real ads.");
 } else {
   changed.forEach(c => console.log("CHANGED " + c));
-  const ok = !changed.length && total >= 250;
+  const ok = !changed.length && total >= 340;
   console.log((ok ? "PASS" : "FAIL") + " RADAR real ads: " + (total - changed.length) + "/" + total + " as approved");
   process.exit(ok ? 0 : 1);
 }

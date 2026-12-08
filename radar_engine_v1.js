@@ -678,7 +678,8 @@
   const PATH_CATEGORY=[
     [/graficke-kart/i,"GPU"],[/procesor/i,"CPU"],[/memorij|ram-/i,"RAM"],[/maticn/i,"MOBO"],[/hard-disk|ssd|hdd|diskov/i,"STORAGE"],[/napajanj/i,"PSU"],[/kucist|gabinet/i,"CASE"],[/kuler|hladnjak|hladjen/i,"COOLER"],[/laptop|notebook/i,"LAPTOP"],[/konfiguracij|racunar-kompletn|desktop-racunari/i,"FULL_PC"]
   ];
-  function pathCategory(url){const u=String(url||"");for(const [re,cat] of PATH_CATEGORY)if(re.test(u))return cat;return null}
+  /* the section decides; the seller's own title in the link ("...-256gb-memorija") counts only when there is no section */
+  function pathCategory(url){const p=String(url||"").replace(/^https?:/,"").split("/").filter(Boolean),i=p.indexOf("oglas"),u=i>=3?p.slice(0,i-1).join("/"):String(url||"");for(const [re,cat] of PATH_CATEGORY)if(re.test(u))return cat;return null}
   function slugTitle(url){
     const m=String(url||"").match(/\/([^\/]+)\/oglas\/\d+/);
     return m?decodeURIComponent(m[1]).replace(/-+/g," ").trim():"";
@@ -978,9 +979,9 @@
       }
       return {entry,rawName,approx,pos:m.index,fam:"ryzen"};
     }
-    m=t1.match(/\b(?:core\s)?i([3579])[\s-]?(\d{4,5})\s?([a-z]{0,2})\b/);
+    m=t1.match(/\b(?:core\s)?i([3579])[\s-]?(\d{4,5})(?:\s(kf|ks|k|f|t|s)|([a-z]{0,2}))\b/);   /* "i7 11700, RX 6700" has no suffix */
     if(m){
-      const num=m[2],suf=m[3]||"";
+      const num=m[2],suf=m[3]||m[4]||"";
       rawName="Core i"+m[1]+"-"+num+suf.toUpperCase();
       const k="i"+m[1]+num+suf;
       entry=idx.cpuByKey[k]||null;
@@ -1082,6 +1083,26 @@
       return {type:/nvme|m ?\.?2/.test(c.type)?"NVME":/ssd/.test(c.type)?"SSD":"HDD",gb};
     }
     return null;
+  }
+  /* An ad in the drives section sells drives, so the whole title counts, not only the word next to the size. Real KP titles:
+     "M.2 SSD WDC SN530 512GB hard disk" is NVMe, "Toshiba M2 SATA SSD 256GB" is SATA, an SSHD is a hard disk with a small cache.
+     {list} = several sizes under one price, which is usually the price of the smallest. */
+  const DRIVE_SIZES=[64,80,120,160,180,250,320,500,640,750,1000,1500,1600,2000,3000,4000,6000,8000,10000,12000,14000,16000,18000,20000];
+  function driveSize(gb){return DRIVE_SIZES.find(x=>gb>=x*0.95&&gb<=x*1.07)||gb}
+  function readDrive(t1){
+    const sizes=[];let m;
+    const re=/\b(\d{1,5}(?:[.,]\d{1,3})?) ?(tb|gb|t|g)\b/g;
+    while((m=re.exec(t1))){const gb=Number(m[1].replace(",","."))*(/^t/.test(m[2])?1000:1);if(gb>=60)sizes.push(gb)}
+    if(!sizes.length)return null;
+    /* "128 / 256 / 512 GB" and "1tb 2tb 500 256": bare sizes count, model numbers such as MX 500 do not */
+    const bare=/(?<!\b(?:mx|bx|sa|uv|sn|nv|pm|kc|su|m|p|s)[ -]?)\b(120|128|180|240|250|256|480|500|512|1024)\b(?! ?(?:mb|gb|tb|g\b|t\b|h\b|sati|dana|din|rsd|€|eur|evo|pro))/g;
+    while((m=bare.exec(t1)))sizes.push(Number(m[1]));
+    const kinds=uniq(sizes.map(driveSize));
+    if(kinds.length>1)return {list:kinds.length};
+    const named=driveModel(t1),m2=/\bm ?\.?2\b/.test(t1),nvme=/\bnvme\b/.test(t1);
+    const type=/\b(?:sshd|hybrid ?drive)\b/.test(t1)?"HDD":nvme||named==="NVME"?"NVME":named||(m2?(/\bsata\b/.test(t1)?"SSD":"NVME"):/\bssd\b/.test(t1)?"SSD":/\b(?:hdd|hard|disk)\b/.test(t1)?"HDD":null);
+    const gb=sizes[0];
+    return type?{type,gb:gb===1024?1000:gb===2048?2000:gb===4096?4000:gb}:null;
   }
   /* Drives sold by model name only ("Samsung 970 EVO Plus 500GB"): the name says what they are. */
   const NVME_MODEL_RE=/\b(?:9[5-9]0 (?:evo|pro)|samsung (?:ssd )?980(?= \d+(?:[.,]\d)? ?[gt]b)|kingston (?:\w+ )?(?:nv[123]|a2000|kc ?(?:2000|2500|3000))|(?:wd|western digital|sandisk)\b.*\bsn ?\d{3,4}x?|pm ?9(?:51|61|71|81|91|a1|b1|c1)a?|crucial (?:p[1235]|t500|t700)|(?:adata|xpg)\b.*\b(?:sx ?(?:6000|8200)|legend ?\d{3})|corsair mp ?\d{3})\b/;
@@ -1304,7 +1325,7 @@
   function offerQuantity(title,desc,component){
     /* the 2 in "M.2 NVMe" is a slot name, not a count */
     const slot=s=>component.cat==="STORAGE"?s.replace(/\bm\s?\.?\s?2\b/g," "):s;
-    const text=slot(fold(title+" "+desc)), heading=slot(fold(title));
+    const text=slot(fold(title+" . "+desc)), heading=slot(fold(title));
     const nouns={GPU:"(?:grafick\\w*\\s+kartic\\w*|grafick\\w*|kartic\\w*|gpu(?:s)?|graphics\\s+cards?)",CPU:"(?:procesor\\w*|cpu(?:s)?)",MOBO:"(?:maticn\\w*\\s+ploc\\w*|motherboards?)",STORAGE:"(?:ssd\\b|hdd\\b|nvme\\b|disk\\w*)",PSU:"(?:napajanj\\w*|psu(?:s)?)",RAM:"(?:kitov\\w*|kit(?:s)?|setov\\w*|set(?:s)?|komplet\\w*)"}[component.cat];
     if(!nouns)return {};
     const counts=new Set(), words={dva:2,dve:2,tri:3,cetiri:4,pet:5,sest:6,sedam:7,osam:8};
@@ -1362,7 +1383,7 @@
 
     const wantedWord=hasAny(t1,KEYWORDS.wanted.map(w=>" "+w));
     if(wantedWord&&/\b(otkup|kupujem|trazim|kupicu|kupim|otkupljujem|trazi se|potrebn\w*)\b/.test(t1.slice(0,60))){out.category="WANTED";out.excluded="WANTED";return out}
-    if(hasAny(t1,KEYWORDS.laptop.map(w=>" "+w))&&!/\bza desktop\b/.test(t1)){out.category="LAPTOP";out.excluded="LAPTOP";return out}
+    if(String(ad.url||"").includes("laptop-i-tablet/laptopovi/")||hasAny(t1,KEYWORDS.laptop.map(w=>" "+w))&&!/\bza desktop\b/.test(t1)){out.category="LAPTOP";out.excluded="LAPTOP";return out}
     const exRules=((ctx.gpuRules&&ctx.gpuRules.excluded_variant_patterns)||[]).map(x=>{try{return new RegExp(String(x).replace(/\\b/g,"\\b"),"i")}catch(_e){return null}}).filter(Boolean);
     const rawT=fold(title);
     const exGpu=EXCLUDED_GPU_RE.some(re=>re.test(t2))||exRules.some(re=>re.test(rawT))||/\b(quadro|tesla|rtx a\d{3,4}|max-?q|firepro|radeon pro)\b/.test(fold(desc).slice(0,160))&&/\b(grafi|gpu|kartic|vga)/.test(t1)&&!findGpuQuick(t2,cat);
@@ -1424,7 +1445,11 @@
     const gpuMarker=/\b(gt|gtx|rtx|rx|gts|geforce|radeon|nvidia|vga|gddr ?[56]x?|gv ?n ?\d{3,4}|grafi\w*)\b/.test(t1);
     let ram=(gpu||legacy)?null:findRam(t1,t2);
     if(ram&&gpuMarker&&!hasAny(t1,KEYWORDS.ramWords.map(w=>" "+w+" ")))ram=null;
-    const sto=findStorage(t1);
+    const driveAd=hint==="STORAGE"&&!cpu&&!gpu&&!mobo?readDrive(t1):null;
+    if(driveAd&&driveAd.list){out.category="DEALER_LIST";out.dealer=driveAd.list;out.dealerOf="sizes";flags.push("DEALER_LIST");return out}
+    const sto=driveAd||findStorage(t1);
+    /* "NVMe SSD 256GB memorija": the drive's own size, not RAM */
+    if(ram&&sto&&!ram.ddr&&(driveAd||ram.total===sto.gb))ram=null;
     const psuAd=!cpu&&!gpu&&!mobo&&(hint==="PSU"||(!hint&&/\b(?:napajanj\w*|psu)\b/.test(t1)&&!ram&&!sto&&!hasAny(" "+t1,KEYWORDS.pc.map(w=>w.charAt(0)===" "?w:" "+w))));
     const psu=psuAd?readPsu(t1,d1):findPsu(t1);
     if(psu&&psu.excluded){out.category="PSU";out.excluded=psu.excluded;return out}
@@ -1831,7 +1856,7 @@
       }
       if(idn.category==="DEALER_LIST"){
         base.hardwareName=(ad.title||"Dealer listing");base.grade="UNRATED";base.ratio=null;base.saving=null;base.score=-0.5;
-        base.verdict="Dealer listing with "+idn.dealer+" different models. The price is probably the cheapest one. Open the ad.";
+        base.verdict="Dealer listing with "+idn.dealer+" different "+(idn.dealerOf||"models")+". The price is probably the cheapest one. Open the ad.";
         results.push(base);return;
       }
       const cls=base.conditionClass,kpNote=base.kpCondition?" Official KP condition: "+base.kpCondition+".":"";
