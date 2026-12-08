@@ -1932,7 +1932,7 @@
   /* ---------- hunting memory: saved searches, watchlist, what has been seen, remembered asking prices ---------- */
   const REFRESH_ID_GAP=2000000;   /* KP ids only grow; an ad this far below the newest id is an old ad that was refreshed */
   const SEEN_CAP=2500,MEMORY_SAMPLES=40,HISTORY_CAP=30,PICK_CAP=1500,FRESH_MS=12*36e5;
-  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
+  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},reviews:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
   const ANNOTATE_SKIP=["BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
@@ -2148,9 +2148,14 @@
   function lww(a,b){if(!a)return b;if(!b)return a;return (Number(b.u)||0)>(Number(a.u)||0)?b:a}
   function mergeHunt(a,b){
     const x=a||emptyHunt(),y=b||emptyHunt(),o=emptyHunt();
-    ["hunts","watch","memory","prices","picks"].forEach(k=>{
+    ["hunts","watch","memory","prices","picks","reviews"].forEach(k=>{
       const keys={};Object.keys(x[k]||{}).forEach(i=>keys[i]=1);Object.keys(y[k]||{}).forEach(i=>keys[i]=1);
       Object.keys(keys).forEach(i=>{o[k][i]=lww((x[k]||{})[i],(y[k]||{})[i])});
+    });
+    Object.keys(o.reviews).forEach(i=>{
+      const p=(x.reviews||{})[i],q=(y.reviews||{})[i];
+      if(!p||!q||p.signature!==q.signature)return;
+      o.reviews[i]={signature:p.signature,photo:lww(p.photo,q.photo),seller:lww(p.seller,q.seller),u:Math.max(Number(p.u)||0,Number(q.u)||0)};
     });
     const ks={};Object.keys(x.seen||{}).forEach(i=>ks[i]=1);Object.keys(y.seen||{}).forEach(i=>ks[i]=1);
     Object.keys(ks).forEach(i=>{

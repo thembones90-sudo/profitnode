@@ -38,6 +38,15 @@ function fakeCloud(s, ledger){
 
 (async () => {
   const s = boot(), E = s.window.PN_RADAR_ENGINE, UI = s.window.PN_RADAR_UI;
+  {
+    const old = E.emptyHunt(), local = E.emptyHunt(), remote = E.emptyHunt();
+    delete old.reviews;
+    local.reviews["42"] = {signature: "42|100|GPU", photo: {status: "CLEAR", note: "model label visible", u: 10}, seller: {status: "CLEAR", note: "seller reply on this device", u: 12}, u: 12};
+    remote.reviews["42"] = {signature: "42|100|GPU", photo: {status: "CONFLICT", note: "different model", u: 11}, u: 11};
+    remote.reviews["43"] = {signature: "43|200|CPU", seller: {status: "UNCLEAR", note: "seller unsure", u: 5}, u: 5};
+    const merged = E.mergeHunt(local, remote), upgraded = E.mergeHunt(old, local);
+    t("review notes merge photo and seller edits separately across devices; older hunts remain compatible", merged.reviews["42"].photo.note === "different model" && merged.reviews["42"].seller.note === "seller reply on this device" && merged.reviews["43"].seller.note === "seller unsure" && upgraded.reviews["42"].photo.note === "model label visible");
+  }
   const catalog = env.run(s, "HardwareCatalog");
   const ask = (title, price, settings, city) => E.sweep({text: title + "\n" + (city || "Novi Sad") + "\nOpis...\n" + price + "\n10\n2\npre 2 dana"}, {catalog, dealSettings: settings}).results[0];
 
