@@ -48,7 +48,6 @@
     defect: ["neispravn","ne radi","nije ispravn","pokvaren","kvar ","kvarom","za delove","donor","delovi","za deo","artefakt","ne pali","mrtv","bez slike","za popravku","za popravak","defekt","poluispravn","polu ispravn","ostecen","greska","ne prepoznaje","nema slike","lose","crni ekran","crn ekran","artefakat","dok se ne zagreje","sa greskom","burned","spaljen","izgoreo","dead"],
     positive: ["bez kvara","bez greske","bez problema","bez ostecenja","potpuno ispravn","ispravn","radi savrseno","radi odlicno","testiran","kao nova","kao nov","ocuvan","sa garancijom"],
     mining: ["mining","rudarenje","rudaren","rudarsk","miner"],
-    miningEdition: ["gpro","mining edition","mining card","bez izlaz","nema izlaz","bez video izlaz","bez hdmi","bez dp "],
     payFirst: ["avans","uplata unapred","uplatu unapred","unapred uplat","prvo uplat","pre uplate","prvo novac"],
     shipOnly: ["samo slanje","samo postom","samo preko poste","samo kurir","ne licno","bez licnog preuzimanja","samo dostava"],
     untested: ["nije testiran","netestiran","nisam testirao","nisam testirala","ne znam da li radi","kako je tako je","nemam mogucnost testiranja","bez testiranja","nije proveren","neproveren"],
@@ -1198,7 +1197,25 @@
     const count=Array.from(counts)[0];
     return lot?{qty:count}:{unclear:true};
   }
+  /* Tested on f1, where "x080" is still one word. Sapphire sold its mining cards as GPRO X060 / X070 / X080. */
+  const MINING_EDITION_RE=/ gpro|\bx0[5-9]0\b|(?<!\b(?:nije|nisu|nikad|nikada|not|no) )\bmining (?:edition|card)\b/;
+  /* The ad says, outright or in passing, that a graphics card cannot drive a monitor by itself. */
+  function noVideoOut(text){
+    const t=text.replace(/display ?port\w*/g,"dp").replace(/\s+/g," ");
+    if(/\b(?:nema|nemaju|bez|ne poseduje|no|without)(?: (?:nikakv\w*|nijed\w*|ijed\w*|video|graficki\w*))* (?:izlaz\w*|portov\w*|video konektor\w*|(?:display )?outputs?)\b(?! za (?:dvi|vga|dp|usb|struj|napaj|dodatn|rgb))/.test(t))return true;
+    const hdmi=/\b(?:nema|bez|ne poseduje|no|without) hdmi\b(?! ?(?:kab|adapt|\d))/.exec(t);
+    if(hdmi&&(/^ (?:\w+ )?(?:ni|niti|ili|or|nor) (?:dp|dvi|vga)\b/.test(t.slice(hdmi.index+hdmi[0].length))||!/\b(?:\d ?x ?)?(?:dp|dvi|vga|mini ?dp)\b/.test(t)))return true;
+    if(/\bradi (?:samo |iskljucivo |jedino )?(?:sa|uz|preko|kroz) (?:integrisan|igpu)/.test(t))return true;
+    if(/\b(?:slika|sliku|signal|prikaz|monitor|koristi\w*)\b[^.]{0,40}\b(?:preko|kroz) (?:integrisan|igpu|maticn)/.test(t))return true;
+    return /\b(?:dodati|dodavanje|ugraditi|zalemiti|dodat|naknadno)\b[^.]{0,20}\b(?:hdmi|dp|video) (?:port|izlaz|konektor)|\b(?:hdmi|dp|video) (?:port|izlaz|konektor)\w*[^.]{0,20}\b(?:dodat|naknadno)\b/.test(t);
+  }
   function identify(ad,ctx){
+    const out=identifyAd(ad,ctx),text=s=>n1(stripComparisons(String(s||"")));
+    /* only for a card sold alone: a board or a whole PC may lack HDMI and still be fine */
+    if(out.category==="GPU"&&!out.excluded&&out.flags&&out.flags.indexOf("MINING_EDITION")<0&&noVideoOut(text(ad.title)+". "+text(ad.desc)))out.flags.push("MINING_EDITION");
+    return out;
+  }
+  function identifyAd(ad,ctx){
     const rawTitle=String(ad.title||""),rawDesc=String(ad.desc||"");
     const title=stripComparisons(rawTitle);
     const desc=stripComparisons(rawDesc);
@@ -1240,7 +1257,7 @@
     if(cond.cls==="CONTRADICTORY")flags.push("CONDITION_CONFLICT");
     if(cond.mining.length)flags.push("MINING");
     else if(cond.miningDenied)flags.push("MINING_DENIED");
-    if(hasAny(f1,KEYWORDS.miningEdition.map(w=>" "+w))||/\bgpro ?x0[2-9]0\b|\bsapphire\b.*\bx0[2-9]0\b|\bx0[2-9]0\b.*\bsapphire\b/.test(f2))flags.push("MINING_EDITION");
+    if(MINING_EDITION_RE.test(f1))flags.push("MINING_EDITION");
     if(hasAny(f1,KEYWORDS.payFirst.map(w=>" "+w)))flags.push("PAY_FIRST");
     if(hasAny(f1,KEYWORDS.shipOnly.map(w=>" "+w)))flags.push("SHIP_ONLY");
     if(cond.untested.length)flags.push("UNTESTED");
@@ -1515,7 +1532,7 @@
       base.conditionClass=idn.cond?idn.cond.cls:"UNKNOWN";base.kpCondition=idn.cond?idn.cond.kp||null:null;
       if(idn.excluded==="MINING_ONLY"||base.flags.includes("MINING_EDITION")){
         if(!base.flags.includes("MINING_EDITION"))base.flags.push("MINING_EDITION");
-        Object.assign(base,{grade:"JUNK",hardwareName:ad.title||"Mining edition",marketRsd:null,ratio:null,saving:null,score:-1,verdict:"Dedicated mining edition. Not a BLOODWORKS acquisition."});results.push(base);return;
+        Object.assign(base,{grade:"JUNK",hardwareName:ad.title||"Mining edition",marketRsd:null,ratio:null,saving:null,score:-1,verdict:"Mining card or no video outputs: it cannot drive a monitor by itself, so it is useless in a rig."});results.push(base);return;
       }
       if(idn.excluded){
         excluded.push(Object.assign(base,{grade:null,excluded:idn.excluded,verdict:excludeReason(idn.excluded)}));
