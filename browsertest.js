@@ -90,10 +90,11 @@ async function main() {
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
   const port=server.address().port, url=`http://127.0.0.1:${port}/`;
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),"profitnode-browser-"));
-  const browser=spawn(executable,["--headless=new","--no-sandbox","--disable-gpu","--disable-gpu-sandbox","--disable-software-rasterizer","--no-first-run","--no-default-browser-check","--remote-debugging-port=0",`--user-data-dir=${profile}`,"about:blank"],{stdio:"ignore",windowsHide:true});
+  const browser=spawn(executable,["--headless=new","--no-sandbox","--disable-gpu","--disable-gpu-sandbox","--disable-software-rasterizer","--no-first-run","--no-default-browser-check","--remote-debugging-port=0",`--user-data-dir=${profile}`,"about:blank"],{stdio:["ignore","ignore","pipe"],windowsHide:true});
+  let browserError=""; browser.stderr.on("data",b=>{browserError=(browserError+b.toString()).slice(-3000);});
   let cdp;
   try {
-    const active=path.join(profile,"DevToolsActivePort"); await waitForFile(active);
+    const active=path.join(profile,"DevToolsActivePort"); try { await waitForFile(active); } catch(e) { throw new Error(e.message+" ("+executable+", exit "+browser.exitCode+"): "+browserError); }
     const debugPort=fs.readFileSync(active,"utf8").split(/\r?\n/)[0];
     const targets=await waitForJson(`http://127.0.0.1:${debugPort}/json/list`);
     const target=targets.find(t=>t.type==="page"); if (!target) throw new Error("No browser page target");
