@@ -436,6 +436,19 @@ t("PRICE FORGE premium cooler uses approved premium reference", oneP("Sapphire N
   t("a search RADAR has never seen has no new part", !run2(s1.state, [11, 12, 13].map(i => ad(197000000 + i, "Ryzen 5 5600", "90 €")), "2026-12-08T10:00:00Z").f(197000011));
 }
 t("PRICE FORGE dedicated mining editions never create profit", ["Sapphire GPRO X080 RX 6700 10GB","CMP 40HX 8GB","P106-100"].every(n=>{const x=oneP(n,"10 eur");return x.grade==="JUNK"&&E.savingOf(x)===null}));
+/* ---- what the panel says: outcome at a price, how much was read, condition ---- */
+{
+  const x = {marketRsd: 21738, priceRsd: 22325, postageRsd: 0, flags: []};
+  t("desk: asking above normal and the ceiling below it are two separate outcomes", E.outcomeAt(x, 22325) === -587 && E.outcomeAt(x, 18400) === 3338 && E.outcomeAt(x, 22325) === E.savingOf(x));
+  t("desk: postage counts in every outcome", E.outcomeAt(Object.assign({}, x, {postageRsd: 700}), 18400) === 2638);
+  t("desk: no outcome without a value, a price or a working part", E.outcomeAt({marketRsd: null, priceRsd: 100}, 50) === null && E.outcomeAt(x, 0) === null && E.outcomeAt(Object.assign({}, x, {conditionClass: "MALFUNCTION"}), 18400) === null);
+  const now = "2026-12-08T12:00:00Z", ev = (o, f) => E.evidenceOf(o, now, f).state;
+  t("desk: listing only, read, stale and failed are told apart", ev({}) === "LISTING" && ev({gradeStatus: "PROVISIONAL", deepStatus: "MISSING"}) === "LISTING" && ev({gradeStatus: "FINAL", deepStatus: "VERIFIED", deepScannedAt: "2026-12-08T10:00:00Z"}) === "FINAL" && ev({gradeStatus: "PROVISIONAL", deepStatus: "STALE"}) === "STALE" && ["FAILED", "SCHEMA", "INCOMPLETE", "PRICE_MISMATCH"].every(s => ev({gradeStatus: "PROVISIONAL", deepStatus: s}) === "FAILED"));
+  t("desk: a read that aged on screen is stale, and a later failed try shows", ev({gradeStatus: "FINAL", deepStatus: "VERIFIED", deepScannedAt: "2026-12-07T10:00:00Z"}) === "STALE" && ev({}, "PRICE_MISMATCH") === "FAILED");
+  const c = d => E.conditionOf(oneP("RX 6600 8GB", "100 €", d));
+  t("desk: the condition concern quotes the ad's own words", c("Kartica ne daje sliku").kind === "FAULT" && c("Kartica ne daje sliku").said === "ne daje sliku" && c("Nije testirana").kind === "UNTESTED" && c("Nije testirana").said === "nije testirana", JSON.stringify([c("Kartica ne daje sliku"), c("Nije testirana")]));
+  t("desk: denied faults are no concern, a claim stays a claim, evidence is only mentioned", c("Nema artefakata").kind === "CLAIM" && c("Potpuno ispravna").kind === "CLAIM" && c("Ispravna, Furmark prosla").kind === "EVIDENCE" && c("Saljem brzom postom").kind === "UNKNOWN");
+}
 /* ---- phase 1 Deep Scan: condition classes, official KP condition, comparisons, deepGate ---- */
 (function deepScanPhase1(){
   const NOW = "2026-11-30T12:00:00Z";

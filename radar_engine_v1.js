@@ -155,6 +155,18 @@
     return {defect:d.hits,untested:u.hits,repaired:r.hits,mining:m.hits,miningDenied:m.denied.length>0,repairDenied:r.denied.length>0,claims:uniq(claims),evidence:uniq(evidence),
       functional:condScan(t,COND.functional).hits,sold:condScan(t,COND.sold).hits.length>0,stock:condScan(t,COND.stock).hits.length>0};
   }
+  /* The seller's own words behind the strongest condition concern, so the page can quote them. Denied wording never counts. */
+  function concernIn(text,cond){
+    const t=condText(text);
+    for(const [kind,cues] of [["FAULT",cond.defect],["UNTESTED",cond.untested],["REPAIRED",cond.repaired],["MINING",cond.mining]]){
+      if(!cues||!cues.length)continue;
+      for(const c of cues)for(let i=t.indexOf(c);i>=0;i=t.indexOf(c,i+1)){
+        if((i===0||/[\s.,;:!?(\-]/.test(t.charAt(i-1)))&&!condNeg(t,i))return {kind,said:(c+(t.slice(i+c.length).match(/^\w*/)||[""])[0]).trim()};
+      }
+      return {kind,said:"",note:cues[0]==="bent pins"||cues[0]==="straightened pins"?cues[0]:""};
+    }
+    return null;
+  }
   /* Official KP "Stanje" field. Unrecognised wording is null, never guessed. */
   function normalizeKpCondition(raw){
     const t=fold(raw).replace(/[^a-z ]+/g," ").replace(/\s+/g," ").trim();
@@ -1583,6 +1595,7 @@
         if(provisional)base.flags.push("DEEP_UNVERIFIED");
       }
       base.conditionClass=idn.cond?idn.cond.cls:"UNKNOWN";base.kpCondition=idn.cond?idn.cond.kp||null:null;
+      base.concern=idn.cond?concernIn((ad.title||"")+". "+(ad.desc||""),idn.cond):null;
       if(idn.excluded==="MINING_ONLY"||base.flags.includes("MINING_EDITION")){
         if(!base.flags.includes("MINING_EDITION"))base.flags.push("MINING_EDITION");
         Object.assign(base,{grade:"JUNK",hardwareName:ad.title||"Mining edition",marketRsd:null,ratio:null,saving:null,score:-1,verdict:"Mining card or no video outputs: it cannot drive a monitor by itself, so it is useless in a rig."});results.push(base);return;
@@ -2003,6 +2016,34 @@
     if(!r||r.marketRsd==null||r.priceRsd==null||!(r.marketRsd>0)||(r.flags||[]).includes("QTY_UNCLEAR")||(r.flags||[]).includes("CONDITION_CONFLICT")||r.conditionClass==="MALFUNCTION")return null;
     return Math.round(r.marketRsd-r.priceRsd-(r.postageRsd||0));
   }
+  /* The same sum at another price, such as an offer: positive is below the normal price, negative above it. */
+  function outcomeAt(r,priceRsd){
+    const s=savingOf(r);
+    return s==null||!(priceRsd>0)?null:Math.round(s+r.priceRsd-priceRsd);
+  }
+  /* How much of the ad the grade rests on. FINAL: the full text was read in the last 24 hours. LISTING: only the results page.
+     STALE: read longer ago. FAILED: a read that could not be used; "failed" is the status of a later try that did not bind. */
+  function evidenceOf(r,now,failed){
+    const st=r.deepStatus||"MISSING",age=r.deepScannedAt?timeMs(now)-Date.parse(r.deepScannedAt):0;
+    if(failed)return {state:"FAILED",status:failed};
+    if(r.gradeStatus==="FINAL")return {state:age>DEEP_MAX_AGE_MS?"STALE":"FINAL",status:st};
+    return {state:st==="MISSING"?"LISTING":st==="STALE"?"STALE":"FAILED",status:st};
+  }
+  /* The one thing to know about the condition, worst first. A seller's claim stays a claim. */
+  function conditionOf(r){
+    const f=r.flags||[],has=x=>f.indexOf(x)>=0,c=r.concern||{},said=k=>c.kind===k?{said:c.said||"",note:c.note||""}:{said:"",note:""};
+    if(has("DEFECT")||r.conditionClass==="MALFUNCTION")return Object.assign({kind:"FAULT",kp:has("KP_DEFECT")},said("FAULT"));
+    if(has("MINING_EDITION"))return {kind:"NO_VIDEO"};
+    if(has("RISKY_PSU"))return {kind:"UNSAFE"};
+    if(has("CONDITION_CONFLICT"))return Object.assign({kind:"CONFLICT"},said("UNTESTED"));
+    if(has("UNTESTED"))return Object.assign({kind:"UNTESTED"},said("UNTESTED"));
+    if(has("REPAIRED"))return Object.assign({kind:"REPAIRED"},said("REPAIRED"));
+    if(has("COOLING_ISSUE"))return {kind:"COOLING"};
+    if(has("NO_CABLES"))return {kind:"CABLES"};
+    if(has("MINING"))return Object.assign({kind:"MINING"},said("MINING"));
+    if((r.evidence||[]).length)return {kind:"EVIDENCE",list:r.evidence.slice()};
+    return {kind:(r.claims||[]).length?"CLAIM":"UNKNOWN"};
+  }
   /* What to do about an ad. Never changes the grade; it reads the grade, the saving, the risks and the owner's builds together.
      MESSAGE: a good buy at asking and nothing to clear up first. CHECK: a good buy at asking, but something must be cleared up.
      OFFER: hardware the owner builds with, and a realistic discount makes it a good buy. OTHER: a good buy on hardware the owner does not build with.
@@ -2114,7 +2155,7 @@
     }catch(_e){return String(url)}
   }
 
-  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,pickKey,paidView,PICK_CAP,savingOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,pickKey,paidView,PICK_CAP,savingOf,outcomeAt,evidenceOf,conditionOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;
