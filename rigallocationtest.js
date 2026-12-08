@@ -294,6 +294,12 @@ const results = vm.runInContext(`(function(){
     t("New cash: a Vault-only category counts only its postage, never its owned cost", cpuRow.ownedOnly && near(cpuRow.basis, e2r(5)) && cpuRow.tone === "owned");
     t("New cash: a planned purchase still counts against its allocation", !st.ownedOnly && near(st.basis, e2r(40)));
     t("New cash: allocation remaining equals the budget card's available", near(m.free, b.available) && near(m.free, e2r(600) - e2r(40) - e2r(10)));
+    {
+      const r2 = JSON.parse(JSON.stringify(r)); A.writePlan(r2, p => { p.alloc.MOBO = e2r(81); });
+      state.rigDraft = r2; const route = ROUTES.find(x => x.key === "rigbuild"); const html = route ? String(route.render()) : "";
+      const av = Number((html.match(/data-rig-available="([-0-9.]+)"/) || [])[1]), am = pnRigAllocationModel(r2);
+      t("budget card Available equals Budget allocation remaining, and names what is set aside", Number.isFinite(av) && near(av, am.free) && /set aside for Motherboard/.test(html));
+    }
     r.budgetMode = "TOTAL_COST";
     const mt = pnRigAllocationModel(r);
     t("Total cost: owned parts count against their allocation as before", !mt.rows.find(x => x.key === "CPU").ownedOnly && near(mt.rows.find(x => x.key === "RAM").actual, 10000));

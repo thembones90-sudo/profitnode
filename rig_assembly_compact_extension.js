@@ -81,7 +81,15 @@
     const entry = budgetEntry(rig);
     const error = entry && entry.error ? entry.error : null;
     const tone = "is-" + m.tone + (m.required && !m.valid ? " is-required" : "") + (error ? " is-invalid" : "");
-    const remaining = m.available;
+    let remaining = m.available, earmark = null;
+    try {
+      const am = typeof pnRigAllocationModel === "function" && m.valid ? pnRigAllocationModel(rig) : null;
+      if (am && am.hasPlan && am.valid && Math.abs(am.free - m.available) > 0.5) {
+        const open = am.rows.filter(r => r.key !== "RESERVE" && !r.isPaid && !r.ownedOnly && r.parts === 0 && r.allocated > 0.5);
+        earmark = {amount:m.available - am.free, labels:open.map(r => r.label)};
+        remaining = am.free;
+      }
+    } catch (_e) {}
     const remainingText = !m.valid ? (m.required ? "BUDGET REQUIRED" : "SET LIMIT") : budgetMoney(Math.abs(remaining), currency) + (remaining < 0 ? " OVER" : " LEFT");
     const used = Math.round(m.usedPct);
     const scale = Math.max(budget, m.committed) || 1;
@@ -111,7 +119,7 @@
       + '<label class="pn-rig-budget-mode"><span>BUDGET MODE <em class="pn-rig-budget-chip" data-rig-budget-status>' + escHtml(m.status) + '</em></span><select data-rig-budget-mode aria-describedby="pn-rig-budget-mode-help"><option value="TOTAL_COST"' + (mode === "TOTAL_COST" ? " selected" : "") + '>TOTAL COST BASIS</option><option value="NEW_CASH"' + (mode === "NEW_CASH" ? " selected" : "") + '>NEW CASH SPEND</option></select><small id="pn-rig-budget-mode-help">' + escHtml(m.modeInfo.help) + '</small></label>'
       + stat("OWNED BASIS", budgetMoney(m.ownedBasis, currency), ownedCounted ? "counted · Vault parts" : "sunk · not new cash", "is-owned", ' data-rig-owned-basis="' + m.ownedBasis + '"')
       + stat("PLANNED CASH", budgetMoney(m.plannedCash, currency), m.unpricedCount ? m.unpricedCount + " unpriced" : "still to buy", "is-planned" + (m.unpricedCount ? " has-unpriced" : ""), ' data-rig-planned-cash="' + m.plannedCash + '"')
-      + stat(remaining < 0 ? "OVER BUDGET" : "AVAILABLE", remainingText, m.valid ? "committed " + budgetMoney(m.committed, currency) : "", "is-result", ' data-rig-available="' + (m.valid ? remaining : "") + '"')
+      + stat(remaining < 0 ? "OVER BUDGET" : "AVAILABLE", remainingText, m.valid ? "committed " + budgetMoney(m.committed, currency) + (earmark ? (earmark.amount >= 0 ? " · " + budgetMoney(earmark.amount, currency) + " set aside" + (earmark.labels.length ? " for " + earmark.labels.join(", ") : "") : " · " + budgetMoney(-earmark.amount, currency) + " back from allocation") : "") : "", "is-result", ' data-rig-available="' + (m.valid ? remaining : "") + '"' + (earmark ? ' data-rig-earmarked="' + earmark.amount + '"' : ""))
       + '<div class="pn-rig-budget-meter" role="progressbar" aria-label="Budget committed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.min(100, Math.max(0, used)) + '" aria-valuetext="' + (m.valid ? used + "% of budget committed" : "No budget set") + '">'
         + '<i class="seg-owned" style="width:' + segOwned.toFixed(2) + '%"></i><i class="seg-planned" style="width:' + segPlanned.toFixed(2) + '%"></i>'
         + (m.valid ? '<b class="tick-warn" style="left:' + (limitAt * B.WARN_PCT / 100).toFixed(2) + '%" title="' + B.WARN_PCT + '% warning line"></b>' + (m.committed > budget ? '<b class="tick-limit" style="left:' + limitAt.toFixed(2) + '%" title="Budget limit"></b>' : "") : "")
