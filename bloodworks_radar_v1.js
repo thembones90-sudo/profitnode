@@ -333,6 +333,15 @@
     [data-bw-radar] .rd-deal{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:16px 0 0;color:var(--rd-dim)}
     [data-bw-radar] .rd-deal b{font:600 25px/1.2 ${SANS};color:var(--rd-text)}
     [data-bw-radar] .rd-deal.is-pos b{color:var(--rd-ok)}
+    [data-bw-radar] .rd-next{margin:16px 0 0;padding:12px 14px;border:1px solid var(--rd-line2);border-radius:8px;background:rgba(255,255,255,.035)}
+    [data-bw-radar] .rd-next>span{display:block;color:var(--rd-mute);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+    [data-bw-radar] .rd-next>b{display:block;margin-top:3px;color:var(--rd-text);font-size:16px;line-height:1.35}
+    [data-bw-radar] .rd-next.is-offer{border-color:rgba(124,214,165,.35);background:rgba(65,160,112,.075)}
+    [data-bw-radar] .rd-next.is-risk{border-color:rgba(255,138,152,.35)}
+    [data-bw-radar] .rd-offer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin-top:10px}
+    [data-bw-radar] .rd-offer span{display:block;color:var(--rd-mute);font-size:12px}
+    [data-bw-radar] .rd-offer strong{display:block;color:var(--rd-text);font-size:17px;font-variant-numeric:tabular-nums}
+    [data-bw-radar] .rd-offer small{grid-column:1/-1;color:var(--rd-dim);line-height:1.4}
     [data-bw-radar] .rd-figures{display:flex;gap:30px;margin-top:12px}
     [data-bw-radar] .rd-figures em{display:block;font-style:normal;color:var(--rd-mute)}
     [data-bw-radar] .rd-figures strong{display:block;font:600 18px/1.3 ${SANS};font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--rd-text)}
@@ -652,11 +661,13 @@
     }
   }
   function dealHtml(r){
-    const d = dealOf(r), cond = conditionText(r), o = r.grade === "UNRATED" || gone(r) ? null : r.offer;
+    const d = dealOf(r), cond = conditionText(r), decision = decided(r), o = r.grade === "UNRATED" || gone(r) ? null : r.offer;
     const fig = (label, rsd) => "<div><em>" + label + "</em><strong>" + (rsd == null ? "—" : esc2(money(rsd))) + "</strong></div>";
     const line = d ? '<p class="rd-deal' + (d.good ? " is-pos" : "") + '" data-rd-deal><b>' + d.text + (d.pct ? " normal" : "") + "</b>" + (r.postageRsd ? "<span>with " + esc2(money(r.postageRsd)) + " postage</span>" : "") + "</p>" : '<p class="rd-deal" data-rd-deal><span>' + esc2(r.verdict || "") + "</span></p>";
-    return line + '<div class="rd-figures">' + fig("Asking", r.priceRsd) + fig("Normal", r.marketRsd) + (o ? fig("Most to pay", o.maxRsd) : "") + "</div>" +
-      (decided(r).sold ? '<p class="rd-cond is-risk" data-rd-cond><b>Reserved or sold.</b></p>' : cond ? '<p class="rd-cond ' + cond[0] + '" data-rd-cond><b>' + esc2(cond[1]) + "</b>" + esc2(cond[2]) + "</p>" : "");
+    const offer = decision.action === "OFFER" && o ? '<div class="rd-offer" data-rd-offer><div><span>Opening offer</span><strong>' + esc2(money(o.attractiveRsd)) + '</strong></div><div><span>Maximum offer</span><strong>' + esc2(money(o.maxRsd)) + '</strong></div><small>If the seller accepts the opening offer, the gap to normal is ' + esc2(money(Math.max(0, r.marketRsd - o.attractiveRsd - (r.postageRsd || 0)))) + ' including postage. No offer is assumed accepted.</small></div>' : "";
+    const next = decision.action === "OFFER" && o ? "Make an offer; stay below the maximum." : decision.action === "SKIP" ? "Pass on this ad." : decision.action === "LOOK" ? "Read and verify the full ad before deciding." : decision.action === "CHECK" ? "Verify the condition before buying." : decision.action === "MESSAGE" ? "Message the seller and confirm availability." : decision.action === "WAIT" ? "Wait for a better price or clearer evidence." : "Review this ad before deciding.";
+    const warning = decision.sold ? '<p class="rd-cond is-risk" data-rd-cond><b>Reserved or sold.</b></p>' : cond ? '<p class="rd-cond ' + cond[0] + '" data-rd-cond><b>' + esc2(cond[1]) + "</b>" + esc2(cond[2]) + "</p>" : "";
+    return '<div class="rd-next' + (decision.action === "OFFER" ? " is-offer" : gone(r) ? " is-risk" : "") + '" data-rd-next><span>Next move</span><b>' + next + "</b>" + offer + "</div>" + warning + line + '<div class="rd-figures">' + fig("Asking", r.priceRsd) + fig("Normal", r.marketRsd) + (o ? fig("Most to pay", o.maxRsd) : "") + "</div>";
   }
   function moreHtml(r){
     const f = adFacts(r);
