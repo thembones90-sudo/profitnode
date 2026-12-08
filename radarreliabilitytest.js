@@ -120,7 +120,7 @@ function fakeCloud(s, ledger){
       t("build ROI uses the app's formula on the whole build", Math.abs(i.roiTo - (70000 - i.to) / i.to * 100) < 1e-9 && i.roiTo > i.roiFrom);
       t("no ROI is claimed while a part has neither a price nor an allocation", UI.fitImpact(r, by("GAP RIG")).roiTo === null && UI.fitImpact(r, by("GAP RIG")).gaps.join() === "RAM", UI.fitImpact(r, by("GAP RIG")).gaps.join());
       t("no ROI is claimed without an expected sale price", UI.fitImpact(r, by("NO PRICE RIG")).roiTo === null && !UI.fitImpact(r, by("NO PRICE RIG")).gaps.length);
-      t("the row names the build whose ROI is known", r.fits[0].name === "ROI RIG" && /rd-impact[^]*?<b>ROI RIG<\/b> ROI /.test(html));
+      t("the build whose ROI is known comes first", r.fits[0].name === "ROI RIG");
       t("showing the effect on builds writes nothing to the ledger", env.run(s, "JSON.stringify(Store.load())") === snap);
     }
   }
@@ -136,7 +136,7 @@ function fakeCloud(s, ledger){
     set.minGrade = "A"; const old = on(); set.minGrade = ""; set.hideGrades = {B: true}; const hid = on(); set.hideGrades = {};
     t("the grade chips show a saved minimum grade and hidden grades", old === "GOD,S,A" && hid === "GOD,S,A,UNRATED", old + " / " + hid);
     const html = page();
-    t("a build named in what to do is not repeated as a tag", /rd-impact[^]*?<b>ROI RIG<\/b>/.test(html) && !/>For ROI RIG</.test(html));
+    t("rows stay simple: no build names or advice, only the deal", /class="num rd-profit/.test(html) && !/rd-impact|rd-act|Offer up to/.test(html));
     const a = UI.addHuntFor("One", "https://www.kupujemprodajem.com/one?x=1"), b = UI.addHuntFor("Two", "https://www.kupujemprodajem.com/two?x=1");
     t("two searches saved in the same moment are both kept", a.id !== b.id && UI.hunt().hunts[a.id].name === "One" && UI.hunt().hunts[b.id].name === "Two");
   }
