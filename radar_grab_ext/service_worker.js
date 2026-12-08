@@ -38,16 +38,58 @@ async function adRead(rec,sender){
   if(!Object.hasOwn(last,id))return;
   await saveKnown(await loadKnown(),[{id,sig:last[id],rec}]);
   const note=todo=>({tone:'LOOK',head:'Not updated',todo,part:''});
-  // A tab the browser put to sleep cannot answer, so prefer one that is awake and wake one only if there is no other.
-  const tabs=await chrome.tabs.query({url:PN+'/*'}), awake=tabs.filter(t=>!t.discarded);
-  let tab=awake.find(t=>t.active)||awake[0];
-  if(!tab&&tabs[0]){await chrome.tabs.reload(tabs[0].id);tab=await targetTab();}
+  const tab=await awakeTab();
   if(!tab)return note('Open PROFITNODE, then reload this ad to see the verdict.');
   const ack=await deliver(tab.id,{type:'PN_RADAR_AD',v:1,id:crypto.randomUUID(),scan:rec});
   if(ack?.say)return ack.say;
   if(ack?.ok||ack?.error==='NOT_IN_SWEEP')return null;
   return note(ack?.error==='SIGNED_OUT'?'Sign in to PROFITNODE, then reload this ad.':'PROFITNODE did not answer. Refresh it, then reload this ad.');
 }
+// A tab the browser put to sleep cannot answer, so prefer one that is awake and wake one only if there is no other.
+async function awakeTab(){
+  const tabs=await chrome.tabs.query({url:PN+'/*'}), awake=tabs.filter(t=>!t.discarded);
+  if(awake.length)return awake.find(t=>t.active)||awake[0];
+  if(!tabs[0])return null;
+  await chrome.tabs.reload(tabs[0].id);return targetTab();
+}
+// The list behind a KP saved-search notification the owner clicked. KP forwards it to a results page marked saved=true.
+function isNotified(u){
+  try{const x=new URL(u);return x.origin===KP&&(x.pathname.startsWith('/sacuvana-pretraga-obavestenje/')||/\/pretraga\/?$/.test(x.pathname)&&x.searchParams.get('saved')==='true');}catch(_){return false;}
+}
+const inTab=async(tabId,func,args=[])=>(await chrome.scripting.executeScript({target:{tabId},func,args}))[0]?.result;
+// Reads only the page already on screen (depth 1 makes no request) and adds its ads to RADAR without leaving KP.
+async function notified(tabId,url){
+  let before=0,ready=false;
+  for(let i=0;i<15&&!ready;i++){
+    await pause(500);
+    if((await chrome.tabs.get(tabId)).url!==url)return;
+    const n=await inTab(tabId,()=>document.querySelectorAll('a[href*="/oglas/"]').length);
+    ready=n>0&&n===before;before=n;
+  }
+  if(!ready||running)return;
+  await chrome.scripting.executeScript({target:{tabId},files:['capture.js','verdict.js']});
+  const got=await inTab(tabId,o=>captureKP(o).catch(()=>null),[{depth:1,known:await loadKnown()}]);
+  if(!got?.count)return;
+  const say=async s=>{if((await chrome.tabs.get(tabId)).url===url)await inTab(tabId,s=>showVerdict(s),[s]);};
+  const note=todo=>say({tone:'LOOK',head:'Not added',todo,part:''});
+  const tab=await awakeTab()||await targetTab();
+  const ack=await deliver(tab.id,{type:'PN_RADAR_ADD',v:1,id:crypto.randomUUID(),payload:got.payload,deepScans:got.deepScans});
+  if(!ack?.ok)return note(ack?.error==='SIGNED_OUT'?'Sign in to PROFITNODE, then reload this page.':'PROFITNODE did not answer. Refresh it, then reload this page.');
+  // These ads now count as part of the sweep, so opening one gets a verdict too.
+  const last=(await chrome.storage.local.get(LAST))[LAST]||{};
+  for(const id of Object.keys(got.sigs))delete last[id];
+  await chrome.storage.local.set({[LAST]:Object.fromEntries(Object.entries({...last,...got.sigs}).sort((a,b)=>Number(b[0])-Number(a[0])).slice(0,1500))});
+  if(ack.say)await say(ack.say);
+}
+const handled=new Map();
+chrome.tabs.onUpdated.addListener((tabId,change,tab)=>{
+  if(tab.status!=='complete'||!(change.url||change.status)||!isNotified(tab.url))return;
+  const seen=handled.get(tabId);
+  if(seen&&seen.url===tab.url&&Date.now()-seen.at<5000)return;
+  handled.set(tabId,{url:tab.url,at:Date.now()});
+  reading=reading.then(()=>notified(tabId,tab.url)).catch(()=>null);
+});
+chrome.tabs.onRemoved.addListener(id=>handled.delete(id));
 async function targetTab(){
   const tabs=await chrome.tabs.query({url:PN+'/*'});
   const tab=tabs.find(t=>t.active)||tabs[0]||await chrome.tabs.create({url:PN+'/',active:false});

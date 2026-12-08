@@ -91,6 +91,22 @@ async function main(){
   console.log('PASS ads outside the last sweep are ignored');
   const again=await sweep(3);assert.equal(again.read,2);assert.equal(opened,0);assert.equal((await grade('197800105')).status,'FINAL');
   console.log('PASS the next sweep remembers ads already read');
+  {
+    const total=()=>pn.eval('PN_RADAR_UI.ads.length'),had=await total();let asked=[];
+    const list2=await page();await intercept(list2,url=>{const u=new URL(url);if(u.origin!==KP||/x.png$|favicon.ico$/.test(u.pathname))return{status:404,body:""};asked.push(u.pathname+u.search);return{status:200,body:fixture(KP+'/pretraga?page=8',false).body};});
+    const box=()=>list2.eval('document.getElementById("pn-radar-verdict")?.shadowRoot.querySelector(".box").innerText||""');
+    await list2.send('Page.navigate',{url:KP+'/pretraga?categoryId=10&groupId=465'});await sleep(3000);
+    assert.equal(await box(),'');assert.equal(await total(),had);
+    asked=[];await list2.send('Page.navigate',{url:KP+'/pretraga?categoryId=10&groupId=465&saved=true'});
+    assert.match(await until(box),/RADAR[^]*29 new/);assert.equal(await total(),had+29);assert.deepEqual(asked,["/pretraga?categoryId=10&groupId=465&saved=true"]);
+    await list2.send('Page.navigate',{url:'about:blank'});await list2.send('Page.navigate',{url:KP+'/sacuvana-pretraga-obavestenje/1/abc'});
+    assert.match(await until(box),/Nothing new/);assert.equal(await total(),had+29);
+    await open('197800805');await until(async()=>(await grade('197800805')).status==='FINAL');
+    await list2.send('Page.navigate',{url:KP+'/moj-kp/obavestenja'});await sleep(800);
+    await list2.eval('history.pushState({},"","/pretraga?categoryId=10&groupId=1&saved=true")');
+    assert.match(await until(box),/Nothing new/);
+    console.log('PASS a list opened from a KP notification is added by itself, other lists are left alone');
+  }
   robot=true;const stopped=await sweep(3);assert.equal(stopped.pages,1);assert.equal(listed,1);assert.match(stopped.warning,/not a robot/);
   console.log('PASS the sweep stops at the KP robot check after one request');
  }finally{for(const c of sockets)c.close();browser.kill();}

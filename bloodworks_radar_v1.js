@@ -1245,7 +1245,7 @@
 
   /* RADAR GRAB receiver: the PROFITNODE extension hands over the exact bookmarklet string in this same window.
      Only same-window messages from this exact origin are read; a grab is ACKed only after a real sweep succeeds. */
-  const GRAB = {TYPE: "PN_RADAR_GRAB", ACK: "PN_RADAR_GRAB_ACK", V: 1, MAX: 4000000, QMAX: 4, DONE_MAX: 50, WAIT_MAX: 225, WAIT_MS: 400,
+  const GRAB = {TYPE: "PN_RADAR_GRAB", ADD: "PN_RADAR_ADD", ACK: "PN_RADAR_GRAB_ACK", V: 1, MAX: 4000000, QMAX: 4, DONE_MAX: 50, WAIT_MAX: 225, WAIT_MS: 400,
     queue: [], active: "", timer: null, waits: 0, done: {}};
   const LS_GRAB = "profitnode_radar_grab_done_v1";
   GRAB.done = (() => { const d = ls(LS_GRAB, {}); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; })();
@@ -1257,6 +1257,39 @@
     if (GRAB_BANNED_TAG.test(payload)) return false;
     const tags = payload.slice(payload.indexOf("\n") + 1).match(/<[a-z][a-z0-9-]*(\s[^>]*)?>/gi) || [];
     return tags.every(tag => { const at = tag.replace(/^<[a-z][a-z0-9-]*/i, "").replace(/>$/, "").replace(/\shref="[^"]*"/gi, "").trim(); return at === "" || at === "/"; });
+  }
+  /* Ads from a KP saved-search notification join the last sweep. Filters, the open page and typed text stay as they are. */
+  async function addAds(q){
+    UI.busy = true;
+    try {
+      await ensureRules();
+      /* a tab that just opened may not have read the last sweep back yet */
+      if (!UI.ads.length && !lastTouched) { const v = await idbGet("last"); if (v && Array.isArray(v.ads)) applySaved(v); }
+      const ads = E.parseInput({text: q.payload, html: ""}).ads.filter(a => a.id);
+      if (!ads.length) return {ok: false, count: 0, error: "NO_ADS"};
+      ads.forEach(a => { if (q.deepScans && Object.prototype.hasOwnProperty.call(q.deepScans, String(a.id))) a.deep = q.deepScans[String(a.id)]; });
+      const got = new Set(ads.map(a => String(a.id))), known = H.seen || {}, unseen = new Set(Array.from(got).filter(id => !known[id])), first = !UI.ads.length, now = new Date().toISOString();
+      UI.ads = ads.concat(UI.ads.filter(a => !got.has(String(a.id)))).slice(0, 900);
+      if (first) { UI.mode = "HTML"; UI.at = now; }
+      analyzeNow();
+      const batch = UI.out.results.filter(r => got.has(String(r.id))), was = {sweeps: H.sweeps, lastSweep: H.lastSweep};
+      H = E.trackSweep(H, batch, now).state;
+      /* one search is not a sweep: watched ads outside it are not missing */
+      H.sweeps = was.sweeps; H.lastSweep = was.lastSweep;
+      batch.forEach(r => {
+        if (unseen.has(String(r.id))) { Object.assign(r.track, {isNew: true, published: true, fresh: true}); H.seen[r.id].f = now; }
+        UI.tracks[r.id] = r.track; delete UI.readFail[r.id];
+      });
+      saveHunt(); persist();
+      paintResults({keepCal: true, keepPanels: true});
+      const isNew = batch.filter(r => unseen.has(String(r.id))), good = batch.filter(r => r.grade !== "JUNK" && !pickOf(r.id) && (unseen.has(String(r.id)) || r.track.drop) && (dealOf(r) || {}).good).sort((a, b) => dealOf(b).share - dealOf(a).share);
+      const head = (isNew.length ? isNew.length + " new" : "Nothing new") + (good.length ? ", " + good.length + " good deal" + (good.length === 1 ? "" : "s") : "");
+      setStatus("From your KP notification: " + head.charAt(0).toLowerCase() + head.slice(1) + ".", "is-ok");
+      return {ok: true, count: batch.length, error: "", say: {tone: good.length ? "MESSAGE" : "SKIP", head, todo: good.length ? good.slice(0, 3).map(r => r.hardwareName + dealWords(dealOf(r))).join("\n") : isNew.length ? "No good deals among them" : "", part: isNew.length || good.length ? "Added to RADAR" : ""}};
+    } catch (err) {
+      console.warn("RADAR could not add the ads", err);
+      return {ok: false, count: 0, error: "ADD_FAILED"};
+    } finally { UI.busy = false; paintStatus(); }
   }
   function grabValidate(data){
     if (!data || typeof data !== "object" || data.type !== GRAB.TYPE) return null;
@@ -1320,15 +1353,15 @@
     const origin = winOrigin();
     if (!origin || ev.origin !== origin) return false;
     if (ev.data && ev.data.type === "PN_RADAR_AD") return adReceive(ev.data);
-    const m = grabValidate(ev.data);
+    const add = !!ev.data && ev.data.type === GRAB.ADD, m = grabValidate(add ? Object.assign({}, ev.data, {type: GRAB.TYPE}) : ev.data);
     if (!m) return false;
     if (m.error) { grabAck(m.id, false, 0, m.error); return true; }
     const done = Object.prototype.hasOwnProperty.call(GRAB.done, m.id) ? GRAB.done[m.id] : null;
     if (done) { grabAck(m.id, true, done.count, ""); return true; }
     if (GRAB.active === m.id || GRAB.queue.some(q => q.id === m.id)) return true;
     if (GRAB.queue.length >= GRAB.QMAX) { grabAck(m.id, false, 0, "QUEUE_FULL"); return true; }
-    GRAB.queue.push({id: m.id, payload: m.payload,deepScans:m.deepScans});
-    if (!UI.busy) setStatus("RADAR GRAB received. Preparing the sweep…");
+    GRAB.queue.push({id: m.id, payload: m.payload, deepScans: m.deepScans, add});
+    if (!UI.busy && !add) setStatus("RADAR GRAB received. Preparing the sweep…");
     pumpGrab();
     return true;
   }
@@ -1349,14 +1382,17 @@
     GRAB.active = q.id;
     let res = {ok: false, count: 0, error: "SWEEP_FAILED"};
     try {
+      if (q.add) res = await addAds(q);
+      else {
       UI.input = q.payload; UI.html = "";
       if (typeof state !== "undefined" && state && state.route !== "radar") { state.route = "radar"; if (typeof render === "function") { try { render(); } catch (_e) {} } }
       res = await runSweep(q.deepScans);
       if (res && res.ok && !(UI.out && UI.out.summary && UI.out.summary.total === res.count)) res = {ok: false, count: 0, error: "SWEEP_FAILED"};
+      }
     } catch (_e) { res = {ok: false, count: 0, error: "SWEEP_FAILED"}; }
     finally { GRAB.active = ""; if (UI.input === q.payload) emptyInput(); }
     if (res.ok) grabRemember(q.id, res.count);
-    grabAck(q.id, res.ok, res.count, res.error);
+    grabAck(q.id, res.ok, res.count, res.error, res.say);
     if (GRAB.queue.length) pumpGrab();
   }
   if (typeof window.addEventListener === "function") window.addEventListener("message", grabReceive);

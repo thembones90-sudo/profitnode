@@ -11,6 +11,7 @@ assert.deepEqual([...popup.matchAll(/<option value="([0-9]+)"/g)].map(x=>Number(
 assert.match(popup,/<option value="3" selected>/);
 for(const f of ['capture.js','service_worker.js'])assert(!fs.readFileSync(path.join(__dirname,f),'utf8').includes('[1,5,10]'),f+' must accept every depth from 1 to 10');
 const capture=fs.readFileSync(path.join(__dirname,'capture.js'),'utf8'),reader=fs.readFileSync(path.join(__dirname,'ad_reader.js'),'utf8');
+for(const f of ['service_worker.js','verdict.js'])assert(!/fetch\(|XMLHttpRequest|chrome\.alarms/.test(fs.readFileSync(path.join(__dirname,f),'utf8')),f+' must make no requests and never poll');
 assert.equal(capture.split('fetch(').length,2,'capture.js may request results pages only');
 assert(!/fetch\(|XMLHttpRequest/.test(reader),'ad_reader.js must make no requests');
 const s=env.createSandbox(),acks=[];
@@ -42,5 +43,20 @@ const flush=()=>new Promise(r=>setImmediate(r));
  assert.equal(env.run(s,'state.route'),'radar');
  const before=s.window.PN_RADAR_UI.hunt().sweeps;
  R.receive(msg('test-capture-1'));assert.equal(last().ok,true);assert.equal(s.window.PN_RADAR_UI.hunt().sweeps,before);
+ {
+  const U=s.window.PN_RADAR_UI,H=()=>U.hunt(),n=U.ads.length,at=U.at,lastSweep=H().lastSweep,ledger=env.run(s,'JSON.stringify(Store.load())');
+  const card=(id,title,price)=>'<div><a href="https://www.kupujemprodajem.com/kompjuteri-desktop/procesori/x/oglas/'+id+'">'+title+'</a><div>Novi Sad</div><div>Ispravan</div><div>'+price+'</div><div>danas</div></div>';
+  const add=async(id,body)=>{R.receive({source:s.window,origin:s.window.location.origin,data:{type:'PN_RADAR_ADD',v:1,id,payload:'<!--RADAR_SRC https://www.kupujemprodajem.com/pretraga?saved=true -->\n'+body}});for(let i=0;i<80&&!acks.some(x=>x.data.id===id);i++)await flush();return acks.find(x=>x.data.id===id).data;};
+  env.run(s,"state.route='builds'");U.q='typed';U.input='pasted text';
+  const body=card(299000001,'Ryzen 5 5600 procesor','6000 din')+card(299000002,'Ryzen 5 5600 procesor','16000 din');
+  const a=await add('notif-1',body);
+  assert.equal(a.ok,true,JSON.stringify(a));assert.match(a.say.head,/^2 new, 1 good deal$/);assert.match(a.say.todo,/Ryzen 5 5600, \d+% below normal/);
+  assert.equal(U.ads.length,n+2);assert.equal(U.at,at);assert.equal(H().lastSweep,lastSweep);
+  assert.equal(env.run(s,'state.route'),'builds');assert.equal(U.q,'typed');assert.equal(U.input,'pasted text');
+  const b=await add('notif-2',body);assert.equal(b.say.head,'Nothing new');assert.equal(U.ads.length,n+2);
+  const c=await add('notif-3',card(299000002,'Ryzen 5 5600 procesor','5500 din'));assert.match(c.say.head,/^Nothing new, 1 good deal$/);assert.equal(U.ads.length,n+2);
+  assert.equal(env.run(s,'JSON.stringify(Store.load())'),ledger);
+  console.log('PASS ads from a notification join the sweep, count as new once and disturb nothing');
+ }
  console.log('PASS extension manifest, receiver validation, actual sweep, routing and idempotency');
 })().catch(e=>{console.error(e);process.exitCode=1;});
