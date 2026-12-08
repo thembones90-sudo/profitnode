@@ -298,7 +298,7 @@ const results = vm.runInContext(`(function(){
       const r2 = JSON.parse(JSON.stringify(r)); A.writePlan(r2, p => { p.alloc.MOBO = e2r(81); });
       state.rigDraft = r2; const route = ROUTES.find(x => x.key === "rigbuild"); const html = route ? String(route.render()) : "";
       const av = Number((html.match(/data-rig-available="([-0-9.]+)"/) || [])[1]), am = pnRigAllocationModel(r2);
-      t("budget card Available equals Budget allocation remaining, and names what is set aside", Number.isFinite(av) && near(av, am.free) && /set aside for Motherboard/.test(html));
+      t("budget card Available equals Budget allocation remaining, and names what is set aside", Number.isFinite(av) && near(av, am.free) && /set aside in Budget allocation for Motherboard/.test(html));
     }
     r.budgetMode = "TOTAL_COST";
     const mt = pnRigAllocationModel(r);

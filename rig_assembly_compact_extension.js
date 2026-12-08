@@ -85,7 +85,7 @@
     try {
       const am = typeof pnRigAllocationModel === "function" && m.valid ? pnRigAllocationModel(rig) : null;
       if (am && am.hasPlan && am.valid && Math.abs(am.free - m.available) > 0.5) {
-        const open = am.rows.filter(r => r.key !== "RESERVE" && !r.isPaid && !r.ownedOnly && r.parts === 0 && r.allocated > 0.5);
+        const open = am.rows.filter(r => r.key !== "RESERVE" && !r.isPaid && !r.ownedOnly && r.allocated > 0.5);
         earmark = {amount:m.available - am.free, labels:open.map(r => r.label)};
         remaining = am.free;
       }
@@ -106,6 +106,7 @@
     if (m.valid && m.unpricedCount) foot += " · " + m.unpricedCount + " planned part" + (m.unpricedCount === 1 ? "" : "s") + " unpriced";
 
     const stat = (label, value, sub, cls, attr) => '<div class="pn-rig-budget-stat' + (cls ? " " + cls : "") + '"' + (attr || "") + '><span>' + label + '</span><b>' + value + '</b>' + (sub ? '<small>' + sub + '</small>' : "") + '</div>';
+    const earmarkNote = earmark && m.valid && Math.abs(earmark.amount) > 0.5 ? '<div class="pn-rig-budget-earmark" data-rig-earmark-note style="grid-column:1/-1;margin:-2px 0 4px;color:#a99fb6;font-size:12px;line-height:1.4">' + (earmark.amount > 0 ? budgetMoney(earmark.amount, currency) + " of your budget is set aside in Budget allocation" + (earmark.labels.length ? " for " + escHtml(earmark.labels.join(", ")) : "") + ", so it isn't counted as available." : budgetMoney(-earmark.amount, currency) + " came back from Budget allocation savings.") + '</div>' : "";
     const partRows = m.parts.length ? m.parts.map(p => {
       const counted = p.kind !== "OWNED" || ownedCounted;
       return '<div class="pn-rig-budget-row is-' + p.kind.toLowerCase() + (counted ? "" : " is-excluded") + '" data-rig-budget-row="' + p.kind + '"><span class="k">' + escHtml(p.slot) + '</span><span class="n">' + escHtml(p.label) + (p.postage > 0 ? '<em class="pn-pg-sub">' + budgetMoney(p.price, currency) + ' + ' + budgetMoney(p.postage, currency) + ' postage</em>' : "") + '</span><span class="t">' + (p.kind === "OWNED" && !counted ? "OWNED · SUNK" : p.kind) + '</span><span class="a">' + (p.kind === "UNPRICED" ? "—" : budgetMoney(p.amount, currency)) + '</span><span class="p">' + (counted && m.valid && p.amount > 0 ? pctText(p.amount / budget * 100) : "—") + '</span></div>';
@@ -120,6 +121,7 @@
       + stat("OWNED BASIS", budgetMoney(m.ownedBasis, currency), ownedCounted ? "counted · Vault parts" : "sunk · not new cash", "is-owned", ' data-rig-owned-basis="' + m.ownedBasis + '"')
       + stat("PLANNED CASH", budgetMoney(m.plannedCash, currency), m.unpricedCount ? m.unpricedCount + " unpriced" : "still to buy", "is-planned" + (m.unpricedCount ? " has-unpriced" : ""), ' data-rig-planned-cash="' + m.plannedCash + '"')
       + stat(remaining < 0 ? "OVER BUDGET" : "AVAILABLE", remainingText, m.valid ? "committed " + budgetMoney(m.committed, currency) + (earmark ? (earmark.amount >= 0 ? " · " + budgetMoney(earmark.amount, currency) + " set aside" + (earmark.labels.length ? " for " + earmark.labels.join(", ") : "") : " · " + budgetMoney(-earmark.amount, currency) + " back from allocation") : "") : "", "is-result", ' data-rig-available="' + (m.valid ? remaining : "") + '"' + (earmark ? ' data-rig-earmarked="' + earmark.amount + '"' : ""))
+      + earmarkNote
       + '<div class="pn-rig-budget-meter" role="progressbar" aria-label="Budget committed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.min(100, Math.max(0, used)) + '" aria-valuetext="' + (m.valid ? used + "% of budget committed" : "No budget set") + '">'
         + '<i class="seg-owned" style="width:' + segOwned.toFixed(2) + '%"></i><i class="seg-planned" style="width:' + segPlanned.toFixed(2) + '%"></i>'
         + (m.valid ? '<b class="tick-warn" style="left:' + (limitAt * B.WARN_PCT / 100).toFixed(2) + '%" title="' + B.WARN_PCT + '% warning line"></b>' + (m.committed > budget ? '<b class="tick-limit" style="left:' + limitAt.toFixed(2) + '%" title="Budget limit"></b>' : "") : "")
