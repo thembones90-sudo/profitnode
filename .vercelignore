@@ -33,5 +33,6 @@ AGENTS.md
 README_RAM_FIX_V2.txt
 real_kp_fixture.js
 radar_fixtures.js
+radar_real_ads.json
 runtime_classification.json
 *.csv

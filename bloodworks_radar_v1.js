@@ -87,7 +87,7 @@
   const LS_HUNT = "profitnode_radar_hunt_v1";
   let H = ls(LS_HUNT, null);
   H = H && H.v === 1 ? Object.assign(E.emptyHunt(), H) : E.emptyHunt();
-  ["hunts", "watch", "seen", "memory", "prices"].forEach(k => { if (!H[k] || typeof H[k] !== "object") H[k] = {}; });
+  ["hunts", "watch", "seen", "memory", "prices", "picks"].forEach(k => { if (!H[k] || typeof H[k] !== "object") H[k] = {}; });
   if (!H.settings || !H.settings.v) H.settings = E.emptyHunt().settings;
   H.settings.v = Object.assign({hideJunk: true, maxEur: null, minGrade: "", dealPct: E.DEAL_PCT, haveStock: false}, H.settings.v);
   Object.keys(UI.prices).forEach(k => { if (!H.prices[k]) H.prices[k] = {v: UI.prices[k], u: 1}; });
@@ -177,7 +177,7 @@
     [data-bw-radar] .rd-table col.c-do{width:24%}
     [data-bw-radar] .rd-table col.c-num{width:104px}
     [data-bw-radar] .rd-table col.c-power{width:84px}
-    [data-bw-radar] .rd-table col.c-end{width:78px}
+    [data-bw-radar] .rd-table col.c-end{width:112px}
     [data-bw-radar] .rd-table th{z-index:2;padding:11px 12px;box-shadow:inset 0 -1px 0 var(--rd-line);background:var(--rd-card);text-align:left;font:500 12.5px/1.2 ${SANS};letter-spacing:0;text-transform:none;color:var(--rd-mute);white-space:nowrap;position:sticky;top:0}
     [data-bw-radar] .rd-table th[data-rd-sort]{cursor:pointer;user-select:none}
     [data-bw-radar] .rd-table th[data-rd-sort]:hover,[data-bw-radar] .rd-table th.is-sorted{color:#fff}
@@ -224,6 +224,7 @@
     [data-bw-radar] .rd-group button:hover{background:rgba(255,255,255,.025)!important}
     [data-bw-radar] .rd-group b{font:600 16px/1.3 ${SANS}}
     [data-bw-radar] .rd-group.a-OTHER b,[data-bw-radar] .rd-group.a-LOOK b,[data-bw-radar] .rd-group.a-SKIP b{font-weight:500;color:var(--rd-dim)}
+    [data-bw-radar] .rd-group.a-NEW b{color:var(--rd-text)}
     [data-bw-radar] .rd-group em{font:400 14px/1.3 ${SANS};font-style:normal;font-variant-numeric:tabular-nums;color:var(--rd-mute)}
     [data-bw-radar] .rd-group i{font-style:normal;font-size:12px;transition:transform .12s ease}
     [data-bw-radar] .rd-group button[aria-expanded="true"] i{transform:rotate(90deg)}
@@ -247,6 +248,12 @@
     [data-bw-radar] .rd-controls input[type=number]{width:82px;min-height:34px!important;padding:0 10px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background-color:var(--rd-field)!important;font:400 13.5px/1 ${SANS}!important;color:var(--rd-text)!important;color-scheme:dark;letter-spacing:0!important}
     [data-bw-radar] .rd-star{width:30px;height:30px;padding:0!important;border:0!important;background:transparent!important;color:#5f586a!important;font:400 18px/1 ${SANS}!important;cursor:pointer;clip-path:none!important;box-shadow:none!important;border-radius:6px!important}
     [data-bw-radar] .rd-star:hover{color:#fff!important}
+    [data-bw-radar] .rd-no{font-size:13px!important}
+    [data-bw-radar] .rd-picks{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:6px 0 10px}
+    [data-bw-radar] .rd-mini.is-on{border-color:var(--rd-ok)!important;color:var(--rd-ok)!important}
+    [data-bw-radar] .rd-paid{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;color:var(--rd-mute)}
+    [data-bw-radar] .rd-paid input{width:92px!important;min-height:30px!important;padding:0 8px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background:var(--rd-field)!important;color:var(--rd-text)!important;font:400 13.5px/1 ${SANS}!important;text-align:right;letter-spacing:0!important;color-scheme:dark}
+    .rd-status .rd-undo{margin-left:6px;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;clip-path:none!important;min-height:0!important;color:#fff!important;font:inherit!important;letter-spacing:0!important;text-transform:none!important;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
     [data-bw-radar] .rd-star.is-on{color:var(--rd-amber)!important}
     [data-bw-radar] span.rd-name[data-rd-expand]{cursor:pointer}
     [data-bw-radar] .rd-detail td{padding:4px 12px 12px!important;cursor:auto;background:rgba(255,255,255,.02)}
@@ -307,7 +314,8 @@
       [data-bw-radar] .rd-table col.c-grade{width:88px}
       [data-bw-radar] .rd-table col.c-num{width:124px}
       [data-bw-radar] .rd-table col.c-power{width:96px}
-      [data-bw-radar] .rd-table col.c-end{width:90px}
+      [data-bw-radar] .rd-table col.c-end{width:124px}
+      [data-bw-radar] .rd-picks .rd-mini,[data-bw-radar] .rd-paid,[data-bw-radar] .rd-paid input{font-size:14.5px!important}
       [data-bw-radar] .rd-name{font-size:17px}
       [data-bw-radar] .rd-act b{font-size:16px}
       [data-bw-radar] .rd-act .rd-impact b{font-size:inherit}
@@ -317,7 +325,7 @@
       [data-bw-radar] .rd-why,[data-bw-radar] .rd-why td{font-size:14.5px}
       [data-bw-radar] .rd-why h4,[data-bw-radar] .rd-why .rd-src{font-size:13px}
     }
-    @media (max-width:1500px){[data-bw-radar] .rd-table col.c-grade{width:70px}[data-bw-radar] .rd-table col.c-part{width:20%}[data-bw-radar] .rd-table col.c-do{width:21%}[data-bw-radar] .rd-table col.c-num{width:90px}[data-bw-radar] .rd-table col.c-power{width:66px}[data-bw-radar] .rd-table col.c-end{width:68px}}
+    @media (max-width:1500px){[data-bw-radar] .rd-table col.c-grade{width:70px}[data-bw-radar] .rd-table col.c-part{width:20%}[data-bw-radar] .rd-table col.c-do{width:21%}[data-bw-radar] .rd-table col.c-num{width:90px}[data-bw-radar] .rd-table col.c-power{width:66px}[data-bw-radar] .rd-table col.c-end{width:104px}}
     @media (max-width:1300px){[data-bw-radar] .rd-why{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media (max-width:980px){
       [data-bw-radar] .rd-input{grid-template-columns:1fr}
@@ -373,11 +381,19 @@
   function freshPaint(){ shown = null; decisions = new Map(); }
   function decided(r){ let d = decisions.get(r); if (!d) decisions.set(r, d = E.decide(r, SET())); return d; }
   function visibleRows(){ return shown || (shown = pickRows()); }
+  /* The owner's decision about an ad. Bought and "not for me" leave the list; messaged ads wait in their own group. */
+  function pickOf(id){ const p = id && H.picks[id]; return p && !p.removed ? p : null; }
+  function liveResults(){ return UI.out ? UI.out.results.filter(r => { const p = pickOf(r.id); return !p || p.s === "MESSAGED"; }) : []; }
+  const isDeal = a => a === "MESSAGE" || a === "CHECK" || a === "OFFER";
+  function groupOf(r){ const a = decided(r).action; return pickOf(r.id) ? "WAITING" : isDeal(a) && r.track && r.track.fresh ? "NEW" : a; }
+  const GROUPS = ["NEW", "MESSAGE", "CHECK", "OFFER", "WAITING", "OTHER", "LOOK", "SKIP"];
+  const GROUP_LABEL = Object.assign({NEW: "New or cheaper", WAITING: "Waiting for a reply"}, ACTION_LABEL);
+  const GROUP_NOTE = Object.assign({NEW: "Worth acting on, and not here last time or cheaper than it was", WAITING: "You messaged these sellers"}, ACTION_NOTE);
   function pickRows(){
     if (!UI.out) return [];
     const q = UI.q.trim().toLowerCase();
     const cfg = SET();
-    let rows = UI.out.results.filter(r => gradeOn(r.grade) && E.passesFilters(r, cfg) && inCat(r));
+    let rows = liveResults().filter(r => gradeOn(r.grade) && E.passesFilters(r, cfg) && inCat(r));
     if (UI.view.watchOnly) rows = rows.filter(r => r.id && H.watch[r.id] && !H.watch[r.id].removed);
     if (UI.view.freshOnly) rows = rows.filter(r => r.track && (r.track.isNew || r.track.drop));
     if (q) rows = rows.filter(r => (String(r.hardwareName) + " " + r.title + " " + r.location).toLowerCase().indexOf(q) >= 0);
@@ -391,7 +407,7 @@
   const BASIS_NAME = {USER: "pinned by you", REF: "dated reference", SEED: "reference price", CURVE: "power-score curve", RULE: "rule of thumb", DONOR: "donor value only"};
   function basisText(b){
     const parts = String(b || "").split("+"), base = BASIS_NAME[parts[0]] || parts[0].toLowerCase();
-    const extra = parts.slice(1).map(x => x === "SWEEP" ? "lowered by this sweep's asking prices" : x === "MEMORY" ? "lowered by remembered asking prices" : x.toLowerCase());
+    const extra = parts.slice(1).map(x => x === "SWEEP" ? "lowered by this sweep's asking prices" : x === "MEMORY" ? "lowered by remembered asking prices" : x === "PAID" ? "moved towards what you paid" : x.toLowerCase());
     return [base].concat(extra).join(", ");
   }
   const FLAG_WHY = {
@@ -447,6 +463,7 @@
     const t = r.track || {}, d = decided(r), out = [], add = (cls, text, tip) => out.push([cls, text, tip]);
     const asked = d.action === "CHECK" ? (d.checks || [])[0] : "";
     const flags = r.flags.filter(f => FLAG_LABEL[f] && !QUIET_FLAGS.has(f) && f !== asked && !(f === "PREFERRED" && (r.fits || []).length));
+    const p = pickOf(r.id); if (p) add("", "Messaged " + ago(p.at), "");
     if (t.drop) add("is-good", "↓ " + t.drop.pct + "% price drop", "Was " + money(t.drop.fromRsd) + " when RADAR last saw it");
     if (t.published) add("is-good", "New", "Published since your previous sweep");
     flags.filter(f => WARN_FLAGS.has(f)).forEach(f => add("is-risk", capital(FLAG_LABEL[f]), FLAG_WHY[f]));
@@ -547,7 +564,19 @@
       ((r.preferred || []).length ? p2("On your hunting list.", esc2(r.preferred.join(", ")) + ".") : "") +
       (seen ? "<p>RADAR first saw this ad " + esc2(ago(seen.first)) + ".</p>" : "") + hist;
     const buy = [impactHtml(r), tips ? "<h4>Buying it</h4>" + tips : ""].filter(Boolean).map(x => "<div>" + x + "</div>").join("");
-    return '<tr class="rd-detail"><td colspan="' + COLS + '"><div class="rd-why"><div class="rd-buy">' + buy + "</div><div>" + value + "</div><div>" + grade + "</div></div></td></tr>";
+    return '<tr class="rd-detail"><td colspan="' + COLS + '">' + pickBar(r) + '<div class="rd-why"><div class="rd-buy">' + buy + "</div><div>" + value + "</div><div>" + grade + "</div></div></td></tr>";
+  }
+  /* Amounts are kept in RSD and typed in the currency on screen, unless the owner writes another one. */
+  function paidField(rsd){ return rsd == null ? "" : String(unit() === "€" ? Math.round(rsd / E.fx * 100) / 100 : Math.round(rsd)); }
+  function readPaid(text){
+    const s = String(text || "").toLowerCase(), eur = /€|eur/.test(s) || (unit() === "€" && !/din|rsd/.test(s));
+    const n = Number(s.replace(/[^\d.,]/g, "").replace(/[.,](?=\d{3}(?!\d))/g, "").replace(",", "."));
+    return n > 0 && isFinite(n) ? Math.round(eur ? n * E.fx : n) : null;
+  }
+  function pickBar(r){
+    if (!r.id) return "";
+    const p = pickOf(r.id), id = ' data-id="' + esc2(r.id) + '"';
+    return '<div class="rd-picks"><button type="button" class="rd-mini' + (p ? " is-on" : "") + '" data-rd-pick="MESSAGED"' + id + ' aria-pressed="' + !!p + '">' + (p ? "Messaged ✓" : "I messaged them") + '</button><span class="rd-paid"><button type="button" class="rd-mini" data-rd-pick="BOUGHT"' + id + '>Bought it for</button><input type="text" inputmode="decimal" data-rd-paid' + id + ' value="' + esc2(paidField(r.priceRsd)) + '" aria-label="Price you paid">' + unit() + '</span><button type="button" class="rd-mini" data-rd-pick="NO"' + id + ">Not for me</button></div>";
   }
   function rowKey(r){ return r.id || r.title; }
   function rowHtml(r){
@@ -562,6 +591,7 @@
     const key = rowKey(r), open = !!UI.open[key];
     const w = r.id && H.watch[r.id] && !H.watch[r.id].removed;
     const star = r.id ? '<button type="button" class="rd-star' + (w ? " is-on" : "") + '" data-rd-watch="' + esc2(r.id) + '" title="' + (w ? "Remove from watchlist" : "Add to watchlist") + '" aria-pressed="' + (w ? "true" : "false") + '">' + (w ? "★" : "☆") + "</button>" : "";
+    const no = r.id ? '<button type="button" class="rd-star rd-no" data-rd-pick="NO" data-id="' + esc2(r.id) + '" title="Not for me: hide this ad for good" aria-label="Not for me">✕</button>' : "";
     return '<tr class="rd-row w-' + decided(r).action + (r.grade === "JUNK" ? " is-junk" : "") + '">' +
       '<td><span class="rd-stamp g-' + r.grade + '" title="' + esc2(GRADE_NOTE[r.grade] + other) + '">' + esc2(GRADE_LABEL[r.grade]) + "</span></td>" +
       "<td>" + nameEl + (where ? '<span class="rd-where">' + esc2(where) + "</span>" : "") + "</td>" +
@@ -570,21 +600,21 @@
       '<td class="num"' + basis + ">" + figure(r.marketRsd) + "</td>" +
       savingCell(r) +
       '<td class="num c-power"><span class="rd-pow ' + tierClass(r.tier) + '"' + (r.tier ? ' title="' + esc2(r.tier) + '"' : "") + ">" + (r.power == null ? "—" : r.power) + "</span></td>" +
-      '<td><div class="rd-end">' + star + caret + "</div></td></tr>" + (open ? whyHtml(r) : "");
+      '<td><div class="rd-end">' + star + no + caret + "</div></td></tr>" + (open ? whyHtml(r) : "");
   }
   function th(key, label, cls){
     const on = UI.sort.key === key;
     return '<th' + (key ? ' data-rd-sort="' + key + '"' : "") + ' class="' + (cls || "") + (on ? " is-sorted" : "") + '">' + label + (on ? (UI.sort.dir > 0 ? " ▲" : " ▼") : "") + "</th>";
   }
 
-  /* Deals are open; the rest is folded unless it is all there is, or the owner is searching. */
-  function groupOpen(a, first){ return UI.groups[a] != null ? UI.groups[a] : (a !== "SKIP" && a !== "LOOK" && a !== "OTHER") || first || !!UI.q.trim() || UI.view.watchOnly; }
+  /* What is new comes first, with the deals of earlier sweeps folded under it. Otherwise deals are open; the rest is folded unless it is all there is, or the owner is searching. */
+  function groupOpen(a, first, hasNew){ return UI.groups[a] != null ? UI.groups[a] : a === "NEW" || (isDeal(a) && !hasNew) || first || !!UI.q.trim() || UI.view.watchOnly; }
   function groupsHtml(rows){
-    const by = {}; rows.forEach(r => { const a = decided(r).action; (by[a] = by[a] || []).push(r); });
-    const have = E.ACTIONS.filter(a => by[a]);
+    const by = {}; rows.forEach(r => { const a = groupOf(r); (by[a] = by[a] || []).push(r); });
+    const have = GROUPS.filter(a => by[a]);
     return have.map(a => {
-      const open = groupOpen(a, a === have[0]);
-      return '<tbody><tr class="rd-group a-' + a + '"><td colspan="' + COLS + '"><button type="button" title="' + esc2(ACTION_NOTE[a]) + '" data-rd-group="' + a + '" aria-expanded="' + (open ? "true" : "false") + '"><i aria-hidden="true">\u25B8</i><b>' + ACTION_LABEL[a] + "</b><em>" + by[a].length + "</em></button></td></tr>" + (open ? by[a].map(rowHtml).join("") : "") + "</tbody>";
+      const open = groupOpen(a, a === have[0], !!by.NEW);
+      return '<tbody><tr class="rd-group a-' + a + '"><td colspan="' + COLS + '"><button type="button" title="' + esc2(GROUP_NOTE[a]) + '" data-rd-group="' + a + '" aria-expanded="' + (open ? "true" : "false") + '"><i aria-hidden="true">\u25B8</i><b>' + GROUP_LABEL[a] + "</b><em>" + by[a].length + "</em></button></td></tr>" + (open ? by[a].map(rowHtml).join("") : "") + "</tbody>";
     }).join("");
   }
   function tableHtml(){
@@ -602,7 +632,7 @@
     return '<div class="rd-tablewrap"><table class="rd-table">' + head + body + "</table></div>" + ex;
   }
   function tilesHtml(){
-    const by = UI.out ? UI.out.summary.byGrade : {};
+    const by = {}; liveResults().forEach(r => { by[r.grade] = (by[r.grade] || 0) + 1; });
     return GRADES.map(g => {
       const on = gradeOn(g);
       return '<button type="button" class="rd-tile g-' + g + '" data-rd-grade="' + g + '" aria-pressed="' + on + '" title="' + esc2(GRADE_NOTE[g] + ". Click to " + (on ? "hide" : "show")) + '"><span>' + esc2(GRADE_LABEL[g]) + "</span><b>" + (by[g] || 0) + "</b></button>";
@@ -610,7 +640,7 @@
   }
   function countText(){
     if (!UI.out) return "";
-    const n = visibleRows().length, total = UI.out.results.length;
+    const n = visibleRows().length, total = liveResults().length;
     return n + " of " + total + " shown";
   }
   function controlsHtml(){
@@ -622,7 +652,7 @@
       '<label><input type="checkbox" data-rd-fresh' + (UI.view.freshOnly ? " checked" : "") + "> New or cheaper</label>" +
       (watchN ? '<label><input type="checkbox" data-rd-watchonly' + (UI.view.watchOnly ? " checked" : "") + "> Watched</label>" : "") +
       (ex ? '<label><input type="checkbox" data-rd-excl' + (UI.showExcluded ? " checked" : "") + "> " + ex + " excluded</label>" : "") +
-      '<button type="button" class="rd-mini" data-rd-reset' + (filtersOn() ? "" : " hidden") + '>Reset filters</button><span class="rd-count" data-rd-count>' + countText() + "</span>" + (UI.out ? '<button type="button" class="rd-mini rd-clear" data-rd-clear title="Remove this sweep from the page. Watchlist, saved searches and prices stay.">Clear ads</button>' : "");
+      '<button type="button" class="rd-mini" data-rd-reset' + (filtersOn() ? "" : " hidden") + '>Reset filters</button><span class="rd-count" data-rd-count>' + countText() + "</span>" + (UI.out ? '<button type="button" class="rd-mini rd-clear" data-rd-clear title="Remove this sweep from the page. Watchlist, decisions, saved searches and prices stay.">Clear ads</button>' : "");
   }
   function calHtml(){
     if (!UI.out) return settingsHtml();
@@ -662,6 +692,16 @@
       return '<div class="rd-hrow"><span class="rd-stamp g-' + esc2(w.grade || "B") + '" style="min-width:44px;height:26px">' + esc2(GRADE_LABEL[w.grade] || "—") + '</span><span class="rd-hname" title="' + esc2(w.title) + '">' + esc2(w.hw || w.title) + '</span><span class="rd-hmeta">' + esc2(money(w.price)) + (chg ? " · " + (chg < 0 ? "↓ " : "↑ ") + Math.abs(chg) + "% since added" : "") + (lost ? " · not in the latest sweep" : "") + '</span>' + (w.url ? '<a href="' + esc2(w.url) + '" target="_blank" rel="noopener noreferrer">Open ad</a>' : "") + '<button type="button" class="rd-mini" data-rd-watch="' + esc2(w.id) + '">Remove</button></div>';
     }).join("");
     return '<section class="rd-panel"><h3>Watchlist<small>price and grade refresh on every sweep that includes the ad</small></h3><div class="rd-panelbody">' + (rows || '<p class="rd-hint">Press the star on an ad to follow its price here.</p>') + "</div></section>";
+  }
+  function pickList(){ return Object.keys(H.picks).map(k => H.picks[k]).filter(p => p && !p.removed).sort((a, b) => String(b.at).localeCompare(String(a.at))); }
+  function picksHtml(){
+    const all = pickList(), by = s => all.filter(p => p.s === s);
+    const line = p => '<div class="rd-hrow"><span class="rd-hname" title="' + esc2(p.title) + '">' + esc2(p.hw || p.title) + '</span><span class="rd-hmeta">' + (p.askRsd ? "asked " + esc2(money(p.askRsd)) + " · " : "") + esc2(ago(p.at)) + "</span>" +
+      (p.s === "BOUGHT" ? '<span class="rd-paid">paid <input type="text" inputmode="decimal" data-rd-paidfix="' + esc2(p.id) + '" value="' + esc2(paidField(p.paidRsd)) + '" aria-label="Price you paid">' + unit() + "</span>" : "") +
+      (p.url ? '<a href="' + esc2(p.url) + '" target="_blank" rel="noopener noreferrer">Open ad</a>' : "") + '<button type="button" class="rd-mini" data-rd-unpick="' + esc2(p.id) + '">' + (p.s === "NO" ? "Show again" : "Remove") + "</button></div>";
+    const part = (s, label, max) => { const l = by(s); return l.length ? "<h3>" + label + "<small>" + l.length + (l.length > max ? ", latest " + max + " shown" : "") + '</small></h3><div class="rd-panelbody">' + l.slice(0, max).map(line).join("") + "</div>" : ""; };
+    const cut = by("BOUGHT").filter(p => p.askRsd > 0 && p.paidRsd > 0).map(p => 1 - p.paidRsd / p.askRsd), avg = cut.length >= 3 ? Math.round(cut.reduce((a, b) => a + b, 0) / cut.length * 100) : null;
+    return '<section class="rd-panel">' + (all.length ? part("MESSAGED", "Waiting for a reply", 50) + part("BOUGHT", "Bought", 100) + (avg == null ? "" : '<p class="rd-hint" style="padding:0 16px 12px">You paid ' + Math.abs(avg) + "% " + (avg >= 0 ? "less" : "more") + " than asked on average.</p>") + part("NO", "Not for me", 30) : '<h3>My decisions</h3><div class="rd-panelbody"><p class="rd-hint">Open an ad’s row to mark it as messaged or bought, or press ✕ to hide it for good. What you pay teaches RADAR your real prices. It never changes your ledger.</p></div>') + "</section>";
   }
   function cloudText(){
     const c = UI.cloud;
@@ -754,30 +794,32 @@
   /* One line about the sweep on screen; a message takes its place while there is one. */
   function summaryText(){
     if (!UI.out) return "Finds KP ads that make your builds cheaper";
-    const n = {}; UI.out.results.forEach(r => { const a = decided(r).action; n[a] = (n[a] || 0) + 1; });
+    const n = {}; liveResults().forEach(r => { const a = groupOf(r); n[a] = (n[a] || 0) + 1; });
+    if (n.NEW) { const old = (n.MESSAGE || 0) + (n.CHECK || 0) + (n.OFFER || 0); return UI.out.summary.total + " ads swept " + ago(UI.at) + ": " + n.NEW + " new or cheaper worth acting on" + (old ? ", " + old + " more from earlier sweeps" : "") + "."; }
     const todo = [[n.MESSAGE, "to message"], [n.CHECK, "to check first"], [n.OFFER, "to make an offer on"]].filter(x => x[0]).map(x => x[0] + " " + x[1]).join(", ");
     return UI.out.summary.total + " ads swept " + ago(UI.at) + ": " + (todo || "nothing worth buying") + "." + (UI.sweepNote || "");
   }
-  const PANELS = [["paste", "Paste ads"], ["watch", "Watchlist"], ["hunts", "Hunting grounds"]];
+  const PANELS = [["paste", "Paste ads"], ["watch", "Watchlist"], ["picks", "My decisions"], ["hunts", "Hunting grounds"]];
   const panelOpen = k => UI.panel == null ? k === "paste" && !UI.out : UI.panel === k;
-  const panelCount = k => k === "watch" ? watchList().length : k === "hunts" ? huntList().length : 0;
+  const panelCount = k => k === "watch" ? watchList().length : k === "hunts" ? huntList().length : k === "picks" ? pickList().filter(p => p.s === "MESSAGED").length : 0;
   function panelLabel(k, label){ const n = panelCount(k); return label + (n ? " <em>" + n + "</em>" : ""); }
   function cloudCls(){ return "rd-cloud" + (UI.cloud.state === "err" ? " is-bad" : ""); }
   function cloudTip(){ return UI.cloud.state === "out" ? "Sign in to the PROFITNODE cloud to share searches, watchlist and prices across devices" : UI.cloud.at ? "Searches, watchlist and prices synced " + ago(UI.cloud.at) : ""; }
   function openPanel(k){ UI.panel = k; paintOpen(); }
   function pageHtml(){
     freshPaint();
-    const status = '<span class="rd-status ' + UI.statusTone + '" data-rd-status role="status">' + esc2(UI.status || summaryText()) + "</span>";
+    const status = '<span class="rd-status ' + UI.statusTone + '" data-rd-status role="status">' + statusHtml() + "</span>";
     const actions = '<span class="' + cloudCls() + '" data-rd-cloud title="' + esc2(cloudTip()) + '">' + esc2(cloudText()) + "</span>" + PANELS.map(p => '<button type="button" class="rd-open" data-rd-panel="' + p[0] + '" aria-expanded="' + panelOpen(p[0]) + '">' + panelLabel(p[0], p[1]) + "</button>").join("");
     const head = typeof pageHeader === "function" ? pageHeader("RADAR", status, actions) : '<div class="topbar"><div><h1>RADAR</h1><div class="sub">' + status + "</div></div><div>" + actions + "</div></div>";
     const hid = k => panelOpen(k) ? "" : " hidden";
-    return head + '<div class="content" data-bw-radar><div data-rd-pane="paste"' + hid("paste") + ">" + inputHtml() + '</div><div data-rd-pane="watch" data-rd-watch-wrap' + hid("watch") + ">" + watchHtml() + '</div><div data-rd-pane="hunts" data-rd-hunts-wrap' + hid("hunts") + ">" + huntsHtml() + "</div><div data-rd-notes>" + notesHtml() + '</div><div class="rd-bar"><div class="rd-tiles" data-rd-tiles>' + tilesHtml() + '</div><div class="rd-controls" data-rd-controls>' + controlsHtml() + '</div></div><div data-rd-results>' + tableHtml() + '</div><div data-rd-cal>' + calHtml() + "</div></div>";
+    return head + '<div class="content" data-bw-radar><div data-rd-pane="paste"' + hid("paste") + ">" + inputHtml() + '</div><div data-rd-pane="watch" data-rd-watch-wrap' + hid("watch") + ">" + watchHtml() + '</div><div data-rd-pane="picks" data-rd-picks-wrap' + hid("picks") + ">" + picksHtml() + '</div><div data-rd-pane="hunts" data-rd-hunts-wrap' + hid("hunts") + ">" + huntsHtml() + "</div><div data-rd-notes>" + notesHtml() + '</div><div class="rd-bar"><div class="rd-tiles" data-rd-tiles>' + tilesHtml() + '</div><div class="rd-controls" data-rd-controls>' + controlsHtml() + '</div></div><div data-rd-results>' + tableHtml() + '</div><div data-rd-cal>' + calHtml() + "</div></div>";
   }
 
+  function statusHtml(){ return esc2(UI.status || summaryText()) + (UI.status && UI.undo ? ' <button type="button" class="rd-undo" data-rd-undo>Undo</button>' : ""); }
   function mount(){ return document.querySelector(".content[data-bw-radar]"); }
   function paintStatus(){
     const m = mount(); if (!m) return;
-    const s = document.querySelector("[data-rd-status]"); if (s) { s.textContent = UI.status || summaryText(); s.className = "rd-status " + UI.statusTone; }
+    const s = document.querySelector("[data-rd-status]"); if (s) { s.innerHTML = statusHtml(); s.className = "rd-status " + UI.statusTone; }
     const go = m.querySelector("[data-rd-go]"); if (go) { go.disabled = UI.busy; go.textContent = UI.busy ? "Sweeping…" : "Initiate sweep"; }
   }
   function paintResults(opts){
@@ -804,6 +846,7 @@
     paintOpen();
     const h = m.querySelector("[data-rd-hunts-wrap]"); if (h) { const f = h.querySelector("[data-rd-hname]"), u = h.querySelector("[data-rd-hurl]"); const keep = f && u && (document.activeElement === f || document.activeElement === u) ? {n: f.value, u: u.value, a: document.activeElement === f ? "n" : "u"} : null; h.innerHTML = huntsHtml(); if (keep) { const f2 = h.querySelector("[data-rd-hname]"), u2 = h.querySelector("[data-rd-hurl]"); f2.value = keep.n; u2.value = keep.u; (keep.a === "n" ? f2 : u2).focus(); } }
     const w = m.querySelector("[data-rd-watch-wrap]"); if (w) w.innerHTML = watchHtml();
+    const k = m.querySelector("[data-rd-picks-wrap]"); if (k) k.innerHTML = picksHtml();
   }
   function paintCloud(){
     const m = mount(); if (!m) return;
@@ -815,7 +858,8 @@
     const n = m.querySelector("[data-rd-notes]"); if (n) n.innerHTML = notesHtml();
   }
   let statusTimer = null;
-  function setStatus(msg, tone){
+  function setStatus(msg, tone, undo){
+    UI.undo = undo || null;
     if (statusTimer) { clearTimeout(statusTimer); statusTimer = null; }
     UI.status = msg; UI.statusTone = tone || ""; paintStatus();
     /* a message that arrives while the owner is on another tab stays until they are back */
@@ -921,7 +965,7 @@
     });
   }
   function analyzeNow(){
-    UI.out = E.analyze(UI.ads, {deepGate: true, userPrices: UI.prices, gpuRules: UI.gpuRules, memory: E.memoryView(H), dealSettings: SET()});
+    UI.out = E.analyze(UI.ads, {deepGate: true, userPrices: UI.prices, gpuRules: UI.gpuRules, memory: E.memoryView(H), paid: E.paidView(H, SET()), dealSettings: SET()});
     markFits(UI.out.results);
     UI.out.results.forEach(r => { r.track = (r.id && UI.tracks[r.id]) || null; });
   }
@@ -1192,6 +1236,25 @@
     status: () => ({active: GRAB.active, queued: GRAB.queue.map(q => q.id), done: Object.keys(GRAB.done), waits: GRAB.waits})
   });
 
+  /* Saves the owner's decision in RADAR's own memory. Never touches the ledger. */
+  function putPick(id, rec){
+    const old = H.picks[id];
+    H.picks[id] = Object.assign({}, rec, {id, u: Math.max(Date.now(), (old && Number(old.u) || 0) + 1)});
+    saveHunt();
+    if (UI.ads.length && catalogReady() && [old, rec].some(p => p && p.s === "BOUGHT")) analyzeNow();
+    paintResults();
+  }
+  function setPick(id, s, paidText){
+    const r = UI.out && UI.out.results.find(x => String(x.id) === String(id)), old = pickOf(id);
+    if (!r) return false;
+    if (s === "MESSAGED" && old && old.s === s) { putPick(id, {removed: true}); setStatus(""); return true; }
+    const paidRsd = s === "BOUGHT" ? readPaid(paidText) : null;
+    if (s === "BOUGHT" && !paidRsd) { setStatus("Type what you paid first.", "is-warn"); return false; }
+    putPick(id, {s, at: new Date().toISOString(), hw: r.hardwareName, title: r.title, url: r.url || "", askRsd: r.priceRsd || 0, paidRsd, key: E.pickKey(r)});
+    setStatus(r.hardwareName + (s === "NO" ? " hidden." : s === "BOUGHT" ? " saved as bought for " + money(paidRsd) + ". Add it to your inventory as usual." : " moved to Waiting for a reply."), "is-ok", {id, prev: old || {removed: true}});
+    return true;
+  }
+  UI.setPick = setPick;
   function toggleWatch(id){
     if (!id) return;
     const cur = H.watch[id], now = new Date().toISOString();
@@ -1228,7 +1291,12 @@
     if (!t || typeof t.closest !== "function") return;
     const pb = t.closest("[data-rd-panel]");
     if (pb) { const k = pb.getAttribute("data-rd-panel"); openPanel(panelOpen(k) ? "" : k); if (!UI.busy && /is-(bad|warn)/.test(UI.statusTone)) setStatus(""); return; }
+    if (t.closest("[data-rd-undo]")) { const u = UI.undo; if (u) { putPick(u.id, u.prev); setStatus(""); } return; }
     const m = t.closest(".content[data-bw-radar]"); if (!m) return;
+    const pk = t.closest("[data-rd-pick]");
+    if (pk) { ev.preventDefault(); const f = pk.parentElement.querySelector("[data-rd-paid]"); setPick(pk.getAttribute("data-id"), pk.getAttribute("data-rd-pick"), f && f.value); return; }
+    const up = t.closest("[data-rd-unpick]");
+    if (up) { const id = up.getAttribute("data-rd-unpick"), prev = pickOf(id); if (prev) { putPick(id, {removed: true}); setStatus((prev.hw || prev.title) + " removed from your decisions.", "is-ok", {id, prev}); } return; }
     if (t.closest("[data-rd-reset]")) { resetFilters(); paintResults({keepCal: true, keepPanels: true}); return; }
     if (t.closest("[data-rd-go]")) { ev.preventDefault(); runSweep(); return; }
     if (t.closest("[data-rd-clear]")) {
@@ -1273,6 +1341,12 @@
   document.addEventListener("change", ev => {
     const t = ev.target;
     if (!t || typeof t.matches !== "function") return;
+    if (t.matches("[data-rd-paidfix]")) {
+      const p = pickOf(t.getAttribute("data-rd-paidfix")), v = readPaid(t.value);
+      if (p && v) { putPick(p.id, Object.assign({}, p, {paidRsd: v})); setStatus("Saved: " + (p.hw || p.title) + " bought for " + money(v) + ".", "is-ok"); }
+      else if (p) { t.value = paidField(p.paidRsd); setStatus("That is not a price, so the old one stays.", "is-warn"); }
+      return;
+    }
     if (t.matches("[data-rd-stock]")) { SET().haveStock = !!t.checked; touchSettings(); paintResults({keepControls: true, keepCal: true, keepPanels: true}); return; }
     if (t.matches("[data-rd-cat]")) { UI.cat = t.value; paintResults({keepCal: true, keepPanels: true}); return; }
     if (t.matches("[data-rd-fresh]")) { UI.view.freshOnly = t.checked; paintResults({keepCal: true, keepPanels: true}); return; }
@@ -1285,6 +1359,10 @@
       analyzeNow(); paintResults({keepControls: true, keepCal: true, keepPanels: true});
       t.classList.toggle("is-set", UI.prices[key] != null);
     }
+  });
+  document.addEventListener("keydown", ev => {
+    const t = ev.target;
+    if (ev.key === "Enter" && t && typeof t.matches === "function" && t.matches("[data-rd-paid]")) { ev.preventDefault(); setPick(t.getAttribute("data-id"), "BOUGHT", t.value); }
   });
   document.addEventListener("paste", ev => {
     const t = ev.target;

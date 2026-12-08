@@ -411,6 +411,30 @@ t("PRICE FORGE premium cooler uses approved premium reference", oneP("Sapphire N
   t("real: an untested or known bad supply is never a deal", E.decide(ps("Be quiet Straith Power 11 Gold 850W", "21 €", "kvalitetno, neispitano")).unsafe === "UNTESTED" && E.decide(ps("Gigabyte P750GM 750W Gold", "25 €", "Ispravno")).unsafe === "MODEL");
   t("real: a rated supply at a good price can be messaged, a no-name one is not a rig part", E.decide(ps("Gigabyte P650B 650W – 80 PLUS Bronze", "26 €")).action === "MESSAGE" && !/^(MESSAGE|CHECK|OFFER)$/.test(E.decide(ps("MS napajanje 550w ispravno", "5 €")).action));
 }
+{
+  /* the owner's decisions and what is new */
+  const ad = (id, title, price) => ({id: String(id), url: "https://www.kupujemprodajem.com/kompjuteri-desktop/procesori/x/oglas/" + id, title, desc: "", priceRaw: price, location: "Novi Sad", age: "danas"});
+  const now = Date.parse("2026-12-08T12:00:00Z"), buy = (paid, at, o) => Object.assign({s: "BOUGHT", at: at || "2026-12-01T00:00:00Z", key: "cpu:ryzen53600", paidRsd: paid * E.fx, u: 1}, o || {});
+  const r0 = E.analyze([ad(1, "Ryzen 5 3600", "60 €")], O).results[0], key = E.pickKey(r0), st = list => ({picks: list.reduce((a, p, i) => (a[i + 1] = Object.assign(p, {key}), a), {})});
+  const val = list => E.analyze([ad(1, "Ryzen 5 3600", "60 €")], Object.assign({}, O, {paid: E.paidView(st(list), {dealPct: 15}, now)})).results[0].marketRsd / E.fx;
+  const base = r0.marketRsd / E.fx;
+  t("a purchase is tied to one sound part only", !!key && E.pickKey(E.analyze([ad(1, "Ryzen 5 3600 + B450 + 16GB DDR4", "150 €")], O).results[0]) === null && E.pickKey(Object.assign({}, r0, {flags: ["DEFECT"]})) === null);
+  t("one bargain never lowers the normal price, repeated ones do, gently", Math.abs(val([buy(40)]) - base) < 1 && val([buy(40), buy(40), buy(40)]) < base - 5 && val([buy(40), buy(40), buy(40)]) > 47);
+  t("buying at the usual discount confirms the value", Math.abs(val([buy(base * 0.85), buy(base * 0.85), buy(base * 0.85)]) - base) < 1.5);
+  t("paying more than RADAR expected raises the value", val([buy(90)]) > base + 3);
+  t("old, removed and mistyped purchases count for nothing", [[buy(90, "2025-01-01T00:00:00Z")], [buy(90, null, {removed: true})], [buy(9000)]].every(l => Math.abs(val(l) - base) < 0.5));
+  t("a pinned value beats what was paid", Math.round(E.analyze([ad(1, "Ryzen 5 3600", "60 €")], Object.assign({}, O, {userPrices: {[key]: 50}, paid: E.paidView(st([buy(90)]), {}, now)})).results[0].marketRsd / E.fx) === 50);
+  const A = Object.assign(E.emptyHunt(), {picks: {1: {id: "1", s: "NO", u: 5}, 2: {id: "2", s: "MESSAGED", u: 5}}}), B = Object.assign(E.emptyHunt(), {picks: {2: {id: "2", s: "BOUGHT", paidRsd: 5000, u: 9}, 3: {id: "3", s: "NO", u: 1}}});
+  t("decisions from two devices merge, the newest one wins, and an older RADAR copy loses none", (() => { const m = E.mergeHunt(A, B).picks, old = JSON.parse(JSON.stringify(B)); delete old.picks; return Object.keys(m).length === 3 && m[2].s === "BOUGHT" && Object.keys(E.mergeHunt(A, old).picks).length === 2; })());
+  t("purchases are kept for good while old rejections are trimmed", (() => { const x = E.emptyHunt(); x.picks.b = {id: "b", s: "BOUGHT", u: 1}; for (let i = 0; i < E.PICK_CAP + 50; i++) x.picks["n" + i] = {id: "n" + i, s: "NO", u: 10 + i}; const m = E.mergeHunt(x, null).picks; return !!m.b && Object.keys(m).length === E.PICK_CAP + 1 && !m.n0; })());
+  const run2 = (state, list, at) => { const r = E.analyze(list, O).results; return {state: E.trackSweep(state, r, at).state, f: id => r.find(x => x.id === String(id)).track.fresh}; };
+  const four = [1, 2, 3, 4].map(i => ad(197000000 + i, "Ryzen 5 3600", "6" + i + " €")), s1 = run2(null, four, "2026-12-08T08:00:00Z");
+  const next = four.slice(0, 3).concat(ad(197000004, "Ryzen 5 3600", "50 €"), ad(197000009, "Ryzen 5 3600", "55 €")), s2 = run2(s1.state, next, "2026-12-08T10:00:00Z");
+  t("the first sweep has no new part; after it, unseen and cheaper ads are fresh", !s1.f(197000001) && s2.f(197000009) && s2.f(197000004) && !s2.f(197000001));
+  const s3 = run2(s2.state, next, "2026-12-08T11:00:00Z"), s4 = run2(s3.state, next, "2026-12-09T09:00:00Z");
+  t("sweeping again soon does not bury what was new, the next day does", s3.f(197000009) && s3.f(197000004) && !s4.f(197000009) && !s4.f(197000004));
+  t("a search RADAR has never seen has no new part", !run2(s1.state, [11, 12, 13].map(i => ad(197000000 + i, "Ryzen 5 5600", "90 €")), "2026-12-08T10:00:00Z").f(197000011));
+}
 t("PRICE FORGE dedicated mining editions never create profit", ["Sapphire GPRO X080 RX 6700 10GB","CMP 40HX 8GB","P106-100"].every(n=>{const x=oneP(n,"10 eur");return x.grade==="JUNK"&&E.savingOf(x)===null}));
 /* ---- phase 1 Deep Scan: condition classes, official KP condition, comparisons, deepGate ---- */
 (function deepScanPhase1(){

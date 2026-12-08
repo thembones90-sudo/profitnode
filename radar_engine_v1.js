@@ -1544,7 +1544,7 @@
     opts=opts||{};
     const ads=Array.isArray(parsedOrAds)?parsedOrAds:(parsedOrAds&&parsedOrAds.ads)||[];
     const cat=catalogOf(opts);
-    const ctx={catalog:cat,gpuRules:opts.gpuRules||null,userPrices:opts.userPrices||{},curves:buildCurves(cat),memory:opts.memory||null,now:opts.now||null};
+    const ctx={catalog:cat,gpuRules:opts.gpuRules||null,userPrices:opts.userPrices||{},curves:buildCurves(cat),memory:opts.memory||null,paid:opts.paid||null,now:opts.now||null};
     const deepGate=!!opts.deepGate;
     const rows=ads.map(listing=>{
       let ad=listing,deep=null;
@@ -1682,6 +1682,9 @@
         {const mm=comp.length===1&&c.key&&ctx.memory&&ctx.memory[c.key];
          /* Remembered asking prices may only pull a value down, like the sweep itself; pinned and manual values are never touched. */
          if(mm&&mm.n>=8&&basis.indexOf("USER")<0&&basis.indexOf("REF")<0&&mm.eur<eur){eur=eur*0.75+mm.eur*0.25;basis=basis+"+MEMORY";base.memoryN=mm.n}}
+        {const pd=c.key&&ctx.paid&&ctx.paid[c.key];
+         /* What the owner really paid moves a value both ways. One bargain alone never lowers it, and a typo cannot wreck it. */
+         if(pd&&basis.indexOf("USER")<0&&pd.eur>eur*0.4&&pd.eur<eur*2.5&&(pd.eur>eur||pd.n>=2)){const w=pd.n>=3?0.5:pd.n===2?0.4:0.25;eur=eur*(1-w)+pd.eur*w;basis=basis+"+PAID"}}
         parts.push({cat:c.cat,name:c.name,eur,basis,key:c.key,ref:v.ref||null});
         marketEur+=eur;quality=Math.min(quality,v.quality);basisSet[basis]=1;
       });
@@ -1895,8 +1898,8 @@
 
   /* ---------- hunting memory: saved searches, watchlist, what has been seen, remembered asking prices ---------- */
   const REFRESH_ID_GAP=2000000;   /* KP ids only grow; an ad this far below the newest id is an old ad that was refreshed */
-  const SEEN_CAP=2500,MEMORY_SAMPLES=40,HISTORY_CAP=30;
-  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
+  const SEEN_CAP=2500,MEMORY_SAMPLES=40,HISTORY_CAP=30,PICK_CAP=1500,FRESH_MS=12*36e5;
+  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
   const ANNOTATE_SKIP=["NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
@@ -1907,6 +1910,26 @@
     const last=i=>String(st.seen[i].last||"");
     ids.sort((a,b)=>last(a)<last(b)?1:last(a)>last(b)?-1:numId(b)-numId(a)).slice(SEEN_CAP).forEach(i=>{if(!(st.watch[i]&&!st.watch[i].removed))delete st.seen[i]});
   }
+  /* The owner's decisions per ad: MESSAGED, BOUGHT (with the price paid) or NO. Purchases are kept for good, the rest up to PICK_CAP. */
+  function prunePicks(st){
+    const ids=Object.keys(st.picks||{}).filter(i=>st.picks[i]&&(st.picks[i].removed||st.picks[i].s!=="BOUGHT"));
+    if(ids.length<=PICK_CAP)return;
+    ids.sort((a,b)=>(Number(st.picks[b].u)||0)-(Number(st.picks[a].u)||0)||(a<b?1:-1)).slice(PICK_CAP).forEach(i=>{delete st.picks[i]});
+  }
+  /* The part a purchase says something about: one sound part at one price, or nothing. */
+  const PICK_SKIP=["DEFECT","UNTESTED","REPAIRED","NO_CABLES","MINING_EDITION","CUT_DOWN","COOLER_BUNDLE","MULTI_QTY","QTY_UNCLEAR","CONDITION_CONFLICT","DEALER_LIST","EXCLUDED_PART","PARTIAL_VALUE","AMBIGUOUS_VARIANT"];
+  function pickKey(r){
+    if(!r||r.category==="FULL_PC"||r.category==="BUNDLE"||(r.valueParts||[]).length!==1||(r.flags||[]).some(f=>PICK_SKIP.indexOf(f)>=0))return null;
+    return r.valueParts[0].key||null;
+  }
+  /* What purchases of the last year say about normal prices. The owner buys bargains, so the normal price behind a purchase is what
+     was paid plus the discount they aim for; taking the price paid itself would make RADAR stricter after every good buy. */
+  function paidView(state,settings,nowMs){
+    const by={},out={},now=nowMs||Date.now(),picks=(state&&state.picks)||{};
+    Object.keys(picks).forEach(i=>{const p=picks[i];if(p&&!p.removed&&p.s==="BOUGHT"&&p.key&&p.paidRsd>0&&now-Date.parse(p.at)<365*864e5)(by[p.key]=by[p.key]||[]).push(p.paidRsd/FX_EUR_RSD)});
+    Object.keys(by).forEach(k=>{out[k]={eur:median(by[k])/(1-dealPct(settings)/100),n:by[k].length}});
+    return out;
+  }
   /* Records what a sweep saw and annotates every result with: new to RADAR, old-ad-refreshed, price change. Pure; returns a new state. */
   function trackSweep(state,results,nowIso,opts){
     const st=JSON.parse(JSON.stringify(state||emptyHunt()));
@@ -1916,6 +1939,9 @@
     let maxId=st.maxId||0;
     results.forEach(r=>{const n=numId(r.id);if(n>maxId)maxId=n});
     st.maxId=maxId;
+    /* "fresh" = worth showing first: never seen, or cheaper. It lasts half a day, so sweeping again does not bury it. A search RADAR
+       has mostly never seen has no "new" part. */
+    const withId=results.filter(r=>r.id),split=!baseline&&withId.filter(r=>st.seen[r.id]).length>=withId.length*0.3;
     const sum={baseline,newCount:0,publishedCount:0,refreshedCount:0,dropCount:0,riseCount:0,total:results.length};
     results.forEach(r=>{
       if(!r.id){r.track=null;return}
@@ -1936,9 +1962,11 @@
       if(t.drop)sum.dropCount++;if(t.rise)sum.riseCount++;
       t.inspected=r.gradeStatus==="FINAL";
       t.clean=!!(t.inspected&&r.conditionClass==="WORKING_EVIDENCED"&&!RISK_CAP_FLAGS.some(f=>(r.flags||[]).includes(f)));
+      const f=(split&&!prev)||t.drop?now:prev&&prev.f&&Date.parse(now)-Date.parse(prev.f)<FRESH_MS?prev.f:"";
+      t.fresh=!!f;
       r.track=t;
       const changed=!prev||prev.price!==r.priceRsd;
-      st.seen[r.id]={first:prev?prev.first:now,last:now,price:r.priceRsd||0,priceAt:changed?now:(prev&&prev.priceAt)||now,low:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity)===Infinity?0:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity),n:(prev&&prev.n||0)+1,inspected:t.inspected,clean:t.clean,conditionClass:r.conditionClass||"UNKNOWN",assessedAt:now};
+      st.seen[r.id]={f:f||undefined,first:prev?prev.first:now,last:now,price:r.priceRsd||0,priceAt:changed?now:(prev&&prev.priceAt)||now,low:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity)===Infinity?0:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity),n:(prev&&prev.n||0)+1,inspected:t.inspected,clean:t.clean,conditionClass:r.conditionClass||"UNKNOWN",assessedAt:now};
       /* remembered market asks: only first sightings of clean single-part ads, so re-sweeping the same ads never skews it */
       if(!(prev&&prev.inspected)&&r.priceRsd&&r.valueParts&&r.valueParts.length===1&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&r.gradeStatus!=="PROVISIONAL"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0)){
         const k=r.valueParts[0].key;
@@ -2050,7 +2078,7 @@
   function lww(a,b){if(!a)return b;if(!b)return a;return (Number(b.u)||0)>(Number(a.u)||0)?b:a}
   function mergeHunt(a,b){
     const x=a||emptyHunt(),y=b||emptyHunt(),o=emptyHunt();
-    ["hunts","watch","memory","prices"].forEach(k=>{
+    ["hunts","watch","memory","prices","picks"].forEach(k=>{
       const keys={};Object.keys(x[k]||{}).forEach(i=>keys[i]=1);Object.keys(y[k]||{}).forEach(i=>keys[i]=1);
       Object.keys(keys).forEach(i=>{o[k][i]=lww((x[k]||{})[i],(y[k]||{})[i])});
     });
@@ -2060,7 +2088,7 @@
       if(p&&q){const lat=String(p.last)>=String(q.last)?p:q;o.seen[i]=Object.assign({},lat,{first:String(p.first)<String(q.first)?p.first:q.first})}
       else o.seen[i]=p||q;
     });
-    pruneSeen(o);
+    pruneSeen(o);prunePicks(o);
     o.settings=lww(x.settings,y.settings)||o.settings;
     o.maxId=Math.max(x.maxId||0,y.maxId||0);
     o.sweeps=Math.max(x.sweeps||0,y.sweeps||0);
@@ -2086,7 +2114,7 @@
     }catch(_e){return String(url)}
   }
 
-  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,savingOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,pickKey,paidView,PICK_CAP,savingOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;
