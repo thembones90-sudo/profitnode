@@ -199,9 +199,9 @@
     [data-bw-radar] .rd-hw{display:inline-flex;align-items:center;flex:none;margin-left:10px;padding:1px 6px;border:1px solid currentColor;border-radius:4px;font:600 10px/1.5 ${MONO};letter-spacing:.06em;opacity:.85;vertical-align:middle}
     [data-bw-radar] .rd-hw.h-GOD{color:#ffd84a}[data-bw-radar] .rd-hw.h-S{color:#c58aff}[data-bw-radar] .rd-hw.h-A{color:#6fb3ff}[data-bw-radar] .rd-hw.h-B{color:#7fd877}[data-bw-radar] .rd-hw.h-C{color:#a9a1b6}
     [data-bw-radar] .rd-sidehead h2 .rd-hw{font-size:11px}
-    [data-bw-radar] .rd-namewrap{display:flex;align-items:center;min-width:0;max-width:100%}
+    [data-bw-radar] .rd-namewrap{display:flex;align-items:baseline;min-width:0;max-width:100%;grid-column:1/-1}
     [data-bw-radar] .rd-stamp.g-JUNK{color:#8a8a8a;background:rgba(157,157,157,.07)}
-    [data-bw-radar] .rd-name{display:block;width:fit-content;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 15px/1.35 ${SANS};color:var(--rd-text);text-decoration:none}
+    [data-bw-radar] .rd-name{display:block;flex:0 1 auto;min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal;font:600 15px/1.35 ${SANS};color:var(--rd-text);text-decoration:none}
     [data-bw-radar] a.rd-name:hover{text-decoration:underline;text-decoration-color:rgba(255,255,255,.4);text-underline-offset:3px}
     [data-bw-radar] .rd-where{display:block;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--rd-mute)}
     [data-bw-radar] .rd-tag{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:1.45;color:var(--rd-mute)}
@@ -213,7 +213,7 @@
     [data-bw-radar] .rd-caret{flex:none;width:26px;height:26px;padding:0;border:0;background:none;color:var(--rd-mute);font:400 13px/1 ${SANS};cursor:pointer;transition:transform .12s ease}
     [data-bw-radar] .rd-row:hover .rd-caret{color:#fff}
     [data-bw-radar] .rd-caret.is-open{transform:rotate(90deg)}
-    [data-bw-radar] .rd-line{min-width:0}
+    [data-bw-radar] .rd-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 12px;min-width:0}
     [data-bw-radar] .rd-save{display:flex;align-items:center;justify-content:flex-end;gap:10px}
     [data-bw-radar] .rd-save .rd-bar1{margin-right:auto}
     [data-bw-radar] .rd-bar1{display:inline-block;width:44px;height:4px;flex:none;border-radius:2px;background:rgba(255,255,255,.07);vertical-align:middle;overflow:hidden}
@@ -306,11 +306,8 @@
     [data-bw-radar] .rd-setrow{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center}
     [data-bw-radar] .rd-setrow label{display:inline-flex;align-items:center;gap:8px;font:400 13px/1.2 ${SANS};color:var(--rd-dim);text-transform:none;letter-spacing:0}
     [data-bw-radar] .rd-setrow input{width:84px;min-height:32px!important;padding:0 8px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background:var(--rd-field)!important;color:var(--rd-text)!important;font:400 13px/1 ${SANS}!important;text-align:right;color-scheme:dark}
-    /* one line per ad, and the title with its summary on one line */
+    /* Keep the complete model visible; supporting details sit beneath it. */
     @media (min-width:1440px){
-      [data-bw-radar] .rd-line{display:flex;align-items:baseline;gap:12px;white-space:nowrap}
-      [data-bw-radar] .rd-line .rd-name{flex:0 0 auto;min-width:42%;max-width:72%}
-      [data-bw-radar] .rd-line .rd-where{flex:1 1 0;min-width:0;margin:0}
       .content[data-bw-radar]{scrollbar-gutter:stable}
       .topbar:has(+ .content[data-bw-radar]){padding-top:7px!important;padding-bottom:7px!important;border-right:10px solid transparent!important;background-clip:border-box!important}
       .topbar:has(+ .content[data-bw-radar])>div:first-child{display:flex;align-items:baseline;gap:16px;min-width:0}
