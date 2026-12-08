@@ -11,6 +11,7 @@ const hardware = J("profitnode_hardware_ratings_v1.json");
 const gpuMaster = J("profitnode_gpu_master_registry_v4.json");
 const motherboards = J("profitnode_motherboard_catalog_v1.json");
 const aliases = J("profitnode_gpu_aliases_v4.json");
+const storageCatalog = J("profitnode_storage_catalog_v1.json").entries;
 
 const TIERS = ["POOR", "COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "ARTIFACT"];
 const GM = [5, 10, 24, 44, 69, 94, 100], CM = [29, 44, 59, 74, 87, 96, 100];
@@ -68,6 +69,19 @@ t("GPU: glued model names resolve (rx5700xt, gtx1060)", nameOf("Sapphire RX5700X
 t("GPU: a bare 5700 xt in the title resolves", nameOf("5700 xt sapphire pulse") === "RX 5700 XT 8GB");
 t("GPU: Cyrillic titles resolve", nameOf("Графичка карта GTX 1070 8GB") === "GTX 1070 8GB");
 t("GPU: the stated memory picks the variant", nameOf("RTX 3060 12GB Zotac") === "RTX 3060 12GB");
+const driveCat = Object.assign({}, catalog, {storage: storageCatalog}), drive = (x, p, o) => one(x, p || "30 €", Object.assign({catalog: driveCat}, o)).valueParts[0];
+t("exact drives are recognised the way sellers write them", [["Samsung 970 EVO Plus 500GB NVMe", "Samsung 970 EVO Plus 500GB"], ["Samsung 980 PRO 1TB M.2 NVMe", "Samsung 980 PRO 1TB"], ["WD SN770 1TB NVMe", "WD BLACK SN770 1TB"], ["Kingston NV2 1TB NVMe", "Kingston NV2 1TB"], ["Kingston A400 480GB SSD", "Kingston A400 480GB"], ["SSD Crucial MX500 500GB", "Crucial MX500 500GB"]].every(x => drive(x[0]).name === x[1]), ["Samsung 980 PRO 1TB M.2 NVMe", "WD SN770 1TB NVMe", "Kingston A400 480GB SSD", "SSD Crucial MX500 500GB"].map(x => drive(x).name).join(" / "));
+t("an unknown drive, a missing brand or two models keep the broad size group", ["Generic NVMe SSD 500GB", "NVMe 970 500GB", "Samsung 970 EVO ili 980 PRO 500GB NVMe"].every(x => drive(x).key === "sto:nvme:500"), ["Generic NVMe SSD 500GB", "NVMe 970 500GB", "Samsung 970 EVO ili 980 PRO 500GB NVMe"].map(x => drive(x).key).join(" / "));
+t("an NVMe SSD is an NVMe drive, a SATA SSD and a PC with both are not changed", drive("NVMe SSD 1TB").key === "sto:nvme:1000" && drive("SSD NVMe 500GB").key === "sto:nvme:500" && drive("Samsung 980 1TB").name === "Samsung 980 1TB" && drive("SSD 500GB").key === "sto:ssd:500");
+t("a longer model name never falls back to a shorter one", drive("Samsung 980 500GB NVMe").key !== drive("Samsung 980 PRO 500GB NVMe").key && drive("WD SN850X 1TB NVMe").key !== drive("WD SN850 1TB NVMe").key);
+t("named power supplies are separate models with a readable name", one("Corsair RM750x 750W napajanje", "70 €").hardwareName === "Corsair RM750x gold PSU" && one("Corsair RM750e 750W napajanje", "70 €").hardwareName === "Corsair RM750e gold PSU" && one("Seasonic Focus odlicno napajanje 650W gold", "50 €").hardwareName === "650W gold PSU");
+t("a price pinned for the size or rating still covers its models, and a model's own pin wins", (() => { const u = {"psu:750:gold": 61, "sto:nvme:500": 23}, rsd = v => Math.round(v * E.fx), p = o => one("Corsair RM750x 750W napajanje", "50 €", {userPrices: o}).marketRsd; return p(u) === rsd(61) && drive("Samsung 970 EVO Plus 500GB NVMe", "20 €", {userPrices: u}).rsd === rsd(23) && p(Object.assign({"psu:750:gold:corsairrm750x": 80}, u)) === rsd(80); })());
+t("a named drive keeps the comparables of its size until it has its own", (() => {
+  const mk = list => E.analyze(list.map((x, i) => ({id: String(195000000 + i), url: "https://www.kupujemprodajem.com/a/b/oglas/" + (195000000 + i), title: x[0], desc: "Ispravno", priceRaw: x[1], location: "Grad " + i})), {catalog: driveCat, gpuRules: aliases}).results.find(r => /970/.test(r.hardwareName)).marketRsd;
+  const me = ["Samsung 970 EVO Plus 500GB NVMe", "28 €"], any = ["NVMe SSD 500GB", "Kingston NV2 500GB NVMe", "WD SN570 500GB NVMe", "NVMe 512GB"], alone = mk([me]), group = mk([me].concat(any.map((x, i) => [x, 24 + i + " €"]))), own = mk([me].concat([29, 30, 31].map(p => [me[0], p + " €"]), any.map((x, i) => [x, 15 + i + " €"])));
+  return group < alone && own > group && own < alone;
+})());
+t("remembered prices are kept for the model and its group", (() => { const r = one("Samsung 970 EVO Plus 500GB NVMe", "28 €", {catalog: driveCat}); const m = E.trackSweep(E.emptyHunt(), [Object.assign({}, r, {id: "195000001", flags: []})], "2026-12-08T12:00:00.000Z").state.memory; return Object.keys(m).sort().join() === "sto:nvme:500,sto:nvme:500:samsung970evoplus"; })());
 t("GPU: Ti is not confused with the plain card", nameOf("RTX 3060 Ti 8GB") === "RTX 3060 Ti 8GB GDDR6" && nameOf("RTX 3060 8GB") === "RTX 3060 8GB");
 t("GPU: Vega naming resolves", nameOf("Radeon RX Vega 56 8GB") === "RX Vega 56 8GB");
 const amb = one("RTX 3060 Zotac twin edge", "190 €");
@@ -80,7 +94,7 @@ t("CPU: a CPU not in the catalogs is flagged and kept", (() => { const x = one("
 t("motherboards are identified by chipset using catalog scores", (() => { const x = one("Gigabyte B550M DS3H maticna ploca", "7.500 din"); return x.category === "MOBO" && x.power != null && /B550/.test(x.hardwareName); })());
 t("RAM kits are read (capacity, sticks, DDR, speed)", nameOf("16GB (2x8GB) DDR4 3200MHz Corsair") === "2x8GB DDR4 3200");
 t("storage is read from the title", /NVME 500GB/.test(nameOf("Samsung 970 EVO 500GB NVMe M.2 SSD")));
-t("PSU wattage is read", nameOf("Corsair CX650 650W Bronze napajanje") === "650W bronze PSU");
+t("PSU wattage is read", nameOf("Corsair CX650 650W Bronze napajanje") === "Corsair CX650 bronze PSU" && nameOf("Napajanje 650W Bronze") === "650W bronze PSU");
 t("unrecognised hardware is kept as UNRATED, never dropped", (() => { const x = one("Razno hardver paket", "5.000 din"); return x.grade === "UNRATED" && x.flags.indexOf("UNIDENTIFIED") >= 0; })());
 
 /* ---- exclusions ---- */
@@ -417,7 +431,7 @@ t("PRICE FORGE premium cooler uses approved premium reference", oneP("Sapphire N
   const n = (title, desc) => ps(title, "20 €", desc).hardwareName;
   t("real: a supply is read without the word napajanje, the W or the rating in the title", n("LC Power 650W", "650 W ukupne snage 80 Plus Bronze") === "650W bronze PSU" && n("Corsair VS450") === "450W PSU" && n("MS 500 napajanje") === "500W PSU" && n("Napajanje", "ispravno napajanje Corsair tc650 snage 650w") === "650W PSU" && n("ZUS-FOR600S 80+ Bronze (NEKORISTENO)") === "600W bronze PSU" && n("Napajanje Raidmax Vortex 500w", "Veoma kvalitetno napajanje Raidmax Vortex 500w Bronze") === "500W bronze PSU");
   t("real: brand PC supplies, adapters and slim ones do not fit a rig", ["HP EliteDesk 800 G1 G2 SFF NAPAJANJE", "Hitno! Dell Precision Tower 3620 Napajanje L290EM-01", "HP 8000/8100/8200/8300 Tower napajanje", "Strujni adapter F.Siemens 12V/4A", "Napajanje 24V MST100W24V IP20 100W 4.16A", "FSP Napajanje 240W TFX - Uskoprofilno", "DPS-300AB-56 A 300W napajanje"].every(x => ps(x).excluded === "PSU_NOT_ATX"));
-  t("real: cables and testers are not power supplies, a supply with cables is", ["Modularni kablovi za napajanje 6 komada SET", "Kablovi modular PCU Corsair Type 4/Power/CPU 4+4", "Tester napajanja Power supply tester digitalni", "Male SATA to na EVGA Supernova 450-850 G2 G3 B3 6 Pin to 2X"].every(x => ps(x).excluded === "PSU_ACCESSORY") && n("Napajanje sa kablovima Corsair CX650") === "650W bronze PSU");
+  t("real: cables and testers are not power supplies, a supply with cables is", ["Modularni kablovi za napajanje 6 komada SET", "Kablovi modular PCU Corsair Type 4/Power/CPU 4+4", "Tester napajanja Power supply tester digitalni", "Male SATA to na EVGA Supernova 450-850 G2 G3 B3 6 Pin to 2X"].every(x => ps(x).excluded === "PSU_ACCESSORY") && n("Napajanje sa kablovima Corsair CX650") === "Corsair CX650 bronze PSU");
   t("real: several wattages under one price is a list", hasF(ps("Pc Napajanja Gejming (400v 500v 600v 750v)"), "DEALER_LIST"));
   t("real: missing cables are flagged and lower the value, the wall cord is not", ["došlo bez kablova iz Nemačke", "Nema sve kablove.", "Nema kablova za grafiku", "fali samo kabl za graficku"].every(d => { const x = ps("Be quiet System Power 9 500W Bronze", "10 €", d); return hasF(x, "NO_CABLES") && x.marketRsd < ps("Be quiet System Power 9 500W Bronze", "10 €").marketRsd; }) && ["Ne fali kabl", "bez kabla za struju", "Svi kablovi su tu"].every(d => !hasF(ps("Be quiet System Power 9 500W Bronze", "10 €", d), "NO_CABLES")));
   t("real: an untested or known bad supply is never a deal", E.decide(ps("Be quiet Straith Power 11 Gold 850W", "21 €", "kvalitetno, neispitano")).unsafe === "UNTESTED" && E.decide(ps("Gigabyte P750GM 750W Gold", "25 €", "Ispravno")).unsafe === "MODEL");

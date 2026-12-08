@@ -1084,11 +1084,11 @@
     return null;
   }
   /* Drives sold by model name only ("Samsung 970 EVO Plus 500GB"): the name says what they are. */
-  const NVME_MODEL_RE=/\b(?:9[5-9]0 (?:evo|pro)|kingston (?:\w+ )?(?:nv[123]|a2000|kc ?(?:2000|2500|3000))|(?:wd|western digital|sandisk)\b.*\bsn ?\d{3,4}x?|pm ?9(?:51|61|71|81|91|a1|b1|c1)a?|crucial (?:p[1235]|t500|t700)|(?:adata|xpg)\b.*\b(?:sx ?(?:6000|8200)|legend ?\d{3})|corsair mp ?\d{3})\b/;
+  const NVME_MODEL_RE=/\b(?:9[5-9]0 (?:evo|pro)|samsung (?:ssd )?980(?= \d+(?:[.,]\d)? ?[gt]b)|kingston (?:\w+ )?(?:nv[123]|a2000|kc ?(?:2000|2500|3000))|(?:wd|western digital|sandisk)\b.*\bsn ?\d{3,4}x?|pm ?9(?:51|61|71|81|91|a1|b1|c1)a?|crucial (?:p[1235]|t500|t700)|(?:adata|xpg)\b.*\b(?:sx ?(?:6000|8200)|legend ?\d{3})|corsair mp ?\d{3})\b/;
   const SATA_MODEL_RE=/\b(?:8[4-7]0 (?:evo|pro|qvo)|kingston (?:a400|uv[45]00|kc600)|(?:crucial )?[mb]x500|(?:adata )?su(?:630|650|750|800))\b/;
   function driveModel(t1){return NVME_MODEL_RE.test(t1)?"NVME":SATA_MODEL_RE.test(t1)?"SSD":null}
   function findStorage(t1){
-    const ordered=pcStorage(t1),named=driveModel(t1);
+    const ordered=pcStorage(t1),named=driveModel(t1)||(/\b(?:nvme (?:m ?\.?2 )?ssd|ssd (?:m ?\.?2 )?nvme)\b/.test(t1)?"NVME":null);   /* "NVMe SSD 500GB" is one NVMe drive */
     if(ordered)return named&&ordered.type!=="HDD"?{type:named,gb:ordered.gb}:ordered;
     if(named&&!/\b(gt|gtx|rtx|rx|ryzen|core|intel|geforce|radeon)\b/.test(t1)){
       const c=t1.match(/\b(\d{1,4}(?:[.,]\d)?)\s?(tb|gb|t|g)\b/),gb=c?Number(c[1].replace(",","."))*(/^t/.test(c[2])?1000:1):0;
@@ -1104,23 +1104,62 @@
     if(gb<16&&!/^t/.test(m[2]))gb=0;
     return {type:nvme?"NVME":ssd?"SSD":"HDD",gb};
   }
+  /* The exact drive, when the title names a brand, a catalog model code and its size. "WD SN770" is the catalog's "WD_BLACK SN770": words
+     before the code are optional. A longer name in the title ("980 PRO") never matches a shorter model ("980"). */
+  const DRIVE_BRANDS={"western digital":/ (?:wd|wdc|western digital) /,adata:/ (?:adata|xpg) /},DRIVE_SUFFIX=/^ (?:pro|plus|evo|qvo|se|x|lite|max|blade|g|e|s|c|q|heatsink edition)(?= )/;
+  let driveCatalog=null,driveIndex=[];
+  function driveCode(series){
+    const w=n2(series).trim().split(" "),i=w.findIndex(x=>/^\d+$/.test(x));
+    if(i<0||w[i+1]==="d")return null;   /* no number, or "3D NAND" */
+    return " "+w.slice(i>0?i-1:i).join(" ")+" ";
+  }
+  function exactStorage(title,drive,cat){
+    if(!drive||!drive.gb||!cat||!Array.isArray(cat.storage))return null;
+    if(driveCatalog!==cat.storage){
+      driveCatalog=cat.storage;driveIndex=[];
+      cat.storage.forEach(e=>{
+        const code=e&&e.brand&&e.series&&Number(e.capacity_gb)>0?driveCode(e.series):null;if(!code)return;
+        const b=n2(e.brand);
+        driveIndex.push({e,code,type:/nvme/i.test(e.drive_type)?"NVME":/ssd/i.test(e.drive_type)?"SSD":"HDD",brand:DRIVE_BRANDS[b.trim()]||b,cap:Number(e.capacity_gb)});
+      });
+    }
+    const text=n2(title),hits=driveIndex.filter(x=>{
+      if(x.type!==drive.type||Math.abs(x.cap-drive.gb)>drive.gb*0.1||!(typeof x.brand==="string"?text.includes(x.brand):x.brand.test(text)))return false;
+      const at=text.indexOf(x.code);return at>=0&&!DRIVE_SUFFIX.test(text.slice(at+x.code.length-1));
+    }).sort((a,b)=>b.code.length-a.code.length||Math.abs(a.cap-drive.gb)-Math.abs(b.cap-drive.gb));
+    const best=hits[0];
+    if(!best||hits.some(x=>x.code!==best.code&&!best.code.includes(x.code.trim())))return null;   /* two different models in one title */
+    const series=String(best.e.series).replace(/_/g," "),brand=best.e.brand==="Western Digital"?"WD":best.e.brand;
+    return {name:(series.toLowerCase().startsWith(brand.toLowerCase())?"":brand+" ")+series,id:(brand+best.code).toLowerCase().replace(/[^a-z0-9]/g,"")};
+  }
   /* Well-known series state their quality and wattage in the name ("Corsair RM750x"). */
   const PSU_BRAND_RE=/\b(?:napajanj\w*|psu|corsair|seasonic|be quiet|evga|cooler ?master|coolermaster|thermaltake|super ?flower|msi)\b/;
   const PSU_SERIES=[[1.6,/\b(?:hx|ax) ?-?(\d{3,4})i?\b/],[1.35,/\b(?:rm ?-?(\d{3,4})[xei]?|focus\b.*?\b(\d{3,4})|gx-?(\d{3,4})|supernova (\d{3,4}) ?g\w?|toughpower gf\w*\b.*?\b(\d{3,4})|mwe (?:gold )?(\d{3,4}) gold|mwe gold (\d{3,4})|straight power\b.*?\b(\d{3,4})|pure power 1[123]\b.*?\b(\d{3,4})|leadex\b.*?\b(\d{3,4})|mag a(\d{3,4})gl)\b/],[1.05,/\b(?:cx ?-?(\d{3})[mf]?|mwe (?:bronze )?(\d{3})|system power (?:9|10)\b.*?\b(\d{3})|s12\w*\b.*?\b(\d{3})|m12\w*\b.*?\b(\d{3})|mag a(\d{3})bn)\b/]];
+  /* Model codes that name one product line. Anything looser ("Focus", "Pure Power") stays in its wattage and rating group. */
+  const PSU_MODELS=[["Corsair",/\bcorsair\b/,/\b(hx|ax|rm|cx) ?-?(\d{3,4})([xeimf]?)\b/,m=>m[1].toUpperCase()+m[2]+(/^(?:hx|ax|rm)$/.test(m[1])?m[3]:m[3].toUpperCase())],
+    ["Seasonic",/\bseasonic\b/,/\b(gx) ?-?(\d{3,4})\b/,m=>"GX-"+m[2]],
+    ["MSI",/\bmsi\b/,/\bmag a(\d{3,4})(gl|bn)\b/,m=>"MAG A"+m[1]+m[2].toUpperCase()],
+    ["EVGA",/\bevga\b/,/\bsupernova (\d{3,4}) ?(g\d|ga|gt|gq|gm)\b/,m=>"SuperNOVA "+m[1]+" "+m[2].toUpperCase()]];
+  function psuModel(t,watts){
+    for(const [brand,br,re,name] of PSU_MODELS){const m=br.test(t)&&t.match(re);if(m&&m.slice(1).some(x=>Number(x)===watts))return {name:brand+" "+name(m),watts}}
+    return null;
+  }
   function psuSeries(t1){
     if(!PSU_BRAND_RE.test(t1))return null;
     const t=t1.replace(/(\d{3,4}) ?w\b/g,"$1");
-    for(const [quality,re] of PSU_SERIES){const m=t.match(re),w=m?Number(m.slice(1).find(Boolean)):0;if(w>=300&&w<=1600)return {watts:w,quality}}
+    for(const [quality,re] of PSU_SERIES){const m=t.match(re),w=m?Number(m.slice(1).find(Boolean)):0;if(w>=300&&w<=1600){
+      return {watts:w,quality,model:psuModel(t,w)};
+    }}
     return null;
   }
   function findPsu(t1){
     const w=t1.match(/\b(\d{3,4})\s?w\b/),series=psuSeries(t1);
-    if(series&&!/\b(?:gold|platinum|titanium|bronze|bronza|white)\b/.test(t1))return w?{watts:Number(w[1]),quality:series.quality}:series;
-    if(series&&!w)return {watts:series.watts,quality:/\bplatinum|titanium\b/.test(t1)?1.6:/\bgold\b/.test(t1)?1.35:/\bbronz[ea]\b/.test(t1)?1.05:0.85};
+    if(series&&!/\b(?:gold|platinum|titanium|bronze|bronza|white)\b/.test(t1))return w?{watts:Number(w[1]),quality:series.quality,model:series.model}:series;
+    if(series&&!w)return {watts:series.watts,quality:/\bplatinum|titanium\b/.test(t1)?1.6:/\bgold\b/.test(t1)?1.35:/\bbronz[ea]\b/.test(t1)?1.05:0.85,model:series.model};
     if(!w)return null;
     if(!hasAny(t1,KEYWORDS.psuWords)&&!/\b(napajanje|psu)\b/.test(t1))return null;
     const gold=/\bgold\b/.test(t1),plat=/\bplatinum|titanium\b/.test(t1),bronze=/\bbronze|bronza\b/.test(t1),white=/\b80\s?\+?\s?(white|plus)\b/.test(t1);
-    return {watts:Number(w[1]),quality:plat?1.6:gold?1.35:bronze?1.05:white?0.85:0.8};
+    return {watts:Number(w[1]),quality:plat?1.6:gold?1.35:bronze?1.05:white?0.85:0.8,model:series&&series.model};
   }
 
   /* An ad in the power supply section. Sellers leave out the word "napajanje", the W or the rating, so the text helps.
@@ -1142,17 +1181,19 @@
     const gap=/\b(?:bez|nema|nemam|nedostaj[eu]|fal[ei]) (?:(?:sve|svih|samo|jedan|ostal\w*|dodatn\w*|modularn\w*|originaln\w*|pcie|sata|gpu|cpu) ){0,2}kabl\w*\b(?! (?:za struju|za uticnicu|za zid))/g,f=t1+d1;
     let m,noCables=false;while((m=gap.exec(f)))if(!/\bne $/.test(f.slice(0,m.index)))noCables=true;
     /* Gigabyte swapped these two models in 2021 after units blew up in tests */
-    return {watts,quality,basic:quality<=0.5,rated:!!(word||series||eighty),noCables,risky:/\bp ?(?:750|850) ?gm\b/.test(f)};
+    return {watts,quality,basic:quality<=0.5,rated:!!(word||series||eighty),noCables,risky:/\bp ?(?:750|850) ?gm\b/.test(f),model:series&&series.model};
   }
 
-  /* A price belongs to one size of drive and one quality of power supply, never to all of them. */
-  function storageComponent(s,pos){
-    const size=[120,250,500,1000,2000,4000,8000].find(x=>s.gb>=x*0.9&&s.gb<=x*1.1)||s.gb,score={HDD:8,SSD:30,NVME:55}[s.type];
-    return {cat:"STORAGE",name:s.type+" "+(s.gb>=1000?(s.gb/1000)+"TB":s.gb+"GB"),type:s.type,gb:s.gb,score,tier:tierOf(score),key:"sto:"+s.type.toLowerCase()+":"+size,pos};
+  /* A price belongs to one size of drive and one quality of power supply, never to all of them. An exact model has its own key, and its
+     groupKey is the size or rating it belongs to: used for pins, comparables and memory until the model has enough of its own. */
+  function storageComponent(s,pos,exact){
+    const size=[120,250,500,1000,2000,4000,8000].find(x=>s.gb>=x*0.9&&s.gb<=x*1.1)||s.gb,score={HDD:8,SSD:30,NVME:55}[s.type],group="sto:"+s.type.toLowerCase()+":"+size;
+    return {cat:"STORAGE",name:(exact?exact.name:s.type)+" "+(s.gb>=1000?(s.gb/1000)+"TB":s.gb+"GB"),type:s.type,gb:s.gb,score,tier:tierOf(score),key:group+(exact?":"+exact.id:""),groupKey:exact?group:null,pos};
   }
   function psuComponent(p){
     const q=p.quality>=1.5?"platinum":p.quality>=1.2?"gold":p.quality>=1?"bronze":"";
-    return {cat:"PSU",name:p.watts+"W "+(q?q+" ":"")+"PSU",watts:p.watts,quality:p.quality,score:null,tier:null,key:"psu:"+p.watts+(q?":"+q:p.basic?":basic":""),basic:!!p.basic,rated:!!p.rated,noCables:!!p.noCables,pos:900};
+    const group="psu:"+p.watts+(q?":"+q:p.basic?":basic":""),model=p.model&&p.model.watts===p.watts?p.model.name:null;
+    return {cat:"PSU",name:model?model+" "+(q?q+" ":"")+"PSU":p.watts+"W "+(q?q+" ":"")+"PSU",watts:p.watts,quality:p.quality,score:null,tier:null,key:group+(model?":"+model.toLowerCase().replace(/[^a-z0-9]/g,""):""),groupKey:model?group:null,basic:!!p.basic,rated:!!p.rated,noCables:!!p.noCables,pos:900};
   }
 
   /* ---------- valuation ---------- */
@@ -1193,6 +1234,7 @@
     const key=comp.key;
     if(key&&user[key]!=null&&isFinite(Number(user[key])))return {eur:Number(user[key]),basis:"USER",quality:1};
     if(comp.chipKey&&user[comp.chipKey]!=null&&isFinite(Number(user[comp.chipKey])))return {eur:Number(user[comp.chipKey]),basis:"USER",quality:1};
+    if(comp.groupKey&&user[comp.groupKey]!=null&&isFinite(Number(user[comp.groupKey])))return {eur:Number(user[comp.groupKey]),basis:"USER",quality:1};
     const model=comp.entry&&String(comp.entry.model).replace(/^(RTX 3060 Ti 8GB) GDDR6X?$/i,"$1");
     const calibrated=comp.cat==="GPU"&&GPU_PRICE_FORGE[model];
     if(calibrated){
@@ -1422,7 +1464,7 @@
     /* An absent rear I/O shield is an accessory issue, not a board failure. Surface it for inspection; its cost is unknown. */
     if(mobo&&(rawTitle+". "+rawDesc).split(/[.!?;\n]+/).some(missingShieldClaim))flags.push("MISSING_IO_SHIELD");
     if(ram&&ram.total&&(ram.ddr||!gpu&&!cpu))comps.push(ramComponent(ram));
-    if(sto&&sto.gb&&(!gpu||sto.gb))comps.push(storageComponent(sto,900));
+    if(sto&&sto.gb&&(!gpu||sto.gb))comps.push(storageComponent(sto,900,exactStorage(title,sto,cat)));
     if(psu&&!cpu&&(!gpu||/\+[^+]*\b(?:napajanj|psu)/i.test(title)))comps.push(psuComponent(psu));
     if(!comps.length&&!psuAd){
       if(hasAny(t1,KEYWORDS.caseWords.map(w=>" "+w)))comps.push({cat:"CASE",name:"PC case",score:null,tier:null,key:"case",pos:0});
@@ -1458,7 +1500,7 @@
         if(pick){extra.push(ramComponent({ddr:4,total:pick,sticks:1,speed:0}));flags.push("RAM_GUESSED")}
       }}
       if(!comps.some(c=>c.cat==="PSU")){const pw=findPsu(f1);if(pw&&pw.watts)extra.push(psuComponent(pw))}
-      if(!comps.some(c=>c.cat==="STORAGE")){const s=findStorage(f1);if(s&&s.gb)extra.push(storageComponent(s,901))}
+      if(!comps.some(c=>c.cat==="STORAGE")){const s=findStorage(f1);if(s&&s.gb)extra.push(storageComponent(s,901,exactStorage(title,s,cat)))}
       void dRam;void dSto;
       out.components=comps.concat(extra);
       if(!out.components.some(c=>c.cat==="GPU"&&c.entry)||!out.components.some(c=>c.cat==="CPU"&&c.entry)){}
@@ -1623,9 +1665,11 @@
       if(!c.key||!r.price||r.price.amount==null||!r.price.rsd||idn.accessoryBox)return;
       if(COMP_SKIP.some(f=>idn.flags.indexOf(f)>=0)||isPlaceholderPrice(r.price)||idn.qty>1||idn.perUnit)return;
       /* the same card at the same price from the same place is one voice, not many (brief 10) */
-      const sig=c.key+"|"+r.price.rsd+"|"+fold(r.ad.location||"");
-      if(compSigs[sig])return;compSigs[sig]=1;
-      (comps[c.key]=comps[c.key]||[]).push(r.price.rsd);
+      [c.key,c.groupKey].filter(Boolean).forEach(k=>{
+        const sig=k+"|"+r.price.rsd+"|"+fold(r.ad.location||"");
+        if(compSigs[sig])return;compSigs[sig]=1;
+        (comps[k]=comps[k]||[]).push(r.price.rsd);
+      });
     });
     const results=[],excluded=[];
     rows.forEach(r=>{
@@ -1730,20 +1774,21 @@
         const v=valueComponent(c,Object.assign({},ctx,{premiumGpu:base.flags.indexOf("BLOWER")<0&&comp.length===1&&c.cat==="GPU"&&PREMIUM_COOLER_RE.test(fold(ad.title||""))&&!BASIC_COOLER_RE.test(fold(ad.title||""))}));
         if(!v){valuedAll=false;return}
         let eur=v.eur,basis=v.basis;
-        const sw=comps[c.key];
+        const own=(map,n,size)=>{const a=c.key&&map&&map[c.key],g=c.groupKey&&map&&map[c.groupKey];return a&&(size(a)>=n||!g)?a:g||a};
+        const sw=own(comps,4,x=>x.length);
         if(comp.length===1&&sw&&sw.length>=4&&basis!=="USER"&&basis!=="REF"){
           const ref=median(sw)/FX_EUR_RSD;
           /* Asking prices run above what cards really sell for, so they may lower a value but never raise it. */
           if(ref<eur){const w=sw.length>=6?(basis==="CURVE"||basis==="RULE"?0.7:0.5):(basis==="CURVE"||basis==="RULE"?0.6:0.3);eur=eur*(1-w)+ref*w;basis=basis+"+SWEEP"}
           base.comparables=sw.length;
         }
-        {const mm=comp.length===1&&c.key&&ctx.memory&&ctx.memory[c.key];
+        {const mm=comp.length===1&&own(ctx.memory,8,x=>x.n);
          /* Remembered asking prices may only pull a value down, like the sweep itself; pinned and manual values are never touched. */
          if(mm&&mm.n>=8&&basis.indexOf("USER")<0&&basis.indexOf("REF")<0&&mm.eur<eur){eur=eur*0.75+mm.eur*0.25;basis=basis+"+MEMORY";base.memoryN=mm.n}}
-        {const pd=c.key&&ctx.paid&&ctx.paid[c.key];
+        {const pd=own(ctx.paid,1,x=>x.n);
          /* What the owner really paid moves a value both ways. One bargain alone never lowers it, and a typo cannot wreck it. */
          if(pd&&basis.indexOf("USER")<0&&pd.eur>eur*0.4&&pd.eur<eur*2.5&&(pd.eur>eur||pd.n>=2)){const w=pd.n>=3?0.5:pd.n===2?0.4:0.25;eur=eur*(1-w)+pd.eur*w;basis=basis+"+PAID"}}
-        parts.push({cat:c.cat,name:c.name,eur,basis,key:c.key,ref:v.ref||null});
+        parts.push({cat:c.cat,name:c.name,eur,basis,key:c.key,groupKey:c.groupKey||undefined,ref:v.ref||null});
         marketEur+=c.cat==="GPU"&&base.flags.indexOf("BLOWER")>=0?eur*BLOWER_SHARE:eur;quality=Math.min(quality,v.quality);basisSet[basis]=1;
       });
       /* a whole PC or half build: identified parts only get a resale value. Unknown parts add nothing until identified (brief 06, 17). */
@@ -1778,7 +1823,7 @@
       base.marketRsd=valuedAll&&parts.length?round(eurToRsd(marketEur)):null;
       if(base.completeRsd&&base.marketRsd){const k=base.marketRsd/Math.max(1,round(eurToRsd(parts.reduce((a,p)=>a+p.eur,0))));base.completeRsd=round(base.completeRsd*k)}
       base.valueBasis=Object.keys(basisSet).join(" ");
-      base.valueParts=parts.map(p=>({cat:p.cat,name:p.name,rsd:round(eurToRsd(p.eur)),basis:p.basis,key:p.key,ref:p.ref}));
+      base.valueParts=parts.map(p=>({cat:p.cat,name:p.name,rsd:round(eurToRsd(p.eur)),basis:p.basis,key:p.key,groupKey:p.groupKey,ref:p.ref}));
       if(!valuedAll&&parts.length&&comp.length>parts.length)base.flags.push("PARTIAL_VALUE");
 
       if(idn.accessoryBox){
@@ -2040,8 +2085,8 @@
       }
       /* remembered market asks: only first sightings of clean single-part ads, so re-sweeping the same ads never skews it */
       if(!(prev&&prev.inspected)&&r.priceRsd&&r.valueParts&&r.valueParts.length===1&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&r.gradeStatus!=="PROVISIONAL"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0)){
-        const k=r.valueParts[0].key;
-        if(k){
+        for(const k of [r.valueParts[0].key,r.valueParts[0].groupKey]){
+          if(!k)continue;
           const m=st.memory[k]||(st.memory[k]={samples:[],u:0});
           /* a reposted ad has a new id but the same card, price and place: one voice, not two */
           const sig=r.priceRsd+"|"+fold(r.location||"");
