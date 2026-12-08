@@ -31,10 +31,10 @@
     MINING_DENIED: "mining denied (claim)", POSSIBLY_SOLD: "maybe sold", STOCK_PHOTO: "stock photo?", EVIDENCE: "evidence shown", CLAIM_ONLY: "seller claim only", PRICE_FROM: "starting price?",
     PLACEHOLDER_PRICE: "placeholder price", PRICE_MISMATCH: "price differs in text", PRICE_PARTIAL: "price may be partial", CATEGORY_MISMATCH: "wrong category?", PREFERRED: "our platform",
     LOW_LIQUIDITY: "hard to sell in a rig", PREMIUM_COOLER: "premium cooler", BASIC_COOLER: "basic cooler", BLOWER: "blower cooler", NEGOTIABLE: "negotiate", INCOMPLETE_BUILD: "incomplete build", PARTS_UNSTATED: "parts not stated",
-    BOARD_MODEL_UNKNOWN: "board model unknown", BOARD_MODEL_UNCLEAR: "board model unclear", OEM_BOARD: "OEM board", LGA1700_DDR_VERIFY: "check DDR4/DDR5", DDR5_PLATFORM: "DDR5 platform", M2_SATA_ONLY: "M.2 SATA only", EXCLUDED_PART: "excluded part inside",
+    BOARD_MODEL_UNKNOWN: "board model unknown", BOARD_MODEL_UNCLEAR: "board model unclear", MISSING_IO_SHIELD: "I/O shield missing", OEM_BOARD: "OEM board", LGA1700_DDR_VERIFY: "check DDR4/DDR5", DDR5_PLATFORM: "DDR5 platform", M2_SATA_ONLY: "M.2 SATA only", EXCLUDED_PART: "excluded part inside",
     DEEP_UNVERIFIED: "full text not read", PRICE_FIRM: "price is firm", PRICE_OPEN: "open to offers"
   };
-  const WARN_FLAGS = new Set(["BLOWER", "NO_CABLES", "RISKY_PSU", "QTY_UNCLEAR", "DEFECT", "TOO_CHEAP", "PRICE_IMPLAUSIBLE", "VRAM_MISMATCH", "BOX_ONLY", "MINING_EDITION", "PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE", "POSSIBLY_SOLD", "STOCK_PHOTO", "PLACEHOLDER_PRICE", "PRICE_MISMATCH", "PRICE_PARTIAL", "PRICE_FROM", "CATEGORY_MISMATCH", "OEM_BOARD", "LOW_LIQUIDITY", "INCOMPLETE_BUILD", "MINING", "DEEP_UNVERIFIED", "AMBIGUOUS_VARIANT", "MULTI_MODEL_TITLE", "PRICE_FIRM"]);
+  const WARN_FLAGS = new Set(["BLOWER", "NO_CABLES", "MISSING_IO_SHIELD", "RISKY_PSU", "QTY_UNCLEAR", "DEFECT", "TOO_CHEAP", "PRICE_IMPLAUSIBLE", "VRAM_MISMATCH", "BOX_ONLY", "MINING_EDITION", "PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE", "POSSIBLY_SOLD", "STOCK_PHOTO", "PLACEHOLDER_PRICE", "PRICE_MISMATCH", "PRICE_PARTIAL", "PRICE_FROM", "CATEGORY_MISMATCH", "OEM_BOARD", "LOW_LIQUIDITY", "INCOMPLETE_BUILD", "MINING", "DEEP_UNVERIFIED", "AMBIGUOUS_VARIANT", "MULTI_MODEL_TITLE", "PRICE_FIRM"]);
   const BAD_FLAGS = new Set(["DEFECT", "RISKY_PSU", "MINING_EDITION", "PAY_FIRST"]);
   /* Already said by the action, the evidence tags or the table itself, or true of nearly every ad: kept in the details, not on the row. */
   const QUIET_FLAGS = new Set(["CLAIM_ONLY", "EVIDENCE", "NEGOTIABLE", "SWAP", "PRICE_IN_TEXT", "UNPRICED", "UNIDENTIFIED", "BASIC_COOLER", "RAM_UNKNOWN", "STORAGE_UNKNOWN", "PARTS_UNSTATED", "VARIANT_APPROX", "MINING_DENIED", "DEEP_UNVERIFIED"]);
@@ -580,6 +580,7 @@
     PARTS_UNSTATED: "The ad does not name the motherboard, power supply, case or cooler. They add nothing to the value until identified.",
     BOARD_MODEL_UNKNOWN: "Only the chipset is known, so the board is valued as an average one. No VRM, DIMM count or M.2 type is assumed.",
     BOARD_MODEL_UNCLEAR: "Several catalog boards fit the wording; the lower-rated one is used.",
+    MISSING_IO_SHIELD: "The seller says the rear I/O shield is missing. Its replacement cost is unknown, so no amount was deducted from the reference. Check the photos and availability before buying.",
     OEM_BOARD: "A proprietary maker board (Dell, HP, Lenovo and similar). Fits only its own case and power supply; valued at 40% of a retail board. Grade capped at A.",
     LGA1700_DDR_VERIFY: "LGA1700 boards come as DDR4 or DDR5. The ad does not say which; our platform is DDR4.",
     DDR5_PLATFORM: "A DDR5 platform. Not one of our DDR4 hunting platforms.",
@@ -1395,10 +1396,23 @@
   function verdictOf(id){
     const r = UI.out && UI.out.results.find(x => String(x.id) === String(id));
     if (!r) return {tone: "SKIP", head: "Skip", todo: "Not a part for your rigs", part: ""};
-    const d = dealOf(r), cond = conditionText(r), o = gone(r) ? null : r.offer;
-    return {tone: cond || gone(r) ? "CHECK" : d && d.good ? "MESSAGE" : "SKIP", head: r.grade === "UNRATED" ? "Not graded" : "Grade " + GRADE_LABEL[r.grade] + dealWords(d),
-      todo: decided(r).sold ? "Reserved or sold" : cond ? cond[1] + cond[2] : !d ? r.verdict || "" : o ? "Most to pay " + money(o.maxRsd) : "",
-      part: r.hardwareName + (r.priceRsd == null ? "" : " · asking " + money(r.priceRsd)) + (r.marketRsd == null ? "" : ", normal " + money(r.marketRsd))};
+    const d = dealOf(r), cond = conditionText(r), decision = decided(r), state = readiness(r), o = gone(r) ? null : r.offer;
+    const post = r.postageRsd || 0, total = r.priceRsd == null ? null : r.priceRsd + post;
+    const gap = E.savingOf(r), parts = (r.valueParts || []).map(p => p.name + " " + money(p.rsd) + " (" + basisText(p.basis).split(",")[0] + ")");
+    const partSum = (r.valueParts || []).reduce((n,p) => n + p.rsd, 0);
+    const caveats = [];
+    if ((r.claims || []).length) caveats.push("Working condition is the seller's claim");
+    if ((r.flags || []).includes("BOARD_MODEL_UNKNOWN")) caveats.push("exact board model unconfirmed from text");
+    if ((r.flags || []).includes("MISSING_IO_SHIELD")) caveats.push("seller reports no I/O shield; no cost deducted");
+    const cost = total == null ? "" : "Cost: " + money(r.priceRsd) + " asking" + (post ? " + " + money(post) + " estimated postage" : " + no postage estimate") + " = " + money(total);
+    const reference = r.marketRsd == null ? "" : "Reference: " + money(r.marketRsd) + (parts.length ? " from " + parts.join(" + ") + (Math.abs(r.marketRsd - partSum) > 50 ? " (adjusted)" : "") : "");
+    const math = gap == null ? "" : "Gap: " + money(r.marketRsd) + " − " + money(total) + " = " + money(gap) + " (" + d.pct + "% " + (gap >= 0 ? "below" : "above") + ")";
+    return {tone: state.state === "needs" || cond || gone(r) || (r.flags || []).includes("MISSING_IO_SHIELD") ? "CHECK" : d && d.good && state.state === "ready" ? "MESSAGE" : "SKIP",
+      head: r.grade === "UNRATED" ? "Not graded" : "Grade " + GRADE_LABEL[r.grade] + dealWords(d),
+      part: r.hardwareName, cost, reference, math,
+      evidence: "Read: listing title, seller description and KP condition. Photos not analyzed.",
+      caveat: caveats.length ? caveats.join("; ") + "." : "Condition and exact parts still need your inspection.",
+      todo: decision.sold ? "Reserved or sold." : cond ? cond[1] + cond[2] : state.state === "needs" ? state.reason : state.state === "pass" ? state.reason : o && o.maxRsd < r.priceRsd ? "Suggested ceiling " + money(o.maxRsd) + ". " + state.reason : state.reason};
   }
   /* One ad the owner opened on KP: bind its full text to the ad in this sweep and regrade. */
   function adReceive(data){

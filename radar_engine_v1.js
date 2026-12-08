@@ -1397,6 +1397,8 @@
       if(mobo.lga1700&&mobo.ddrStated===5)flags.push("DDR5_PLATFORM");
       if(/\b(m ?\.?2|m2)\b/.test(f1)&&/\bsata\b/.test(f1)&&!/\bnvme\b/.test(f1))flags.push("M2_SATA_ONLY");
     }
+    /* An absent rear I/O shield is an accessory issue, not a board failure. Surface it for inspection; its cost is unknown. */
+    if(mobo&&/\b(?:nema|bez|fali|nedostaje)\s+(?:zadnj\w*\s+)?(?:limcic\w*|lim\w*\s+za\s+(?:maticn\w*|ploc\w*)|i\/?o\s+shield|io\s+shield)\b|\bmissing\s+(?:rear\s+)?i\/?o\s+shield\b/.test(fold(rawTitle+" "+rawDesc)))flags.push("MISSING_IO_SHIELD");
     if(ram&&ram.total&&(ram.ddr||!gpu&&!cpu))comps.push(ramComponent(ram));
     if(sto&&sto.gb&&(!gpu||sto.gb))comps.push(storageComponent(sto,900));
     if(psu&&!cpu&&(!gpu||/\+[^+]*\b(?:napajanj|psu)/i.test(title)))comps.push(psuComponent(psu));
@@ -2109,7 +2111,7 @@
      r.fits (set by the page) lists open builds that still need this part. */
   const ACTIONS=["MESSAGE","CHECK","OFFER","OTHER","LOOK","SKIP"];
   const OFFER_MAX_DISCOUNT=0.20;
-  const CHECK_FLAGS=["POSSIBLY_SOLD","NO_CABLES","UNTESTED","REPAIRED","COOLING_ISSUE","PAY_FIRST","TOO_CHEAP","PRICE_MISMATCH","PRICE_FROM","PRICE_PARTIAL","DEEP_UNVERIFIED","AMBIGUOUS_VARIANT","VRAM_MISMATCH","MULTI_MODEL_TITLE","MULTI_QTY","STOCK_PHOTO","CATEGORY_MISMATCH","PARTIAL_VALUE","MINING","SHIP_ONLY","OEM_BOARD","LGA1700_DDR_VERIFY","BOARD_MODEL_UNKNOWN","BOARD_MODEL_UNCLEAR","EXCLUDED_PART","RAM_GUESSED","BLOWER","LOW_LIQUIDITY"];
+  const CHECK_FLAGS=["POSSIBLY_SOLD","NO_CABLES","MISSING_IO_SHIELD","UNTESTED","REPAIRED","COOLING_ISSUE","PAY_FIRST","TOO_CHEAP","PRICE_MISMATCH","PRICE_FROM","PRICE_PARTIAL","DEEP_UNVERIFIED","AMBIGUOUS_VARIANT","VRAM_MISMATCH","MULTI_MODEL_TITLE","MULTI_QTY","STOCK_PHOTO","CATEGORY_MISMATCH","PARTIAL_VALUE","MINING","SHIP_ONLY","OEM_BOARD","LGA1700_DDR_VERIFY","BOARD_MODEL_UNKNOWN","BOARD_MODEL_UNCLEAR","EXCLUDED_PART","RAM_GUESSED","BLOWER","LOW_LIQUIDITY"];
   /* The owner's main items: processors, graphics cards, power supplies, SSD and NVMe drives, and half configurations. The rest is secondary. */
   function mainItem(r){
     return (r.flags||[]).indexOf("HALF_BUILD")>=0||(r.components||[]).some(c=>c.cat==="GPU"||c.cat==="CPU"||c.cat==="PSU"||(c.cat==="STORAGE"&&c.type!=="HDD"));

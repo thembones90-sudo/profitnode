@@ -551,6 +551,7 @@ t("PRICE FORGE dedicated mining editions never create profit", ["Sapphire GPRO X
 })();
 
 t("real Zotac 197493383: full text is JUNK with no profit", (()=>{const x=oneP("GeForce GTX 1080 ti Zotac AMP EXTREME CORE EDITION","90 eur","Prodajem graficku karticu ZOTAC GTX 1080 Ti AMP! Extreme Core Edition sa 11 GB GDDR5X memorije i 352-bitnom magistralom. Kartica daje sliku i prepoznaje je Windows i radi skroz oke dok se gleda neki video ili bilo sta ali prilikom pokretanja igara dolazi do rusenja sistema(igrica se samo ugasi), ne znam da li je nesto do drajvera ili nesto drugo ne znam to da radim. Zamenja je termalna pasta u padovi pre 3 dana graficka se vodi zbog toga kao ne ispravna i bez prava na povracaj novca");return x.grade==="JUNK"&&x.conditionClass==="MALFUNCTION"&&E.savingOf(x)===null})());
+t("KP H110 half build: missing I/O shield is a seller-text warning, not an invented price deduction", (()=>{const title="H110 MSI i i3 7100 box",base="Potpuno ispravna polukonfiguracija.",missing=oneP(title,"25 €",base+" Ploča nema limčić.","Beograd"),plain=oneP(title,"25 €",base,"Beograd");return missing.category==="BUNDLE"&&hasF(missing,"MISSING_IO_SHIELD")&&!hasF(plain,"MISSING_IO_SHIELD")&&missing.marketRsd===plain.marketRsd&&missing.postageRsd===900&&E.decide(missing).checks.includes("MISSING_IO_SHIELD")})());
 const failed = out.filter(r => !r[1]);
 out.forEach(r => console.log((r[1] ? "PASS " : "FAIL ") + r[0]));
 console.log("\nRADAR tests: " + (out.length - failed.length) + "/" + out.length + " passed");
