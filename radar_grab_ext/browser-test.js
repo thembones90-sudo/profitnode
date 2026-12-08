@@ -82,7 +82,7 @@ async function main(){
   await open('197800105');await until(async()=>(await grade('197800105')).status==='FINAL');
   assert.equal((await grade('197800106')).status,'PROVISIONAL');
   const seen=()=>ad.eval('document.getElementById("pn-radar-verdict")?.shadowRoot.querySelector(".box").innerText||""');
-  assert.match(await until(seen),/RADAR[^]*Grade [A-Z]+, \d+% (?:below|above) normal[^]*RX 5700 XT 8GB · asking/);
+  assert.match(await until(seen),/RADAR[^]*[A-Z]+ tier, \d+% (?:below|above) normal[^]*RX 5700 XT 8GB · asking/);
   console.log('PASS opening an ad by hand regrades that ad only and shows the verdict on KP');
   await open('197800001');await until(async()=>(await grade('197800001')).grade==='JUNK');
   console.log('PASS a fault found in the full text turns the ad into JUNK');

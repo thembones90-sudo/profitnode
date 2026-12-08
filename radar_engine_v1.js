@@ -2017,7 +2017,7 @@
       const w=st.watch[r.id];
       if(w&&!w.removed){
         if(w.price!==r.priceRsd){w.history=(w.history||[]).concat([[now,r.priceRsd||0]]).slice(-HISTORY_CAP)}
-        w.price=r.priceRsd||0;w.grade=r.grade;w.hw=r.hardwareName;w.title=r.title;w.url=r.url||w.url;w.market=r.marketRsd||0;w.lastSeen=now;w.u=Date.parse(now)||Date.now();
+        w.price=r.priceRsd||0;w.grade=r.grade;w.tier=qualityTier(r);w.hw=r.hardwareName;w.title=r.title;w.url=r.url||w.url;w.market=r.marketRsd||0;w.lastSeen=now;w.u=Date.parse(now)||Date.now();
       }
     });
     pruneSeen(st);
@@ -2125,6 +2125,15 @@
     const high=r.completeRsd&&r.completeRsd>r.marketRsd?low+Math.round(r.completeRsd-r.marketRsd):low;
     return {lowRsd:low,highRsd:high,uncertain:high!==low||!!(r.unknownParts&&r.unknownParts.length)||(r.flags||[]).indexOf("PARTIAL_VALUE")>=0};
   }
+  /* Quality tier of the exact CPU or GPU model, from its catalog rating. Price never changes it. A PC or bundle goes by its graphics card, else its processor.
+     A weaker version of a card (blower cooler, cut-down chip) is one tier lower. Everything else is OTHER. */
+  const QUALITY=["GOD","S","A","B","C","OTHER"],QUALITY_OF={ARTIFACT:"GOD",LEGENDARY:"GOD",EPIC:"S",RARE:"A",UNCOMMON:"B",COMMON:"C",POOR:"C"};
+  function qualityTier(r){
+    const parts=(r&&r.components)||[],p=parts.find(c=>c.cat==="GPU"&&!c.unidentified&&QUALITY_OF[c.tier])||parts.find(c=>c.cat==="CPU"&&!c.unidentified&&QUALITY_OF[c.tier]);
+    if(!p)return "OTHER";
+    const i=QUALITY.indexOf(QUALITY_OF[p.tier]),weaker=p.cat==="GPU"&&(r.flags||[]).some(f=>f==="BLOWER"||f==="CUT_DOWN");
+    return QUALITY[weaker?Math.min(i+1,4):i];
+  }
   function passesFilters(r,settings){
     const s=settings||{};
     if(s.hideJunk&&r.grade==="JUNK")return false;
@@ -2175,7 +2184,7 @@
     }catch(_e){return String(url)}
   }
 
-  const api={VERSION,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,pickKey,paidView,PICK_CAP,savingOf,outcomeAt,evidenceOf,conditionOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,QUALITY,qualityTier,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,pickKey,paidView,PICK_CAP,savingOf,outcomeAt,evidenceOf,conditionOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;
