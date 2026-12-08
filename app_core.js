@@ -3130,13 +3130,24 @@ function rigDerived(e) {
   let a = 0,
     r = 0;
   RIG_SLOTS.forEach((n) => {
-    const s = rigSlotResolved(e.slots[n]);
+    const s = rigSlotResolved(e.slots[n], "RSD", n);
     s && ((a += s.cost || 0), (r += s.originalPrice || 0));
   });
+  let post = 0;
+  try {
+    post =
+      globalThis.PN_RIG_POSTAGE && PN_RIG_POSTAGE.reserveTotal
+        ? Math.max(0, Number(PN_RIG_POSTAGE.reserveTotal(e)) || 0)
+        : 0;
+  } catch (_e) {}
+  const parts = a;
+  a = parts + post;
   const n = (e.expectedSalePrice || 0) - a,
-    s = r - a;
+    s = r - parts;
   return {
     totalCost: a,
+    partsCost: parts,
+    postage: post,
     originalPartsValue: r,
     partsProfit: s,
     partsMargin: Calc.profitMargin(s, r),
@@ -9140,6 +9151,9 @@ function renderRigEditor() {
     costMeterColor =
       t.totalCost <= (e.expectedSalePrice || 0) ? "var(--green)" : "var(--red)",
     rankTitle = e.id ? familyStanding(e) : "";
+  const fxSlip = (globalThis.PN_FX && PN_FX.EUR_RSD) || 117.5,
+    saleNow = Number(e.expectedSalePrice) || 0,
+    saleSlip = saleNow > 0 && saleNow < 50 * fxSlip && t.totalCost > saleNow * 10;
   const hasTarget = e.targetMarginPct > 0 && e.targetMarginPct < 100,
     suggestedPrice = hasTarget
       ? suggestedSalePrice(t.totalCost, e.targetMarginPct)
@@ -9174,6 +9188,7 @@ function renderRigEditor() {
     {
       label: "Total Paid",
       role: "is-primary",
+      sub: t.postage > 0 ? formatMoney(t.partsCost) + " parts + " + formatMoney(t.postage) + " postage" : void 0,
       value:
         formatMoney(t.totalCost) +
         '<div class="score-row-bar" style="margin-top:8px"><div class="score-row-fill" style="width:' +
@@ -9189,7 +9204,17 @@ function renderRigEditor() {
         '<input class="planner-kpi-input" type="text" inputmode="decimal" autocomplete="off" value="' +
         escAttr(formatMoneyInput(e.expectedSalePrice)) +
         '" data-rig-field="expectedSalePrice">',
-      sub: hasTarget
+      sub: saleSlip
+        ? '<span class="pn-sale-slip">Looks like a currency slip: ' +
+          money(saleNow, "RSD") +
+          " is only " +
+          formatMoney(saleNow) +
+          '. <button type="button" class="btn btn-sm" data-rig-apply-suggested-price="' +
+          Math.round(saleNow * fxSlip) +
+          '">USE ' +
+          formatMoney(saleNow * fxSlip) +
+          "</button></span>"
+        : hasTarget
         ? "Target " +
           e.targetMarginPct +
           "% → " +

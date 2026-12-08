@@ -252,12 +252,16 @@
   function soldRecords(currentId){
     const out = [];
     const days = (a, b) => { const x = isoDay(a), y = isoDay(b); return x != null && y != null && y >= x ? Math.round((y - x) / dayMs) : null; };
-    Store.all("rigs").forEach(r => {
-      if (!r || r.id === currentId || r.status !== "SOLD" || !(Number(r.salePrice) > 0)) return;
-      const p = profile(r);
-      if (p && p.complete) out.push({name: (r.family || "Rig") + (r.variantName && r.variantName !== "MAIN" ? " / " + r.variantName : ""), tier: p.tierIndex, rsd: Number(r.salePrice), days: days(r.assembledAt || r.createdAt, r.saleDate)});
-    });
     const sales = Store.all("sales");
+    Store.all("rigs").forEach(r => {
+      if (!r || r.id === currentId || r.status !== "SOLD") return;
+      const rec = sales.find(s => s && s.rigId === r.id && Number(s.buyerPrice) > 0);
+      let rsd = rec ? Number(rec.buyerPrice) : Number(r.salePrice);
+      if (!(rsd > 0)) return;
+      if (rec) { try { rsd = convert(rsd, rec.currency || "RSD", "RSD"); } catch (_e) {} }
+      const p = profile(r);
+      if (p && p.complete) out.push({name: (r.family || "Rig") + (r.variantName && r.variantName !== "MAIN" ? " / " + r.variantName : ""), tier: p.tierIndex, rsd, days: days((rec && rec.referenceStartDate) || r.createdAt || r.assembledAt, (rec && rec.saleDate) || r.saleDate)});
+    });
     Store.all("projects").forEach(pr => {
       if (!pr || !pr.slots) return;
       const sale = sales.find(s => s.projectId === pr.id && Number(s.buyerPrice) > 0);

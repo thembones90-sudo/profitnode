@@ -28,7 +28,7 @@
 
   function itemsOf(slot){
     if (!slot || slot.kind !== "INVENTORY") return [];
-    const ids = Array.isArray(slot.inventoryItemIds) && slot.inventoryItemIds.length ? slot.inventoryItemIds : [slot.inventoryItemId];
+    const ids = typeof rigInventoryItemIds === "function" ? rigInventoryItemIds(slot) : (Array.isArray(slot.inventoryItemIds) && slot.inventoryItemIds.length ? slot.inventoryItemIds : [slot.inventoryItemId]);
     return ids.map(id => id && Store.get("inventory", id)).filter(Boolean);
   }
   const fullCost = it => inventoryAcquisitionCost(it, "RSD");

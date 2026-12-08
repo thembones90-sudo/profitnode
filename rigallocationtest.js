@@ -23,7 +23,7 @@ const results = vm.runInContext(`(function(){
 
   // 1. new EUR 320 build
   const rig = newRigDraft("ALLOC TEST");
-  rig.budgetRequired = true; rig.budgetMode = "NEW_CASH"; rig.budgetCurrency = "EUR"; rig.budget = e2r(320);
+  rig.budgetRequired = true; rig.budgetMode = "TOTAL_COST"; rig.budgetCurrency = "EUR"; rig.budget = e2r(320);
   state.rigDraft = rig;
   let m = pnRigAllocationModel(rig);
   t("1 new €320 build: every category starts at zero", m.valid && near(m.limit, e2r(320)) && m.rows.every(r => r.allocated === 0) && m.allocated === 0 && !m.hasPlan);
@@ -280,6 +280,28 @@ const results = vm.runInContext(`(function(){
     r.slots.MOBO = {kind:"PLANNED", label:"ASUS PRIME B450M-K II", cost:0, originalPrice:0, currency:"RSD"};
     const m = pnRigAllocationModel(r), row = m.rows.find(x => x.key === "MOBO");
     t("an unpriced part leaves its category unpaid, allocation intact", !row.isPaid && row.left === null && near(m.free, (320 - 32) * 117.5));
+  }
+  // New cash mode: Vault parts are sunk cost, so allocation and the budget card agree (VALKYRIE I, 2026-12-08)
+  {
+    const r = newRigDraft("NEWCASH"); r.budget = e2r(600); r.budgetCurrency = "EUR"; r.budgetMode = "NEW_CASH";
+    const cpu = inv({category:"CPU", purchasePrice:12000}), gpu = inv({category:"GPU", purchasePrice:15500}), s1 = inv({category:"RAM", purchasePrice:5000}), s2 = inv({category:"RAM", purchasePrice:5000});
+    r.slots.CPU = {kind:"INVENTORY", inventoryItemId:cpu.id}; r.slots.GPU = {kind:"INVENTORY", inventoryItemId:gpu.id};
+    r.slots.RAM = {kind:"INVENTORY", inventoryItemId:s1.id, ramInventoryItemIds:[s1.id, s2.id]};
+    r.slots.STORAGE = {kind:"PLANNED", label:"SSD", cost:e2r(40), currency:"RSD"};
+    A.writePlan(r, p => { p.alloc.CPU = 12000; p.alloc.GPU = 15500; p.alloc.RAM = 10000; p.alloc.STORAGE = e2r(50); });
+    PN_RIG_POSTAGE.toggleCat(r, "CPU"); PN_RIG_POSTAGE.toggleCat(r, "GPU");
+    const m = pnRigAllocationModel(r), b = PN_BUDGET.rigModel(r), cpuRow = m.rows.find(x => x.key === "CPU"), st = m.rows.find(x => x.key === "STORAGE");
+    t("New cash: a Vault-only category counts only its postage, never its owned cost", cpuRow.ownedOnly && near(cpuRow.basis, e2r(5)) && cpuRow.tone === "owned");
+    t("New cash: a planned purchase still counts against its allocation", !st.ownedOnly && near(st.basis, e2r(40)));
+    t("New cash: allocation remaining equals the budget card's available", near(m.free, b.available) && near(m.free, e2r(600) - e2r(40) - e2r(10)));
+    r.budgetMode = "TOTAL_COST";
+    const mt = pnRigAllocationModel(r);
+    t("Total cost: owned parts count against their allocation as before", !mt.rows.find(x => x.key === "CPU").ownedOnly && near(mt.rows.find(x => x.key === "RAM").actual, 10000));
+    const d = rigDerived(r);
+    t("rigDerived counts every RAM stick and adds postage to the cost", near(d.partsCost, 12000 + 15500 + 10000 + e2r(40)) && near(d.postage, e2r(10)) && near(d.totalCost, d.partsCost + d.postage));
+    r.expectedSalePrice = e2r(600);
+    const bm = PN_BUDGET.rigModel(r);
+    t("budget model break-even includes postage", near(bm.resale.breakEven, d.totalCost));
   }
   return out;
 })()`, sandbox);

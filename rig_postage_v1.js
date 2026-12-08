@@ -145,6 +145,12 @@
       out.committed = num(m.committed) + rv;
       out.available = num(m.limit) - out.committed;
       out.variance = out.available;
+      if (m.resale){
+        const r = Object.assign({}, m.resale);
+        r.breakEven = num(r.breakEven) + rv; r.profitBasis = num(r.target) - r.breakEven;
+        r.marginPct = num(r.target) > 0 ? r.profitBasis / num(r.target) * 100 : null; r.cashRecovery = num(r.cashRecovery) - rv;
+        out.resale = r;
+      }
       if (typeof PN_BUDGET.toneFor === "function"){
         const t = PN_BUDGET.toneFor(m.limit, out.committed, 0);
         out.usedPct = t.pct; out.tone = t.tone;

@@ -126,13 +126,14 @@
     const c = cur(rig), plan = readPlan(rig), bm = B.rigModel(rig), by = costs(rig);
     const limit = bm.limit;
     let allocated = 0, baseAllocated = 0, postage = 0, actual = 0, pending = 0;
-    const SC = globalThis.PN_RIG_SCOPE;
+    const SC = globalThis.PN_RIG_SCOPE, sunk = bm.mode === "NEW_CASH";
     const rows = CATS.map(def => {
       const k = def.key, locked = !!(SC && SC.catLocked(rig, k));
       const a = locked ? 0 : plan.alloc[k], x = locked ? 0 : by[k].actual, p = locked ? 0 : by[k].planned, shipping = locked ? 0 : postageFor(rig, k);
       const remembered = plan.planned[k] || 0;
       const plannedShown = p > 0 ? p : (x > 0 ? remembered : 0);
-      const commit = x + p;
+      const ownedOnly = sunk && x > EPS && p <= EPS;
+      const commit = (sunk ? 0 : x) + p;
       const envelope = a + shipping;
       const remaining = a - commit;
       const savings = x > 0 ? a - x : 0;
@@ -142,13 +143,14 @@
       const isPaid = by[k].parts > 0 && commit > EPS;
       const paid = isPaid ? commit : 0;
       const left = isPaid ? a - commit : null;
-      const basis = (isPaid ? commit : a) + shipping;   // postage paid in this build comes off the budget once
-      const s = statusFor(def, a, commit, x, def.label);
+      const basis = ownedOnly ? shipping : (isPaid ? commit : a) + shipping;   // postage paid in this build comes off the budget once
+      const s = ownedOnly ? {tone:"owned", text:"From your Vault · sunk cost, not new cash"} : statusFor(def, a, commit, x, def.label);
       const text = s.text.replace("%C%", show(commit, c)).replace("%A%", show(a, c)).replace("%O%", show(commit - a, c)).replace("%L%", show(Math.max(0, a - commit), c));
-      allocated += a + shipping; baseAllocated += a; postage += shipping; actual += x; pending += p;
+      const aEff = ownedOnly ? 0 : a;
+      allocated += aEff + shipping; baseAllocated += aEff; postage += shipping; actual += x; pending += p;
       return {key:k, label:def.label, color:def.color, allocated:a, planned:p, plannedShown, plannedWas:p <= 0 && x > 0 && remembered > 0,
         actual:x, market:by[k].market, parts:by[k].parts, reserve:by[k].reserve || 0, postage:shipping, commit, remaining, savings, tone:s.tone, text,
-        isPaid, paid, left, basis, locked,
+        isPaid, paid, left, basis, locked, ownedOnly,
         usedPct:a > 0 ? commit / a * 100 : (commit > 0 ? 100 : 0)};
     });
     const unallocated = limit - allocated;
@@ -163,7 +165,7 @@
     let forecastOwned = 0, forecastCash = 0, ownedMarket = 0, reserve = 0;
     rows.forEach(r => {
       if (r.key === "RESERVE"){ reserve = r.allocated; return; }
-      if (r.commit > EPS){ forecastOwned += r.actual; forecastCash += r.planned; ownedMarket += r.actual > 0 ? r.market : 0; }
+      if (r.actual + r.planned > EPS){ forecastOwned += r.actual; forecastCash += r.planned; ownedMarket += r.actual > 0 ? r.market : 0; }
       else forecastCash += r.allocated;
     });
     const sale = Number(rig.expectedSalePrice) > 0 ? Number(rig.expectedSalePrice) : 0;
@@ -257,7 +259,7 @@
   function summaryText(m){
     if (!m.valid) return "Set a build budget to start planning";
     if (m.allocated <= EPS) return "Nothing allocated yet · " + show(m.limit, m.currency) + " to place";
-    return show(m.allocated, m.currency) + " of " + show(m.limit, m.currency) + " allocated" + (m.overAllocated ? " · over by " + show(m.allocated - m.limit, m.currency) : m.overBudget ? " · " + show(-m.free, m.currency) + " over budget" : m.free > EPS ? " · " + show(m.free, m.currency) + " remaining" : "");
+    return show(m.allocated, m.currency) + " of " + show(m.limit, m.currency) + (m.budgetMode === "NEW_CASH" ? " new cash" : "") + " allocated" + (m.overAllocated ? " · over by " + show(m.allocated - m.limit, m.currency) : m.overBudget ? " · " + show(-m.free, m.currency) + " over budget" : m.free > EPS ? " · " + show(m.free, m.currency) + " remaining" : "");
   }
 
   function statsHtml(m){
