@@ -1,4 +1,7 @@
 importScripts('capture.js');
+chrome.commands.onCommand.addListener(command=>{
+  if(command==='reload-radar-grab')chrome.runtime.reload();
+});
 const PN='https://profitnode.vercel.app', KP='https://www.kupujemprodajem.com';
 const JOB='pnRadarJob', SETTINGS='pnRadarGrabSettings', KNOWN='pnRadarKnownAds', LAST='pnRadarLastSweep', KNOWN_AGE=24*3600*1000, KNOWN_MAX=500;
 const isOrigin=(u,o)=>{try{return new URL(u).origin===o;}catch(_){return false;}};

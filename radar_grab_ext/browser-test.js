@@ -47,6 +47,10 @@ async function main(){
   const worker=await new CDP(wtarget.webSocketDebuggerUrl).open();sockets.push(worker);
   assert.equal(await worker.eval('chrome.runtime.getManifest().name'),'BLOODWORKS RADAR GRAB');
   console.log('PASS Brave loaded MV3 extension');
+  const reloadKey=await worker.eval('chrome.commands.getAll().then(xs=>xs.find(x=>x.name==="reload-radar-grab"))');
+  assert.equal(reloadKey.name,'reload-radar-grab');
+  assert.equal(await worker.eval('chrome.runtime.getManifest().commands["reload-radar-grab"].suggested_key.default'),'Alt+Shift+R');
+  console.log('PASS Brave registered the reload command'+(reloadKey.shortcut?' with '+reloadKey.shortcut:'; keyboard binding can be assigned in shortcut settings'));
   const tabId=await worker.eval('chrome.tabs.query({url:"'+KP+'/*"}).then(a=>a[0].id)');
   if(LIVE){
     const expected=await kp.eval('new Set([...document.querySelectorAll("a[href*=oglas]")].map(a=>(a.href.match(/\\/oglas\\/(\\d+)/)||[])[1]).filter(Boolean)).size');
@@ -68,6 +72,7 @@ async function main(){
   const popup=await page();await popup.send('Page.navigate',{url:(await worker.eval('chrome.runtime.getURL("popup.html")'))});
   const menu=await until(()=>popup.eval('(()=>{const d=document.getElementById("depth");return d&&document.getElementById("status").textContent?{values:[...d.options].map(o=>Number(o.value)),value:d.value}:null})()'));
   assert.deepEqual(menu,{values:[1,2,3,4,5,6,7,8,9,10],value:'3'});console.log('PASS popup offers 1 to 10 pages and starts at 3');
+  assert.equal(await popup.eval('document.getElementById("reload")?.textContent.includes("Reload RADAR GRAB")'),true);
   const sweep=async depth=>{opened=0;await worker.eval('run({type:"START_JOB",tabId:'+tabId+',options:{depth:'+depth+'}})');return worker.eval('chrome.storage.session.get("pnRadarJob").then(x=>x.pnRadarJob)');};
   const grade=id=>pn.eval('(()=>{const r=PN_RADAR_UI.out.results.find(x=>x.id==="'+id+'");return r&&{grade:r.grade,status:r.gradeStatus}})()');
   for(const depth of [1,3]){
@@ -113,6 +118,12 @@ async function main(){
   }
   robot=true;const stopped=await sweep(3);assert.equal(stopped.pages,1);assert.equal(listed,1);assert.match(stopped.warning,/not a robot/);
   console.log('PASS the sweep stops at the KP robot check after one request');
+  const popupUrl=await worker.eval('chrome.runtime.getURL("popup.html")');
+  const popupTarget=(await list()).find(t=>t.url===popupUrl)?.id;
+  assert(popupTarget);
+  await popup.eval('setTimeout(()=>document.getElementById("reload").click(),0);true');
+  await until(async()=>!(await list()).some(t=>t.id===popupTarget),8000);
+  console.log('PASS popup reload command closes the old extension page');
  }finally{for(const c of sockets)c.close();browser.kill();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

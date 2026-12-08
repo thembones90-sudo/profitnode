@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BLOODWORKS RADAR GRAB",
-  "version": "1.6.3",
+  "version": "1.6.4",
   "description": "Capture KP results and sweep them in PROFITNODE.",
   "permissions": [
     "activeTab",
@@ -19,6 +19,12 @@
       "16": "icon16.png",
       "32": "icon32.png",
       "128": "icon128.png"
+    }
+  },
+  "commands": {
+    "reload-radar-grab": {
+      "suggested_key": {"default": "Alt+Shift+R"},
+      "description": "Reload RADAR GRAB after its files are updated"
     }
   },
   "content_scripts": [

@@ -19,5 +19,6 @@ async function init(){
 $('go').onclick=async()=>{job={status:'capturing'};paint();const r=await chrome.runtime.sendMessage({type:'START_JOB',tabId:tab.id,options:{depth:Number($('depth').value)}});if(!r?.ok){job={status:'error',error:r?.error||'Could not start.'};paint();}};
 $('retry').onclick=async()=>{const r=await chrome.runtime.sendMessage({type:'RETRY'});if(!r?.ok)$('status').textContent=r?.error||'Could not retry.';};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(job.payload);$('status').textContent='Copied. Paste into RADAR and initiate sweep.';}catch(e){$('status').textContent='Clipboard blocked: '+e.message;}};
+$('reload').onclick=()=>chrome.runtime.reload();
 chrome.storage.onChanged.addListener((changes,area)=>{if(area==='session'&&changes[JOB]){job=changes[JOB].newValue;paint();}});
 init().catch(e=>$('status').textContent=e.message);
