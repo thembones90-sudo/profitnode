@@ -45,7 +45,7 @@
     input: "", html: "", busy: false, status: "", statusTone: "", notes: [],
     ads: [], mode: "", at: "", out: null, gpuRules: null,
     panel: null,
-    cat: "ALL", q: "", showExcluded: false, calOpen: false,
+    cat: "ALL", q: "", showExcluded: false, calOpen: false, auditOpen: false,
     sort: {key: "rank", dir: 1}, prices: {}
   };
 
@@ -83,7 +83,7 @@
   const LS_HUNT = "profitnode_radar_hunt_v1";
   let H = ls(LS_HUNT, null);
   H = H && H.v === 1 ? Object.assign(E.emptyHunt(), H) : E.emptyHunt();
-  ["hunts", "watch", "seen", "memory", "prices", "picks", "reviews"].forEach(k => { if (!H[k] || typeof H[k] !== "object") H[k] = {}; });
+  ["hunts", "watch", "seen", "memory", "prices", "picks", "reviews", "observations", "realized"].forEach(k => { if (!H[k] || typeof H[k] !== "object") H[k] = {}; });
   UI.reviewOpen = {};
   if (!H.settings || !H.settings.v) H.settings = E.emptyHunt().settings;
   H.settings.v = Object.assign({hideJunk: true, maxEur: null, minGrade: "", dealPct: E.DEAL_PCT, haveStock: false}, H.settings.v);
@@ -255,6 +255,14 @@
     [data-bw-radar] [data-rd-cal]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start;margin-top:10px!important}
     [data-bw-radar] [data-rd-cal] details.rd-cal{margin:0}
     [data-bw-radar] [data-rd-cal] details.rd-cal[open]{grid-column:1/-1}
+    [data-bw-radar] .rd-auditrow{display:grid;grid-template-columns:minmax(140px,1fr) minmax(160px,1fr) minmax(200px,1.5fr) minmax(160px,1fr);gap:8px 16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--rd-line);font-size:13px}
+    [data-bw-radar] .rd-auditrow>span:nth-of-type(3){color:var(--rd-dim)}
+    [data-bw-radar] .rd-auditrow>button{justify-self:start}
+    [data-bw-radar] .rd-auditentry{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px 0}
+    [data-bw-radar] .rd-auditentry input,[data-bw-radar] .rd-auditentry select{max-width:180px;min-height:34px;padding:4px 8px;background:var(--rd-field);color:var(--rd-text);border:1px solid var(--rd-line2);border-radius:6px;color-scheme:dark}
+    [data-bw-radar] .rd-auditentry [data-rd-sale-note]{max-width:220px}
+    [data-bw-radar] .rd-auditrecord{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--rd-line);font-size:13px}
+    @media(max-width:900px){[data-bw-radar] .rd-auditrow{grid-template-columns:1fr 1fr}}
     [data-bw-radar] .rd-mini.is-on{border-color:var(--rd-ok)!important;color:var(--rd-ok)!important}
     [data-bw-radar] .rd-paid{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;color:var(--rd-mute)}
     [data-bw-radar] .rd-paid input{width:92px!important;min-height:30px!important;padding:0 8px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background:var(--rd-field)!important;color:var(--rd-text)!important;font:400 13.5px/1 ${SANS}!important;text-align:right;letter-spacing:0!important;color-scheme:dark}
@@ -848,7 +856,20 @@
       const set = UI.prices[it.key] != null;
       return '<div class="rd-calrow"><span title="' + esc2(it.name) + '">' + esc2(it.name) + "</span><small>" + it.n + "× · " + esc2(basisText(it.basis)) + '</small><input type="number" min="0" step="1" data-rd-price="' + esc2(it.key) + '" class="' + (set ? "is-set" : "") + '" value="' + (set ? UI.prices[it.key] : "") + '" placeholder="' + Math.round(it.eur) + '" aria-label="Value in euros for ' + esc2(it.name) + '"></div>';
     }).join("");
-    return '<details class="rd-cal"' + (UI.calOpen ? " open" : "") + '><summary>Calibrate market values (' + items.length + ' models in this sweep)</summary><div class="rd-calbody"><p>Value is a reference price in euros for a normal used unit. Asking prices in a sweep, and prices RADAR remembers, can only lower it, never raise it, because asking is not what cards sell for. Type a figure to pin a model: a pinned value always wins. Clear the field to go back to the reference. Pinned values sync to your other devices when you are signed in.</p><div class="rd-calgrid">' + rows + "</div></div></details>" + settingsHtml();
+    return auditHtml() + '<details class="rd-cal"' + (UI.calOpen ? " open" : "") + '><summary>Calibrate market values (' + items.length + ' models in this sweep)</summary><div class="rd-calbody"><p>Value is a reference price in euros for a normal used unit. Asking prices in a sweep, and prices RADAR remembers, can only lower it, never raise it, because asking is not what cards sell for. Type a figure to pin a model: a pinned value always wins. Clear the field to go back to the reference. Pinned values sync to your other devices when you are signed in.</p><div class="rd-calgrid">' + rows + "</div></div></details>" + settingsHtml();
+  }
+  function auditHtml(){
+    const rows = E.marketAudit(H, UI.out.results, new Date().toISOString()), alerts = rows.filter(r => r.source);
+    const findings = alerts.map(r => '<div class="rd-auditrow"><strong>' + esc2(r.name) + '</strong><span>Reference ' + esc2(money(r.referenceRsd)) + ' · ' + (r.driftPct > 0 ? '+' : '') + r.driftPct + '% drift</span><span>Asking, not sold: ' + r.asks + ' independent ads on ' + r.askDays + ' days (' + esc2((r.askFirst||'').slice(0,10)) + ' to ' + esc2((r.askLast||'').slice(0,10)) + ') · ' + esc2(money(r.askLowRsd)) + '–' + esc2(money(r.askHighRsd)) + '</span><span>Confirmed sales: ' + r.sold + (r.sold ? ' · median ' + esc2(money(r.soldMedianRsd)) + ' (' + esc2(r.soldFirst) + ' to ' + esc2(r.soldLast) + ')' : '') + '</span><span>Evidence used: ' + (r.source === 'SOLD' ? 'confirmed sale' : 'asking only, provisional') + ' · observed in the last ' + (r.source === 'SOLD' ? '90' : '14') + ' days</span><button type="button" class="rd-mini" data-rd-audit-approve="' + esc2(r.key) + '">Approve ' + esc2(money(r.candidateRsd)) + ' reference</button></div>').join('');
+    const sales = Object.values(H.realized).filter(s => s && !s.removed && s.priceRsd > 0 && s.referenceRsdAtEntry > 0);
+    const errors = sales.map(s => Math.abs(s.priceRsd / s.referenceRsdAtEntry - 1));
+    const accuracy = errors.length ? '<p>Completed-sale forecast check: ' + errors.length + ' recorded · mean absolute difference ' + Math.round(errors.reduce((a,b) => a+b, 0) / errors.length * 100) + '% from the reference at entry. This measures reference accuracy, not buying discounts.</p>' : '<p>No completed sales recorded yet. RADAR cannot judge sale-price accuracy from asking prices.</p>';
+    const buys = pickList().filter(p => p.s === 'BOUGHT' && p.paidRsd > 0 && p.marketRsd > 0);
+    const ceilings = buys.filter(p => p.offerMaxRsd > 0), over = ceilings.filter(p => p.paidRsd > p.offerMaxRsd).length;
+    const buying = buys.length ? '<p>Purchases with a saved forecast: ' + buys.length + ' · paid ' + esc2(money(buys.reduce((n,p) => n+p.paidRsd,0))) + ' against ' + esc2(money(buys.reduce((n,p) => n+p.marketRsd,0))) + ' in reference value' + (ceilings.length ? ' · ' + over + ' of ' + ceilings.length + ' exceeded RADAR’s suggested maximum at the time' : '') + '. These are selected buys, not a sale-price forecast sample.</p>' : '';
+    const options = rows.filter(r => r.key).map(r => '<option value="' + esc2(r.key) + '">' + esc2(r.name) + '</option>').join('');
+    const records = Object.values(H.realized).filter(s => s && !s.removed).sort((a,b) => String(b.date).localeCompare(String(a.date))).slice(0,20).map(s => '<div class="rd-auditrecord"><span>' + esc2(s.name || s.key) + ' · confirmed ' + esc2(money(s.priceRsd)) + ' · ' + esc2(s.date) + ' · ' + esc2(s.note) + '</span><button type="button" class="rd-mini" data-rd-sale-remove="' + esc2(s.id) + '">Remove</button></div>').join('');
+    return '<details class="rd-cal rd-audit" data-rd-audit' + (UI.auditOpen ? ' open' : '') + '><summary>Market reference audit' + (alerts.length ? ' · ' + alerts.length + ' may be stale' : ' · no sustained drift') + '</summary><div class="rd-calbody"><p>Independent, text-inspected asking ads can suggest drift after 5 ads across 3 days. Two explicitly recorded completed sales can also suggest drift. Both require at least 15% change. Nothing changes a reference until you approve it.</p>' + (findings || '<p>No reference change suggested from the current sweep.</p>') + accuracy + buying + '<div class="rd-auditentry"><strong>Record a completed sale</strong><select data-rd-sale-key aria-label="Component model">' + options + '</select><input type="number" min="0.01" step="0.01" data-rd-sale-amount placeholder="Amount" aria-label="Sale amount"><select data-rd-sale-currency aria-label="Currency"><option>RSD</option><option>EUR</option></select><input type="date" data-rd-sale-date value="' + new Date().toISOString().slice(0,10) + '" aria-label="Sale date"><input type="text" data-rd-sale-note maxlength="160" placeholder="Evidence / source" aria-label="Evidence or source"><button type="button" class="rd-mini" data-rd-sale-add>Record sale</button></div><p>Only record a completed standalone sale you can verify. A removed listing is not proof of sale. These records stay in private RADAR memory and do not change the financial ledger.</p>' + records + '</div></details>';
   }
   function settingsHtml(){
     const c = SET(), ex = UI.out ? UI.out.excluded.length : 0;
@@ -1470,7 +1491,7 @@
     const paidRsd = s === "BOUGHT" ? readPaid(paidText) : null;
     if (s === "BOUGHT" && !paidRsd) { setStatus("Type what you paid first.", "is-warn"); return false; }
     if (String(UI.sel) === String(id)) UI.sel = neighbour(id);
-    putPick(id, {s, at: new Date().toISOString(), hw: r.hardwareName, title: r.title, url: r.url || "", askRsd: r.priceRsd || 0, paidRsd, key: E.pickKey(r)});
+    putPick(id, {s, at: new Date().toISOString(), hw: r.hardwareName, title: r.title, url: r.url || "", askRsd: r.priceRsd || 0, paidRsd, key: E.pickKey(r), marketRsd: s === "BOUGHT" ? r.marketRsd || 0 : 0, offerMaxRsd: s === "BOUGHT" && r.offer ? r.offer.maxRsd || 0 : 0});
     setStatus(r.hardwareName + (s === "NO" ? " hidden." : s === "BOUGHT" ? " saved as bought for " + money(paidRsd) + ". Add it to your inventory as usual." : " moved to Waiting for a reply."), "is-ok", {id, prev: old || {removed: true}});
     return true;
   }
@@ -1514,6 +1535,24 @@
     if (pb) { const k = pb.getAttribute("data-rd-panel"); openPanel(panelOpen(k) ? "" : k); if (!UI.busy && /is-(bad|warn)/.test(UI.statusTone)) setStatus(""); return; }
     if (t.closest("[data-rd-undo]")) { const u = UI.undo; if (u) { UI.sel = String(u.id); putPick(u.id, u.prev); setStatus(""); } return; }
     const m = t.closest(".content[data-bw-radar]"); if (!m) return;
+    const approve = t.closest('[data-rd-audit-approve]');
+    if (approve) {
+      const key = approve.getAttribute('data-rd-audit-approve'), row = UI.out && E.marketAudit(H, UI.out.results, new Date().toISOString()).find(x => x.key === key);
+      if (!row || !row.source || !(row.candidateRsd > 0)) return;
+      H.prices[key] = {v: Math.round(row.candidateRsd / E.fx * 100) / 100, u: Date.now()};
+      pricesFromHunt(); saveHunt(); UI.auditOpen = true; analyzeNow(); paintResults({keepControls:true,keepPanels:true});
+      setStatus('Approved new reference for ' + row.name + ': ' + money(row.candidateRsd) + '.', 'is-ok'); return;
+    }
+    if (t.closest('[data-rd-sale-add]')) {
+      const box = t.closest('[data-rd-audit]'), key = box.querySelector('[data-rd-sale-key]').value, amount = Number(box.querySelector('[data-rd-sale-amount]').value), currency = box.querySelector('[data-rd-sale-currency]').value, date = box.querySelector('[data-rd-sale-date]').value, note = box.querySelector('[data-rd-sale-note]').value.trim();
+      const row = UI.out && E.marketAudit(H, UI.out.results, new Date().toISOString()).find(x => x.key === key);
+      if (!row || !isFinite(amount) || amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Date.parse(date) > Date.now() || !note) { setStatus('Choose a model, positive sale amount, past date and evidence note.', 'is-warn'); return; }
+      const id = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2,6), priceRsd = Math.round(amount * (currency === 'EUR' ? E.fx : 1));
+      H.realized[id] = {id,key,name:row.name,priceRsd,date,note:note.slice(0,160),source:'CONFIRMED_SALE',referenceRsdAtEntry:row.referenceRsd,u:Date.now()};
+      saveHunt(); UI.auditOpen = true; paintResults({keepControls:true,keepPanels:true}); setStatus('Completed sale recorded for the reference audit.', 'is-ok'); return;
+    }
+    const removeSale = t.closest('[data-rd-sale-remove]');
+    if (removeSale) { const rec = H.realized[removeSale.getAttribute('data-rd-sale-remove')]; if (rec) { rec.removed = true; rec.u = Date.now(); saveHunt(); UI.auditOpen = true; paintResults({keepControls:true,keepPanels:true}); setStatus('Sale evidence removed.', 'is-ok'); } return; }
     const rv = t.closest("[data-rd-review-save]");
     if (rv) {
       ev.preventDefault();
@@ -1566,7 +1605,7 @@
       paintResults({keepControls: true, keepCal: true, keepPanels: true}); return;
     }
     const sum = t.closest("details.rd-cal > summary,details.rd-review > summary");
-    if (sum) { const d = sum.parentElement; if (d.hasAttribute("data-rd-review")) UI.reviewOpen[d.getAttribute("data-rd-review")] = !d.open; else if (d.hasAttribute("data-rd-facts")) UI.factsOpen = !d.open; else if (d.hasAttribute("data-rd-profitset")) UI.setOpen = !d.open; else UI.calOpen = !d.open; }
+    if (sum) { const d = sum.parentElement; if (d.hasAttribute("data-rd-review")) UI.reviewOpen[d.getAttribute("data-rd-review")] = !d.open; else if (d.hasAttribute("data-rd-facts")) UI.factsOpen = !d.open; else if (d.hasAttribute("data-rd-profitset")) UI.setOpen = !d.open; else if (d.hasAttribute("data-rd-audit")) UI.auditOpen = !d.open; else UI.calOpen = !d.open; }
   });
   document.addEventListener("input", ev => {
     const t = ev.target;

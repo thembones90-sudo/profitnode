@@ -15,6 +15,7 @@ jobs:
           node-version: 22
       - run: node manifestintegritytest.js
       - run: node radartest.js
+      - run: node radar_market_audit_test.js
       - run: node radar_grab_ext/test.js
       - run: node budgetcommandtest.js
       - run: node cloudsingleauthoritytest.js

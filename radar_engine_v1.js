@@ -1932,7 +1932,7 @@
   /* ---------- hunting memory: saved searches, watchlist, what has been seen, remembered asking prices ---------- */
   const REFRESH_ID_GAP=2000000;   /* KP ids only grow; an ad this far below the newest id is an old ad that was refreshed */
   const SEEN_CAP=2500,MEMORY_SAMPLES=40,HISTORY_CAP=30,PICK_CAP=1500,FRESH_MS=12*36e5;
-  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},reviews:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
+  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},reviews:{},observations:{},realized:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
   const ANNOTATE_SKIP=["BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
@@ -1966,6 +1966,7 @@
   /* Records what a sweep saw and annotates every result with: new to RADAR, old-ad-refreshed, price change. Pure; returns a new state. */
   function trackSweep(state,results,nowIso,opts){
     const st=JSON.parse(JSON.stringify(state||emptyHunt()));
+    st.observations=st.observations||{};st.realized=st.realized||{};
     const now=nowIso||new Date().toISOString();
     const baseline=!st.sweeps;
     const prevMax=st.maxId||0;
@@ -2000,6 +2001,16 @@
       r.track=t;
       const changed=!prev||prev.price!==r.priceRsd;
       st.seen[r.id]={f:f||undefined,first:prev?prev.first:now,last:now,price:r.priceRsd||0,priceAt:changed?now:(prev&&prev.priceAt)||now,low:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity)===Infinity?0:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity),n:(prev&&prev.n||0)+1,inspected:t.inspected,clean:t.clean,conditionClass:r.conditionClass||"UNKNOWN",assessedAt:now};
+      /* Asking evidence is only a full-text-inspected, single, ordinary part. An ad is never a completed sale. */
+      if(t.clean&&r.priceRsd>0&&(r.valueParts||[]).length===1&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&!(r.valueParts[0].ref&&r.valueParts[0].ref.premium)&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0)){
+        const key=r.valueParts[0].key,old=st.observations[r.id],day=now.slice(0,10);
+        if(key){
+          const same=old&&old.key===key&&old.askRsd===r.priceRsd;
+          const days=same?(old.days||[]).slice(-13):[];
+          if(days.indexOf(day)<0)days.push(day);
+          st.observations[r.id]={id:r.id,key,askRsd:r.priceRsd,location:r.location||"",first:same?old.first||now:now,last:now,days:days.slice(-14),u:Date.parse(now)||Date.now()};
+        }
+      }
       /* remembered market asks: only first sightings of clean single-part ads, so re-sweeping the same ads never skews it */
       if(!(prev&&prev.inspected)&&r.priceRsd&&r.valueParts&&r.valueParts.length===1&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&r.gradeStatus!=="PROVISIONAL"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0)){
         const k=r.valueParts[0].key;
@@ -2021,6 +2032,7 @@
       }
     });
     pruneSeen(st);
+    {const ids=Object.keys(st.observations);if(ids.length>2500)ids.sort((a,b)=>String(st.observations[b].last||"").localeCompare(String(st.observations[a].last||""))).slice(2500).forEach(i=>delete st.observations[i])}
     st.sweeps=(st.sweeps||0)+1;st.lastSweep=now;st.u=Date.parse(now)||Date.now();
     return {state:st,summary:sum};
   }
@@ -2029,6 +2041,32 @@
     const mem=(state&&state.memory)||{};
     Object.keys(mem).forEach(k=>{const m=mem[k];if(m&&m.samples&&m.samples.length>=1){const md=median(m.samples);if(md!=null)out[k]={eur:md,n:m.samples.length}}});
     return out;
+  }
+  /* A reference audit reports evidence; it never changes a model's pinned or built-in value. */
+  function marketAudit(state,results,nowIso){
+    const now=Date.parse(nowIso)||Date.now(),day=864e5,refs={},byAsk={},bySold={},obs=(state&&state.observations)||{},sales=(state&&state.realized)||{};
+    (results||[]).forEach(r=>{
+      const p=(r.valueParts||[])[0];
+      if(!p||(r.valueParts||[]).length!==1||!p.key||!p.rsd||p.ref&&p.ref.premium||r.category==="FULL_PC"||r.category==="BUNDLE")return;
+      if(!refs[p.key]||p.basis==="USER")refs[p.key]={key:p.key,name:p.name,referenceRsd:p.rsd,basis:p.basis,refDate:p.ref&&p.ref.asOf||""};
+    });
+    Object.keys(obs).forEach(id=>{
+      const o=obs[id];if(!o||!refs[o.key]||!(o.askRsd>0)||now-Date.parse(o.last)>14*day||now<Date.parse(o.last))return;
+      (byAsk[o.key]=byAsk[o.key]||[]).push(o);
+    });
+    Object.keys(sales).forEach(id=>{
+      const o=sales[id];if(!o||o.removed||!refs[o.key]||!(o.priceRsd>0)||now-Date.parse(o.date)>90*day||now<Date.parse(o.date))return;
+      (bySold[o.key]=bySold[o.key]||[]).push(o);
+    });
+    return Object.keys(refs).map(key=>{
+      const ref=refs[key],unique={},asks=(byAsk[key]||[]).filter(o=>{const sig=o.askRsd+"|"+fold(o.location||"");if(unique[sig])return false;unique[sig]=1;return true}),sold=bySold[key]||[];
+      const days=new Set(asks.flatMap(o=>o.days||[]).filter(d=>now-Date.parse(d)>=0&&now-Date.parse(d)<=14*day));
+      const askMedian=asks.length?median(asks.map(o=>o.askRsd)):null,soldMedian=sold.length?median(sold.map(o=>o.priceRsd)):null;
+      const askDrift=asks.length>=5&&days.size>=3&&askMedian&&Math.abs(askMedian/ref.referenceRsd-1)>=0.15;
+      const soldDrift=sold.length>=2&&soldMedian&&Math.abs(soldMedian/ref.referenceRsd-1)>=0.15;
+      const source=soldDrift?"SOLD":askDrift?"ASK":null,candidateRsd=source==="SOLD"?soldMedian:source==="ASK"?askMedian:null;
+      return Object.assign(ref,{asks:asks.length,askDays:days.size,askFirst:asks.length?asks.map(o=>o.first).sort()[0]:"",askLast:asks.length?asks.map(o=>o.last).sort().slice(-1)[0]:"",askMedianRsd:askMedian,askLowRsd:asks.length?Math.min(...asks.map(o=>o.askRsd)):null,askHighRsd:asks.length?Math.max(...asks.map(o=>o.askRsd)):null,sold:sold.length,soldFirst:sold.length?sold.map(o=>o.date).sort()[0]:"",soldLast:sold.length?sold.map(o=>o.date).sort().slice(-1)[0]:"",soldMedianRsd:soldMedian,source,candidateRsd,driftPct:candidateRsd?Math.round((candidateRsd/ref.referenceRsd-1)*100):0});
+    }).sort((a,b)=>Number(!!b.source)-Number(!!a.source)||Math.abs(b.driftPct)-Math.abs(a.driftPct)||a.name.localeCompare(b.name));
   }
   const GRADE_ORDER=["GOD","S","A","B"];
   /* What buying this ad saves against the normal used price, postage included. */
@@ -2148,7 +2186,7 @@
   function lww(a,b){if(!a)return b;if(!b)return a;return (Number(b.u)||0)>(Number(a.u)||0)?b:a}
   function mergeHunt(a,b){
     const x=a||emptyHunt(),y=b||emptyHunt(),o=emptyHunt();
-    ["hunts","watch","memory","prices","picks","reviews"].forEach(k=>{
+    ["hunts","watch","memory","prices","picks","reviews","observations","realized"].forEach(k=>{
       const keys={};Object.keys(x[k]||{}).forEach(i=>keys[i]=1);Object.keys(y[k]||{}).forEach(i=>keys[i]=1);
       Object.keys(keys).forEach(i=>{o[k][i]=lww((x[k]||{})[i],(y[k]||{})[i])});
     });
@@ -2156,6 +2194,11 @@
       const p=(x.reviews||{})[i],q=(y.reviews||{})[i];
       if(!p||!q||p.signature!==q.signature)return;
       o.reviews[i]={signature:p.signature,photo:lww(p.photo,q.photo),seller:lww(p.seller,q.seller),u:Math.max(Number(p.u)||0,Number(q.u)||0)};
+    });
+    Object.keys(o.observations).forEach(i=>{
+      const p=(x.observations||{})[i],q=(y.observations||{})[i];
+      if(!p||!q||p.key!==q.key||p.askRsd!==q.askRsd)return;
+      o.observations[i]=Object.assign({},o.observations[i],{first:String(p.first)<String(q.first)?p.first:q.first,last:String(p.last)>String(q.last)?p.last:q.last,days:Array.from(new Set((p.days||[]).concat(q.days||[]))).sort().slice(-14),u:Math.max(Number(p.u)||0,Number(q.u)||0)});
     });
     const ks={};Object.keys(x.seen||{}).forEach(i=>ks[i]=1);Object.keys(y.seen||{}).forEach(i=>ks[i]=1);
     Object.keys(ks).forEach(i=>{
@@ -2189,7 +2232,7 @@
     }catch(_e){return String(url)}
   }
 
-  const api={VERSION,QUALITY,qualityTier,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,conditionClassOf,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,pickKey,paidView,PICK_CAP,savingOf,outcomeAt,evidenceOf,conditionOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,QUALITY,qualityTier,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,marketAudit,pickKey,paidView,PICK_CAP,savingOf,outcomeAt,evidenceOf,conditionOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;
