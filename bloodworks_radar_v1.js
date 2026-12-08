@@ -483,6 +483,7 @@
     else if (d.action === "OFFER") { lead = "Offer up to " + money(d.offerRsd); more = Math.round(d.discount * 100) + "% below asking" + (d.checks.length ? ". " + CHECK_ASK[d.checks[0]] : ""); }
     else if (d.action === "OTHER") lead = pctOf(d.savingRsd) + "% under the normal price, but not a part you usually build with";
     else if (d.action === "LOOK" || r.grade === "JUNK") lead = r.verdict;
+    else if (d.sold) lead = "The seller marked it reserved or sold";
     else if (d.firm) lead = "Needs a lower price, and the seller says it is firm";
     else if (d.secondary) lead = "Not cheap enough, and no open build needs it";
     else lead = d.savingRsd > 0 ? "Only " + pctOf(d.savingRsd) + "% under the normal price" + (d.unwanted ? ", and not a part you build with" : "") : "No cheaper than the normal price" + (r.postageRsd ? " once postage is added" : "");

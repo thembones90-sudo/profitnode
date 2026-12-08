@@ -374,6 +374,19 @@ t("PRICE FORGE premium cooler uses approved premium reference", oneP("Sapphire N
   t("a missing cable, one missing port or a denial is not a missing video output", ["Ide bez HDMI kabla", "bez HDMI 2.1", "Nema DVI izlaz", "nema HDMI, samo DVI i VGA", "Nema DisplayPort, ima HDMI", "Bez dodatnih konektora za napajanje", "nije mining card", "Prelazim na integrisanu grafiku pa prodajem", "HDMI port zamenjen u servisu"].every(d => !hasF(oneP("RX 6700 10GB", "130 €", d), "MINING_EDITION")));
   t("boards, processors and bundles are not judged by video outputs", [["MSI B450M Pro", "45 €", "Nema HDMI izlaz"], ["Ryzen 5 5600G", "80 €", "Radi sa integrisanom grafikom"], ["Ryzen 5 3600 + B450 + 16GB DDR4", "120 €", "Maticna nema HDMI"]].every(a => !hasF(oneP(a[0], a[1], a[2]), "MINING_EDITION")));
 }
+{
+  /* Wording from the owner's own KP search, December 2026. */
+  const nm = (title, price, desc) => oneP(title, price || "120 €", desc);
+  t("real: a name written twice is the fuller model", nm("Gigabyte GTX1660 GTX 1660 Super 6gb").hardwareName === "GTX 1660 SUPER 6GB" && nm("MSI Ventus GTX1660 GTX 1660 Super 6gb").hardwareName === "GTX 1660 SUPER 6GB" && nm("GTX 1660 6GB").hardwareName === "GTX 1660 6GB" && nm("GTX 1660 / GTX 1660 Super").hardwareName === "GTX 1660 6GB");
+  t("real: a dealer list joined with hyphens is a dealer list", hasF(nm("AMD RX 5600XT-5700XT-6600XT-6700XT-6800-6800XT-6900XT"), "DEALER_LIST") && hasF(nm("RTX 2060, 2070, 3060, 3070"), "DEALER_LIST") && !hasF(nm("ASUS Dual RX 5700 XT - 8GB - 256bit"), "DEALER_LIST") && !hasF(nm("Sapphire RX 5700 XT 8GB, 2021, 1905 MHz"), "DEALER_LIST"));
+  t("real: GDDR6 in the title picks the GDDR6 version", nm("MSI GeForce GTX 1650 4GB GDDR6 Ventus XS OCV1").hardwareName === "GTX 1650 4GB GDDR6" && nm("GTX 1650 4GB GDDR5").hardwareName === "GTX 1650 4GB GDDR5");
+  t("real: 'Ventus 3X RTX' names the cooler, not three cards", ["MSI Ventus 3X RTX 3070 8GB", "Gigabyte Windforce 3X GTX 1080 Ti"].every(n => !hasF(nm(n), "QTY_UNCLEAR")) && hasF(nm("Prodajem 3x GTX 1080 Ti", "100 €"), "QTY_UNCLEAR"));
+  t("real: an empty box is JUNK even when the title names the card first", nm("MSI Ventus 3X RTX 3080 Ti kutija, nova", "21 €", "Kutija za grafičku karticu MSI Ventus 3X 3080 Ti, nova").grade === "JUNK" && !hasF(nm("RTX 3060 12GB sa kutijom", "150 €", "Uz karticu ide kutija"), "BOX_ONLY"));
+  t("real: eleven cards at about the price of one is a price per card", (() => { const x = nm("GTX 1660 SUPER 6GB GDDR6 – ASUS, Gigabyte, MSI – 11 komada", "100 €"); return hasF(x, "PER_UNIT") && x.grade !== "UNRATED" && !hasF(x, "MULTI_QTY"); })());
+  t("real: an ad marked reserved in the title is never a deal", (() => { const x = nm("RX 5700 XT 8GB REZERVISANO", "60 €"); return E.decide(x).action === "SKIP" && E.decide(nm("RX 5700 XT 8GB", "60 €")).action !== "SKIP"; })());
+  t("real: one denial covers the whole list, so the card is not repaired", ["Kartice nikada nisu otvarane , popravljane niti čačkane", "Nisu nikada popravljane i slicno, ne bavim se prodajom popravljanih kartica"].every(d => !hasF(nm("RX 5700 XT 8GB", "140 €", d), "REPAIRED")) && hasF(nm("RX 5700 XT 8GB", "140 €", "Kartica je otvarana, popravljana"), "REPAIRED"));
+  t("real: a power supply sold with the card counts, a recommended one does not", nm("nVidia GTX1070 Phenix 8GB DDR5 256bit + 700W napajanje", "149 €").components.map(c => c.cat).join() === "GPU,PSU" && nm("GTX 1070 8GB", "90 €", "Preporuceno napajanje 500W").components.length === 1);
+}
 t("PRICE FORGE dedicated mining editions never create profit", ["Sapphire GPRO X080 RX 6700 10GB","CMP 40HX 8GB","P106-100"].every(n=>{const x=oneP(n,"10 eur");return x.grade==="JUNK"&&E.savingOf(x)===null}));
 /* ---- phase 1 Deep Scan: condition classes, official KP condition, comparisons, deepGate ---- */
 (function deepScanPhase1(){
