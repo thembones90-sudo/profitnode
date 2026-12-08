@@ -3,7 +3,7 @@
 /* BLOODWORKS RADAR page v1 — one input, one button, a ranked list.
  *
  * Paste a KP ad link, a KP search link, or a whole copied KP results page. RADAR parses it, identifies the
- * hardware against the PROFITNODE catalogs, values it, sorts it by hardware quality (GOD / S / A / B / C) and shows how good each price is.
+ * hardware against the PROFITNODE catalogs, values it, grades it GOD / S / A / B / JUNK and ranks it.
  * Sifting only: no ledger, treasury or inventory access. The only things stored are the last sweep's
  * parsed ads and any market-price calibration, both in this browser's localStorage.
  */
@@ -17,11 +17,11 @@
   const LS_PRICES = "profitnode_radar_prices_v1";
   const SANS = "'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif";
   const MONO = "'IBM Plex Mono',ui-monospace,Consolas,monospace";
-  const GRADES = E.QUALITY.concat("JUNK");   /* quality tiers; JUNK is the hidden pile (overpriced, mining cards, empty boxes) */
-  const GRADE_LABEL = {GOD: "GOD", S: "S", A: "A", B: "B", C: "C", OTHER: "Other", JUNK: "JUNK"};
-  const GRADE_NOTE = {GOD: "Best hardware", S: "High end", A: "Strong", B: "Mid range", C: "Entry level", OTHER: "Power supplies, storage, boards and unknown models", JUNK: "Overpriced, mining cards, empty boxes"};
-  const tierOf = r => E.qualityTier(r);
-  const stampHtml = (t, title) => '<span class="rd-stamp g-' + t + '" title="' + esc2(title || GRADE_NOTE[t]) + '">' + (t === "OTHER" ? "—" : esc2(GRADE_LABEL[t])) + "</span>";
+  const GRADES = ["GOD", "S", "A", "B", "UNRATED", "JUNK"];
+  const GRADE_LABEL = {GOD: "GOD", S: "S", A: "A", B: "B", UNRATED: "?", JUNK: "JUNK"};
+  const GRADE_NOTE = {GOD: "Exceptional", S: "Strong", A: "Good", B: "Normal price", UNRATED: "Needs a look", JUNK: "Overpriced / junk"};
+  const HW_LABEL = {GOD: "GOD", S: "S", A: "A", B: "B", C: "C"}, HW_NOTE = {GOD: "Best hardware", S: "High-end hardware", A: "Strong hardware", B: "Mid-range hardware", C: "Entry-level hardware"};
+  const hwBadge = r => { const t = E.qualityTier ? E.qualityTier(r) : "OTHER"; return HW_LABEL[t] ? '<span class="rd-hw h-' + t + '" title="Hardware tier ' + HW_LABEL[t] + ": " + HW_NOTE[t] + ', from the catalog rating of this model. The big letter is the deal.">HW ' + HW_LABEL[t] + "</span>" : ""; };
   const FLAG_LABEL = {
     DEFECT: "defect", MINING: "mining", SWAP: "swap", FULL_PC: "full pc", BUNDLE: "bundle", HALF_BUILD: "half configuration", AMBIGUOUS_VARIANT: "variant unclear",
     UNKNOWN_MODEL: "model not in catalog", UNIDENTIFIED: "not recognised", UNPRICED: "no price", TOO_CHEAP: "too cheap?", PRICE_IMPLAUSIBLE: "price not credible",
@@ -155,7 +155,7 @@
     [data-bw-radar] .rd-tile.g-S{--g:#b565ff}
     [data-bw-radar] .rd-tile.g-A{--g:#4da3ff}
     [data-bw-radar] .rd-tile.g-B{--g:#5cf04a}
-    [data-bw-radar] .rd-tile.g-C,[data-bw-radar] .rd-tile.g-OTHER{--g:#c9c2d4}
+    [data-bw-radar] .rd-tile.g-UNRATED{--g:#f2c94c}
 
     [data-bw-radar] .rd-controls{display:flex;flex:1 1 auto;flex-wrap:wrap;align-items:center;gap:8px 14px;min-width:0}
     [data-bw-radar] .rd-controls input[type=text],[data-bw-radar] .rd-controls select{min-height:34px!important;padding:0 12px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background-color:var(--rd-field)!important;font:400 13.5px/1 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;color:var(--rd-text)!important;color-scheme:dark}
@@ -194,8 +194,11 @@
     [data-bw-radar] .rd-stamp.g-S{background:#a335ee;color:#fff}
     [data-bw-radar] .rd-stamp.g-A{color:#6fb3ff;background:rgba(0,112,221,.18)}
     [data-bw-radar] .rd-stamp.g-B{color:#7fd877;background:rgba(60,200,60,.1)}
-    [data-bw-radar] .rd-stamp.g-C{color:#c9c2d4;background:rgba(255,255,255,.07)}
-    [data-bw-radar] .rd-stamp.g-OTHER{color:var(--rd-mute);background:rgba(255,255,255,.05)}
+    [data-bw-radar] .rd-stamp.g-UNRATED{color:var(--rd-mute);background:rgba(255,255,255,.05)}
+    [data-bw-radar] .rd-hw{display:inline-flex;align-items:center;flex:none;margin-left:10px;padding:1px 6px;border:1px solid currentColor;border-radius:4px;font:600 10px/1.5 ${MONO};letter-spacing:.06em;opacity:.85;vertical-align:middle}
+    [data-bw-radar] .rd-hw.h-GOD{color:#ffd84a}[data-bw-radar] .rd-hw.h-S{color:#c58aff}[data-bw-radar] .rd-hw.h-A{color:#6fb3ff}[data-bw-radar] .rd-hw.h-B{color:#7fd877}[data-bw-radar] .rd-hw.h-C{color:#a9a1b6}
+    [data-bw-radar] .rd-sidehead h2 .rd-hw{font-size:11px}
+    [data-bw-radar] .rd-namewrap{display:flex;align-items:center;min-width:0;max-width:100%}
     [data-bw-radar] .rd-stamp.g-JUNK{color:#8a8a8a;background:rgba(157,157,157,.07)}
     [data-bw-radar] .rd-name{display:block;width:fit-content;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 15px/1.35 ${SANS};color:var(--rd-text);text-decoration:none}
     [data-bw-radar] a.rd-name:hover{text-decoration:underline;text-decoration-color:rgba(255,255,255,.4);text-underline-offset:3px}
@@ -324,9 +327,7 @@
     [data-bw-radar] .rd-group .t-S b{color:#c58aff}
     [data-bw-radar] .rd-group .t-A b{color:#6fb3ff}
     [data-bw-radar] .rd-group .t-B b{color:#7fd877}
-    [data-bw-radar] .rd-group .t-C b{color:#c9c2d4}
-    [data-bw-radar] .rd-group .rd-goodn{font-size:14px;color:var(--rd-ok)}
-    [data-bw-radar] .rd-group .t-OTHER b,[data-bw-radar] .rd-group .t-JUNK b,[data-bw-radar] .rd-group .t-WAITING b{font-weight:500;color:var(--rd-dim)}
+    [data-bw-radar] .rd-group .t-UNRATED b,[data-bw-radar] .rd-group .t-JUNK b,[data-bw-radar] .rd-group .t-WAITING b{font-weight:500;color:var(--rd-dim)}
     [data-bw-radar] .rd-table td.rd-profit{color:var(--rd-dim)}
     [data-bw-radar] .rd-profit:not(.is-pos) .rd-bar1 i{background:#7d748a}
     [data-bw-radar] .rd-deal{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:16px 0 0;color:var(--rd-dim)}
@@ -437,7 +438,7 @@
   }
   function sortVal(r, key){
     switch (key) {
-      case "grade": return GRADES.indexOf(tierOf(r));
+      case "grade": return E.GRADE_RANK[r.grade];
       case "name": return String(r.hardwareName || r.title).toLowerCase();
       case "price": return r.priceRsd == null ? Infinity : r.priceRsd;
       case "value": return r.marketRsd == null ? -Infinity : r.marketRsd;
@@ -447,16 +448,20 @@
       default: return null;
     }
   }
-  /* The tier chips are the only tier filter. Older saved grade filters were about price, so they are ignored. */
-  function gradeOn(g){ const c = SET(); return g === "JUNK" ? !c.hideJunk : !(c.hideTiers || {})[g]; }
-  function toggleGrade(g){
+  /* The grade chips are the only grade filter. Hidden grades are a saved setting; an older "minimum grade" still counts until a chip is used. */
+  function gradeOn(g){
     const c = SET();
-    if (g === "JUNK") c.hideJunk = !c.hideJunk;
-    else { c.hideTiers = Object.assign({}, c.hideTiers); if (c.hideTiers[g]) delete c.hideTiers[g]; else c.hideTiers[g] = true; }
+    if (g === "JUNK") return !c.hideJunk && !c.minGrade;
+    return !(c.hideGrades || {})[g] && E.passesFilters({grade: g}, {minGrade: c.minGrade});
+  }
+  function toggleGrade(g){
+    const c = SET(), on = {}; GRADES.forEach(k => { on[k] = gradeOn(k); }); on[g] = !on[g];
+    c.minGrade = ""; c.hideJunk = !on.JUNK; c.hideGrades = {};
+    GRADES.forEach(k => { if (k !== "JUNK" && !on[k]) c.hideGrades[k] = true; });
     touchSettings();
   }
   function filtersOn(){ const c = SET(); return UI.cat !== "ALL" || !!UI.q.trim() || UI.view.freshOnly || UI.view.watchOnly || (c.maxEur != null && c.maxEur !== "") || GRADES.some(g => g !== "JUNK" && !gradeOn(g)); }
-  function resetFilters(){ const c = SET(); UI.cat = "ALL"; UI.q = ""; UI.view.freshOnly = UI.view.watchOnly = false; c.maxEur = null; c.hideTiers = {}; touchSettings(); }
+  function resetFilters(){ const c = SET(); UI.cat = "ALL"; UI.q = ""; UI.view.freshOnly = UI.view.watchOnly = false; c.maxEur = null; c.minGrade = ""; c.hideGrades = {}; touchSettings(); }
   /* Rows and decisions are worked out once per paint. */
   let shown = null, decisions = new Map();
   function freshPaint(){ shown = null; decisions = new Map(); }
@@ -465,11 +470,10 @@
   /* The owner's decision about an ad. Bought and "not for me" leave the list; messaged ads wait in their own group. */
   function pickOf(id){ const p = id && H.picks[id]; return p && !p.removed ? p : null; }
   function liveResults(){ return UI.out ? UI.out.results.filter(r => { const p = pickOf(r.id); return !p || p.s === "MESSAGED"; }) : []; }
-  /* The list is split by how good the hardware is, best first. Messaged ads wait in their own folded group. */
+  /* The list is split by grade, best first. Messaged ads wait in their own folded group. */
   const GROUPS = GRADES.concat("WAITING");
-  const GROUP_LABEL = Object.assign({}, GRADE_LABEL, {OTHER: "Other parts", WAITING: "Messaged"});
-  const pileOf = r => r.grade === "JUNK" ? "JUNK" : tierOf(r);
-  function groupOf(r){ return pickOf(r.id) ? "WAITING" : pileOf(r); }
+  const GROUP_LABEL = {GOD: "GOD", S: "S", A: "A", B: "B", UNRATED: "Not graded", JUNK: "JUNK", WAITING: "Messaged"};
+  function groupOf(r){ return pickOf(r.id) ? "WAITING" : r.grade; }
   /* How good the deal is: share of the normal price, postage included. Green only when it is a good buy for a build. */
   const gone = r => !!(decided(r).sold || decided(r).unsafe);
   function dealOf(r){
@@ -486,7 +490,7 @@
     if (!UI.out) return [];
     const q = UI.q.trim().toLowerCase();
     const cfg = SET();
-    let rows = liveResults().filter(r => gradeOn(pileOf(r)) && E.passesFilters(r, {maxEur: cfg.maxEur}) && inCat(r));
+    let rows = liveResults().filter(r => gradeOn(r.grade) && E.passesFilters(r, cfg) && inCat(r));
     if (UI.view.watchOnly) rows = rows.filter(r => r.id && H.watch[r.id] && !H.watch[r.id].removed);
     if (UI.view.freshOnly) rows = rows.filter(r => r.track && (r.track.isNew || r.track.drop));
     if (q) rows = rows.filter(r => (String(r.hardwareName) + " " + r.title + " " + r.location).toLowerCase().indexOf(q) >= 0);
@@ -504,48 +508,48 @@
     return [base].concat(extra).join(", ");
   }
   const FLAG_WHY = {
-    DEFECT: "The ad states a fault, so the value is cut to about a third (parts value).",
-    TOO_CHEAP: "Asking is under 35% of value. Real bargains exist, but this is also how scams and wrong listings look. Verify before trusting.",
+    DEFECT: "The ad states a fault, so the value is cut to about a third (parts value) and the grade cannot beat B.",
+    TOO_CHEAP: "Asking is under 35% of value. Real bargains exist, but this is also how scams and wrong listings look. Verify before trusting; grade capped at A.",
     PRICE_IMPLAUSIBLE: "Asking is under 12% of value. Treated as a box, accessory or typo.",
-    AMBIGUOUS_VARIANT: "The ad does not say which memory size or variant. The cheaper one is assumed.",
+    AMBIGUOUS_VARIANT: "The ad does not say which memory size or variant. The cheaper one is assumed; the other grade is shown under the stamp.",
     VRAM_MISMATCH: "The memory size in the ad does not match any real version of this card.",
     MINING_EDITION: "A mining card, or the ad says it has no video outputs. It cannot drive a monitor by itself, so it is always JUNK, whatever the price.",
     MINING: "Mining is mentioned. Value is reduced a little.",
-    CUT_DOWN: "A cut-down variant (2048SP). Valued at 85% of a normal one and placed one tier lower.",
-    PAY_FIRST: "The seller asks for payment first.", SHIP_ONLY: "Shipping only, no chance to check it in person.",
-    UNTESTED: "The seller did not test it.", REPAIRED: "Repaired or reflowed, so it may fail again.",
+    CUT_DOWN: "A cut-down variant (2048SP). Valued at 85% of a normal one.",
+    PAY_FIRST: "The seller asks for payment first. Grade capped at A.", SHIP_ONLY: "Shipping only, no chance to check it in person. Grade capped at A.",
+    UNTESTED: "The seller did not test it. Grade capped at A.", REPAIRED: "Repaired or reflowed, so it may fail again. Grade capped at A.",
     NO_CABLES: "Some or all cables are missing, and cables from another model can destroy the rig. Valued lower.", RISKY_PSU: "Gigabyte P750GM and P850GM units were known to fail violently and were exchanged in 2021.",
-    COOLING_ISSUE: "A cooling problem is mentioned.",
+    COOLING_ISSUE: "A cooling problem is mentioned. Grade capped at A.",
     COOLER_BUNDLE: "GPU and additional cooling equipment are offered together; excluded from standalone GPU market comparisons.",
     QTY_UNCLEAR: "Quantity or price scope is unclear. The single-item reference is not multiplied.",
     MULTI_QTY: "Reads as several units; the value is multiplied and the asking price is treated as the total.",
     PER_UNIT: "Several units are for sale and the price is per unit.",
-    DEALER_LIST: "A dealer listing many models. The price is probably the cheapest, so the deal is not judged.",
+    DEALER_LIST: "A dealer listing many models. The price is probably the cheapest, so it is not graded.",
     RAM_GUESSED: "RAM size was not tied to DDR wording; a likely figure was assumed.",
     RAM_UNKNOWN: "RAM is not stated, so it is left out of the value.", STORAGE_UNKNOWN: "Storage is not stated, so it is left out of the value.",
     PARTIAL_VALUE: "Part of the offer could not be valued.", UNKNOWN_MODEL: "A part is not in the catalogs, so only the rest is valued.",
     FULL_PC: "A full PC is valued from the parts the ad actually identifies. Parts it does not state add nothing until they are identified.", BUNDLE: "Several parts are valued and added together.",
     MINING_DENIED: "The seller says it was not used for mining. That is their word, not verified.",
-    POSSIBLY_SOLD: "The text mentions sold or reserved. Confirm it is still available.",
-    STOCK_PHOTO: "The text suggests the photos are not of the real item. Ask for real photos.",
+    POSSIBLY_SOLD: "The text mentions sold or reserved. Confirm it is still available. Grade capped at A.",
+    STOCK_PHOTO: "The text suggests the photos are not of the real item. Ask for real photos. Grade capped at A.",
     EVIDENCE: "The seller mentions something checkable (a stress test, temperatures, warranty, a receipt or testing in person). Still ask to see it.",
     CLAIM_ONLY: "The seller says it works or is like new, with nothing to check it. A claim is a signal, not proof.",
-    PRICE_FROM: "The price reads as a starting price, usually the cheapest item of several.",
-    PLACEHOLDER_PRICE: "Not a real asking price (one dinar, 1.111, 12345 and the like). Ask the seller.",
-    PRICE_MISMATCH: "The description names a different price from the listing. Check which one is real.",
-    PRICE_PARTIAL: "The text suggests the price covers one part, not the whole configuration.",
-    CATEGORY_MISMATCH: "The ad sits in a different category than the hardware it describes. Check what is really for sale.",
-    PREFERRED: "On our list of platforms to hunt. It does not change the tier or the deal.",
-    LOW_LIQUIDITY: "Good on paper, but it can make a finished rig harder to sell.",
+    PRICE_FROM: "The price reads as a starting price, usually the cheapest item of several. Grade capped at A.",
+    PLACEHOLDER_PRICE: "Not a real asking price (one dinar, 1.111, 12345 and the like). Not graded: ask the seller.",
+    PRICE_MISMATCH: "The description names a different price from the listing. Check which one is real. Grade capped at A.",
+    PRICE_PARTIAL: "The text suggests the price covers one part, not the whole configuration. Grade capped at A.",
+    CATEGORY_MISMATCH: "The ad sits in a different category than the hardware it describes. Check what is really for sale. Grade capped at A.",
+    PREFERRED: "On our list of platforms to hunt. Gets a small ranking edge among equal grades, never a better grade.",
+    LOW_LIQUIDITY: "Good on paper, but it can make a finished rig harder to sell. Grade capped at A.",
     PREMIUM_COOLER: "A cooler design buyers prefer when price and condition match. Not valued extra: a nice cooler does not make an old card a bargain.",
-    BLOWER: "One small fan pushes the heat out of the case, so it runs hotter and louder. Valued 15% lower and placed one tier lower.",
+    BLOWER: "One small fan pushes the heat out of the case, so it runs hotter and louder. Valued 15% lower, and the grade cannot beat A.",
     BASIC_COOLER: "A basic or reference cooler: usually louder and less liked by buyers.",
     NEGOTIABLE: "Not exceptional at asking, but worth an offer. The suggested prices below are ideas only; no offer is assumed accepted.",
     INCOMPLETE_BUILD: "Not a finished PC. The parts still needed are listed below with a market cost.",
     PARTS_UNSTATED: "The ad does not name the motherboard, power supply, case or cooler. They add nothing to the value until identified.",
     BOARD_MODEL_UNKNOWN: "Only the chipset is known, so the board is valued as an average one. No VRM, DIMM count or M.2 type is assumed.",
     BOARD_MODEL_UNCLEAR: "Several catalog boards fit the wording; the lower-rated one is used.",
-    OEM_BOARD: "A proprietary maker board (Dell, HP, Lenovo and similar). Fits only its own case and power supply; valued at 40% of a retail board.",
+    OEM_BOARD: "A proprietary maker board (Dell, HP, Lenovo and similar). Fits only its own case and power supply; valued at 40% of a retail board. Grade capped at A.",
     LGA1700_DDR_VERIFY: "LGA1700 boards come as DDR4 or DDR5. The ad does not say which; our platform is DDR4.",
     DDR5_PLATFORM: "A DDR5 platform. Not one of our DDR4 hunting platforms.",
     M2_SATA_ONLY: "The M.2 slot is described as SATA. A SATA-only M.2 slot is not NVMe.",
@@ -611,9 +615,9 @@
     const tr = r.track || {};
     const also = (r.flags || []).filter(f => FLAG_LABEL[f] && !FLAG_WHY[f] && !QUIET_FLAGS.has(f)).map(f => FLAG_LABEL[f]);
     const track = (tr.refreshed ? "<p><b>Old ad, refreshed.</b> Its ad number is old, so it is not newly published.</p>" : "") + (tr.drop ? p2("Price drop.", "Was " + esc2(money(tr.drop.fromRsd)) + ".") : "") + (tr.rise ? p2("Price went up.", "Was " + esc2(money(tr.rise.fromRsd)) + ".") : "") + (also.length ? p2("Also noted.", esc2(also.join(", ")) + ".") : "");
-    const grade = "<h4>About this ad</h4>" + (pct == null ? "<p>" + esc2(r.verdict) + "</p>" : "<p>Asking is " + pct + "% of the normal price.</p>") +
-      (r.altName ? "<p>It could also be the " + esc2(r.altName) + ".</p>" : "") + flagLines + track + (seen ? '<p class="rd-src">First seen ' + esc2(ago(seen.first)) + "</p>" : "");
-    const unk = (r.unknownParts || []).length ? p2("Not stated.", esc2(r.unknownParts.join(", ")) + ". These add nothing to the value until the ad identifies them." + (r.completeRsd ? " If they do come with it the value would be about " + esc2(money(r.completeRsd)) + ". That is not assumed." : "")) : "";
+    const grade = "<h4>About this ad</h4>" + (pct == null ? "<p>" + esc2(r.verdict) + "</p>" : p2("Grade " + GRADE_LABEL[r.grade] + ".", "Asking is " + pct + "% of the normal price.") + "") +
+      (r.altGrade && r.altGrade !== r.grade ? "<p><b>If it is the " + esc2(r.altName) + ":</b> grade " + esc2(GRADE_LABEL[r.altGrade]) + ".</p>" : "") + flagLines + track + (seen ? '<p class="rd-src">First seen ' + esc2(ago(seen.first)) + "</p>" : "");
+    const unk = (r.unknownParts || []).length ? p2("Not stated.", esc2(r.unknownParts.join(", ")) + ". These add nothing to the value until the ad identifies them." + (r.completeRsd ? " If they do come with it the value would be about " + esc2(money(r.completeRsd)) + (r.completeGrade ? " (grade " + esc2(GRADE_LABEL[r.completeGrade]) + ")" : "") + ". That is not assumed." : "")) : "";
     const comp = r.completion && r.completion.missing && r.completion.missing.length ? p2("To finish a build.", "Missing " + esc2(r.completion.missing.join(", ")) + ": about " + esc2(money(r.completion.estRsd)) + " at market" + ((r.completion.unpriced || []).length ? " plus " + esc2(r.completion.unpriced.join(", ")) + " (not priced here)" : "") + ". " + (cash ? (cfg.haveStock ? "You said you hold spare parts, so the cash needed now is about " + esc2(money(cash.nowRsd)) + "; those parts are still worth " + esc2(money(cash.completionRsd)) + " at market, so the real cost is " + esc2(money(cash.economicRsd)) + "." : "Buying them takes the total outlay to about " + esc2(money(cash.economicRsd)) + ".") : "")) : "";
     const value = "<h4>Where the normal price comes from</h4><table data-rd-price-table>" + (parts || "<tr><td>Not valued</td><td>—</td></tr>") + "</table>" +
       (r.comparables ? '<p class="rd-src">Compared with ' + r.comparables + " similar ad" + (r.comparables === 1 ? "" : "s") + " in this sweep</p>" : "") + noOffer + unk;
@@ -667,7 +671,7 @@
   function sideHtml(){
     const r = UI.sel && visibleRows().find(x => String(rowKey(x)) === String(UI.sel));
     if (!r) return '<div class="rd-empty">Choose an ad to see it here.</div>';
-    return '<div class="rd-sidehead">' + stampHtml(tierOf(r)) + "<div><h2>" + esc2(r.hardwareName) + "</h2>" + evidenceHtml(r) + "</div>" + kpLink(r) + "</div>" +
+    return '<div class="rd-sidehead"><span class="rd-stamp g-' + r.grade + '" title="' + esc2(GRADE_NOTE[r.grade]) + '">' + esc2(GRADE_LABEL[r.grade]) + "</span><div><h2>" + esc2(r.hardwareName) + hwBadge(r) + "</h2>" + evidenceHtml(r) + "</div>" + kpLink(r) + "</div>" +
       '<p class="rd-quote" title="' + esc2(r.title) + '">' + esc2([r.location, r.age].filter(Boolean).join(" · ")) + (r.title && r.title !== r.hardwareName ? " · “" + esc2(r.title) + "”" : "") + "</p>" +
       dealHtml(r) + pickBar(r) + moreHtml(r);
   }
@@ -696,6 +700,7 @@
   function rowHtml(r){
     const ev = evidence(r);
     const where = (ev.state === "FINAL" ? '<span class="rd-read" title="RADAR read the full ad">✓</span> ' : ev.state === "LISTING" ? "" : '<span class="rd-again" title="' + esc2(evidenceText(ev)) + '">' + (ev.status === "PRICE_MISMATCH" ? "Price changed" : "Read again") + "</span> · ") + [r.location, r.age].filter(Boolean).map(esc2).join(" · ");
+    const other = r.altGrade && r.altGrade !== r.grade ? ". If it is the " + r.altName + ": " + GRADE_LABEL[r.altGrade] : r.listingGrade && r.listingGrade !== r.grade ? ". The listing alone reads " + GRADE_LABEL[r.listingGrade] + ": open the ad, and if the full text holds up it gets that grade" : "";
     const caret = '<button type="button" class="rd-caret' + (UI.open[rowKey(r)] ? " is-open" : "") + '" data-rd-expand="' + esc2(rowKey(r)) + '" aria-expanded="' + (UI.open[rowKey(r)] ? "true" : "false") + '" title="Details" aria-label="Details">\u25B8</button>';
     const nameEl = r.url
       ? '<a class="rd-name" href="' + esc2(r.url) + '" target="_blank" rel="noopener noreferrer" title="' + esc2(r.title) + ' (opens on KupujemProdajem)">' + esc2(r.hardwareName) + "</a>"
@@ -708,8 +713,8 @@
     const no = r.id ? '<button type="button" class="rd-star rd-no" data-rd-pick="NO" data-id="' + esc2(r.id) + '" title="Not for me: hide this ad for good" aria-label="Not for me">✕</button>' : "";
     drawn.push(String(key));
     return '<tr data-key="' + esc2(key) + '" class="rd-row' + (gone(r) ? " w-SKIP" : "") + (r.grade === "JUNK" ? " is-junk" : "") + (split() && String(UI.sel) === String(key) ? " is-sel" : "") + '">' +
-      "<td>" + stampHtml(tierOf(r)) + "</td>" +
-      '<td><div class="rd-line">' + nameEl + (where ? '<span class="rd-where">' + where + "</span>" : "") + "</div></td>" +
+      '<td><span class="rd-stamp g-' + r.grade + '" title="' + esc2(GRADE_NOTE[r.grade] + ". " + evidenceText(ev) + other) + '">' + esc2(GRADE_LABEL[r.grade]) + "</span></td>" +
+      '<td><div class="rd-line"><span class="rd-namewrap">' + nameEl + hwBadge(r) + "</span>" + (where ? '<span class="rd-where">' + where + "</span>" : "") + "</div></td>" +
       "<td>" + noteHtml(r) + "</td>" +
       '<td class="num rd-ask">' + priceTxt + "</td>" +
       '<td class="num"' + basis + ">" + figure(r.marketRsd) + "</td>" +
@@ -722,13 +727,12 @@
     return '<th' + (key ? ' data-rd-sort="' + key + '"' : "") + ' class="' + (cls || "") + (on ? " is-sorted" : "") + '">' + label + (on ? (UI.sort.dir > 0 ? " ▲" : " ▼") : "") + "</th>";
   }
 
-  /* Entry-level hardware, junk and messaged ads are folded unless they are all there is, or the owner is searching. */
-  function groupOpen(a, first){ return UI.groups[a] != null ? UI.groups[a] : !/^(C|JUNK|WAITING)$/.test(a) || first || !!UI.q.trim() || UI.view.watchOnly; }
-  function goodCount(list){ const n = list.filter(r => (dealOf(r) || {}).good).length; return n ? '<span class="rd-goodn">' + n + " good deal" + (n === 1 ? "" : "s") + "</span>" : ""; }
+  /* GOD, S and A are open. The rest is folded unless it is all there is, or the owner is searching. */
+  function groupOpen(a, first){ return UI.groups[a] != null ? UI.groups[a] : /^(GOD|S|A)$/.test(a) || first || !!UI.q.trim() || UI.view.watchOnly; }
   function groupsHtml(rows){
     const by = {}; rows.forEach(r => { const a = groupOf(r); (by[a] = by[a] || []).push(r); });
     const have = GROUPS.filter(a => by[a]);
-    const button = (a, open) => '<button type="button" class="t-' + a + '" data-rd-group="' + a + '" aria-expanded="' + open + '"><i aria-hidden="true">\u25B8</i><b>' + GROUP_LABEL[a] + "</b>" + (GRADE_NOTE[a] && a !== "OTHER" && a !== "JUNK" ? "<small>" + GRADE_NOTE[a] + "</small>" : "") + "<em>" + by[a].length + "</em>" + goodCount(by[a]) + "</button>";
+    const button = (a, open) => '<button type="button" class="t-' + a + '" data-rd-group="' + a + '" aria-expanded="' + open + '"><i aria-hidden="true">\u25B8</i><b>' + GROUP_LABEL[a] + "</b>" + (GRADE_NOTE[a] && a !== "UNRATED" && a !== "JUNK" ? "<small>" + GRADE_NOTE[a] + "</small>" : "") + "<em>" + by[a].length + "</em></button>";
     const strip = html => '<tr class="rd-group"><td colspan="' + COLS + '"><div>' + html + "</div></td></tr>";
     let out = "", folded = "";
     have.forEach(a => {
@@ -745,7 +749,7 @@
     const rows = visibleRows(), side = split() && rows.length > 0;
     drawn = [];
     const cols = "<colgroup>" + ["grade", "part", "note", "num", "num", "save", "power", "end"].map(c => '<col class="c-' + c + '">').join("") + "</colgroup>", u = " " + unit();
-    const head = cols + "<thead><tr>" + th("grade", "Tier") + th("name", "Part") + "<th></th>" + th("price", "Asking" + u, "num") + th("value", "Normal", "num") + th("saving", "Deal", "num") + th("power", "Power", "num c-power") + "<th></th></tr></thead>";
+    const head = cols + "<thead><tr>" + th("grade", "Grade") + th("name", "Part") + "<th></th>" + th("price", "Asking" + u, "num") + th("value", "Normal", "num") + th("saving", "Deal", "num") + th("power", "Power", "num c-power") + "<th></th></tr></thead>";
     const draw = () => rows.length ? (UI.sort.key === "rank" ? groupsHtml(rows) : "<tbody>" + rows.map(rowHtml).join("") + "</tbody>") : '<tbody><tr><td colspan="' + COLS + '"><div class="rd-empty"><b>Nothing matches</b>Every ad in this sweep is hidden by the filters above.</div></td></tr></tbody>';
     let body = draw();
     /* the chosen ad left the list, or nothing was chosen yet */
@@ -758,7 +762,7 @@
     return (side ? '<div class="rd-split">' + table + '<aside class="rd-sidebox" data-rd-side aria-label="Chosen ad">' + sideHtml() + "</aside></div>" : table) + ex;
   }
   function tilesHtml(){
-    const by = {}; liveResults().forEach(r => { const g = pileOf(r); by[g] = (by[g] || 0) + 1; });
+    const by = {}; liveResults().forEach(r => { by[r.grade] = (by[r.grade] || 0) + 1; });
     return GRADES.map(g => {
       const on = gradeOn(g);
       return '<button type="button" class="rd-tile g-' + g + '" data-rd-grade="' + g + '" aria-pressed="' + on + '" title="' + esc2(GRADE_NOTE[g] + ". Click to " + (on ? "hide" : "show")) + '"><span>' + esc2(GRADE_LABEL[g]) + "</span><b>" + (by[g] || 0) + "</b></button>";
@@ -795,7 +799,7 @@
   }
   function settingsHtml(){
     const c = SET(), ex = UI.out ? UI.out.excluded.length : 0;
-    return '<div class="rd-setup"><label>Max € <input type="number" min="0" step="1" data-rd-maxeur value="' + (c.maxEur == null || c.maxEur === "" ? "" : esc2(c.maxEur)) + '"></label><label><input type="checkbox" data-rd-fresh' + (UI.view.freshOnly ? " checked" : "") + '> Only new or cheaper</label><label><input type="checkbox" data-rd-watchonly' + (UI.view.watchOnly ? " checked" : "") + '> Only watched</label><p class="rd-keys"><kbd>↑</kbd><kbd>↓</kbd> next ad <kbd>Enter</kbd> open on KP <kbd>M</kbd> messaged <kbd>X</kbd> not for me</p>' + (ex ? '<label><input type="checkbox" data-rd-excl' + (UI.showExcluded ? " checked" : "") + "> Show " + ex + " excluded ads under the list</label>" : "") + '</div><details class="rd-cal" data-rd-profitset' + (UI.setOpen ? " open" : "") + '><summary>What counts as a good deal, and how tiers work</summary><div class="rd-calbody"><p>You buy parts to build rigs, so RADAR compares each ad with the normal used price. The bigger the gap, the cheaper your build and the higher its ROI.</p><div class="rd-setrow"><label>At least <input type="number" min="1" max="60" step="1" data-rd-dealpct value="' + esc2(E.dealPct(c)) + '"> % under the normal price</label><label><input type="checkbox" data-rd-stock' + (c.haveStock ? " checked" : "") + '> I hold spare parts (cooler, RAM, storage, PSU, case)</label></div><p>Spare parts cut the cash you need to finish a half build, but they are not free: their market worth still counts as cost. Postage is added for ads that ship only or sit outside Novi Sad.</p><p>The tier is how good the processor or graphics card is, from its PROFITNODE rating: GOD is Legendary and Artifact, S is Epic, A is Rare, B is Uncommon, C is Common and Poor. Price never changes it. A blower or cut-down card sits one tier lower. A PC or bundle goes by its graphics card, or its processor if it has none. Ads far above the normal price go to JUNK.</p><p>Normal prices come from your own sales first, then your manual and pinned values, what you paid, similar ads, and estimates last. In “Your builds”, parts you have not bought count at their budget allocation.</p></div></details>';
+    return '<div class="rd-setup"><label>Max € <input type="number" min="0" step="1" data-rd-maxeur value="' + (c.maxEur == null || c.maxEur === "" ? "" : esc2(c.maxEur)) + '"></label><label><input type="checkbox" data-rd-fresh' + (UI.view.freshOnly ? " checked" : "") + '> Only new or cheaper</label><label><input type="checkbox" data-rd-watchonly' + (UI.view.watchOnly ? " checked" : "") + '> Only watched</label><p class="rd-keys"><kbd>↑</kbd><kbd>↓</kbd> next ad <kbd>Enter</kbd> open on KP <kbd>M</kbd> messaged <kbd>X</kbd> not for me</p>' + (ex ? '<label><input type="checkbox" data-rd-excl' + (UI.showExcluded ? " checked" : "") + "> Show " + ex + " excluded ads under the list</label>" : "") + '</div><details class="rd-cal" data-rd-profitset' + (UI.setOpen ? " open" : "") + '><summary>What counts as a good deal, and how ads are graded</summary><div class="rd-calbody"><p>You buy parts to build rigs, so RADAR compares each ad with the normal used price. The bigger the gap, the cheaper your build and the higher its ROI.</p><div class="rd-setrow"><label>At least <input type="number" min="1" max="60" step="1" data-rd-dealpct value="' + esc2(E.dealPct(c)) + '"> % under the normal price</label><label><input type="checkbox" data-rd-stock' + (c.haveStock ? " checked" : "") + '> I hold spare parts (cooler, RAM, storage, PSU, case)</label></div><p>Spare parts cut the cash you need to finish a half build, but they are not free: their market worth still counts as cost. Postage is added for ads that ship only or sit outside Novi Sad.</p><p>Grades compare asking with the normal price: GOD up to 60%, S up to 75%, A up to 90%, B up to 112%, JUNK above that. Small savings are capped (under €10 is B at best, under €25 A, under €50 S), and so is a POOR-tier part unless the saving is large. Power and tier describe the hardware, not the deal. Hardware on your hunting list ranks first among equals but never gets a better grade.</p><p>Normal prices come from your own sales first, then your manual and pinned values, what you paid, similar ads, and estimates last. In “Your builds”, parts you have not bought count at their budget allocation.</p></div></details>';
   }
   function huntList(){ return Object.keys(H.hunts).map(k => H.hunts[k]).filter(h => !h.removed).sort((a, b) => String(a.name).localeCompare(String(b.name))); }
   function watchList(){ return Object.keys(H.watch).map(k => H.watch[k]).filter(w => !w.removed).sort((a, b) => String(b.added).localeCompare(String(a.added))); }
@@ -809,9 +813,9 @@
     const rows = list.map(w => {
       const chg = w.addPrice && w.price ? Math.round((w.price / w.addPrice - 1) * 100) : 0;
       const lost = H.lastSweep && w.lastSeen && w.lastSeen < H.lastSweep;
-      return '<div class="rd-hrow">' + stampHtml(GRADE_LABEL[w.tier] ? w.tier : "OTHER") + '<span class="rd-hname" title="' + esc2(w.title) + '">' + esc2(w.hw || w.title) + '</span><span class="rd-hmeta">' + esc2(money(w.price)) + (chg ? " · " + (chg < 0 ? "↓ " : "↑ ") + Math.abs(chg) + "% since added" : "") + (lost ? " · not in the latest sweep" : "") + '</span>' + (w.url ? '<a href="' + esc2(w.url) + '" target="_blank" rel="noopener noreferrer">Open ad</a>' : "") + '<button type="button" class="rd-mini" data-rd-watch="' + esc2(w.id) + '">Remove</button></div>';
+      return '<div class="rd-hrow"><span class="rd-stamp g-' + esc2(w.grade || "B") + '" style="min-width:44px;height:26px">' + esc2(GRADE_LABEL[w.grade] || "—") + '</span><span class="rd-hname" title="' + esc2(w.title) + '">' + esc2(w.hw || w.title) + '</span><span class="rd-hmeta">' + esc2(money(w.price)) + (chg ? " · " + (chg < 0 ? "↓ " : "↑ ") + Math.abs(chg) + "% since added" : "") + (lost ? " · not in the latest sweep" : "") + '</span>' + (w.url ? '<a href="' + esc2(w.url) + '" target="_blank" rel="noopener noreferrer">Open ad</a>' : "") + '<button type="button" class="rd-mini" data-rd-watch="' + esc2(w.id) + '">Remove</button></div>';
     }).join("");
-    return '<section class="rd-panel"><h3>Watchlist<small>prices refresh on every sweep that includes the ad</small></h3><div class="rd-panelbody">' + (rows || '<p class="rd-hint">Press the star on an ad to follow its price here.</p>') + "</div></section>";
+    return '<section class="rd-panel"><h3>Watchlist<small>price and grade refresh on every sweep that includes the ad</small></h3><div class="rd-panelbody">' + (rows || '<p class="rd-hint">Press the star on an ad to follow its price here.</p>') + "</div></section>";
   }
   function pickList(){ return Object.keys(H.picks).map(k => H.picks[k]).filter(p => p && !p.removed).sort((a, b) => String(b.at).localeCompare(String(a.at))); }
   function picksHtml(){
@@ -914,8 +918,8 @@
   /* One line about the sweep on screen; a message takes its place while there is one. */
   function summaryText(){
     if (!UI.out) return "Finds KP ads that make your builds cheaper";
-    const n = liveResults().filter(r => r.track && r.track.fresh && !pickOf(r.id) && (dealOf(r) || {}).good).length;
-    return UI.out.summary.total + " ads, swept " + ago(UI.at) + (n ? ". " + n + " good " + (n === 1 ? "deal is" : "deals are") + " new or cheaper" : "");
+    const n = liveResults().filter(r => r.track && r.track.fresh && /^(GOD|S|A)$/.test(groupOf(r))).length;
+    return UI.out.summary.total + " ads, swept " + ago(UI.at) + (n ? ". " + n + " good " + (n === 1 ? "one is" : "ones are") + " new or cheaper" : "");
   }
   const PANELS = [["paste", "Paste ads"], ["more", "More"]];
   const panelOpen = k => UI.panel == null ? k === "paste" && !UI.out : UI.panel === k;
@@ -1284,12 +1288,11 @@
   }
   /* What the extension shows on the KP page itself. Plain text only. */
   const dealWords = d => d ? ", " + d.text + (d.pct ? " normal" : "") : "";
-  function tierWords(r, d){ const t = tierOf(r); return t === "OTHER" ? (d ? capital(dealWords(d).slice(2)) : "Price not judged") : GRADE_LABEL[t] + " tier" + dealWords(d); }
   function verdictOf(id){
     const r = UI.out && UI.out.results.find(x => String(x.id) === String(id));
     if (!r) return {tone: "SKIP", head: "Skip", todo: "Not a part for your rigs", part: ""};
     const d = dealOf(r), cond = conditionText(r), o = gone(r) ? null : r.offer;
-    return {tone: cond || gone(r) ? "CHECK" : d && d.good ? "MESSAGE" : "SKIP", head: tierWords(r, d),
+    return {tone: cond || gone(r) ? "CHECK" : d && d.good ? "MESSAGE" : "SKIP", head: r.grade === "UNRATED" ? "Not graded" : "Grade " + GRADE_LABEL[r.grade] + dealWords(d),
       todo: decided(r).sold ? "Reserved or sold" : cond ? cond[1] + cond[2] : !d ? r.verdict || "" : o ? "Most to pay " + money(o.maxRsd) : "",
       part: r.hardwareName + (r.priceRsd == null ? "" : " · asking " + money(r.priceRsd)) + (r.marketRsd == null ? "" : ", normal " + money(r.marketRsd))};
   }
@@ -1305,10 +1308,10 @@
     if (!ad) { grabAck(data.id, false, 0, "NOT_IN_SWEEP"); return true; }
     if (ad.deep && ad.deep.scannedAt === scan.scannedAt) { grabAck(data.id, true, 1, "", verdictOf(scan.adId)); return true; }
     const check = E.verifyDeepScan(ad, scan);
-    if (!check.ok) { UI.readFail[ad.id] = check.status; paintResults({keepControls: true, keepCal: true, keepPanels: true}); setStatus("Opened ad not used: " + check.reason, "is-warn"); grabAck(data.id, false, 0, check.status, {tone: "LOOK", head: "Not updated", todo: check.status === "PRICE_MISMATCH" ? "The price changed since your sweep. Sweep again." : check.reason, part: ""}); return true; }
+    if (!check.ok) { UI.readFail[ad.id] = check.status; paintResults({keepControls: true, keepCal: true, keepPanels: true}); setStatus("Opened ad not used: " + check.reason, "is-warn"); grabAck(data.id, false, 0, check.status, {tone: "LOOK", head: "Not updated", todo: check.status === "PRICE_MISMATCH" ? "The price changed since your sweep. Sweep again to grade it." : check.reason, part: ""}); return true; }
     ad.deep = scan; delete UI.readFail[ad.id]; if (!(document.activeElement && typeof document.activeElement.matches === "function" && document.activeElement.matches("[data-rd-paid]"))) UI.sel = String(scan.adId); analyzeNow(); persist(); paintResults({keepCal: true, keepPanels: true});
     const r = UI.out.results.find(x => String(x.id) === String(scan.adId));
-    setStatus("Full text read: " + (r ? r.hardwareName + ". " + tierWords(r, dealOf(r)) + "." : ad.title + " is now excluded."), "is-ok");
+    setStatus("Full text read: " + (r ? r.hardwareName + ", grade " + GRADE_LABEL[r.grade] + dealWords(dealOf(r)) + "." : ad.title + " is now excluded."), "is-ok");
     grabAck(data.id, true, 1, "", verdictOf(scan.adId));
     return true;
   }
@@ -1391,7 +1394,7 @@
       const r = UI.out && UI.out.results.find(x => x.id === id);
       const old = cur || {};
       if (!r && !old.id) return;
-      H.watch[id] = r ? {id, title: r.title, hw: r.hardwareName, url: r.url, price: r.priceRsd || 0, addPrice: r.priceRsd || 0, market: r.marketRsd || 0, grade: r.grade, tier: tierOf(r), added: now, lastSeen: now, history: [[now, r.priceRsd || 0]], u: Date.now()} : Object.assign({}, old, {removed: false, u: Date.now()});
+      H.watch[id] = r ? {id, title: r.title, hw: r.hardwareName, url: r.url, price: r.priceRsd || 0, addPrice: r.priceRsd || 0, market: r.marketRsd || 0, grade: r.grade, added: now, lastSeen: now, history: [[now, r.priceRsd || 0]], u: Date.now()} : Object.assign({}, old, {removed: false, u: Date.now()});
     }
     saveHunt(); paintResults({keepCal: true});
   }

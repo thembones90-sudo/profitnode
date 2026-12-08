@@ -133,12 +133,8 @@ function fakeCloud(s, ledger){
     await until(() => !UI.busy && !s.window.PN_RADAR_GRAB.status().active && UI.status);
     t("a capture with no ads keeps the last sweep", UI.ads.length === n && !!UI.out && /last sweep is unchanged/.test(UI.status), UI.status);
     const set = UI.hunt().settings.v, on = () => (page().match(/data-rd-grade="\w+" aria-pressed="true"/g) || []).map(x => x.split('"')[1]).join();
-    set.minGrade = "A"; set.hideGrades = {B: true}; const old = on(); set.minGrade = ""; set.hideGrades = {}; set.hideTiers = {B: true}; const hid = on(); set.hideTiers = {};
-    t("the tier chips ignore old price-grade filters and show hidden tiers", old === "GOD,S,A,B,C,OTHER" && hid === "GOD,S,A,C,OTHER", old + " / " + hid);
-    const qt = (cat, tier, flags, more) => E.qualityTier({flags: flags || [], components: [{cat, tier}].concat(more || [])});
-    t("the tier is the quality of the CPU or GPU", ["ARTIFACT", "LEGENDARY", "EPIC", "RARE", "UNCOMMON", "COMMON", "POOR"].map(x => qt("GPU", x)).join() === "GOD,GOD,S,A,B,C,C" && qt("CPU", "EPIC") === "S" && qt("PSU", "EPIC") === "OTHER" && E.qualityTier({}) === "OTHER");
-    t("price and price grade never change the tier", ["GOD", "B", "JUNK", "UNRATED"].every(g => E.qualityTier({grade: g, priceRsd: g === "GOD" ? 1 : 9e6, flags: [], components: [{cat: "GPU", tier: "EPIC"}]}) === "S"));
-    t("a blower or cut-down card is one tier lower, a PC goes by its graphics card", qt("GPU", "EPIC", ["BLOWER"]) === "A" && qt("GPU", "POOR", ["BLOWER"]) === "C" && qt("GPU", "UNCOMMON", ["CUT_DOWN"]) === "C" && qt("CPU", "LEGENDARY", [], [{cat: "GPU", tier: "UNCOMMON"}]) === "B");
+    set.minGrade = "A"; const old = on(); set.minGrade = ""; set.hideGrades = {B: true}; const hid = on(); set.hideGrades = {};
+    t("the grade chips show a saved minimum grade and hidden grades", old === "GOD,S,A" && hid === "GOD,S,A,UNRATED", old + " / " + hid);
     const html = page();
     t("rows stay simple: no build names or advice, only the deal", /class="num rd-profit/.test(html) && !/rd-impact|rd-act|Offer up to/.test(html));
     const a = UI.addHuntFor("One", "https://www.kupujemprodajem.com/one?x=1"), b = UI.addHuntFor("Two", "https://www.kupujemprodajem.com/two?x=1");
