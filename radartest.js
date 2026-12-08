@@ -98,13 +98,14 @@ const bundle = find(rh, "900000103");
 t("a CPU + board offer is a bundle valued as both parts", bundle.category === "BUNDLE" && /Ryzen 5 5600/.test(bundle.hardwareName) && /B450/.test(bundle.hardwareName) && bundle.valueParts.length === 2);
 t("the bundle is graded on the summed value (S or better at 12.000 din)", ["GOD", "S"].indexOf(bundle.grade) >= 0);
 t("a bundle is not confused with a GPU because the category link says graphics cards", !/RX 5600/.test(bundle.hardwareName));
-t("the 13.000 din RX 5700 XT is an S: about a quarter under the normal price", (()=>{const x=find(rh,"900000102");return x.grade==="S"&&E.savingOf(x)===x.marketRsd-x.priceRsd-(x.postageRsd||0)})());
+t("the 13.000 din RX 5700 XT is A once postage and the €25 S floor count", (()=>{const x=find(rh,"900000102");return x.grade==="A"&&E.savingOf(x)===x.marketRsd-x.priceRsd-(x.postageRsd||0)})());
 
 /* ---- grading ---- */
 const g1 = find(rh, "900000101"), g2 = find(rh, "900000102");
 t("a cheaper identical card has better economics even at the same capped grade", g2.saving>g1.saving&&g2.score>g1.score&&E.GRADE_RANK[g2.grade]<=E.GRADE_RANK[g1.grade]);
-t("ratio is asking over estimated value", Math.abs(g2.ratio - g2.priceRsd / g2.marketRsd) < 1e-9);
-t("saving is value minus asking", g2.saving === g2.marketRsd - g2.priceRsd);
+t("ratio is all-in cost over estimated value", Math.abs(g2.ratio - (g2.priceRsd+(g2.postageRsd||0)) / g2.marketRsd) < 1e-9);
+t("saving subtracts asking and estimated postage", g2.saving === g2.marketRsd - g2.priceRsd-(g2.postageRsd||0));
+t("approved €15/€25/€40 grade floors apply at their boundaries", E.GRADE_PROFIT_FLOOR_EUR.A===15&&E.GRADE_PROFIT_FLOOR_EUR.S===25&&E.GRADE_PROFIT_FLOOR_EUR.GOD===40&&E.gradeFor(.5,14.99,"COMMON")==="B"&&E.gradeFor(.5,15,"COMMON")==="A"&&E.gradeFor(.5,25,"COMMON")==="S"&&E.gradeFor(.5,40,"COMMON")==="GOD");
 t("overpriced hardware is JUNK", one("RTX 4070 12GB Gigabyte", "80.000 din").grade === "JUNK");
 t("a box is JUNK, not a bargain", find(rh, "900000109").grade === "JUNK" && find(rh, "900000109").flags.indexOf("BOX_ONLY") >= 0);
 t("stated defects are valued as parts and never a bargain grade", (() => { const x = find(rh, "900000105"); return x.flags.indexOf("DEFECT") >= 0 && E.GRADE_RANK[x.grade] >= E.GRADE_RANK.B; })());
@@ -552,6 +553,12 @@ t("PRICE FORGE dedicated mining editions never create profit", ["Sapphire GPRO X
 
 t("real Zotac 197493383: full text is JUNK with no profit", (()=>{const x=oneP("GeForce GTX 1080 ti Zotac AMP EXTREME CORE EDITION","90 eur","Prodajem graficku karticu ZOTAC GTX 1080 Ti AMP! Extreme Core Edition sa 11 GB GDDR5X memorije i 352-bitnom magistralom. Kartica daje sliku i prepoznaje je Windows i radi skroz oke dok se gleda neki video ili bilo sta ali prilikom pokretanja igara dolazi do rusenja sistema(igrica se samo ugasi), ne znam da li je nesto do drajvera ili nesto drugo ne znam to da radim. Zamenja je termalna pasta u padovi pre 3 dana graficka se vodi zbog toga kao ne ispravna i bez prava na povracaj novca");return x.grade==="JUNK"&&x.conditionClass==="MALFUNCTION"&&E.savingOf(x)===null})());
 t("KP H110 half build: missing I/O shield is a seller-text warning, not an invented price deduction", (()=>{const title="H110 MSI i i3 7100 box",base="Potpuno ispravna polukonfiguracija.",missing=oneP(title,"25 €",base+" Ploča nema limčić.","Beograd"),plain=oneP(title,"25 €",base,"Beograd");return missing.category==="BUNDLE"&&hasF(missing,"MISSING_IO_SHIELD")&&!hasF(plain,"MISSING_IO_SHIELD")&&missing.marketRsd===plain.marketRsd&&missing.postageRsd===900&&E.decide(missing).checks.includes("MISSING_IO_SHIELD")})());
+t("Serbian seller wording is quoted beside the missing shield and working claim", (()=>{const x=oneP("H110 MSI i i3 7100 box","25 €","Potpuno ispravna polukonfiguracija. Ploča nema limčić.","Beograd");return x.evidenceTrace.some(e=>e.kind==="MISSING_IO_SHIELD"&&e.source==="seller description"&&e.quote==="Ploča nema limčić")&&x.evidenceTrace.some(e=>e.kind==="WORKING_CLAIM"&&/Potpuno ispravna/.test(e.quote))})());
+t("Cyrillic untested wording stays a seller quote and blocks a confident grade", (()=>{const x=oneP("RX 6600 8GB","100 €","Нисам тестирао картицу, продаје се као таква.");return x.conditionClass==="UNTESTED"&&x.evidenceTrace.some(e=>e.kind==="UNTESTED"&&/Нисам тестирао/.test(e.quote))})());
+t("Serbian 'not tried' beside 'working' is a contradiction", oneP("RX 6600 8GB","100 €","Ispravna, ali nisam probao u računaru.").conditionClass==="CONTRADICTORY"&&oneP("RX 6600 8GB","100 €","Исправна, али није пробана.").conditionClass==="CONTRADICTORY");
+t("intermittent Serbian fault wording is JUNK", oneP("RX 6600 8GB","100 €","Radi povremeno, gasi se pod opterećenjem.").grade==="JUNK");
+t("a denied missing shield does not create an accessory warning", (()=>{const x=oneP("H110 MSI i i3 7100 box","25 €","Ne fali limcic, ploca je kompletna.","Beograd");return !hasF(x,"MISSING_IO_SHIELD")})());
+t("a later explicit missing shield is not hidden by an earlier denial", (()=>{const x=oneP("H110 MSI i i3 7100 box","25 €","Ne fali limcic na drugoj ploci. Ova ploca nema limcic.","Beograd");return hasF(x,"MISSING_IO_SHIELD")&&x.evidenceTrace.some(e=>e.kind==="MISSING_IO_SHIELD"&&/Ova ploca nema limcic/.test(e.quote))})());
 const failed = out.filter(r => !r[1]);
 out.forEach(r => console.log((r[1] ? "PASS " : "FAIL ") + r[0]));
 console.log("\nRADAR tests: " + (out.length - failed.length) + "/" + out.length + " passed");

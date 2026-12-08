@@ -609,6 +609,7 @@
   function p2(label, body){ return "<p><b>" + esc2(label) + "</b> " + body + "</p>"; }
   function adFacts(r){
     const cfg = SET();
+    const range = E.savingRange(r);
     const partSum = (r.valueParts || []).reduce((a, p) => a + p.rsd, 0);
     const adj = r.marketRsd != null && (r.valueParts || []).length && Math.abs(r.marketRsd - partSum) > 50 ? "<tr><td>Adjusted for condition and risk<span class=\"rd-src\">stated fault, blower cooler, mining edition, cut-down variant, mining history or several units</span></td><td>" + (r.marketRsd - partSum < 0 ? "−" : "+") + money(Math.abs(r.marketRsd - partSum)).replace(/^[−-]/, "") + "</td></tr>" : "";
     const parts = (r.valueParts || []).map(p => "<tr><td>" + esc2(p.name) + '<span class="rd-src"' + (p.ref && p.ref.note ? ' title="' + esc2(p.ref.note) + '"' : "") + ">" + esc2(p.ref ? [refLine(p.ref)].concat(basisText(p.basis).split(", ").slice(1)).join(", ") : basisText(p.basis)) + "</span></td><td>" + money(p.rsd) + "</td></tr>").join("") + adj;
@@ -616,6 +617,7 @@
     const cash = E.cashNeeded(r, cfg);
     const skipFlag = new Set(["NEGOTIABLE", "INCOMPLETE_BUILD", "CLAIM_ONLY", "EVIDENCE", "PREFERRED", "BUNDLE"]);
     const flagLines = (r.flags || []).filter(f => FLAG_WHY[f] && !skipFlag.has(f)).map(f => "<p><b>" + esc2((FLAG_LABEL[f] || f).replace(/^./, c => c.toUpperCase())) + ".</b> " + esc2(FLAG_WHY[f]) + (f === "LOW_LIQUIDITY" && r.liquidity ? " (" + esc2(r.liquidity) + ")" : "") + "</p>").join("");
+    const signals = (r.evidenceTrace || []).filter(x => x.kind !== "MODEL").map(x => "<p><b>" + esc2(x.source) + ".</b> “" + esc2(x.quote) + "”</p>").join("");
     const seen = r.id && H.seen[r.id] ? H.seen[r.id] : null;
     const hist = r.id && H.watch[r.id] && H.watch[r.id].history && H.watch[r.id].history.length ? "<p><b>Price history.</b> " + H.watch[r.id].history.map(h => money(h[1]) + " (" + ago(h[0]) + ")").join(" → ") + "</p>" : "";
     const board = (r.components || []).filter(c => c.cat === "MOBO").map(c => c.modelKnown ? p2("Board.", esc2(c.name) + " is in the catalog" + (c.form ? " (" + esc2(c.form) + ")" : "") + (c.vrm != null ? ", power-delivery rating " + c.vrm : "") + ". Check the ad for RAM slots and NVMe.") : "").join("");
@@ -624,12 +626,12 @@
     const tr = r.track || {};
     const also = (r.flags || []).filter(f => FLAG_LABEL[f] && !FLAG_WHY[f] && !QUIET_FLAGS.has(f)).map(f => FLAG_LABEL[f]);
     const track = (tr.refreshed ? "<p><b>Old ad, refreshed.</b> Its ad number is old, so it is not newly published.</p>" : "") + (tr.drop ? p2("Price drop.", "Was " + esc2(money(tr.drop.fromRsd)) + ".") : "") + (tr.rise ? p2("Price went up.", "Was " + esc2(money(tr.rise.fromRsd)) + ".") : "") + (also.length ? p2("Also noted.", esc2(also.join(", ")) + ".") : "");
-    const grade = "<h4>About this ad</h4>" + (pct == null ? "<p>" + esc2(r.verdict) + "</p>" : p2("Grade " + GRADE_LABEL[r.grade] + ".", "Asking is " + pct + "% of the normal price.") + "") +
-      (r.altGrade && r.altGrade !== r.grade ? "<p><b>If it is the " + esc2(r.altName) + ":</b> grade " + esc2(GRADE_LABEL[r.altGrade]) + ".</p>" : "") + flagLines + track + (seen ? '<p class="rd-src">First seen ' + esc2(ago(seen.first)) + "</p>" : "");
+    const grade = "<h4>About this ad</h4>" + (pct == null ? "<p>" + esc2(r.verdict) + "</p>" : p2("Grade " + GRADE_LABEL[r.grade] + ".", "Asking" + (r.postageRsd ? " plus estimated postage" : "") + " is " + pct + "% of the normal price.") + "") +
+      (r.altGrade && r.altGrade !== r.grade ? "<p><b>If it is the " + esc2(r.altName) + ":</b> grade " + esc2(GRADE_LABEL[r.altGrade]) + ".</p>" : "") + (signals ? "<h4>Listing words</h4>" + signals : "") + flagLines + track + (seen ? '<p class="rd-src">First seen ' + esc2(ago(seen.first)) + "</p>" : "");
     const unk = (r.unknownParts || []).length ? p2("Not stated.", esc2(r.unknownParts.join(", ")) + ". These add nothing to the value until the ad identifies them." + (r.completeRsd ? " If they do come with it the value would be about " + esc2(money(r.completeRsd)) + (r.completeGrade ? " (grade " + esc2(GRADE_LABEL[r.completeGrade]) + ")" : "") + ". That is not assumed." : "")) : "";
     const comp = r.completion && r.completion.missing && r.completion.missing.length ? p2("To finish a build.", "Missing " + esc2(r.completion.missing.join(", ")) + ": about " + esc2(money(r.completion.estRsd)) + " at market" + ((r.completion.unpriced || []).length ? " plus " + esc2(r.completion.unpriced.join(", ")) + " (not priced here)" : "") + ". " + (cash ? (cfg.haveStock ? "You said you hold spare parts, so the cash needed now is about " + esc2(money(cash.nowRsd)) + "; those parts are still worth " + esc2(money(cash.completionRsd)) + " at market, so the real cost is " + esc2(money(cash.economicRsd)) + "." : "Buying them takes the total outlay to about " + esc2(money(cash.economicRsd)) + ".") : "")) : "";
     const value = "<h4>Where the normal price comes from</h4><table data-rd-price-table>" + (parts || "<tr><td>Not valued</td><td>—</td></tr>") + "</table>" +
-      (r.comparables ? '<p class="rd-src">Compared with ' + r.comparables + " similar ad" + (r.comparables === 1 ? "" : "s") + " in this sweep</p>" : "") + noOffer + unk;
+      (r.comparables ? '<p class="rd-src">Compared with ' + r.comparables + " similar ad" + (r.comparables === 1 ? "" : "s") + " in this sweep</p>" : "") + (range && range.highRsd !== range.lowRsd ? p2("Possible gap.", esc2(money(range.lowRsd)) + " to " + esc2(money(range.highRsd)) + ". The upper end depends on parts the ad has not identified; the grade uses the known parts only.") : "") + noOffer + unk;
     const tips = where + comp + board +
       ((r.preferred || []).length ? p2("On your hunting list.", esc2(r.preferred.join(", ")) + ".") : "") +
       hist;
@@ -1351,6 +1353,7 @@
     const gap = E.savingOf(r), parts = (r.valueParts || []).map(p => p.name + " " + money(p.rsd) + " (" + basisText(p.basis).split(",")[0] + ")");
     const partSum = (r.valueParts || []).reduce((n,p) => n + p.rsd, 0);
     const caveats = [];
+    const signals = (r.evidenceTrace || []).filter(x => x.kind !== "MODEL" && x.kind !== "KP_CONDITION").slice(0,2).map(x => "“" + x.quote + "” (" + x.source + ")").join("; ");
     if ((r.claims || []).length) caveats.push("Working condition is the seller's claim");
     if ((r.flags || []).includes("BOARD_MODEL_UNKNOWN")) caveats.push("exact board model unconfirmed from text");
     if ((r.flags || []).includes("MISSING_IO_SHIELD")) caveats.push("seller reports no I/O shield; no cost deducted");
@@ -1360,7 +1363,7 @@
     return {tone: cond || gone(r) || (r.flags || []).includes("MISSING_IO_SHIELD") ? "CHECK" : d && d.good ? "MESSAGE" : "SKIP",
       head: r.grade === "UNRATED" ? "Not graded" : "Grade " + GRADE_LABEL[r.grade] + dealWords(d),
       part: r.hardwareName, cost, reference, math,
-      evidence: "Read: listing title, seller description and KP condition. Photos not analyzed.",
+      evidence: "Read: listing title, seller description and KP condition. Photos not analyzed.", signals: signals ? "Seller words: " + signals : "",
       caveat: caveats.length ? caveats.join("; ") + "." : "",
       todo: decision.sold ? "Reserved or sold." : cond ? cond[1] + cond[2] : !d ? r.verdict || "" : o ? "Most to pay " + money(o.maxRsd) : ""};
   }

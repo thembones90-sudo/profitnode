@@ -85,7 +85,7 @@
     try {
       const am = typeof pnRigAllocationModel === "function" && m.valid ? pnRigAllocationModel(rig) : null;
       if (am && am.hasPlan && am.valid && Math.abs(am.free - m.available) > 0.5) {
-        const open = am.rows.filter(r => r.key !== "RESERVE" && !r.isPaid && !r.ownedOnly && r.allocated > 0.5);
+        const open = am.rows.filter(r => !r.locked && r.allocated > 0.5);
         earmark = {amount:m.available - am.free, labels:open.map(r => r.label)};
         remaining = am.free;
       }

@@ -93,7 +93,7 @@
   const HEDGE_WORDS={ako:1,ukoliko:1,mozda:1,eventualno:1,slucaju:1,if:1};
   const COND={
     defect:["ne ispravna","ne ispravan","rusenja sistema","igrica se samo ugasi","ne da slike","ne baca sliku","malfunction","faulty","not working","doesnt work","does not work","broken","for parts","no display","no signal","no post","artifact","neispravn","neispravan","poluispravan","ne radi","nije ispravn","nije ispravan","pokvaren","kvar","za delove","za deo","donor","delovi","artefakt","ne pali","ne dize","ne podize","ne startuje","ne butuje","ne bootuje","nema post","mrtv","bez slike","nema slike","ne daje sliku","ne daje signal","nema signala","gubi sliku","gubi signal","nestaje slika","ne prolazi test","za popravku","za popravak","defekt","poluispravn","polu ispravn","ostecen","greska","sa greskom","ne prepoznaje","ne detektuje","crni ekran","plavi ekran","blue screen","bsod","pada drajver","puca drajver","driver crash","gasi se","restartuje","resetuje se","zamrzava","kocka se","pruge na ekranu","radi sve osim","sve radi osim","radi osim","burned","spaljen","izgoreo","izgorela","pregorel","pregoreo","pocrnel","kratak spoj","dead","lose","artefakat","crn ekran","crnog ekrana","crna slika","dok se ne zagreje","dok se zagreje","kad se zagreje","kada se zagreje","posle zagrevanja","pregreva se","pregrejava se"],
-    untested:["nije testiran","netestiran","neispitan","nije ispitan","nisam ispita","nisam u mogucnosti da testiram","nisam u mogucnosti da proverim","nisam u mogucnosti testirati","nisam u mogucnosti da isprobam","nemam mogucnost da testiram","nemam mogucnost da proverim","nemam mogucnosti da testiram","nemam mogucnosti da proverim","nisam testirao","nisam testirala","ne znam da li radi","kako je tako je","nemam mogucnost testiranja","nemam kako da testiram","nemam kako da proverim","ne mogu da testiram","bez testiranja","bez testa","nije proveren","neproveren","untested","not tested"],
+    untested:["nije testiran","netestiran","neispitan","nije ispitan","nisam ispita","nisam u mogucnosti da testiram","nisam u mogucnosti da proverim","nisam u mogucnosti testirati","nisam u mogucnosti da isprobam","nemam mogucnost da testiram","nemam mogucnost da proverim","nemam mogucnosti da testiram","nemam mogucnosti da proverim","nisam testirao","nisam testirala","nisam probao","nisam probala","nije proban","nije probana","nije isproban","nije isprobana","nemam na cemu da probam","nemam uslova za testiranje","ne znam da li radi","ne znam da li je ispravn","kako je tako je","nemam mogucnost testiranja","nemam kako da testiram","nemam kako da proverim","ne mogu da testiram","bez testiranja","bez testa","nije proveren","neproveren","untested","not tested"],
     repaired:["reball","reflow","fenovan","peceno","pecena","u rerni","zamenjen cip","zamenjena memorija","popravljan","servisirana ploca","lemljen"],
     mining:["mining","rudaren","rudarila","rudario","rudarsk","miner"],
     claims:["potpuno ispravn","ispravn","ispravan","kao nova","kao nov","nije otvaran","malo koriscen","testiran","ocuvan","radi savrseno","radi odlicno","radi bez problema","radi besprekorno","radi kako treba","radi normalno","bez kvara","bez greske","fully working","working perfectly"],
@@ -101,6 +101,8 @@
     sold:["prodato","prodata","rezervisan","vise nije dostupn","zauzeto"],
     stock:["slika sa interneta","slike sa interneta","slika sa neta","slike sa neta","sliku sa neta","ilustracija","ilustrativn","stock slika","reklamna slika","slika nije moja","fotografija sa neta"]
   };
+  COND.defect.push("radi povremeno","radi samo kad","radi samo kada","ne radi pod opterecenjem","u kvaru","za reparaciju");
+  COND.stock.push("slike su primer","slika je primer","fotografije su ilustrativne");
   const EVIDENCE=[
     ["stress test",/\b(furmark|stress ?test|occt|3d ?mark|unigine|heaven|benchmark|memtest|gpu ?z)\b/],
     ["temperatures",/\b(temperatur\w*|hotspot|hot spot)\b/],
@@ -185,14 +187,34 @@
     const textFault=c.defect.length>0,kpFault=kp==="DAMAGED"||kp==="DEFECTIVE",kpPristine=kp==="NEW"||kp==="LIKE_NEW";
     const working=(c.functional||[]).length>0;
     if(textFault||kpFault)return "MALFUNCTION";
-
-    if(textFault||kpFault)return "MALFUNCTION";
     if(c.untested.length&&working)return "CONTRADICTORY";
     if(c.untested.length)return "UNTESTED";
     if(c.repaired.length)return "REPAIRED";
     if(c.evidence.length&&c.claims.length)return "WORKING_EVIDENCED";
     if(c.claims.length)return "WORKING_CLAIMED";
     return "UNKNOWN";
+  }
+  const MISSING_IO_SHIELD_RE=/\b(?:nema|bez|fali|nedostaje)\s+(?:zadnj\w*\s+)?(?:limcic\w*|lim\w*\s+za\s+(?:maticn\w*|ploc\w*)|i\/?o\s+shield|io\s+shield)\b|\bmissing\s+(?:rear\s+)?i\/?o\s+shield\b/;
+  function missingShieldClaim(s){const t=fold(s);return MISSING_IO_SHIELD_RE.test(t)&&!/\bne\s+(?:fali|nedostaje)\s+(?:zadnj\w*\s+)?(?:limcic|lim|i\/?o|io)\b/.test(t)}
+  /* Keep seller excerpts alongside the interpretation. These are quotes, not proof of condition. */
+  function sellerSignals(ad,cond,flags){
+    const chunks=[];
+    [["title",ad.title],["seller description",ad.desc]].forEach(([source,raw])=>{
+      String(raw||"").split(/[.!?;\n]+/).map(s=>s.trim()).filter(Boolean).forEach(quote=>chunks.push({source,quote}));
+    });
+    const trace=[];
+    if(ad.title)trace.push({kind:"MODEL",source:"title",quote:String(ad.title).trim().slice(0,180)});
+    [["FAULT",cond.defect],["UNTESTED",cond.untested],["REPAIRED",cond.repaired],["WORKING_CLAIM",cond.functional]].forEach(([kind,cues])=>{
+      if(!cues||!cues.length)return;
+      const hit=chunks.find(x=>cues.some(c=>condScan(condText(x.quote),[c]).hits.length));
+      if(hit)trace.push({kind,source:hit.source,quote:hit.quote.slice(0,180)});
+    });
+    if(flags.includes("MISSING_IO_SHIELD")){
+      const hit=chunks.find(x=>missingShieldClaim(x.quote));
+      if(hit)trace.push({kind:"MISSING_IO_SHIELD",source:hit.source,quote:hit.quote.slice(0,180)});
+    }
+    if(cond.kp)trace.push({kind:"KP_CONDITION",source:"KP condition",quote:String(ad.kpCondition).trim().slice(0,100)});
+    return trace;
   }
   /* A comparison names other hardware without offering it: "jaca od GTX 1660", "kao RTX 3060", "vs RX 580".
      The compared clause is removed before identification so it never becomes a second item or a variant hint. */
@@ -1398,7 +1420,7 @@
       if(/\b(m ?\.?2|m2)\b/.test(f1)&&/\bsata\b/.test(f1)&&!/\bnvme\b/.test(f1))flags.push("M2_SATA_ONLY");
     }
     /* An absent rear I/O shield is an accessory issue, not a board failure. Surface it for inspection; its cost is unknown. */
-    if(mobo&&/\b(?:nema|bez|fali|nedostaje)\s+(?:zadnj\w*\s+)?(?:limcic\w*|lim\w*\s+za\s+(?:maticn\w*|ploc\w*)|i\/?o\s+shield|io\s+shield)\b|\bmissing\s+(?:rear\s+)?i\/?o\s+shield\b/.test(fold(rawTitle+" "+rawDesc)))flags.push("MISSING_IO_SHIELD");
+    if(mobo&&(rawTitle+". "+rawDesc).split(/[.!?;\n]+/).some(missingShieldClaim))flags.push("MISSING_IO_SHIELD");
     if(ram&&ram.total&&(ram.ddr||!gpu&&!cpu))comps.push(ramComponent(ram));
     if(sto&&sto.gb&&(!gpu||sto.gb))comps.push(storageComponent(sto,900));
     if(psu&&!cpu&&(!gpu||/\+[^+]*\b(?:napajanj|psu)/i.test(title)))comps.push(psuComponent(psu));
@@ -1556,6 +1578,7 @@
   /* ---------- analysis ---------- */
   /* The owner buys parts to build rigs, not to resell them. A good buy is this far under the normal used price, postage included. */
   const DEAL_PCT=15,DEAL_MIN_EUR=5;
+  const GRADE_PROFIT_FLOOR_EUR={GOD:40,S:25,A:15};
   const OFFER_MIN_SHARE=0.5;   /* below half of the value an offer is not realistic, so none is suggested */
   function dealPct(settings){const n=Number(settings&&settings.dealPct);return settings&&settings.dealPct!=null&&n>=1&&n<=60?n:DEAL_PCT}
   /* The most to pay the seller so the part still counts as a good buy. */
@@ -1564,9 +1587,9 @@
     let g;
     if(ratio<=0.60)g="GOD";else if(ratio<=0.75)g="S";else if(ratio<=0.90)g="A";else if(ratio<=1.12)g="B";else g="JUNK";
     const cap=(g0,max)=>(GRADE_RANK[g0]<GRADE_RANK[max]?max:g0);
-    if(savingEur<10)g=cap(g,"B");
-    else if(savingEur<25)g=cap(g,"A");
-    else if(savingEur<50)g=cap(g,"S");
+    if(savingEur<GRADE_PROFIT_FLOOR_EUR.A)g=cap(g,"B");
+    else if(savingEur<GRADE_PROFIT_FLOOR_EUR.S)g=cap(g,"A");
+    else if(savingEur<GRADE_PROFIT_FLOOR_EUR.GOD)g=cap(g,"S");
     if((tierName==="POOR")&&savingEur<40)g=cap(g,"B");
     if(opts&&opts.suspicious)g=cap(g,"A");
     return g;
@@ -1616,6 +1639,7 @@
         if(provisional)base.flags.push("DEEP_UNVERIFIED");
       }
       base.conditionClass=idn.cond?idn.cond.cls:"UNKNOWN";base.kpCondition=idn.cond?idn.cond.kp||null:null;
+      base.evidenceTrace=idn.cond?sellerSignals(ad,idn.cond,base.flags):[];
       base.concern=idn.cond?concernIn((ad.title||"")+". "+(ad.desc||""),idn.cond):null;
       if(idn.excluded==="MINING_ONLY"||base.flags.includes("MINING_EDITION")){
         if(!base.flags.includes("MINING_EDITION"))base.flags.push("MINING_EDITION");
@@ -1791,11 +1815,12 @@
         base.verdict=unpricedVerdict(base,unpriced);
         results.push(base);return;
       }
-      const ratio=base.priceRsd/base.marketRsd;
-      const savingRsd=base.marketRsd-base.priceRsd;
+      const askRatio=base.priceRsd/base.marketRsd;
+      const ratio=(base.priceRsd+(base.postageRsd||0))/base.marketRsd;
+      const savingRsd=base.marketRsd-base.priceRsd-(base.postageRsd||0);
       const savingEur=savingRsd/FX_EUR_RSD;
-      const implausible=ratio<0.12&&base.marketRsd>=eurToRsd(25);
-      const suspicious=ratio<0.35;
+      const implausible=askRatio<0.12&&base.marketRsd>=eurToRsd(25);
+      const suspicious=askRatio<0.35;
       base.ratio=ratio;base.saving=round(savingRsd);
       if(implausible){
         base.flags.push("PRICE_IMPLAUSIBLE");base.grade="JUNK";base.score=-1;
@@ -1808,8 +1833,8 @@
       const condCap=g=>cls==="UNTESTED"?capTo(g,"B"):g;
       const gateCap=g=>provisional?capTo(g,PROVISIONAL_MAX_GRADE):g;
       const gradeRaw=(priceRsd,mRsd,tierFor)=>{
-        const rt=priceRsd/mRsd;
-        let g=gradeFor(rt,(mRsd-priceRsd)/FX_EUR_RSD,tierFor||tier,{suspicious:rt<0.35||riskCap});
+        const allIn=priceRsd+(base.postageRsd||0),rt=allIn/mRsd;
+        let g=gradeFor(rt,(mRsd-allIn)/FX_EUR_RSD,tierFor||tier,{suspicious:priceRsd/mRsd<0.35||riskCap});
         if(base.flags.indexOf("DEFECT")>=0&&GRADE_RANK[g]<GRADE_RANK.B)g="B";
         if(quality<0.6&&GRADE_RANK[g]<GRADE_RANK.A)g="A";
         return condCap(g);
@@ -1874,7 +1899,7 @@
   function verdictFor(b,savingRsd){
     const pct=Math.round(Math.abs(1-b.ratio)*100);
     const dir=b.ratio<=1?pct+"% under":pct+"% over";
-    let s="Asking "+fmtRsd(b.priceRsd)+" vs about "+fmtRsd(b.marketRsd)+" ("+dir+")";
+    let s="Asking "+fmtRsd(b.priceRsd)+(b.postageRsd?" + estimated postage "+fmtRsd(b.postageRsd):"")+" vs about "+fmtRsd(b.marketRsd)+" ("+dir+")";
     if(savingRsd>0)s+=", saves about "+fmtRsd(savingRsd);else s+=", about "+fmtRsd(-savingRsd)+" above value";
     s+=".";
     if(b.flags.indexOf("DEFECT")>=0)s+=" Stated defect; valued as parts.";
@@ -2228,7 +2253,7 @@
     }catch(_e){return String(url)}
   }
 
-  const api={VERSION,QUALITY,qualityTier,GRADES,GRADE_RANK,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,marketAudit,pickKey,paidView,PICK_CAP,savingOf,outcomeAt,evidenceOf,conditionOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,QUALITY,qualityTier,GRADES,GRADE_RANK,GRADE_PROFIT_FLOOR_EUR,gradeFor,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,marketAudit,pickKey,paidView,PICK_CAP,savingOf,outcomeAt,evidenceOf,conditionOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;

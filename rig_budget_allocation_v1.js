@@ -134,20 +134,16 @@
       const plannedShown = p > 0 ? p : (x > 0 ? remembered : 0);
       const ownedOnly = sunk && x > EPS && p <= EPS;
       const commit = (sunk ? 0 : x) + p;
-      const envelope = a + shipping;
       const remaining = a - commit;
       const savings = x > 0 ? a - x : 0;
-      // Paid vs allocated: once a category has a part, what it costs replaces the allocation in the budget.
-      // Under is money back to the remaining budget; over comes out of it. Reserve is never "paid".
-      // a part with no price yet (€0) is not "paid": the category keeps its allocation until a price is entered
+      // Paid and cost basis remain separate from the planner's allocated total.
       const isPaid = by[k].parts > 0 && commit > EPS;
       const paid = isPaid ? commit : 0;
       const left = isPaid ? a - commit : null;
-      const basis = ownedOnly ? shipping : (isPaid ? commit : a) + shipping;   // postage paid in this build comes off the budget once
+      const basis = ownedOnly ? shipping : (isPaid ? commit : a) + shipping; // build cost/ROI, not the allocation sum
       const s = ownedOnly ? {tone:"owned", text:"From your Vault · sunk cost, not new cash"} : statusFor(def, a, commit, x, def.label);
       const text = s.text.replace("%C%", show(commit, c)).replace("%A%", show(a, c)).replace("%O%", show(commit - a, c)).replace("%L%", show(Math.max(0, a - commit), c));
-      const aEff = ownedOnly ? 0 : a;
-      allocated += aEff + shipping; baseAllocated += aEff; postage += shipping; actual += x; pending += p;
+      allocated += a + shipping; baseAllocated += a; postage += shipping; actual += x; pending += p;
       return {key:k, label:def.label, color:def.color, allocated:a, planned:p, plannedShown, plannedWas:p <= 0 && x > 0 && remembered > 0,
         actual:x, market:by[k].market, parts:by[k].parts, reserve:by[k].reserve || 0, postage:shipping, commit, remaining, savings, tone:s.tone, text,
         isPaid, paid, left, basis, locked, ownedOnly,
@@ -157,7 +153,7 @@
     const paidTotal = rows.reduce((t, r) => t + r.paid, 0);
     const saved = rows.reduce((t, r) => t + (r.left > EPS ? r.left : 0), 0);
     const overspent = rows.reduce((t, r) => t + (r.left < -EPS ? -r.left : 0), 0);
-    const free = limit - rows.reduce((t, r) => t + r.basis, 0);   // = unallocated + saved - overspent
+    const free = limit - allocated;   // every visible row allocation, including Vault categories, plus enabled postage
     const over = rows.filter(r => r.tone === "over");
     const unused = rows.filter(r => r.key !== "RESERVE" && r.allocated > EPS && r.commit > EPS && r.allocated - r.commit > EPS);
 
@@ -238,10 +234,10 @@
   }
 
   function barHtml(m){
-    const used = m.rows.reduce((t, r) => t + r.basis, 0);
+    const used = m.allocated;
     const scale = Math.max(m.limit, used, 1);
-    const segs = m.rows.filter(r => r.basis > EPS).map(r =>
-      '<i style="width:' + (r.basis / scale * 100).toFixed(3) + '%;background:' + r.color + '" title="' + escAttr(r.label + ": " + (r.isPaid ? "paid " + show(r.paid, m.currency) + " of " + show(r.allocated, m.currency) : show(r.allocated + r.postage, m.currency)) + (r.postage ? " + " + show(r.postage, m.currency) + " postage" : "")) + '"></i>').join("");
+    const segs = m.rows.filter(r => r.allocated + r.postage > EPS).map(r =>
+      '<i style="width:' + ((r.allocated + r.postage) / scale * 100).toFixed(3) + '%;background:' + r.color + '" title="' + escAttr(r.label + ": " + show(r.allocated, m.currency) + (r.postage ? " + " + show(r.postage, m.currency) + " postage" : "")) + '"></i>').join("");
     const free = m.valid && m.free > EPS ? '<i class="pa-free" style="width:' + (m.free / scale * 100).toFixed(3) + '%" title="' + escAttr("Remaining budget: " + show(m.free, m.currency)) + '"></i>' : "";
     const tick = m.valid && (m.overAllocated || m.overBudget) ? '<b class="pa-limit" style="left:' + (m.limit / scale * 100).toFixed(3) + '%" title="Budget limit"></b>' : "";
     return segs + free + tick;
@@ -259,20 +255,16 @@
   function summaryText(m){
     if (!m.valid) return "Set a build budget to start planning";
     if (m.allocated <= EPS) return "Nothing allocated yet · " + show(m.limit, m.currency) + " to place";
-    return show(m.allocated, m.currency) + " of " + show(m.limit, m.currency) + (m.budgetMode === "NEW_CASH" ? " new cash" : "") + " allocated" + (m.overAllocated ? " · over by " + show(m.allocated - m.limit, m.currency) : m.overBudget ? " · " + show(-m.free, m.currency) + " over budget" : m.free > EPS ? " · " + show(m.free, m.currency) + " remaining" : "");
+    return show(m.allocated, m.currency) + " of " + show(m.limit, m.currency) + " allocated incl. postage" + (m.overAllocated ? " · over by " + show(m.allocated - m.limit, m.currency) : m.free > EPS ? " · " + show(m.free, m.currency) + " remaining" : "");
   }
 
   function statsHtml(m){
     const c = m.currency;
     const un = !m.valid ? "—" : m.free < -EPS ? "−" + show(-m.free, c) : show(Math.max(0, m.free), c);
-    const why = [];
-    if (m.valid && Math.abs(m.unallocated) > EPS) why.push(m.unallocated > 0 ? show(m.unallocated, c) + " unallocated" : show(-m.unallocated, c) + " over-allocated");
-    if (m.saved > EPS) why.push("+" + show(m.saved, c) + " saved");
-    if (m.overspent > EPS) why.push("−" + show(m.overspent, c) + " overspent");
     return '<div class="pa-stats">'
       + statLine("Total build budget", m.valid ? show(m.limit, c) : "Not set", "", "", "s:limit")
       + statLine("Allocated incl. postage", show(m.allocated, c), (m.valid && m.limit > 0 ? pct(m.allocated / m.limit * 100) + " of budget" : "") + (m.postage ? " · " + show(m.postage, c) + " postage" : ""), "", "s:alloc")
-      + statLine(m.free < -EPS ? "Over budget" : "Remaining budget", un, m.saved > EPS || m.overspent > EPS ? why.join(" · ") : "", m.free < -EPS ? "is-over" : m.valid ? "is-free" : "", "s:free")
+      + statLine(m.free < -EPS ? "Over budget" : "Remaining budget", un, "Budget minus all row allocations and enabled postage", m.free < -EPS ? "is-over" : m.valid ? "is-free" : "", "s:free")
       + "</div>";
   }
 

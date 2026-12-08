@@ -66,7 +66,7 @@ const flush=()=>new Promise(r=>setImmediate(r));
   assert(graded.flags.includes('MISSING_IO_SHIELD'));assert.equal(graded.postageRsd,900);
   assert.match(say.cost,/asking \+ .*900.*estimated postage = /);assert.match(say.reference,/Core i3-7100/);assert.match(say.reference,/MSI H110 board/);
   assert.match(say.math,new RegExp(Math.round(E.savingOf(graded)/graded.marketRsd*100)+'% below'));
-  assert.match(say.evidence,/Photos not analyzed/);assert.match(say.caveat,/I\/O shield.*no cost deducted/);
+  assert.match(say.evidence,/Photos not analyzed/);assert.match(say.signals,/Ploča nema limčić/);assert.match(say.caveat,/I\/O shield.*no cost deducted/);
   assert.equal(say.tone,'CHECK');assert.equal(env.run(s,'JSON.stringify(Store.load())'),ledger);
   console.log('PASS KP half-build popup exposes postage math, text evidence, photo limit and missing shield without changing money');
   console.log('PASS ads from a notification join the sweep, count as new once and disturb nothing');

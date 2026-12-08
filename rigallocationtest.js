@@ -281,7 +281,19 @@ const results = vm.runInContext(`(function(){
     const m = pnRigAllocationModel(r), row = m.rows.find(x => x.key === "MOBO");
     t("an unpriced part leaves its category unpaid, allocation intact", !row.isPaid && row.left === null && near(m.free, (320 - 32) * 117.5));
   }
-  // New cash mode: Vault parts are sunk cost, so allocation and the budget card agree (VALKYRIE I, 2026-12-08)
+  {
+    const r = newRigDraft("ALLOCATION SUM"); r.budget = e2r(320); r.budgetCurrency = "EUR"; r.budgetMode = "NEW_CASH";
+    const cpu = inv({category:"CPU", purchasePrice:12000}), gpu = inv({category:"GPU", purchasePrice:15500});
+    r.slots.CPU = {kind:"INVENTORY", inventoryItemId:cpu.id}; r.slots.GPU = {kind:"INVENTORY", inventoryItemId:gpu.id};
+    A.writePlan(r, p => Object.assign(p.alloc, {CPU:e2r(45), GPU:e2r(90), RAM:e2r(81), MOBO:e2r(32), PSU:e2r(30), CASE:e2r(33.96), STORAGE:e2r(45), STORAGE_EXTRA:e2r(1)}));
+    PN_RIG_POSTAGE.toggleCat(r, "CPU"); PN_RIG_POSTAGE.toggleCat(r, "GPU");
+    const m = A.model(r), rowSum = m.rows.filter(x => !x.locked).reduce((sum, x) => sum + x.allocated + x.postage, 0);
+    t("visible €357.96 row allocations plus two €5 postage markers total €367.96", near(m.baseAllocated, e2r(357.96)) && near(m.postage, e2r(10)) && near(m.allocated, e2r(367.96)) && near(rowSum, m.allocated));
+    t("€320 budget minus €367.96 allocations reports €47.96 over budget", near(m.free, -e2r(47.96)) && m.overAllocated && m.overBudget);
+    const html = A.panelHtml(r);
+    t("summary, stat and footer all show the same allocation total", (html.match(/€367\.96/g) || []).length >= 3 && /€47\.96/.test(html));
+  }
+  // New cash affects purchasing economics, but the allocation planner counts every visible allocation.
   {
     const r = newRigDraft("NEWCASH"); r.budget = e2r(600); r.budgetCurrency = "EUR"; r.budgetMode = "NEW_CASH";
     const cpu = inv({category:"CPU", purchasePrice:12000}), gpu = inv({category:"GPU", purchasePrice:15500}), s1 = inv({category:"RAM", purchasePrice:5000}), s2 = inv({category:"RAM", purchasePrice:5000});
@@ -291,14 +303,14 @@ const results = vm.runInContext(`(function(){
     A.writePlan(r, p => { p.alloc.CPU = 12000; p.alloc.GPU = 15500; p.alloc.RAM = 10000; p.alloc.STORAGE = e2r(50); });
     PN_RIG_POSTAGE.toggleCat(r, "CPU"); PN_RIG_POSTAGE.toggleCat(r, "GPU");
     const m = pnRigAllocationModel(r), b = PN_BUDGET.rigModel(r), cpuRow = m.rows.find(x => x.key === "CPU"), st = m.rows.find(x => x.key === "STORAGE");
-    t("New cash: a Vault-only category counts only its postage, never its owned cost", cpuRow.ownedOnly && near(cpuRow.basis, e2r(5)) && cpuRow.tone === "owned");
-    t("New cash: a planned purchase still counts against its allocation", !st.ownedOnly && near(st.basis, e2r(40)));
-    t("New cash: allocation remaining equals the budget card's available", near(m.free, b.available) && near(m.free, e2r(600) - e2r(40) - e2r(10)));
+    t("New cash: a Vault category counts allocation in the planner but only postage in build cost", cpuRow.ownedOnly && near(cpuRow.basis, e2r(5)) && near(cpuRow.allocated + cpuRow.postage, 12000 + e2r(5)) && cpuRow.tone === "owned");
+    t("New cash: a planned purchase counts allocation in the planner and price in build cost", !st.ownedOnly && near(st.basis, e2r(40)) && near(st.allocated, e2r(50)));
+    t("New cash: planner remaining is budget minus every row allocation and postage", near(m.allocated, 12000 + 15500 + 10000 + e2r(50) + e2r(10)) && near(m.free, m.limit - m.allocated) && !near(m.free, b.available));
     {
       const r2 = JSON.parse(JSON.stringify(r)); A.writePlan(r2, p => { p.alloc.MOBO = e2r(81); });
       state.rigDraft = r2; const route = ROUTES.find(x => x.key === "rigbuild"); const html = route ? String(route.render()) : "";
       const av = Number((html.match(/data-rig-available="([-0-9.]+)"/) || [])[1]), am = pnRigAllocationModel(r2);
-      t("budget card Available equals Budget allocation remaining, and names what is set aside", Number.isFinite(av) && near(av, am.free) && /set aside in Budget allocation for Motherboard/.test(html));
+      t("budget card Available equals Budget allocation remaining, and names what is set aside", Number.isFinite(av) && near(av, am.free) && /set aside in Budget allocation for/.test(html) && /Motherboard/.test(html));
     }
     r.budgetMode = "TOTAL_COST";
     const mt = pnRigAllocationModel(r);
