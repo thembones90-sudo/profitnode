@@ -279,7 +279,7 @@
     [data-bw-radar] .rd-why table{width:100%;border-collapse:collapse}
     [data-bw-radar] .rd-why td{padding:3px 0!important;border:0!important;background:none!important;vertical-align:top;font-size:12.5px}
     [data-bw-radar] .rd-why>div{min-width:0}
-    [data-bw-radar] .rd-why p+h4{margin-top:12px}
+    [data-bw-radar] .rd-buy>div+div{margin-top:12px}
     [data-bw-radar] .rd-why td:first-child,[data-bw-radar] .rd-why .rd-src{white-space:normal!important;overflow-wrap:anywhere}
     [data-bw-radar] .rd-why table{min-width:0!important}
     [data-bw-radar] .rd-why td:last-child{padding-left:14px!important;text-align:right;white-space:nowrap}
@@ -313,6 +313,44 @@
       [data-bw-radar] .rd-tiles,[data-bw-radar] .rd-controls{flex-wrap:nowrap}
       [data-bw-radar] .rd-controls label{white-space:nowrap}
       [data-bw-radar] .rd-table th{top:54px}
+    }
+    /* the owner's 27" 4K screen (about 2560 wide at 150%): full width, larger text, one line per ad */
+    @media (min-width:2500px){
+      .content[data-bw-radar]>*{max-width:2400px}
+      .topbar:has(+ .content[data-bw-radar]){padding:9px max(32px,calc((100% - 2400px) / 2))!important}
+      .topbar:has(+ .content[data-bw-radar]) .sub{font-size:14.5px!important}
+      .topbar .rd-open,[data-bw-radar] .rd-tile,[data-bw-radar] .rd-tile b,[data-bw-radar] .rd-controls label{font-size:14.5px!important}
+      [data-bw-radar] .rd-controls input[type=text],[data-bw-radar] .rd-controls select,[data-bw-radar] .rd-controls input[type=number]{font-size:14.5px!important}
+      [data-bw-radar] .rd-controls input[type=text]{max-width:360px}
+      [data-bw-radar] .rd-count,[data-bw-radar] .rd-quick,[data-bw-radar] .rd-hint,[data-bw-radar] .rd-notes,[data-bw-radar] .rd-calbody p,[data-bw-radar] .rd-excl{font-size:14px}
+      [data-bw-radar] .rd-hrow,[data-bw-radar] .rd-calrow,[data-bw-radar] .rd-setrow label,[data-bw-radar] .rd-panel h3,[data-bw-radar] details.rd-cal>summary{font-size:14.5px}
+      [data-bw-radar] .rd-quick small,[data-bw-radar] .rd-hrow .rd-hmeta,[data-bw-radar] .rd-panel h3 small,[data-bw-radar] .rd-calrow small,.rd-cloud{font-size:13px}
+      [data-bw-radar] table.rd-table{font-size:15px}
+      [data-bw-radar] .rd-table th{font-size:12.5px}
+      [data-bw-radar] .rd-table col:nth-child(1){width:112px!important}
+      [data-bw-radar] .rd-table col:nth-child(3){width:25%!important}
+      [data-bw-radar] .rd-table col:nth-child(4){width:124px!important}
+      [data-bw-radar] .rd-table col:nth-child(5){width:136px!important}
+      [data-bw-radar] .rd-table col:nth-child(6){width:108px!important}
+      [data-bw-radar] .rd-table col:nth-child(7){width:132px!important}
+      [data-bw-radar] .rd-table col:nth-child(8){width:146px!important}
+      [data-bw-radar] .rd-hw{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:0 20px;align-items:center}
+      [data-bw-radar] .rd-tags{margin:0;font-size:13.5px}
+      [data-bw-radar] .rd-tag{min-height:22px;font-size:12.5px!important}
+      [data-bw-radar] .rd-name{font-size:15.5px}
+      [data-bw-radar] .rd-orig{font-size:14px}
+      [data-bw-radar] .rd-tier,[data-bw-radar] .rd-alt{font-size:12px}
+      [data-bw-radar] .rd-act b,[data-bw-radar] .rd-act p{display:inline;font-size:14.5px}
+      [data-bw-radar] .rd-act.a-OTHER b,[data-bw-radar] .rd-act.a-LOOK b,[data-bw-radar] .rd-act.a-SKIP b{font-size:14.5px}
+      [data-bw-radar] .rd-act p:before{content:" · "}
+      [data-bw-radar] .rd-group b,[data-bw-radar] .rd-group em{font-size:15.5px}
+      [data-bw-radar] .rd-group button{font-size:14px!important}
+      [data-bw-radar] .rd-why{display:flex;gap:32px;font-size:14px}
+      [data-bw-radar] .rd-why>div,[data-bw-radar] .rd-buy>div{flex:1 1 0;min-width:0}
+      [data-bw-radar] .rd-why>.rd-buy{display:contents}
+      [data-bw-radar] .rd-buy>div+div{margin-top:0}
+      [data-bw-radar] .rd-why td{font-size:14px}
+      [data-bw-radar] .rd-why h4,[data-bw-radar] .rd-why .rd-src{font-size:13px}
     }
     @media (max-width:1300px){[data-bw-radar] .rd-why{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media (max-width:980px){
@@ -546,8 +584,8 @@
     const tips = offer + where + comp + board +
       ((r.preferred || []).length ? p2("On your hunting list.", esc2(r.preferred.join(", ")) + ".") : "") +
       (seen ? "<p>RADAR first saw this ad " + esc2(ago(seen.first)) + ".</p>" : "") + hist;
-    const buy = impactHtml(r) + (tips ? "<h4>Buying it</h4>" + tips : "");
-    return '<tr class="rd-detail"><td colspan="8"><div class="rd-why"><div>' + buy + "</div><div>" + value + "</div><div>" + grade + "</div></div></td></tr>";
+    const buy = [impactHtml(r), tips ? "<h4>Buying it</h4>" + tips : ""].filter(Boolean).map(x => "<div>" + x + "</div>").join("");
+    return '<tr class="rd-detail"><td colspan="8"><div class="rd-why"><div class="rd-buy">' + buy + "</div><div>" + value + "</div><div>" + grade + "</div></div></td></tr>";
   }
   function rowKey(r){ return r.id || r.title; }
   function rowHtml(r){
@@ -568,7 +606,7 @@
     const orig = String(r.title || "").trim().toLowerCase() === String(r.hardwareName).toLowerCase() ? "" : '<span class="rd-orig" title="' + esc2(r.title) + '">' + esc2(r.title) + "</span>";
     return '<tr class="rd-row' + (hot ? " is-hot rw-" + r.grade : "") + (r.grade === "JUNK" ? " is-junk" : "") + '">' +
       '<td><div class="rd-gradecell"><span class="rd-stamp g-' + r.grade + '" title="' + esc2(GRADE_NOTE[r.grade]) + '">' + esc2(GRADE_LABEL[r.grade]) + "</span>" + star + "</div>" + alt + "</td>" +
-      '<td><div class="rd-namerow">' + caret + nameEl + orig + "</div>" + tagsHtml(r) + "</td>" +
+      '<td><div class="rd-hw"><div class="rd-namerow">' + caret + nameEl + orig + "</div>" + tagsHtml(r) + "</div></td>" +
       actionHtml(r) +
       '<td class="num">' + priceTxt + "</td>" +
       '<td class="num"' + basis + ">" + money(r.marketRsd) + "</td>" +
