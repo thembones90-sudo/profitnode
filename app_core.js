@@ -9548,7 +9548,7 @@ const NAV_ICON = {
   inventory: "assets/nav/parts-vault.svg",
   repairs: "assets/nav/repair-bay.svg",
   roadto: "assets/nav/road-to.svg",
-  quests: "assets/nav/quests.svg",
+  quests: "assets/nav/quests.svg?v=quests-yellow-20261209",
   sales: "assets/nav/ledger.svg",
   mail: "assets/nav/mail.svg",
   history: "assets/nav/archive.svg",

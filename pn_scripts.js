@@ -1,13 +1,13 @@
 "use strict";
 window.__PN_SCRIPTS = [
   "fx_rate_v1.js?v=fx-rate-v1-20261201",
-  "app_core.js?v=rig-math-v2-20261208",
+  "app_core.js?v=quests-nav-yellow-v3-20261209",
   "cpu_revaluation_extension.js?v=cpu-passmark-v5-hardening-20261004",
   "gpu_revaluation_extension.js?v=gpu-alias-policy-export-v1-20261202",
   "catalog_match_v1.js?v=catalog-match-psu-v1-20261203",
   "motherboard_revaluation_extension.js?v=v3-stack-20260912b",
   "planner_retirement_extension.js?v=planner-retired-v1",
-  "terminal_naming_extension.js?v=sidebar-order-v2-20261209",
+  "terminal_naming_extension.js?v=quests-nav-yellow-v3-20261209",
   "psu_extension.js?v=shared-rating-v1-20261203",
   "psu_top10_data_1.js?v=top10-psu-skynet-v1",
   "psu_top10_data_2.js?v=top10-psu-skynet-v1",

@@ -140,6 +140,13 @@
     --pn-nav-rgb:255,35,73;
   }
 
+  .mainnav .navlink[data-route="quests"]{
+    --pn-nav-color:#ffd100;
+    --pn-nav-hover:#ffe66a;
+    --pn-nav-accent:#ffd100;
+    --pn-nav-rgb:255,209,0;
+  }
+
   .mainnav .navlink[data-route="mail"]{
     --pn-nav-color:#b94b58;
     --pn-nav-hover:#e57d87;
