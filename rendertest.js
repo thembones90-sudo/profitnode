@@ -66,8 +66,11 @@ const probe = `
   // --- NAV LABELS (terminal naming — replaces old 'RIG BUILD' assertion) ---
   render();
   const shellHtml = renderShell();
-  const navLabels = ['COMMAND','WAR CHEST','INTEL','BLOODWORKS','MY RIG','BUILDS','PARTS VAULT','REPAIR BAY','ROAD TO','LEDGER','ARCHIVE','THE ROULETTE','BLACKBOX'];
+  const navLabels = ['COMMAND','WAR CHEST','BLOODWORKS','RADAR','QUESTS','MY RIG','BUILDS','PARTS VAULT','ROAD TO','LEDGER','ARCHIVE','THE ROULETTE','BLACKBOX'];
   out.push(['nav shows terminal labels', navLabels.every(l => shellHtml.includes(l))]);
+  const navOrder = [...shellHtml.matchAll(/data-route="([^"]+)"/g)].map(m => m[1]);
+  out.push(['quests follows radar in the sidebar', navOrder.indexOf('quests') === navOrder.indexOf('radar') + 1]);
+  out.push(['intel and repair bay are hidden but their routes remain', !navOrder.includes('analytics') && !navOrder.includes('repairs') && ROUTES.some(r => r.key === 'analytics' && r.render) && ROUTES.some(r => r.key === 'repairs' && r.render)]);
   out.push(['nav no longer shows legacy labels', !shellHtml.includes('RIG BUILD') && !shellHtml.includes('BUILD PLANNER') && !shellHtml.includes('>DASHBOARD<')]);
   out.push(['nav includes the roulette button', shellHtml.includes('data-route="roulette"')]);
 

@@ -161,13 +161,13 @@
     --pn-nav-rgb:154,165,177;
   }
 
-  .mainnav .navlink[data-route="analytics"],
+  .mainnav .navlink[data-route="treasury"],
   .mainnav .navlink[data-route="roadto"],
   .mainnav .navlink[data-route="history"]{
     margin-bottom:13px;
   }
 
-  .mainnav .navlink[data-route="analytics"]:after,
+  .mainnav .navlink[data-route="treasury"]:after,
   .mainnav .navlink[data-route="roadto"]:after,
   .mainnav .navlink[data-route="history"]:after{
     content:"";
