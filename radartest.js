@@ -90,6 +90,7 @@ t("a named drive keeps the comparables of its size until it has its own", (() =>
   return group < alone && own > group && own < alone;
 })());
 t("remembered prices are kept for the model and its group", (() => { const r = one("Samsung 970 EVO Plus 500GB NVMe", "28 €", {catalog: driveCat}); const m = E.trackSweep(E.emptyHunt(), [Object.assign({}, r, {id: "195000001", flags: []})], "2026-12-08T12:00:00.000Z").state.memory; return Object.keys(m).sort().join() === "sto:nvme:500,sto:nvme:500:samsung970evoplus"; })());
+t("a Ti, SUPER or XT card is never priced below the plain card (a GRE is a cut-down card, not an upgrade)", (() => { const F = E.gpuPriceForge, stem = m => m.replace(/ GDDR6X?$/, "").replace(/ d+GB$/, ""), bad = []; Object.keys(F).forEach(up => { const m = stem(up).match(/^(.*) (?:Ti|SUPER|XT|XTX)$/); if (m) Object.keys(F).filter(p => stem(p) === m[1]).forEach(p => { if (F[p][0] > F[up][0] || F[p][1] > F[up][1]) bad.push(p + " > " + up); }); }); return bad.length ? bad.join(", ") : true; })() === true);
 t("GPU: Ti is not confused with the plain card", nameOf("RTX 3060 Ti 8GB") === "RTX 3060 Ti 8GB GDDR6" && nameOf("RTX 3060 8GB") === "RTX 3060 8GB");
 t("GPU: Vega naming resolves", nameOf("Radeon RX Vega 56 8GB") === "RX Vega 56 8GB");
 const amb = one("RTX 3060 Zotac twin edge", "190 €");
@@ -287,7 +288,7 @@ t("03 the same card alone stays excluded", oneP("Quadro P2000 5GB", "60 €").ex
 t("03 a laptop GPU never survives, even in a PC-sounding ad", !!oneP("Gaming PC Ryzen 5 3600 RTX 3060 Mobile", "300 €").excluded);
 /* 04 exact variants */
 t("04 Ryzen 5600, 5600X, 5600G and 5600GT stay separate models", (() => { const n = ["Ryzen 5 5600", "Ryzen 5 5600X", "Ryzen 5 5600G", "Ryzen 5 5600GT"].map(x => oneP(x, "90 €").hardwareName); return new Set(n).size === 4; })());
-t("04 RTX 3060 8GB, 12GB and 3060 Ti are different values", (() => { const a = oneP("RTX 3060 8GB", "150 €").marketRsd, b = oneP("RTX 3060 12GB", "150 €").marketRsd, c = oneP("RTX 3060 Ti 8GB", "150 €").marketRsd; return a < c && c < b; })());
+t("04 RTX 3060 8GB < 3060 12GB < 3060 Ti", (() => { const a = oneP("RTX 3060 8GB", "150 €").marketRsd, b = oneP("RTX 3060 12GB", "150 €").marketRsd, c = oneP("RTX 3060 Ti 8GB", "150 €").marketRsd; return a < b && b < c; })());
 t("04 an unstated 3060 memory size is flagged, not guessed", hasF(oneP("RTX 3060 Gigabyte", "120 €"), "AMBIGUOUS_VARIANT"));
 t("04 GTX 1060 3GB and 6GB, 1660 / SUPER / Ti are different cards", (() => { const a = oneP("GTX 1060 3GB", "40 €").hardwareName, b = oneP("GTX 1060 6GB", "40 €").hardwareName, c = oneP("GTX 1660", "60 €").hardwareName, d = oneP("GTX 1660 Super", "60 €").hardwareName, e = oneP("GTX 1660 Ti", "60 €").hardwareName; return new Set([a, b, c, d, e]).size === 5; })());
 t("04 RX 6750 GRE 10GB and 12GB, RX 6700 and 6700 XT are told apart", (() => { const a = oneP("RX 6750 GRE 10GB", "200 €").hardwareName, b = oneP("RX 6750 GRE 12GB", "200 €").hardwareName, c = oneP("RX 6700 10GB", "170 €").hardwareName, d = oneP("RX 6700 XT 12GB", "200 €").hardwareName; return new Set([a, b, c, d]).size === 4; })());
