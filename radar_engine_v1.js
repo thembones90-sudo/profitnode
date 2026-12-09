@@ -1587,7 +1587,8 @@
   }
   /* A price nobody asks in earnest: one dinar, 1.111, 12345 and the like. Unknown, not cheap. */
   function isPlaceholderPrice(price){
-    if(!price||price.amount==null||price.free)return false;
+    if(!price||price.amount==null)return false;
+    if(price.free||price.amount<=0)return true;
     const a=Math.round(price.amount),s=String(a);
     if(price.currency==="EUR"&&a<=1)return true;
     if(price.currency!=="EUR"&&a<=11)return true;
@@ -1815,7 +1816,7 @@
          if(mm&&mm.n>=8&&basis.indexOf("USER")<0&&basis.indexOf("REF")<0&&mm.eur<eur){eur=eur*0.75+mm.eur*0.25;basis=basis+"+MEMORY";base.memoryN=mm.n}}
         {const pd=own(ctx.paid,1,x=>x.n);
          /* What the owner really paid moves a value both ways. One bargain alone never lowers it, and a typo cannot wreck it. */
-         if(pd&&basis.indexOf("USER")<0&&pd.eur>eur*0.4&&pd.eur<eur*2.5&&(pd.eur>eur||pd.n>=2)){const w=pd.n>=3?0.5:pd.n===2?0.4:0.25;eur=eur*(1-w)+pd.eur*w;basis=basis+"+PAID"}}
+         if(pd&&basis.indexOf("USER")<0&&pd.eur>eur*0.4&&pd.eur<eur*2.5&&(pd.eur>eur||pd.n>=2)){const w=pd.n>=3?0.5:pd.n===2?0.4:0.25;eur=Math.min(eur*1.15,eur*(1-w)+pd.eur*w);basis=basis+"+PAID"}}
         parts.push({cat:c.cat,name:c.name,eur,basis,key:c.key,groupKey:c.groupKey||undefined,ref:v.ref||null});
         marketEur+=c.cat==="GPU"&&base.flags.indexOf("BLOWER")>=0?eur*BLOWER_SHARE:eur;quality=Math.min(quality,v.quality);basisSet[basis]=1;
       });
@@ -1951,6 +1952,13 @@
     const summary=summarize(results,excluded,ads.length);
     return {results,excluded,summary};
   }
+  function evidenceLabels(r){
+    const f=r.flags||[], c=r.components||[], parts=r.valueParts||[];
+    const identification=!c.length?"Unknown":c.some(x=>x.ambiguous||x.unidentified||x.vramMismatch)||(f.some(x=>["AMBIGUOUS_VARIANT","MULTI_MODEL_TITLE","PARTIAL_VALUE"].includes(x)))?"Ambiguous or incomplete":"Identified from listing text";
+    const condition=({MALFUNCTION:"Stated fault",CONTRADICTORY:"Contradictory claims",UNTESTED:"Untested",REPAIRED:"Repair disclosed",WORKING_EVIDENCED:"Seller reports test evidence",WORKING_CLAIMED:"Seller claim only"})[r.conditionClass]||"Unknown";
+    const market=!parts.length?"No reference":parts.some(x=>x.basis.includes("USER"))?"Owner reference present":parts.some(x=>x.ref&&x.ref.age>150)?"Reference may be stale":parts.some(x=>x.ref&&["L","E"].includes(x.ref.evidence))?"Limited or extrapolated reference":parts.every(x=>x.ref)?"Dated reference":"Estimated from model or asking evidence";
+    return {identification,condition,market};
+  }
   function confidenceOf(base,quality){
     let c=quality;
     if(base.flags.indexOf("AMBIGUOUS_VARIANT")>=0)c*=0.8;
@@ -2060,7 +2068,9 @@
   function paidView(state,settings,nowMs){
     const by={},out={},now=nowMs||Date.now(),picks=(state&&state.picks)||{};
     Object.keys(picks).forEach(i=>{const p=picks[i];if(p&&!p.removed&&p.s==="BOUGHT"&&p.key&&p.paidRsd>0&&now-Date.parse(p.at)<365*864e5)(by[p.key]=by[p.key]||[]).push(p.paidRsd/FX_EUR_RSD)});
-    Object.keys(by).forEach(k=>{out[k]={eur:median(by[k])/(1-dealPct(settings)/100),n:by[k].length}});
+    /* One purchase is not independent market evidence; do not let one unusually
+       expensive buy ratchet the reference upward. */
+    Object.keys(by).forEach(k=>{if(by[k].length>=2)out[k]={eur:median(by[k])/(1-dealPct(settings)/100),n:by[k].length}});
     return out;
   }
   /* Records what a sweep saw and annotates every result with: new to RADAR, old-ad-refreshed, price change. Pure; returns a new state. */
@@ -2103,10 +2113,10 @@
         if(here.has(id)||!s||!s.k)return;
         if(!after.some(x=>here.has(x))){if(Date.parse(now)-Date.parse(old.at)<14*864e5)pend[id]=after;return}
         const bought=st.picks&&st.picks[id]&&st.picks[id].s==="BOUGHT";
-        if(!bought&&!repost(s))st.gone[id]={id,key:s.k,groupKey:s.g||undefined,priceRsd:s.price,loc:s.loc||"",first:s.first,last:s.last,at:now,u:Date.parse(now)||Date.now()};
+        if(!bought&&!repost(s))st.gone[id]={id,key:s.k,groupKey:s.g||undefined,priceRsd:s.price,loc:s.loc||"",first:s.first,last:s.last,at:now,u:Date.parse(now)||Date.now(),removed:false};
       });
       (old.ids||[]).forEach((id,i)=>{
-        if(here.has(id)||pend[id]||st.gone[id]||!(st.seen[id]&&st.seen[id].k))return;
+        if(here.has(id)||pend[id]||(st.gone[id]&&!st.gone[id].removed)||!(st.seen[id]&&st.seen[id].k))return;
         const after=old.ids.slice(i+1).filter(x=>here.has(x));
         if(after.length>=2)pend[id]=after.slice(0,5);
       });
@@ -2151,7 +2161,7 @@
       t.fresh=!!f;
       r.track=t;
       const changed=!prev||prev.price!==r.priceRsd;
-      if(st.gone&&st.gone[r.id])delete st.gone[r.id];   /* back on KP: it did not sell */
+      if(st.gone&&st.gone[r.id])st.gone[r.id]=Object.assign({},st.gone[r.id],{removed:true,u:Date.parse(now)||Date.now()});   /* back on KP: it did not sell; retain a tombstone across merges */
       const vp=(r.valueParts||[]).length===1?r.valueParts[0]:null,plain=!!(vp&&vp.key&&r.priceRsd>0&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0));
       st.seen[r.id]={f:f||undefined,first:prev?prev.first:now,last:now,price:r.priceRsd||0,priceAt:changed?now:(prev&&prev.priceAt)||now,low:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity)===Infinity?0:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity),n:(prev&&prev.n||0)+1,inspected:t.inspected,clean:t.clean,conditionClass:r.conditionClass||"UNKNOWN",assessedAt:now,k:plain?vp.key:undefined,g:plain&&vp.groupKey||undefined,loc:plain?fold(r.location||""):undefined};
       /* Asking evidence is only a full-text-inspected, single, ordinary part. An ad is never a completed sale. */
@@ -2214,7 +2224,7 @@
       (bySold[o.key]=bySold[o.key]||[]).push(o);
     });
     Object.keys(gone).forEach(id=>{
-      const o=gone[id];if(!o||!(o.priceRsd>0)||now-Date.parse(o.at)>60*day||now<Date.parse(o.at))return;
+      const o=gone[id];if(!o||o.removed||!(o.priceRsd>0)||now-Date.parse(o.at)>60*day||now<Date.parse(o.at))return;
       [o.key,o.groupKey].forEach(k=>{if(k&&refs[k])(byGone[k]=byGone[k]||[]).push(o)});
     });
     return Object.keys(refs).map(key=>{
@@ -2225,7 +2235,7 @@
       const soldDrift=sold.length>=2&&soldMedian&&Math.abs(soldMedian/ref.referenceRsd-1)>=0.15;
       const goneU={},left=(byGone[key]||[]).filter(o=>{const sig=o.priceRsd+"|"+(o.loc||"");if(goneU[sig])return false;goneU[sig]=1;return true}),goneMedian=left.length?median(left.map(o=>o.priceRsd)):null;
       const goneDrift=left.length>=3&&goneMedian&&Math.abs(goneMedian/ref.referenceRsd-1)>=0.15;
-      const source=soldDrift?"SOLD":goneDrift?"GONE":askDrift?"ASK":null,candidateRsd=source==="SOLD"?soldMedian:source==="GONE"?goneMedian:source==="ASK"?askMedian:null;
+      const source=soldDrift?"SOLD":askDrift?"ASK":null,candidateRsd=source==="SOLD"?soldMedian:source==="ASK"?askMedian:null;
       return Object.assign(ref,{asks:asks.length,askDays:days.size,askFirst:asks.length?asks.map(o=>o.first).sort()[0]:"",askLast:asks.length?asks.map(o=>o.last).sort().slice(-1)[0]:"",askMedianRsd:askMedian,askLowRsd:asks.length?Math.min(...asks.map(o=>o.askRsd)):null,askHighRsd:asks.length?Math.max(...asks.map(o=>o.askRsd)):null,sold:sold.length,soldFirst:sold.length?sold.map(o=>o.date).sort()[0]:"",soldLast:sold.length?sold.map(o=>o.date).sort().slice(-1)[0]:"",soldMedianRsd:soldMedian,gone:left.length,goneMedianRsd:goneMedian,goneLowRsd:left.length?Math.min(...left.map(o=>o.priceRsd)):null,goneHighRsd:left.length?Math.max(...left.map(o=>o.priceRsd)):null,source,candidateRsd,driftPct:candidateRsd?Math.round((candidateRsd/ref.referenceRsd-1)*100):0});
     }).sort((a,b)=>Number(!!b.source)-Number(!!a.source)||Math.abs(b.driftPct)-Math.abs(a.driftPct)||a.name.localeCompare(b.name));
   }
@@ -2338,7 +2348,8 @@
     return true;
   }
   /* Merge two saved hunting states (this device and the cloud copy). Newest edit wins per record; deletions are tombstones. */
-  function lww(a,b){if(!a)return b;if(!b)return a;return (Number(b.u)||0)>(Number(a.u)||0)?b:a}
+  function stable(v){if(v===null||typeof v!=="object")return JSON.stringify(v);if(Array.isArray(v))return "["+v.map(stable).join(",")+"]";return "{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+stable(v[k])).join(",")+"}"}
+  function lww(a,b){if(!a)return b;if(!b)return a;const au=Number(a.u)||0,bu=Number(b.u)||0;if(bu!==au)return bu>au?b:a;const at=!!(a.removed||a.deleted||(Object.hasOwn(a,"v")&&a.v===null)),bt=!!(b.removed||b.deleted||(Object.hasOwn(b,"v")&&b.v===null));if(at!==bt)return bt?b:a;const as=stable(a),bs=stable(b);return bs>as?b:a}
   function mergeHunt(a,b){
     const x=a||emptyHunt(),y=b||emptyHunt(),o=emptyHunt();
     ["hunts","watch","memory","prices","picks","reviews","observations","expeditionAsks","realized","gone","lists"].forEach(k=>{
@@ -2358,13 +2369,13 @@
     Object.keys(o.expeditionAsks).forEach(i=>{
       const p=(x.expeditionAsks||{})[i],q=(y.expeditionAsks||{})[i];
       if(!p||!q||p.removed||q.removed||p.key!==q.key||p.priceRsd!==q.priceRsd)return;
-      o.expeditionAsks[i]=Object.assign({},o.expeditionAsks[i],{first:String(p.first)<String(q.first)?p.first:q.first,last:String(p.last)>String(q.last)?p.last:q.last,searches:Array.from(new Set((p.searches||[]).concat(q.searches||[]))).slice(-12),verified:!!(p.verified||q.verified),u:Math.max(Number(p.u)||0,Number(q.u)||0)});
+      o.expeditionAsks[i]=Object.assign({},o.expeditionAsks[i],{first:String(p.first)<String(q.first)?p.first:q.first,last:String(p.last)>String(q.last)?p.last:q.last,searches:Array.from(new Set((p.searches||[]).concat(q.searches||[]))).sort().slice(-12),verified:!!(p.verified||q.verified),u:Math.max(Number(p.u)||0,Number(q.u)||0)});
     });
     {const ids=Object.keys(o.expeditionAsks);if(ids.length>EXPEDITION_CAP)ids.sort((a,b)=>String(o.expeditionAsks[b].last).localeCompare(String(o.expeditionAsks[a].last))).slice(EXPEDITION_CAP).forEach(i=>delete o.expeditionAsks[i]);}
     const ks={};Object.keys(x.seen||{}).forEach(i=>ks[i]=1);Object.keys(y.seen||{}).forEach(i=>ks[i]=1);
     Object.keys(ks).forEach(i=>{
       const p=(x.seen||{})[i],q=(y.seen||{})[i];
-      if(p&&q){const lat=String(p.last)>=String(q.last)?p:q;o.seen[i]=Object.assign({},lat,{first:String(p.first)<String(q.first)?p.first:q.first})}
+      if(p&&q){const lat=String(p.last)>String(q.last)?p:String(q.last)>String(p.last)?q:lww(p,q);o.seen[i]=Object.assign({},lat,{first:String(p.first)<String(q.first)?p.first:q.first})}
       else o.seen[i]=p||q;
     });
     pruneSeen(o);prunePicks(o);
@@ -2405,7 +2416,7 @@
     }catch(_e){return null}
   }
 
-  const api={VERSION,QUALITY,qualityTier,GRADES,GRADE_RANK,GRADE_PROFIT_FLOOR_EUR,gradeFor,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,collectExpedition,memoryView,marketAudit,expeditionReport,pickKey,paidView,PICK_CAP,savingOf,outcomeAt,evidenceOf,conditionOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,searchDefinition,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,QUALITY,qualityTier,GRADES,GRADE_RANK,GRADE_PROFIT_FLOOR_EUR,gradeFor,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,collectExpedition,memoryView,marketAudit,expeditionReport,pickKey,paidView,PICK_CAP,savingOf,outcomeAt,evidenceOf,evidenceLabels,conditionOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,searchDefinition,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;

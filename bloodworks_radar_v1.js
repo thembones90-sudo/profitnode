@@ -679,8 +679,9 @@
     return line + '<div class="rd-figures">' + fig("Asking", r.priceRsd) + fig("Normal", r.marketRsd) + (o ? fig("Most to pay", o.maxRsd) : "") + "</div>" + warning;
   }
   function moreHtml(r){
-    const f = adFacts(r);
-    return '<details class="rd-facts" data-rd-facts' + (UI.factsOpen ? " open" : "") + '><summary>Details</summary><div class="rd-why"><div>' + f.value + "</div>" + (f.buy ? '<div class="rd-buy">' + f.buy + "</div>" : "") + "<div>" + f.grade + "</div></div></details>";
+    const f = adFacts(r), ev=E.evidenceLabels(r);
+    const labels="<h4>Evidence</h4><p>Identification: "+esc2(ev.identification)+"</p><p>Condition: "+esc2(ev.condition)+"</p><p>Market: "+esc2(ev.market)+"</p>";
+    return '<details class="rd-facts" data-rd-facts' + (UI.factsOpen ? " open" : "") + '><summary>Details</summary><div class="rd-why"><div>' + labels + f.value + "</div>" + (f.buy ? '<div class="rd-buy">' + f.buy + "</div>" : "") + "<div>" + f.grade + "</div></div></details>";
   }
   function whyHtml(r){ return '<tr class="rd-detail"><td colspan="' + COLS + '">' + pickBar(r) + evidenceHtml(r) + dealHtml(r) + moreHtml(r) + "</td></tr>"; }
   /* Wide screens keep the chosen ad open beside the list, so nothing moves while going through the ads. */
@@ -1402,7 +1403,13 @@
     if (UI.busy || !catalogReady() || grabPhase() === "booting") return true;
     const ad = UI.ads.find(a => a.id && String(a.id) === String(scan.adId));
     if (!ad) { grabAck(data.id, false, 0, "NOT_IN_SWEEP"); return true; }
-    if (ad.deep && ad.deep.scannedAt === scan.scannedAt) { grabAck(data.id, true, 1, "", verdictOf(scan.adId)); return true; }
+    if (ad.deep && ad.deep.scannedAt === scan.scannedAt) {
+      const prior = JSON.stringify(ad.deep), incoming = JSON.stringify(scan);
+      if (prior === incoming && typeof E.verifyDeepScan === "function") {
+        const checked = E.verifyDeepScan(ad, scan);
+        if (checked && checked.ok !== false) { grabAck(data.id, true, 1, "", verdictOf(scan.adId)); return true; }
+      }
+    }
     const check = E.verifyDeepScan(ad, scan);
     if (!check.ok) { UI.readFail[ad.id] = check.status; paintResults({keepControls: true, keepCal: true, keepPanels: true}); setStatus("Opened ad not used: " + check.reason, "is-warn"); grabAck(data.id, false, 0, check.status, {tone: "LOOK", head: "Not updated", todo: check.status === "PRICE_MISMATCH" ? "The price changed since your sweep. Sweep again to grade it." : check.reason, part: ""}); return true; }
     ad.deep = scan; delete UI.readFail[ad.id]; if (!(document.activeElement && typeof document.activeElement.matches === "function" && document.activeElement.matches("[data-rd-paid]"))) UI.sel = String(scan.adId); analyzeNow(); persist(); paintResults({keepCal: true, keepPanels: true});
@@ -1452,9 +1459,9 @@
       UI.input = q.payload; UI.html = "";
       if (typeof state !== "undefined" && state && state.route !== "radar") { state.route = "radar"; if (typeof render === "function") { try { render(); } catch (_e) {} } }
       res = await runSweep(q.deepScans);
-      if (res && res.ok && !(UI.out && UI.out.summary && UI.out.summary.total === res.count)) res = {ok: false, count: 0, error: "SWEEP_FAILED"};
+      if (res && res.ok && !(UI.out && UI.out.summary && UI.out.summary.total === res.count)) res = {ok: false, count: 0, error: "SWEEP_FAILED", diagnostic: "RESULT_COUNT_MISMATCH", say: {tone: "LOOK", head: "Sweep failed", todo: "Result count mismatch. Try a fresh owner-initiated capture."}};
       }
-    } catch (_e) { res = {ok: false, count: 0, error: "SWEEP_FAILED"}; }
+    } catch (e) { const diagnostic = String(e && e.code || e && e.name || "ERROR").replace(/[^A-Z0-9_:-]/gi, "").slice(0,40) || "ERROR"; res = {ok: false, count: 0, error: "SWEEP_FAILED", diagnostic, say: {tone: "LOOK", head: "Sweep failed", todo: "Capture failed (" + diagnostic + "). Retry only by starting a new owner-initiated capture."}}; }
     finally { GRAB.active = ""; if (UI.input === q.payload) emptyInput(); }
     if (res.ok) grabRemember(q.id, res.count);
     grabAck(q.id, res.ok, res.count, res.error, res.say);
@@ -1524,15 +1531,18 @@
     if (!t || typeof t.closest !== "function") return;
     const pb = t.closest("[data-rd-panel]");
     if (pb) { const k = pb.getAttribute("data-rd-panel"); openPanel(panelOpen(k) ? "" : k); if (!UI.busy && /is-(bad|warn)/.test(UI.statusTone)) setStatus(""); return; }
-    if (t.closest("[data-rd-undo]")) { const u = UI.undo; if (u) { UI.sel = String(u.id); putPick(u.id, u.prev); setStatus(""); } return; }
+    if (t.closest("[data-rd-undo]")) { const u = UI.undo; if (u) { if (u.pinKey) { H.prices[u.pinKey] = {v:u.pinPrev ? u.pinPrev.v : null,u:Math.max(Date.now(),Number(H.prices[u.pinKey]&&H.prices[u.pinKey].u||0)+1)}; pricesFromHunt(); saveHunt(); analyzeNow(); paintResults({keepControls:true,keepCal:true,keepPanels:true}); } else { UI.sel = String(u.id); putPick(u.id, u.prev); } UI.undo = null; setStatus(""); } return; }
     const m = t.closest(".content[data-bw-radar]"); if (!m) return;
     const approve = t.closest('[data-rd-audit-approve]');
     if (approve) {
       const key = approve.getAttribute('data-rd-audit-approve'), row = UI.out && E.marketAudit(H, UI.out.results, new Date().toISOString()).find(x => x.key === key);
       if (!row || !row.source || !(row.candidateRsd > 0)) return;
+      if (row.source === 'GONE') return;
+      const prior = H.prices[key] ? Object.assign({}, H.prices[key]) : null;
+      if (prior && typeof confirm === "function" && !confirm("Replace your pinned value for this model? The current pin will be preserved for Undo.")) return;
       H.prices[key] = {v: Math.round(row.candidateRsd / E.fx * 100) / 100, u: Date.now()};
       pricesFromHunt(); saveHunt(); UI.auditOpen = true; analyzeNow(); paintResults({keepControls:true,keepPanels:true});
-      setStatus('Approved new reference for ' + row.name + ': ' + money(row.candidateRsd) + '.', 'is-ok'); return;
+      setStatus('Approved new reference for ' + row.name + ': ' + money(row.candidateRsd) + '.', 'is-ok', {pinKey:key, pinPrev:prior}); return;
     }
     if (t.closest('[data-rd-sale-add]')) {
       const box = t.closest('[data-rd-audit]'), key = box.querySelector('[data-rd-sale-key]').value, amount = Number(box.querySelector('[data-rd-sale-amount]').value), currency = box.querySelector('[data-rd-sale-currency]').value, date = box.querySelector('[data-rd-sale-date]').value, note = box.querySelector('[data-rd-sale-note]').value.trim();
@@ -1606,10 +1616,17 @@
     if (t.matches("[data-rd-excl]")) { UI.showExcluded = t.checked; paintResults({keepCal: true, keepPanels: true}); return; }
     if (t.matches("[data-rd-price]")) {
       const key = t.getAttribute("data-rd-price"), v = t.value.trim();
-      if (v === "" || !isFinite(Number(v)) || Number(v) < 0) H.prices[key] = {v: null, u: Date.now()}; else H.prices[key] = {v: Number(v), u: Date.now()};
+      const prior = H.prices[key] && H.prices[key].v != null ? H.prices[key].v : null;
+      const next = v === "" || !isFinite(Number(v)) || Number(v) < 0 ? null : Number(v);
+      if (prior != null && next != null && prior !== next && typeof confirm === "function" && !confirm("Replace your pinned value for this model? The current pin will be preserved for Undo.")) {
+        t.value = prior; return;
+      }
+      if (prior != null && prior !== next) UI.undo = {pinKey:key, pinPrev:Object.assign({}, H.prices[key])};
+      if (next == null) H.prices[key] = {v: null, u: Date.now()}; else H.prices[key] = {v: next, u: Date.now()};
       pricesFromHunt(); saveHunt(); UI.calOpen = true;
       analyzeNow(); paintResults({keepControls: true, keepCal: true, keepPanels: true});
       t.classList.toggle("is-set", UI.prices[key] != null);
+      if (UI.undo && UI.undo.pinKey === key) setStatus("Pinned value replaced. Undo is available.", "is-ok", UI.undo);
     }
   });
   if (wide && typeof wide.addEventListener === "function") wide.addEventListener("change", () => { if (mount()) paintResults({keepCal: true, keepPanels: true}); });

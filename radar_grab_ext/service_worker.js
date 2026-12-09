@@ -37,16 +37,17 @@ async function deliver(tabId,message) {
 async function adRead(rec,sender){
   const id=rec?.adId, page=(String(sender.url).match(/\/oglas\/(\d+)/)||[])[1];
   if(!isOrigin(sender.url,KP)||typeof id!=='string'||id!==page)return;
+  const fail=async reason=>{const x=(await chrome.storage.local.get('pnRadarReadFailures')).pnRadarReadFailures||{};x[id]={reason:String(reason||'READ_FAILED').slice(0,120),at:Date.now()};await chrome.storage.local.set({pnRadarReadFailures:x});return {tone:'LOOK',head:'Not updated',todo:String(reason||'Full ad read failed.'),part:''};};
   const last=(await chrome.storage.local.get(LAST))[LAST]||{};
   if(!Object.hasOwn(last,id))return;
   await saveKnown(await loadKnown(),[{id,sig:last[id],rec}]);
   const note=todo=>({tone:'LOOK',head:'Not updated',todo,part:''});
   const tab=await awakeTab();
-  if(!tab)return note('Open PROFITNODE, then reload this ad to see the verdict.');
+  if(!tab)return fail('Open PROFITNODE, then reload this ad to see the verdict.');
   const ack=await deliver(tab.id,{type:'PN_RADAR_AD',v:1,id:crypto.randomUUID(),scan:rec});
   if(ack?.say)return ack.say;
   if(ack?.ok||ack?.error==='NOT_IN_SWEEP')return null;
-  return note(ack?.error==='SIGNED_OUT'?'Sign in to PROFITNODE, then reload this ad.':'PROFITNODE did not answer. Refresh it, then reload this ad.');
+  return fail(ack?.error==='SIGNED_OUT'?'Sign in to PROFITNODE, then reload this ad.':'PROFITNODE did not answer. Refresh it, then reload this ad.');
 }
 // A tab the browser put to sleep cannot answer, so prefer one that is awake and wake one only if there is no other.
 async function awakeTab(){
