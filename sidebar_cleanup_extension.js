@@ -19,6 +19,16 @@
     shop.style.setProperty("display", "none", "important");
     shop.style.setProperty("visibility", "hidden", "important");
     shop.setAttribute("data-pn-sidebar-cleanup", "hidden");
+    const questLink = document.querySelector('.mainnav .navlink[data-route="quests"]');
+    if (questLink && typeof Store !== "undefined") {
+      try {
+        const quests = Store.load().quests || [];
+        const today = globalThis.PN_QUESTS && PN_QUESTS.dayKey();
+        const due = Array.isArray(quests) && quests.some(q => q && q.daily && q.status !== "ABANDONED" && (q.status !== "COMPLETED" || q.dailyDay !== today));
+        questLink.classList.toggle("pn-daily-pending", !!due);
+        questLink.setAttribute("aria-label", due ? "QUESTS · daily quest waiting" : "QUESTS");
+      } catch (_e) {}
+    }
     return true;
   }
 

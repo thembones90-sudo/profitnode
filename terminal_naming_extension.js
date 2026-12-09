@@ -147,6 +147,30 @@
     --pn-nav-rgb:255,209,0;
   }
 
+  .mainnav .navlink[data-route="quests"].pn-daily-pending::after{
+    content:"";
+    position:absolute;
+    right:12px;
+    top:50%;
+    width:29px;
+    height:29px;
+    border:1px solid rgba(93,198,255,.55);
+    border-radius:50%;
+    pointer-events:none;
+    animation:pnDailyQuestPulse 5s ease-out infinite;
+  }
+
+  @keyframes pnDailyQuestPulse{
+    0%,69%,100%{transform:translateY(-50%) scale(.82);opacity:0;box-shadow:0 0 0 rgba(74,181,255,0)}
+    73%{opacity:.8}
+    84%{transform:translateY(-50%) scale(1.18);opacity:.38;box-shadow:0 0 15px rgba(74,181,255,.55)}
+    95%{transform:translateY(-50%) scale(1.38);opacity:0}
+  }
+
+  @media(prefers-reduced-motion:reduce){
+    .mainnav .navlink[data-route="quests"].pn-daily-pending::after{animation:none;transform:translateY(-50%);opacity:.65}
+  }
+
   .mainnav .navlink[data-route="mail"]{
     --pn-nav-color:#b94b58;
     --pn-nav-hover:#e57d87;
