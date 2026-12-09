@@ -2032,7 +2032,7 @@
   /* ---------- hunting memory: saved searches, watchlist, what has been seen, remembered asking prices ---------- */
   const REFRESH_ID_GAP=2000000;   /* KP ids only grow; an ad this far below the newest id is an old ad that was refreshed */
   const SEEN_CAP=2500,MEMORY_SAMPLES=40,HISTORY_CAP=30,PICK_CAP=1500,FRESH_MS=12*36e5;
-  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},reviews:{},observations:{},realized:{},gone:{},lists:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
+  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},reviews:{},observations:{},expeditionAsks:{},realized:{},gone:{},lists:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
   const ANNOTATE_SKIP=["BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
@@ -2067,7 +2067,32 @@
   /* An ad that leaves a search while the ads listed after it are still there most likely sold at its last price. Two sweeps in a
      row must miss it, a repost (same model, price and place under a new number) is not a sale, and one the owner bought is his own.
      This is evidence for the reference audit only: it never changes a price by itself and is never a confirmed sale. */
-  const GONE_CAP=2500,LIST_CAP=400,LISTS_CAP=60;
+  const GONE_CAP=2500,LIST_CAP=400,LISTS_CAP=60,EXPEDITION_CAP=2500;
+  /* Search results are asking evidence only. Keep one record per ad; never feed these provisional asks into pricing or the approval audit. */
+  function collectExpedition(st,results,search,now){
+    if(!search)return;
+    st.expeditionAsks=st.expeditionAsks||{};
+    const excluded=ANNOTATE_SKIP.filter(f=>f!=="DEEP_UNVERIFIED").concat(["UNKNOWN_MODEL","UNIDENTIFIED","VARIANT_APPROX","MULTI_MODEL_TITLE","CUT_DOWN","NO_CABLES"]);
+    results.forEach(r=>{
+      if(!r.id)return;
+      const old=st.expeditionAsks[r.id],p=(r.valueParts||[]).length===1?r.valueParts[0]:null,c=(r.components||[]).length===1?r.components[0]:null;
+      const exact=!!(p&&c&&p.key&&(c.cat==="GPU"||c.cat==="CPU"||c.modelKnown||((c.cat==="STORAGE"||c.cat==="PSU")&&p.groupKey)));
+      const safe=exact&&r.priceRsd>0&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>excluded.includes(f));
+      if(!safe){if(old)st.expeditionAsks[r.id]=Object.assign({},old,{removed:true,last:now,u:Date.parse(now)||Date.now()});return}
+      const searches=Array.from(new Set((old&&old.searches||[]).concat(search))).slice(-12);
+      st.expeditionAsks[r.id]={id:String(r.id),key:p.key,name:p.name,priceRsd:r.priceRsd,loc:fold(r.location||""),first:old&&old.first||now,last:now,searches,verified:r.gradeStatus==="FINAL"&&r.conditionClass==="WORKING_EVIDENCED",removed:false,u:Date.parse(now)||Date.now()};
+    });
+    const ids=Object.keys(st.expeditionAsks);if(ids.length>EXPEDITION_CAP)ids.sort((a,b)=>String(st.expeditionAsks[b].last).localeCompare(String(st.expeditionAsks[a].last))).slice(EXPEDITION_CAP).forEach(id=>delete st.expeditionAsks[id]);
+  }
+  function expeditionReport(state,search,nowIso){
+    const now=Date.parse(nowIso)||Date.now(),by={},seen={};
+    Object.values(state&&state.expeditionAsks||{}).sort((a,b)=>Number(!!b.verified)-Number(!!a.verified)).forEach(a=>{
+      if(!a||a.removed||!a.key||!a.priceRsd||!Array.isArray(a.searches)||!a.searches.includes(search)||now-Date.parse(a.last)>30*864e5||now<Date.parse(a.last))return;
+      const sig=a.key+"|"+a.priceRsd+"|"+(a.loc||"");if(seen[sig])return;seen[sig]=1;
+      (by[a.key]=by[a.key]||[]).push(a);
+    });
+    return Object.keys(by).map(key=>{const a=by[key],prices=a.map(x=>x.priceRsd);return {key,name:a[0].name,count:a.length,verified:a.filter(x=>x.verified).length,medianRsd:median(prices),lowRsd:Math.min(...prices),highRsd:Math.max(...prices),last:a.map(x=>x.last).sort().slice(-1)[0]}}).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));
+  }
   function trackGone(st,results,sk,now){
     st.lists=st.lists||{};st.gone=st.gone||{};
     const ids=results.filter(r=>r.id).map(r=>String(r.id)),here=new Set(ids),old=st.lists[sk],pend={};
@@ -2159,6 +2184,7 @@
         w.price=r.priceRsd||0;w.grade=r.grade;w.tier=qualityTier(r);w.hw=r.hardwareName;w.title=r.title;w.url=r.url||w.url;w.market=r.marketRsd||0;w.lastSeen=now;w.u=Date.parse(now)||Date.now();
       }
     });
+    if(opts&&(opts.search||opts.sampleSearch))collectExpedition(st,results,opts.search||opts.sampleSearch,now);
     if(opts&&opts.search)trackGone(st,results,opts.search,now);
     pruneSeen(st);
     {const ids=Object.keys(st.observations);if(ids.length>2500)ids.sort((a,b)=>String(st.observations[b].last||"").localeCompare(String(st.observations[a].last||""))).slice(2500).forEach(i=>delete st.observations[i])}
@@ -2315,7 +2341,7 @@
   function lww(a,b){if(!a)return b;if(!b)return a;return (Number(b.u)||0)>(Number(a.u)||0)?b:a}
   function mergeHunt(a,b){
     const x=a||emptyHunt(),y=b||emptyHunt(),o=emptyHunt();
-    ["hunts","watch","memory","prices","picks","reviews","observations","realized","gone","lists"].forEach(k=>{
+    ["hunts","watch","memory","prices","picks","reviews","observations","expeditionAsks","realized","gone","lists"].forEach(k=>{
       const keys={};Object.keys(x[k]||{}).forEach(i=>keys[i]=1);Object.keys(y[k]||{}).forEach(i=>keys[i]=1);
       Object.keys(keys).forEach(i=>{o[k][i]=lww((x[k]||{})[i],(y[k]||{})[i])});
     });
@@ -2329,6 +2355,12 @@
       if(!p||!q||p.key!==q.key||p.askRsd!==q.askRsd)return;
       o.observations[i]=Object.assign({},o.observations[i],{first:String(p.first)<String(q.first)?p.first:q.first,last:String(p.last)>String(q.last)?p.last:q.last,days:Array.from(new Set((p.days||[]).concat(q.days||[]))).sort().slice(-14),u:Math.max(Number(p.u)||0,Number(q.u)||0)});
     });
+    Object.keys(o.expeditionAsks).forEach(i=>{
+      const p=(x.expeditionAsks||{})[i],q=(y.expeditionAsks||{})[i];
+      if(!p||!q||p.removed||q.removed||p.key!==q.key||p.priceRsd!==q.priceRsd)return;
+      o.expeditionAsks[i]=Object.assign({},o.expeditionAsks[i],{first:String(p.first)<String(q.first)?p.first:q.first,last:String(p.last)>String(q.last)?p.last:q.last,searches:Array.from(new Set((p.searches||[]).concat(q.searches||[]))).slice(-12),verified:!!(p.verified||q.verified),u:Math.max(Number(p.u)||0,Number(q.u)||0)});
+    });
+    {const ids=Object.keys(o.expeditionAsks);if(ids.length>EXPEDITION_CAP)ids.sort((a,b)=>String(o.expeditionAsks[b].last).localeCompare(String(o.expeditionAsks[a].last))).slice(EXPEDITION_CAP).forEach(i=>delete o.expeditionAsks[i]);}
     const ks={};Object.keys(x.seen||{}).forEach(i=>ks[i]=1);Object.keys(y.seen||{}).forEach(i=>ks[i]=1);
     Object.keys(ks).forEach(i=>{
       const p=(x.seen||{})[i],q=(y.seen||{})[i];
@@ -2360,8 +2392,20 @@
       keep.sort();return u.pathname.replace(/\/+$/,"")+"?"+keep.join("&");
     }catch(_e){return String(url)}
   }
+  /* A search link defines where to collect; it contains no ads or price evidence itself. */
+  function searchDefinition(url){
+    try{
+      const u=new URL(String(url).trim());if(u.protocol!=="https:"||!/(^|\.)kupujemprodajem\.com$/i.test(u.hostname)||!/(^|\/)pretraga\/?$/i.test(u.pathname))return null;
+      const category=u.pathname.split("/").filter(Boolean).slice(-2,-1)[0]||"hardware";
+      const names={"graficke-kartice":"Graphics cards",procesori:"Processors",napajanja:"Power supplies",memorije:"Memory",diskovi:"Storage",maticne:"Motherboards"};
+      const terms=String(u.searchParams.get("keywords")||"").trim(),cap=Number(u.searchParams.get("priceTo")),currency=String(u.searchParams.get("currency")||"eur").toLowerCase();
+      const label=terms||names[category]||category.replace(/-/g," ");
+      const name=(label+(u.searchParams.get("condition")==="used"?" · used":"")+(u.searchParams.get("immediateAvailable")==="yes"?" · available":"")+(cap>0&&isFinite(cap)?" · up to "+(currency==="rsd"?"RSD ":"€")+cap:"")).slice(0,60);
+      return {url:u.toString(),key:searchKey(u.toString()),name,priceTo:cap>0&&isFinite(cap)?cap:null,currency};
+    }catch(_e){return null}
+  }
 
-  const api={VERSION,QUALITY,qualityTier,GRADES,GRADE_RANK,GRADE_PROFIT_FLOOR_EUR,gradeFor,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,memoryView,marketAudit,pickKey,paidView,PICK_CAP,savingOf,outcomeAt,evidenceOf,conditionOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,QUALITY,qualityTier,GRADES,GRADE_RANK,GRADE_PROFIT_FLOOR_EUR,gradeFor,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,collectExpedition,memoryView,marketAudit,expeditionReport,pickKey,paidView,PICK_CAP,savingOf,outcomeAt,evidenceOf,conditionOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,searchDefinition,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;

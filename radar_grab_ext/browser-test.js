@@ -92,8 +92,10 @@ async function main(){
   assert.match(explanation,/Cost:[^]*asking[^]*estimated postage[^]*Reference:[^]*Gap:/);
   assert.match(explanation,/Read: listing title, seller description and KP condition\. Photos not analyzed\./);
   assert.match(explanation,/Most to pay/);assert.doesNotMatch(explanation,/Next ·|inspection|build needs/);
+  assert.equal(await pn.eval('PN_RADAR_UI.hunt().expeditionAsks["197800105"]?.verified'),true);
   console.log('PASS opening an ad by hand regrades that ad only and shows the verdict on KP');
   await open('197800001');await until(async()=>(await grade('197800001')).grade==='JUNK');
+  assert.equal(await pn.eval('PN_RADAR_UI.hunt().expeditionAsks["197800001"]?.removed'),true);
   console.log('PASS a fault found in the full text turns the ad into JUNK');
   await open('199999999');await sleep(1500);assert.equal(await seen(),'');
   assert.equal(await worker.eval('chrome.storage.local.get("pnRadarKnownAds").then(x=>Object.keys(x.pnRadarKnownAds).sort().join())'),'197800001,197800105');

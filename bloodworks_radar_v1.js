@@ -83,7 +83,7 @@
   const LS_HUNT = "profitnode_radar_hunt_v1";
   let H = ls(LS_HUNT, null);
   H = H && H.v === 1 ? Object.assign(E.emptyHunt(), H) : E.emptyHunt();
-  ["hunts", "watch", "seen", "memory", "prices", "picks", "reviews", "observations", "realized"].forEach(k => { if (!H[k] || typeof H[k] !== "object") H[k] = {}; });
+  ["hunts", "watch", "seen", "memory", "prices", "picks", "reviews", "observations", "expeditionAsks", "realized"].forEach(k => { if (!H[k] || typeof H[k] !== "object") H[k] = {}; });
   if (!H.settings || !H.settings.v) H.settings = E.emptyHunt().settings;
   H.settings.v = Object.assign({hideJunk: true, maxEur: null, minGrade: "", dealPct: E.DEAL_PCT, haveStock: false}, H.settings.v);
   Object.keys(UI.prices).forEach(k => { if (!H.prices[k]) H.prices[k] = {v: UI.prices[k], u: 1}; });
@@ -295,6 +295,15 @@
     [data-bw-radar] .rd-hrow .rd-hmeta{color:var(--rd-mute);font-size:12px;white-space:nowrap}
     [data-bw-radar] .rd-hrow a{color:var(--rd-text);text-decoration:none;font-weight:500;white-space:nowrap}
     [data-bw-radar] .rd-hrow a:hover{color:#fff;text-decoration:underline}
+    [data-bw-radar] .rd-expedition{margin:0 0 8px 0;border-top:1px solid var(--rd-line);color:var(--rd-mute);font:400 12px/1.4 ${SANS}}
+    [data-bw-radar] .rd-expedition summary{padding:8px 0;cursor:pointer;list-style:none;color:var(--rd-dim)}
+    [data-bw-radar] .rd-expedition summary::-webkit-details-marker{display:none}
+    [data-bw-radar] .rd-expedition summary:before{content:'▸';display:inline-block;margin-right:7px;color:var(--rd-amber)}
+    [data-bw-radar] .rd-expedition[open] summary:before{content:'▾'}
+    [data-bw-radar] .rd-expedition p{margin:3px 0 9px;color:var(--rd-mute)}
+    [data-bw-radar] .rd-expedition li{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;padding:5px 0;border-top:1px solid var(--rd-line)}
+    [data-bw-radar] .rd-expedition ul{list-style:none;padding:0;margin:0 0 8px}
+    [data-bw-radar] .rd-expedition li b{color:var(--rd-text);font-weight:500}
     [data-bw-radar] .rd-mini{min-height:28px;padding:0 10px!important;border:1px solid var(--rd-line2)!important;border-radius:6px!important;background:transparent!important;color:var(--rd-dim)!important;font:500 12px/1 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;cursor:pointer;clip-path:none!important;box-shadow:none!important}
     [data-bw-radar] .rd-mini:hover{border-color:rgba(255,255,255,.5)!important;color:#fff!important}
     [data-bw-radar] .rd-controls .rd-clear{min-height:34px;padding:0 14px!important;white-space:nowrap}
@@ -828,8 +837,13 @@
   function huntList(){ return Object.keys(H.hunts).map(k => H.hunts[k]).filter(h => !h.removed).sort((a, b) => String(a.name).localeCompare(String(b.name))); }
   function watchList(){ return Object.keys(H.watch).map(k => H.watch[k]).filter(w => !w.removed).sort((a, b) => String(b.added).localeCompare(String(a.added))); }
   function huntsHtml(){
-    const rows = huntList().map(h => '<div class="rd-hrow"><span class="rd-hname" title="' + esc2(h.url) + '">' + esc2(h.name) + '</span><span class="rd-hmeta">' + (h.lastSweep ? "swept " + esc2(ago(h.lastSweep)) + " · " + (h.lastCount || 0) + " ads" : "not swept yet") + '</span><a href="' + esc2(E.newestFirstUrl(h.url)) + '" target="_blank" rel="noopener noreferrer" title="Opens this search newest first">Open on KP</a><button type="button" class="rd-mini" data-rd-hdel="' + esc2(h.id) + '">Remove</button></div>').join("");
-    return '<section class="rd-panel"><h3>Hunting grounds</h3><div class="rd-panelbody">' + (rows || '<p class="rd-hint" style="margin:0 0 4px">Save the KP searches you hunt on. They open newest first.</p>') +
+    const rows = huntList().map(h => {
+      const d=E.searchDefinition(h.url),report=E.expeditionReport(H,E.searchKey(h.url),new Date().toISOString()),count=report.reduce((n,x)=>n+x.count,0),verified=report.reduce((n,x)=>n+x.verified,0);
+      const findings=report.slice(0,8).map(x=>'<li><b>'+esc2(x.name)+'</b><span>'+x.count+' asking '+(x.count===1?'ad':'ads')+' · median '+esc2(money(x.medianRsd))+' · '+esc2(money(x.lowRsd))+(x.lowRsd!==x.highRsd?'–'+esc2(money(x.highRsd)):'')+' · '+x.verified+' clean full-text</span></li>').join('');
+      const detail='<details class="rd-expedition"><summary>'+(count?report.length+' exact models · '+count+' asking ads · '+verified+' clean full-text':'No price evidence yet')+'</summary><p>Asking prices from this search in the last 30 days. Listing-only ads are provisional; they never change a reference. Open an ad yourself to check its full text.</p>'+(d&&d.priceTo?'<p>Search ceiling '+esc2((d.currency==='rsd'?'RSD ':'€')+d.priceTo)+' limits the observed range. Prices above it are absent.</p>':'')+(findings?'<ul>'+findings+'</ul>':'<p>Open this search on KP and use RADAR GRAB to collect its listings.</p>')+(report.length>8?'<p>Showing 8 of '+report.length+' models.</p>':'')+'</details>';
+      return '<div class="rd-hrow"><span class="rd-hname" title="' + esc2(h.url) + '">' + esc2(h.name) + '</span><span class="rd-hmeta">' + (h.lastSweep ? "swept " + esc2(ago(h.lastSweep)) + " · " + (h.lastCount || 0) + " ads" : "not swept yet") + '</span><a href="' + esc2(E.newestFirstUrl(h.url)) + '" target="_blank" rel="noopener noreferrer" title="Opens this search newest first">Open on KP</a><button type="button" class="rd-mini" data-rd-hdel="' + esc2(h.id) + '">Remove</button></div>'+detail;
+    }).join("");
+    return '<section class="rd-panel"><h3>Hunting grounds</h3><div class="rd-panelbody">' + (rows || '<p class="rd-hint" style="margin:0 0 4px">Paste a KP search link in RADAR or save one here. Open it on KP and press RADAR GRAB.</p>') +
       '<div class="rd-hadd"><input type="text" data-rd-hname placeholder="Name, e.g. GPUs under €180" maxlength="60"><input type="text" data-rd-hurl placeholder="Paste the KP search link" autocomplete="off"><button type="button" class="rd-mini" data-rd-hadd>Save search</button></div></div></section>';
   }
   function watchHtml(){
@@ -1214,9 +1228,19 @@
     const lastNotes = UI.notes;
     UI.busy = true; UI.notes = []; paintInputNotes(); setStatus("Reading the input…");
     try {
+      const pasted=E.parseInput({text:UI.input,html:UI.html});
+      if(pasted.mode==="URLS"&&pasted.listUrls.length>0&&pasted.ads.length===0){
+        const definitions=pasted.listUrls.map(E.searchDefinition);
+        if(definitions.every(Boolean)){
+          const saved=definitions.map(d=>UI.addHuntFor(d.name,d.url)),newCount=saved.filter(x=>!x.existed).length;
+          emptyInput();UI.panel="more";paintPanels();
+          setStatus(definitions.length===1?(saved[0].existed?"Already saved: ":"Expedition saved: ")+definitions[0].name+". Open it on KP and press RADAR GRAB; the link alone contains no ads.":newCount+" expeditions saved, "+(definitions.length-newCount)+" already present. Open them on KP and press RADAR GRAB; links alone contain no ads.","is-ok");
+          return {ok:true,count:0,expedition:true};
+        }
+      }
       await ensureRules();
       if (!(await waitCatalog())) { setStatus("The hardware catalogs have not loaded yet. Try again in a moment.", "is-bad"); return {ok: false, count: 0, error: "CATALOG_NOT_READY"}; }
-      let parsed = E.parseInput({text: UI.input, html: UI.html});
+      let parsed = pasted;
       if (parsed.mode === "URLS") {
         const fetched = [];
         let blocked = false;
@@ -1297,7 +1321,8 @@
       if (first) { UI.mode = "HTML"; UI.at = now; }
       analyzeNow();
       const batch = UI.out.results.filter(r => got.has(String(r.id))), was = {sweeps: H.sweeps, lastSweep: H.lastSweep};
-      H = E.trackSweep(H, batch, now).state;
+      const src=(String(q.payload).match(/<!--RADAR_SRC (\S+) -->/)||[])[1]||"";
+      H = E.trackSweep(H, batch, now, src?{sampleSearch:E.searchKey(src)}:null).state;
       /* one search is not a sweep: watched ads outside it are not missing */
       H.sweeps = was.sweeps; H.lastSweep = was.lastSweep;
       batch.forEach(r => {
@@ -1382,6 +1407,8 @@
     if (!check.ok) { UI.readFail[ad.id] = check.status; paintResults({keepControls: true, keepCal: true, keepPanels: true}); setStatus("Opened ad not used: " + check.reason, "is-warn"); grabAck(data.id, false, 0, check.status, {tone: "LOOK", head: "Not updated", todo: check.status === "PRICE_MISMATCH" ? "The price changed since your sweep. Sweep again to grade it." : check.reason, part: ""}); return true; }
     ad.deep = scan; delete UI.readFail[ad.id]; if (!(document.activeElement && typeof document.activeElement.matches === "function" && document.activeElement.matches("[data-rd-paid]"))) UI.sel = String(scan.adId); analyzeNow(); persist(); paintResults({keepCal: true, keepPanels: true});
     const r = UI.out.results.find(x => String(x.id) === String(scan.adId));
+    const oldAsk=H.expeditionAsks&&H.expeditionAsks[ad.id];
+    if(oldAsk){for(const sk of oldAsk.searches||[])E.collectExpedition(H,r?[r]:[Object.assign({},oldAsk,{flags:["UNIDENTIFIED"]})],sk,new Date().toISOString());saveHunt();paintPanels();}
     setStatus("Full text read: " + (r ? r.hardwareName + ", grade " + GRADE_LABEL[r.grade] + dealWords(dealOf(r)) + "." : ad.title + " is now excluded."), "is-ok");
     grabAck(data.id, true, 1, "", verdictOf(scan.adId));
     return true;
@@ -1476,10 +1503,10 @@
   function addHunt(m){
     const n = m.querySelector("[data-rd-hname]"), u = m.querySelector("[data-rd-hurl]");
     const name = (n && n.value || "").trim(), url = (u && u.value || "").trim();
-    if (!/^https?:\/\/(www\.)?kupujemprodajem\.com\//i.test(url)) { setStatus("Paste a kupujemprodajem.com search link to save it as a hunting ground.", "is-warn"); return; }
-    const id = newHuntId();
-    H.hunts[id] = {id, name: name || E.searchKey(url).split("/").slice(-2, -1)[0] || "Hunting ground", url, created: new Date().toISOString(), u: Date.now()};
-    saveHunt(); UI.panel = "more"; if (n) n.value = ""; if (u) u.value = ""; paintPanels(); setStatus("Saved. Open it from More, Hunting grounds and press RADAR GRAB.", "is-ok");
+    const d=E.searchDefinition(url);
+    if (!d) { setStatus("Paste a KP search link ending in /pretraga.", "is-warn"); return; }
+    const saved=UI.addHuntFor(name||d.name,d.url);
+    UI.panel = "more"; if (n) n.value = ""; if (u) u.value = ""; paintPanels(); setStatus((saved.existed?"Already saved. ":"Saved. ")+"Open it from Hunting grounds and press RADAR GRAB.", "is-ok");
   }
   function refocus(sel){ const m = mount(), e = m && m.querySelector(sel); if (e && e.focus) e.focus({preventScroll: true}); }
   /* Opens or closes one ad's details in place, so nothing else is redrawn. */
