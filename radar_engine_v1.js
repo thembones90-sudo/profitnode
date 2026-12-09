@@ -1428,7 +1428,7 @@
     if(/\b(vec od|cene od|cena od)\b/.test(fold(title+" "+desc))||/(?:^|\s)od \d[\d.]*\s?(?:€|eur|din|rsd)/.test(fold(title)))flags.push("PRICE_FROM");
     if(/\b2048 ?sp\b/.test(f1+" "+f2))flags.push("CUT_DOWN");
     if(hasAny(t1,KEYWORDS.swap.map(w=>" "+w)))flags.push("SWAP");
-    if(/\b(kutij\w*)\b/.test(t1)&&(/^ ?(kutij\w*|prazna kutija|box)\b/.test(t1)||/^ ?(?:na prodaju |prodajem )?(?:samo |prazn[au] |originaln[au] |fabrick[au] )*kutij[au] (?:za|od)\b/.test(d1)))out.accessoryBox=true;
+    if(/\b(kutij\w*)\b/.test(t1)&&(/^ ?(kutij\w*|prazna kutija|box)\b/.test(t1)||/\bkutija,? nova\b/.test(t1)||/^ ?(?:na prodaju |prodajem )?(?:samo |prazn[au] |originaln[au] |fabrick[au] )*kutij[au] (?:za|od)\b/.test(d1)))out.accessoryBox=true;
 
     const cpu=findCpu(t1,t2,cat,hint,f1);
     /* "Ryzen 5 5600XT" is a processor, not an RX 5600 XT: its name is blanked before looking for a graphics card */
@@ -2072,7 +2072,7 @@
   function collectExpedition(st,results,search,now){
     if(!search)return;
     st.expeditionAsks=st.expeditionAsks||{};
-    const excluded=ANNOTATE_SKIP.filter(f=>f!=="DEEP_UNVERIFIED").concat(["UNKNOWN_MODEL","UNIDENTIFIED","VARIANT_APPROX","MULTI_MODEL_TITLE","CUT_DOWN","NO_CABLES"]);
+    const excluded=ANNOTATE_SKIP.filter(f=>f!=="DEEP_UNVERIFIED").concat(["UNKNOWN_MODEL","UNIDENTIFIED","VARIANT_APPROX","MULTI_MODEL_TITLE","CUT_DOWN","NO_CABLES","BOX_ONLY"]);
     results.forEach(r=>{
       if(!r.id)return;
       const old=st.expeditionAsks[r.id],p=(r.valueParts||[]).length===1?r.valueParts[0]:null,c=(r.components||[]).length===1?r.components[0]:null;
