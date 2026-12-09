@@ -244,6 +244,9 @@
     "gpu:rx4808gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
     "gpu:rx5804gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
     "gpu:rx5808gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
+    "sto:nvme:250":{rsd:3200,lo:2950,hi:3500,asOf:"2026-12",kind:"MANUAL",note:"owner: used 256GB NVMe drives go for about 25-30 €"},
+    "sto:nvme:500":{rsd:6150,lo:5900,hi:6450,asOf:"2026-12",kind:"MANUAL",note:"owner: used 500GB NVMe drives go for about 50-55 €"},
+    "sto:nvme:1000":{rsd:12900,asOf:"2026-12",kind:"MANUAL",note:"owner: used 1TB NVMe drives go for about 110 €"},
     "mobo:asrockb450mpro4r20":{rsd:5000,asOf:"2026-11",kind:"SOLD",note:"sold for 5.000 din after costing 5.700 din"}
   };
   /* PRICE FORGE: user-approved methodology, Serbian asking-price estimates, not completed sales. M=moderate, L=low, E=extrapolated/very low. */
@@ -1263,7 +1266,7 @@
       const eur=calibrated[premium?1:0], evidence=calibrated[2];
       return {eur,basis:"REF",quality:evidence==="M"?0.8:evidence==="L"?0.65:0.55,ref:{rsd:round(eurToRsd(eur)),asOf:"2026-11",age:refAgeDays("2026-11",ctx.now),kind:"MANUAL",note:"PRICE FORGE: "+(premium?"premium":"standard")+" resale estimate; "+({M:"moderate",L:"low",E:"extrapolated / very low"}[evidence])+" evidence",evidence,premium}};
     }
-    const ref=key&&MANUAL_REFS[key];
+    const ref=key&&MANUAL_REFS[key]||comp.groupKey&&MANUAL_REFS[comp.groupKey];
     if(ref)return {eur:ref.rsd/FX_EUR_RSD,basis:"REF",quality:1,ref:Object.assign({age:refAgeDays(ref.asOf,ctx.now)},ref)};
     const sg=seedIndex();
     if(comp.donor)return {eur:comp.seedEur,basis:"DONOR",quality:0.5};
@@ -2029,7 +2032,7 @@
   /* ---------- hunting memory: saved searches, watchlist, what has been seen, remembered asking prices ---------- */
   const REFRESH_ID_GAP=2000000;   /* KP ids only grow; an ad this far below the newest id is an old ad that was refreshed */
   const SEEN_CAP=2500,MEMORY_SAMPLES=40,HISTORY_CAP=30,PICK_CAP=1500,FRESH_MS=12*36e5;
-  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},reviews:{},observations:{},realized:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
+  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},reviews:{},observations:{},realized:{},gone:{},lists:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
   const ANNOTATE_SKIP=["BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
@@ -2061,6 +2064,32 @@
     return out;
   }
   /* Records what a sweep saw and annotates every result with: new to RADAR, old-ad-refreshed, price change. Pure; returns a new state. */
+  /* An ad that leaves a search while the ads listed after it are still there most likely sold at its last price. Two sweeps in a
+     row must miss it, a repost (same model, price and place under a new number) is not a sale, and one the owner bought is his own.
+     This is evidence for the reference audit only: it never changes a price by itself and is never a confirmed sale. */
+  const GONE_CAP=2500,LIST_CAP=400,LISTS_CAP=60;
+  function trackGone(st,results,sk,now){
+    st.lists=st.lists||{};st.gone=st.gone||{};
+    const ids=results.filter(r=>r.id).map(r=>String(r.id)),here=new Set(ids),old=st.lists[sk],pend={};
+    const repost=s=>results.some(r=>r.priceRsd===s.price&&(r.valueParts||[])[0]&&r.valueParts[0].key===s.k&&fold(r.location||"")===(s.loc||""));
+    if(old){
+      Object.keys(old.pend||{}).forEach(id=>{
+        const s=st.seen[id],after=old.pend[id];
+        if(here.has(id)||!s||!s.k)return;
+        if(!after.some(x=>here.has(x))){if(Date.parse(now)-Date.parse(old.at)<14*864e5)pend[id]=after;return}
+        const bought=st.picks&&st.picks[id]&&st.picks[id].s==="BOUGHT";
+        if(!bought&&!repost(s))st.gone[id]={id,key:s.k,groupKey:s.g||undefined,priceRsd:s.price,loc:s.loc||"",first:s.first,last:s.last,at:now,u:Date.parse(now)||Date.now()};
+      });
+      (old.ids||[]).forEach((id,i)=>{
+        if(here.has(id)||pend[id]||st.gone[id]||!(st.seen[id]&&st.seen[id].k))return;
+        const after=old.ids.slice(i+1).filter(x=>here.has(x));
+        if(after.length>=2)pend[id]=after.slice(0,5);
+      });
+    }
+    st.lists[sk]={ids:ids.slice(0,LIST_CAP),pend,at:now,u:Date.parse(now)||Date.now()};
+    const ks=Object.keys(st.lists);if(ks.length>LISTS_CAP)ks.sort((a,b)=>String(st.lists[b].at).localeCompare(String(st.lists[a].at))).slice(LISTS_CAP).forEach(k=>delete st.lists[k]);
+    const gs=Object.keys(st.gone);if(gs.length>GONE_CAP)gs.sort((a,b)=>String(st.gone[b].at).localeCompare(String(st.gone[a].at))).slice(GONE_CAP).forEach(k=>delete st.gone[k]);
+  }
   function trackSweep(state,results,nowIso,opts){
     const st=JSON.parse(JSON.stringify(state||emptyHunt()));
     st.observations=st.observations||{};st.realized=st.realized||{};
@@ -2097,7 +2126,9 @@
       t.fresh=!!f;
       r.track=t;
       const changed=!prev||prev.price!==r.priceRsd;
-      st.seen[r.id]={f:f||undefined,first:prev?prev.first:now,last:now,price:r.priceRsd||0,priceAt:changed?now:(prev&&prev.priceAt)||now,low:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity)===Infinity?0:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity),n:(prev&&prev.n||0)+1,inspected:t.inspected,clean:t.clean,conditionClass:r.conditionClass||"UNKNOWN",assessedAt:now};
+      if(st.gone&&st.gone[r.id])delete st.gone[r.id];   /* back on KP: it did not sell */
+      const vp=(r.valueParts||[]).length===1?r.valueParts[0]:null,plain=!!(vp&&vp.key&&r.priceRsd>0&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0));
+      st.seen[r.id]={f:f||undefined,first:prev?prev.first:now,last:now,price:r.priceRsd||0,priceAt:changed?now:(prev&&prev.priceAt)||now,low:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity)===Infinity?0:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity),n:(prev&&prev.n||0)+1,inspected:t.inspected,clean:t.clean,conditionClass:r.conditionClass||"UNKNOWN",assessedAt:now,k:plain?vp.key:undefined,g:plain&&vp.groupKey||undefined,loc:plain?fold(r.location||""):undefined};
       /* Asking evidence is only a full-text-inspected, single, ordinary part. An ad is never a completed sale. */
       if(t.clean&&r.priceRsd>0&&(r.valueParts||[]).length===1&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&!(r.valueParts[0].ref&&r.valueParts[0].ref.premium)&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0)){
         const key=r.valueParts[0].key,old=st.observations[r.id],day=now.slice(0,10);
@@ -2128,6 +2159,7 @@
         w.price=r.priceRsd||0;w.grade=r.grade;w.tier=qualityTier(r);w.hw=r.hardwareName;w.title=r.title;w.url=r.url||w.url;w.market=r.marketRsd||0;w.lastSeen=now;w.u=Date.parse(now)||Date.now();
       }
     });
+    if(opts&&opts.search)trackGone(st,results,opts.search,now);
     pruneSeen(st);
     {const ids=Object.keys(st.observations);if(ids.length>2500)ids.sort((a,b)=>String(st.observations[b].last||"").localeCompare(String(st.observations[a].last||""))).slice(2500).forEach(i=>delete st.observations[i])}
     st.sweeps=(st.sweeps||0)+1;st.lastSweep=now;st.u=Date.parse(now)||Date.now();
@@ -2141,7 +2173,7 @@
   }
   /* A reference audit reports evidence; it never changes a model's pinned or built-in value. */
   function marketAudit(state,results,nowIso){
-    const now=Date.parse(nowIso)||Date.now(),day=864e5,refs={},byAsk={},bySold={},obs=(state&&state.observations)||{},sales=(state&&state.realized)||{};
+    const now=Date.parse(nowIso)||Date.now(),day=864e5,refs={},byAsk={},bySold={},byGone={},gone=(state&&state.gone)||{},obs=(state&&state.observations)||{},sales=(state&&state.realized)||{};
     (results||[]).forEach(r=>{
       const p=(r.valueParts||[])[0];
       if(!p||(r.valueParts||[]).length!==1||!p.key||!p.rsd||p.ref&&p.ref.premium||r.category==="FULL_PC"||r.category==="BUNDLE")return;
@@ -2155,14 +2187,20 @@
       const o=sales[id];if(!o||o.removed||!refs[o.key]||!(o.priceRsd>0)||now-Date.parse(o.date)>90*day||now<Date.parse(o.date))return;
       (bySold[o.key]=bySold[o.key]||[]).push(o);
     });
+    Object.keys(gone).forEach(id=>{
+      const o=gone[id];if(!o||!(o.priceRsd>0)||now-Date.parse(o.at)>60*day||now<Date.parse(o.at))return;
+      [o.key,o.groupKey].forEach(k=>{if(k&&refs[k])(byGone[k]=byGone[k]||[]).push(o)});
+    });
     return Object.keys(refs).map(key=>{
       const ref=refs[key],unique={},asks=(byAsk[key]||[]).filter(o=>{const sig=o.askRsd+"|"+fold(o.location||"");if(unique[sig])return false;unique[sig]=1;return true}),sold=bySold[key]||[];
       const days=new Set(asks.flatMap(o=>o.days||[]).filter(d=>now-Date.parse(d)>=0&&now-Date.parse(d)<=14*day));
       const askMedian=asks.length?median(asks.map(o=>o.askRsd)):null,soldMedian=sold.length?median(sold.map(o=>o.priceRsd)):null;
       const askDrift=asks.length>=5&&days.size>=3&&askMedian&&Math.abs(askMedian/ref.referenceRsd-1)>=0.15;
       const soldDrift=sold.length>=2&&soldMedian&&Math.abs(soldMedian/ref.referenceRsd-1)>=0.15;
-      const source=soldDrift?"SOLD":askDrift?"ASK":null,candidateRsd=source==="SOLD"?soldMedian:source==="ASK"?askMedian:null;
-      return Object.assign(ref,{asks:asks.length,askDays:days.size,askFirst:asks.length?asks.map(o=>o.first).sort()[0]:"",askLast:asks.length?asks.map(o=>o.last).sort().slice(-1)[0]:"",askMedianRsd:askMedian,askLowRsd:asks.length?Math.min(...asks.map(o=>o.askRsd)):null,askHighRsd:asks.length?Math.max(...asks.map(o=>o.askRsd)):null,sold:sold.length,soldFirst:sold.length?sold.map(o=>o.date).sort()[0]:"",soldLast:sold.length?sold.map(o=>o.date).sort().slice(-1)[0]:"",soldMedianRsd:soldMedian,source,candidateRsd,driftPct:candidateRsd?Math.round((candidateRsd/ref.referenceRsd-1)*100):0});
+      const goneU={},left=(byGone[key]||[]).filter(o=>{const sig=o.priceRsd+"|"+(o.loc||"");if(goneU[sig])return false;goneU[sig]=1;return true}),goneMedian=left.length?median(left.map(o=>o.priceRsd)):null;
+      const goneDrift=left.length>=3&&goneMedian&&Math.abs(goneMedian/ref.referenceRsd-1)>=0.15;
+      const source=soldDrift?"SOLD":goneDrift?"GONE":askDrift?"ASK":null,candidateRsd=source==="SOLD"?soldMedian:source==="GONE"?goneMedian:source==="ASK"?askMedian:null;
+      return Object.assign(ref,{asks:asks.length,askDays:days.size,askFirst:asks.length?asks.map(o=>o.first).sort()[0]:"",askLast:asks.length?asks.map(o=>o.last).sort().slice(-1)[0]:"",askMedianRsd:askMedian,askLowRsd:asks.length?Math.min(...asks.map(o=>o.askRsd)):null,askHighRsd:asks.length?Math.max(...asks.map(o=>o.askRsd)):null,sold:sold.length,soldFirst:sold.length?sold.map(o=>o.date).sort()[0]:"",soldLast:sold.length?sold.map(o=>o.date).sort().slice(-1)[0]:"",soldMedianRsd:soldMedian,gone:left.length,goneMedianRsd:goneMedian,goneLowRsd:left.length?Math.min(...left.map(o=>o.priceRsd)):null,goneHighRsd:left.length?Math.max(...left.map(o=>o.priceRsd)):null,source,candidateRsd,driftPct:candidateRsd?Math.round((candidateRsd/ref.referenceRsd-1)*100):0});
     }).sort((a,b)=>Number(!!b.source)-Number(!!a.source)||Math.abs(b.driftPct)-Math.abs(a.driftPct)||a.name.localeCompare(b.name));
   }
   const GRADE_ORDER=["GOD","S","A","B"];
@@ -2277,7 +2315,7 @@
   function lww(a,b){if(!a)return b;if(!b)return a;return (Number(b.u)||0)>(Number(a.u)||0)?b:a}
   function mergeHunt(a,b){
     const x=a||emptyHunt(),y=b||emptyHunt(),o=emptyHunt();
-    ["hunts","watch","memory","prices","picks","reviews","observations","realized"].forEach(k=>{
+    ["hunts","watch","memory","prices","picks","reviews","observations","realized","gone","lists"].forEach(k=>{
       const keys={};Object.keys(x[k]||{}).forEach(i=>keys[i]=1);Object.keys(y[k]||{}).forEach(i=>keys[i]=1);
       Object.keys(keys).forEach(i=>{o[k][i]=lww((x[k]||{})[i],(y[k]||{})[i])});
     });
