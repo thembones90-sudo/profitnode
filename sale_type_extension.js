@@ -222,12 +222,12 @@ function renderSales(){
     pending.length+" pending · "+completed.length+" completed",
     '<button class="btn btn-primary" data-open-form="sale">+ NEW SALE</button>'
   )+
-  '<div class="content">'+
+  '<div class="content pn-ledger" data-pn-ledger>'+
     summaryHtml+
     controls+
-    '<div class="panel pn-pending-sales-panel"><div class="panel-head"><h2>PENDING SALES</h2><span class="badge-count">'+pending.length+' LISTED · '+money(pendingAsking,currency)+' ASKING</span></div><div class="table-scroll"><table><thead><tr>'+
+    '<div class="panel pn-pending-sales-panel"><div class="panel-head"><h2>PENDING SALES</h2><span class="badge-count">'+pending.length+' LISTED · '+money(pendingAsking,currency)+' ASKING</span></div>'+(pending.length?'<div class="table-scroll"><table><thead><tr>'+
       '<th>Sale Item</th><th>Listed</th><th class="num">Asking Price</th><th class="num">Total Cost</th><th class="num">Potential Profit</th><th class="num">Margin</th><th class="num">ROI</th><th class="num">Action</th>'+
-    '</tr></thead><tbody>'+pendingRows+'</tbody></table></div></div>'+
+    '</tr></thead><tbody>'+pendingRows+'</tbody></table></div>':'<div class="pn-ledger-empty"><span class="pn-ledger-empty-mark" aria-hidden="true">◇</span><span>No sales waiting to complete.</span></div>')+'</div>'+
     '<div class="panel pn-completed-sales-panel"><div class="panel-head"><h2>COMPLETED LEDGER</h2><span class="badge-count">'+completed.length+' REALIZED</span></div><div class="table-scroll"><table><thead><tr>'+
       '<th>Sale Item</th>'+
       '<th>Sale Date</th>'+
@@ -931,5 +931,75 @@ pnSalesLedgerStyle.textContent = `
   .pn-sales-type-filters{width:100%}
   .pn-sales-filter{flex:1}
 }
+
+/* LEDGER uses the same quiet surfaces and readable type as the newer workspaces. */
+.topbar:has(+ .pn-ledger){
+  padding:24px clamp(20px,2.8vw,48px);
+  border-bottom:1px solid #352b40;
+  background:#100c16;
+  box-shadow:none;
+}
+.topbar:has(+ .pn-ledger) h1{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:clamp(27px,2vw,38px);font-weight:800;letter-spacing:-.035em;text-transform:none}
+.topbar:has(+ .pn-ledger) .sub{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:14px;color:#a99eb6;margin-top:4px}
+.topbar:has(+ .pn-ledger) .btn-primary{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:13px;font-weight:800;letter-spacing:0;border-radius:9px;padding:12px 18px;min-height:44px}
+.content.pn-ledger{
+  padding:28px clamp(20px,2.8vw,48px) 64px!important;
+  background:#100c16!important;
+  color:#f5f1f8;
+  font-family:'IBM Plex Sans',system-ui,sans-serif;
+}
+.pn-ledger > *{max-width:1800px;margin-left:auto;margin-right:auto}
+.pn-ledger .pn-sales-summary{
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:12px;border:0;background:transparent;overflow:visible;margin-bottom:22px;
+}
+.pn-ledger .pn-sales-summary-cell{
+  min-width:0;min-height:110px;padding:18px 20px;
+  border:1px solid #342b40;border-radius:14px;
+  background:linear-gradient(150deg,#211a2b,#191420 85%);
+  box-shadow:0 8px 26px rgba(0,0,0,.12);
+  gap:12px;
+}
+.pn-ledger .pn-sales-summary-cell:nth-child(4){border-top:2px solid #9b73c0}
+.pn-ledger .pn-sales-summary-cell:nth-child(5){border-top:2px solid #54d7a5}
+.pn-ledger .pn-sales-summary-cell:nth-child(6){border-top:2px solid #e0ae65}
+.pn-ledger .pn-sales-summary-cell span{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:11px;letter-spacing:.12em;color:#aa9bb8;font-weight:800}
+.pn-ledger .pn-sales-summary-cell b{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:clamp(22px,1.45vw,29px);line-height:1.1;font-weight:750;letter-spacing:-.03em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pn-ledger .pn-sales-summary-cell b.pos{color:#60e4b3}
+.pn-ledger .pn-sales-summary-cell b.neg{color:#ff7686}
+.pn-ledger .pn-sales-controls{margin-bottom:16px;gap:16px}
+.pn-ledger .pn-sales-type-filters{padding:4px;gap:3px;border:1px solid #352c40;border-radius:10px;background:#1b1524}
+.pn-ledger .pn-sales-filter{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:13px;letter-spacing:0;font-weight:750;color:#b6a9c3;border:0;border-radius:7px;padding:10px 17px}
+.pn-ledger .pn-sales-filter.active{background:#58305f;color:#fff;box-shadow:none}
+.pn-ledger .pn-sales-filter:hover{color:#fff}
+.pn-ledger .pn-sales-controls input{height:44px;width:min(420px,100%);border:1px solid #41354d;border-radius:9px;background:#1b1524;color:#fff;padding:0 15px;font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:14px}
+.pn-ledger .pn-sales-controls input:focus{outline:2px solid #ae70dc;outline-offset:2px}
+.pn-ledger .panel{border:1px solid #392e43;border-radius:14px;background:#1a1422;overflow:hidden;box-shadow:0 10px 32px rgba(0,0,0,.13)}
+.pn-ledger .pn-pending-sales-panel{margin-bottom:16px;border-color:#51405a}
+.pn-ledger .panel-head{padding:17px 22px;border-color:#352b40;background:#211a2b}
+.pn-ledger .pn-pending-sales-panel .panel-head{background:#251d2d}
+.pn-ledger .panel-head h2{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:16px;font-weight:800;letter-spacing:-.01em;color:#f5eff8;text-transform:none}
+.pn-ledger .panel-head .badge-count{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:12px;letter-spacing:.04em;color:#b9a9c5;background:#2e2438;border:1px solid #45364e;border-radius:20px;padding:6px 11px;white-space:nowrap}
+.pn-ledger .table-scroll{overflow-x:auto}
+.pn-ledger table{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:14px;min-width:1020px;table-layout:fixed}
+.pn-ledger th:first-child{width:32%}
+.pn-ledger th:nth-child(2){width:12%}
+.pn-ledger thead th{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:11px;letter-spacing:.1em;color:#a99ab8;font-weight:800;padding:13px 18px;border-color:#3d3148;background:#1d1726}
+.pn-ledger tbody td{font-family:'IBM Plex Sans',system-ui,sans-serif;padding:15px 18px;border-left:0;border-color:#342a3d;color:#e6dfea;line-height:1.35}
+.pn-ledger tbody tr:last-child td{border-bottom:0}
+.pn-ledger tbody tr.clickable:hover td{background:#2b2134}
+.pn-ledger tbody tr.clickable:focus-within td{background:#2b2134}
+.pn-ledger td.num,.pn-ledger th.num{font-family:'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pn-ledger .sale-item-with-type{gap:8px;flex-wrap:wrap}
+.pn-ledger .sale-item-with-type b{font-size:14px;font-weight:750;line-height:1.35;overflow-wrap:anywhere}
+.pn-ledger .pn-sale-origin{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:11px;letter-spacing:.08em;color:#a99bb6}
+.pn-ledger .chip{font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:10px;letter-spacing:.08em;border-radius:5px;padding:3px 7px}
+.pn-ledger .pn-sale-profit{font-weight:800}
+.pn-ledger .pn-ledger-empty{min-height:88px;display:flex;align-items:center;gap:12px;padding:18px 24px;color:#ac9eb9;font-size:14px}
+.pn-ledger .pn-ledger-empty-mark{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:9px;background:#30243b;color:#c9a7de;font-size:20px}
+.pn-ledger .empty-row td{padding:32px 18px;color:#a99bb6;text-align:center}
+@media(max-width:1500px){.pn-ledger .pn-sales-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:800px){.pn-ledger .pn-sales-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.pn-ledger .pn-sales-summary-cell{min-height:96px}.pn-ledger .pn-sales-controls{align-items:stretch;flex-direction:column}.pn-ledger .pn-sales-controls input{width:100%}}
+@media(max-width:500px){.pn-ledger .pn-sales-summary{gap:8px}.pn-ledger .pn-sales-summary-cell{padding:14px;min-height:90px}.pn-ledger .pn-sales-summary-cell b{font-size:19px}.pn-ledger .pn-sales-filter{padding:9px 10px;font-size:11px}.pn-ledger .panel-head{padding:14px 16px}}
 `;
 document.head.appendChild(pnSalesLedgerStyle);
