@@ -626,6 +626,16 @@ t("expanded evidence labels distinguish condition from market", (()=>{const r=on
   t("new: buying a new item says nothing about the used market", E.pickKey(newAd) === null && !!E.pickKey(usedAd));
   t("new: RADAR never shows a label for a new item", !/NEW_ITEM/.test(fs.readFileSync(path.join(__dirname, "bloodworks_radar_v1.js"), "utf8")) && !/NEW_ITEM/.test(fs.readFileSync(path.join(__dirname, "radar_grab_ext", "verdict.js"), "utf8")));
 }
+{
+  /* owner rule 2026-12-10: nothing weaker than the AM4 / DDR4 era is worth hunting, but it stays in the list */
+  const G = (title, price) => { const r = oneP(title, price, "Ispravna, radi bez problema"); return r && r.grade; };
+  const shown = (title, price) => sweepText(title + "\nBeograd\nIspravna\n" + price + "\n10\n2\npre 2 dana").results.length === 1;
+  t("old: cheap Maxwell and old Radeon cards never grade above B", ["GTX 970 4GB|15 €", "GTX 980 Ti 6GB|30 €", "R9 390 8GB|20 €", "GTX 960 4GB|10 €"].every(x => G(...x.split("|")) === "B"));
+  t("old: cheap DDR3 RAM and H81 boards never grade above B", G("Kingston 16GB DDR3 1600", "5 €") === "B" && G("Asus H81M-K", "2 €") === "B");
+  t("old: AM4-era parts at the same kind of price still grade well", ["GTX 1060 6GB|30 €", "GTX 1050 Ti 4GB|10 €", "RX 470 4GB|8 €", "Kingston 16GB DDR4 3200|50 €"].every(x => ["GOD", "S", "A"].includes(G(...x.split("|")))));
+  t("old: one AM4-era part in the ad lifts the cap", ["GOD", "S", "A"].includes(G("Racunar i5 6500 GTX 960 4GB 8GB DDR4", "40 €")));
+  t("old: old parts stay in the list", shown("GTX 970 4GB", "15 €") && shown("Kingston 16GB DDR3 1600", "5 €"));
+}
 const failed = out.filter(r => !r[1]);
 out.forEach(r => console.log((r[1] ? "PASS " : "FAIL ") + r[0]));
 console.log("\nRADAR tests: " + (out.length - failed.length) + "/" + out.length + " passed");

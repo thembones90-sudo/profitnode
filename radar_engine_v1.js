@@ -1696,6 +1696,24 @@
     if(opts&&opts.suspicious)g=cap(g,"A");
     return g;
   }
+  /* Owner rule (2026-12-10): nothing weaker than the AM4 / DDR4 era is worth hunting. An ad whose CPU, GPU, board and RAM
+     are all older than that (DDR3, Intel 2nd-5th gen, FX, H61/H81, Maxwell/Kepler and old Radeon cards, or cards weaker than
+     a GTX 1050 Ti) keeps its place in the list but never grades above B. One AM4-era part in the ad lifts the cap. */
+  const OLD_GPU_RE=/^(?:gtx? ?\d{3}\b|gtx titan|titan x maxwell|radeon hd|r[579] |geforce)/i,GPU_FLOOR_SCORE=7;
+  const OLD_CPU_RE=/\bcore i[3579]-?[2-5]\d{3}|\b(?:fx|phenom|athlon ii|core 2|xeon e[35]|xeon x\d)\b/i;
+  const OLD_CHIPSETS={H61:1,H67:1,P67:1,Z68:1,B75:1,H77:1,Z77:1,H81:1,B85:1,H87:1,Z87:1,H97:1,Z97:1};
+  function partEra(c){
+    if(!c)return 0;
+    if(c.cat==="GPU"){if(c.donor)return 0;return c.legacy||OLD_GPU_RE.test(c.name||"")||(c.score!=null&&c.score<GPU_FLOOR_SCORE)?-1:1}
+    if(c.cat==="CPU"){if(c.entry)return 1;return OLD_CPU_RE.test(c.name||"")?-1:0}
+    if(c.cat==="MOBO")return c.chipset?(OLD_CHIPSETS[String(c.chipset).toUpperCase()]?-1:1):0;
+    if(c.cat==="RAM")return c.ddr?(Number(c.ddr)<4?-1:1):0;
+    return 0;
+  }
+  function belowAm4(comps){
+    const eras=(comps||[]).map(partEra);
+    return eras.indexOf(-1)>=0&&eras.indexOf(1)<0;
+  }
 
   function analyze(parsedOrAds,opts){
     opts=opts||{};
@@ -1936,12 +1954,14 @@
       const riskCap=RISK_CAP_FLAGS.some(f=>base.flags.indexOf(f)>=0);
       const capTo=(g,max)=>GRADE_RANK[g]<GRADE_RANK[max]?max:g;
       const condCap=g=>cls==="UNTESTED"?capTo(g,"B"):g;
+      const oldOnly=belowAm4(comp);
       const gateCap=g=>provisional?capTo(g,PROVISIONAL_MAX_GRADE):g;
       const gradeRaw=(priceRsd,mRsd,tierFor)=>{
         const allIn=priceRsd+(base.postageRsd||0),rt=allIn/mRsd;
         let g=gradeFor(rt,(mRsd-allIn)/FX_EUR_RSD,tierFor||tier,{suspicious:priceRsd/mRsd<0.35||riskCap});
         if(base.flags.indexOf("DEFECT")>=0&&GRADE_RANK[g]<GRADE_RANK.B)g="B";
         if(quality<0.6&&GRADE_RANK[g]<GRADE_RANK.A)g="A";
+        if(oldOnly)g=capTo(g,"B");
         return condCap(g);
       };
       const gradeAt=(priceRsd,mRsd,tierFor)=>gateCap(gradeRaw(priceRsd,mRsd,tierFor));
