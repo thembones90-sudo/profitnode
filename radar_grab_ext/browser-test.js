@@ -92,6 +92,10 @@ async function main(){
   assert.match(explanation,/Cost:[^]*asking[^]*estimated postage[^]*Reference:[^]*Gap:/);
   assert.match(explanation,/Read: listing title, seller description and KP condition\. Photos not analyzed\./);
   assert.match(explanation,/Most to pay/);assert.doesNotMatch(explanation,/Next ·|inspection|build needs/);
+  const verdictSource=fs.readFileSync(path.join(__dirname,'verdict.js'),'utf8');
+  const verdictColors=await ad.eval(`(()=>{${verdictSource};showVerdict({grade:'GOD',tone:'MESSAGE',head:'Grade GOD',part:'Test part'});const god=getComputedStyle(document.getElementById('pn-radar-verdict').shadowRoot.querySelector('.box')).borderLeftColor;showVerdict({grade:'A',tone:'MESSAGE',head:'Grade A',part:'Test part'});const ordinary=getComputedStyle(document.getElementById('pn-radar-verdict').shadowRoot.querySelector('.box')).borderLeftColor;return {god,ordinary}})()`);
+  assert.deepEqual(verdictColors,{god:'rgb(255, 232, 20)',ordinary:'rgb(62, 207, 126)'});
+  console.log('PASS GOD verdict uses lightning yellow; ordinary good deals retain green');
   assert.equal(await pn.eval('PN_RADAR_UI.hunt().expeditionAsks["197800105"]?.verified'),true);
   console.log('PASS opening an ad by hand regrades that ad only and shows the verdict on KP');
   await open('197800001');await until(async()=>(await grade('197800001')).grade==='JUNK');

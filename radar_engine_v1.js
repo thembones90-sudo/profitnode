@@ -1436,7 +1436,9 @@
     const cpu=findCpu(t1,t2,cat,hint,f1);
     /* "Ryzen 5 5600XT" is a processor, not an RX 5600 XT: its name is blanked before looking for a graphics card */
     const g2=t2.replace(/\bryzen (?:[3579] )?(?:pro )?\d{4}(?: (?:x 3 ?d|xt|x|gt|g|f)\b)?/g,x=>" ".repeat(x.length));
-    const gpu=donorGpu?null:(findGpu(g2,cat,ctx.gpuRules,cpu?null:hint)||(hint==="GPU"&&!cpu?findGpu(n2(slugTitle(ad.url)),cat,ctx.gpuRules,hint):null));
+    /* A bare "5600XT" alongside Ryzen variants is another CPU option. Require a graphics cue before inferring a GPU from a CPU listing. */
+    const gpuCue=/\b(?:rx|rtx|gtx|radeon|geforce|nvidia)\b/.test(t1);
+    const gpu=donorGpu?null:((!cpu||gpuCue?findGpu(g2,cat,ctx.gpuRules,cpu?null:hint):null)||(hint==="GPU"&&!cpu?findGpu(n2(slugTitle(ad.url)),cat,ctx.gpuRules,hint):null));
     const mobo=findMobo(t1,cat,d1);
     {
       const segs=title.split(/\s*[\/|]\s*|(?<=\d{3,4} ?(?:xtx?|ti|super|gre)?) ?[-,] ?(?=(?:(?:rx|rtx|gtx) ?)?\d{3,4} ?(?:xtx?|ti|super|gre)?(?![\w.]))/i).filter(x=>/\d{3,4}/.test(x)&&!/\b(ryzen|core|i[3579]|ssd|nvme|hdd|ddr\d?|gb|tb|mhz|w)\b/i.test(x.replace(/\b(rtx|gtx|rx) ?\d+ ?(gb|g)\b/ig,""))).length;

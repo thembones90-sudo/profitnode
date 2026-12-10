@@ -1386,7 +1386,7 @@
     const cost = total == null ? "" : "Cost: " + money(r.priceRsd) + " asking" + (post ? " + " + money(post) + " estimated postage" : " + no postage estimate") + " = " + money(total);
     const reference = r.marketRsd == null ? "" : "Reference: " + money(r.marketRsd) + (parts.length ? " from " + parts.join(" + ") + (Math.abs(r.marketRsd - partSum) > 50 ? " (adjusted)" : "") : "");
     const math = gap == null ? "" : "Gap: " + money(r.marketRsd) + " − " + money(total) + " = " + money(gap) + " (" + d.pct + "% " + (gap >= 0 ? "below" : "above") + ")";
-    return {tone: cond || gone(r) || (r.flags || []).includes("MISSING_IO_SHIELD") ? "CHECK" : d && d.good ? "MESSAGE" : "SKIP",
+    return {grade: r.grade, tone: cond || gone(r) || (r.flags || []).includes("MISSING_IO_SHIELD") ? "CHECK" : d && d.good ? "MESSAGE" : "SKIP",
       head: r.grade === "UNRATED" ? "Not graded" : "Grade " + GRADE_LABEL[r.grade] + dealWords(d),
       part: r.hardwareName, cost, reference, math,
       evidence: "Read: listing title, seller description and KP condition. Photos not analyzed.", signals: signals ? "Seller words: " + signals : "",
