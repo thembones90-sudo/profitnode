@@ -636,6 +636,17 @@ t("expanded evidence labels distinguish condition from market", (()=>{const r=on
   t("old: one AM4-era part in the ad lifts the cap", ["GOD", "S", "A"].includes(G("Racunar i5 6500 GTX 960 4GB 8GB DDR4", "40 €")));
   t("old: old parts stay in the list", shown("GTX 970 4GB", "15 €") && shown("Kingston 16GB DDR3 1600", "5 €"));
 }
+{
+  /* worn drives: the health the seller states sets the value; a worn drive never teaches RADAR the market */
+  const D = (title, price) => oneP(title, price, "Ispravan");
+  const plain = D("Samsung 1TB m.2 NVMe SSD", "80 €"), fine = D("Samsung 1TB m.2 NVMe SSD 97% Health", "80 €"), half = D("Samsung 1TB m.2 NVMe SSD 60% Health", "40 €"), dead = D("Seagate Barracuda 1TB HDD 9% Health", "4 €");
+  t("worn: 80-100% health is valued like a drive with no health stated", fine.marketRsd === plain.marketRsd && fine.grade === plain.grade);
+  t("worn: 60% health is worth half, so a half-price ask is no deal", half.marketRsd === Math.round(plain.marketRsd / 2) && !["GOD", "S", "A"].includes(half.grade));
+  t("worn: under 50% health is worth a fifth", dead.marketRsd === Math.round(D("Seagate Barracuda 1TB HDD", "4 €").marketRsd * 0.2));
+  t("worn: health is read in Serbian and as 'Health: 72%'", D("Kingston 480GB SSD zdravlje 65%", "20 €").marketRsd === Math.round(D("Kingston 480GB SSD", "20 €").marketRsd / 2) && D("Kingston 480GB SSD Health: 72%", "20 €").marketRsd === D("Kingston 480GB SSD zdravlje 65%", "20 €").marketRsd);
+  t("worn: a worn drive says nothing about the market", E.pickKey(half) === null && !!E.pickKey(fine));
+  t("worn: RADAR never shows a label for a worn drive", !/WORN_DRIVE/.test(fs.readFileSync(path.join(__dirname, "bloodworks_radar_v1.js"), "utf8")) && !/WORN_DRIVE/.test(fs.readFileSync(path.join(__dirname, "radar_grab_ext", "verdict.js"), "utf8")));
+}
 const failed = out.filter(r => !r[1]);
 out.forEach(r => console.log((r[1] ? "PASS " : "FAIL ") + r[0]));
 console.log("\nRADAR tests: " + (out.length - failed.length) + "/" + out.length + " passed");

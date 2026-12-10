@@ -1238,6 +1238,11 @@
 
   /* A price belongs to one size of drive and one quality of power supply, never to all of them. An exact model has its own key, and its
      groupKey is the size or rating it belongs to: used for pins, comparables and memory until the model has enough of its own. */
+  /* Drive health the seller states ("97% health", "zdravlje 98%", "Health: 60%"). Used KP asks (December 2026): 90-100% sells at
+     the normal price, about 60% at half, about 10% at a fifth. A worn drive is valued that way and never taught as the market. */
+  const DRIVE_HEALTH_RE=/\b(?:health|helt\w*|zdravlj\w*)\s*(?:je\s*)?:?\s*(\d{1,3})\s*%|\b(\d{1,3})\s*%\s*(?:health|helt\w*|zdravlj\w*)/;
+  function driveHealth(t){const m=fold(t).match(DRIVE_HEALTH_RE);if(!m)return null;const v=Number(m[1]||m[2]);return v>=0&&v<=100?v:null}
+  function driveWear(h){return h==null||h>=80?1:h>=50?0.5:0.2}
   function storageComponent(s,pos,exact){
     const size=[120,250,500,1000,2000,4000,8000].find(x=>s.gb>=x*0.9&&s.gb<=x*1.1)||s.gb,score={HDD:8,SSD:30,NVME:55}[s.type],group="sto:"+s.type.toLowerCase()+":"+size;
     return {cat:"STORAGE",name:(exact?exact.name:s.type)+" "+(s.gb>=1000?(s.gb/1000)+"TB":s.gb+"GB"),type:s.type,gb:s.gb,score,tier:tierOf(score),key:group+(exact?":"+exact.id:""),groupKey:exact?group:null,pos};
@@ -1589,7 +1594,7 @@
     return tierOf(rr&&rr.overall);
   }
 
-  const COMP_SKIP=["NEW_ITEM","BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
+  const COMP_SKIP=["NEW_ITEM","WORN_DRIVE","BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
   const RISK_CAP_FLAGS=["BLOWER","NO_CABLES","RISKY_PSU","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","MINING_EDITION","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","LOW_LIQUIDITY","CATEGORY_MISMATCH","PRICE_MISMATCH","PRICE_PARTIAL","OEM_BOARD"];
   /* Money amounts written in the description, to compare with the listed price (brief 09). */
   /* What the seller says about the price. "Hitno" is ignored on purpose: dealers put it on their whole stock. */
@@ -1848,6 +1853,8 @@
 
       const parts=[];
       let marketEur=0,quality=1,valuedAll=comp.length>0,basisSet={};
+      const wear=comp.some(c=>c.cat==="STORAGE")?driveWear(driveHealth((ad.title||"")+" "+(ad.desc||""))):1;
+      if(wear<1)base.flags.push("WORN_DRIVE");
       comp.forEach(c=>{
         const v=valueComponent(c,Object.assign({},ctx,{premiumGpu:base.flags.indexOf("BLOWER")<0&&comp.length===1&&c.cat==="GPU"&&PREMIUM_COOLER_RE.test(fold(ad.title||""))&&!BASIC_COOLER_RE.test(fold(ad.title||""))}));
         if(!v){valuedAll=false;return}
@@ -1866,6 +1873,7 @@
         {const pd=own(ctx.paid,1,x=>x.n);
          /* What the owner really paid moves a value both ways. One bargain alone never lowers it, and a typo cannot wreck it. */
          if(pd&&basis.indexOf("USER")<0&&pd.eur>eur*0.4&&pd.eur<eur*2.5&&(pd.eur>eur||pd.n>=2)){const w=pd.n>=3?0.5:pd.n===2?0.4:0.25;eur=Math.min(eur*1.15,eur*(1-w)+pd.eur*w);basis=basis+"+PAID"}}
+        if(c.cat==="STORAGE")eur*=wear;
         parts.push({cat:c.cat,name:c.name,eur,basis,key:c.key,groupKey:c.groupKey||undefined,ref:v.ref||null});
         marketEur+=c.cat==="GPU"&&base.flags.indexOf("BLOWER")>=0?eur*BLOWER_SHARE:eur;quality=Math.min(quality,v.quality);basisSet[basis]=1;
       });
@@ -2094,7 +2102,7 @@
   function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},reviews:{},observations:{},expeditionAsks:{},realized:{},gone:{},lists:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
-  const ANNOTATE_SKIP=["NEW_ITEM","BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
+  const ANNOTATE_SKIP=["NEW_ITEM","WORN_DRIVE","BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
   /* Keeps the newest SEEN_CAP ads plus every watched one. Ties break by id so every device keeps the same set. */
   function pruneSeen(st){
     const ids=Object.keys(st.seen);
@@ -2109,7 +2117,7 @@
     ids.sort((a,b)=>(Number(st.picks[b].u)||0)-(Number(st.picks[a].u)||0)||(a<b?1:-1)).slice(PICK_CAP).forEach(i=>{delete st.picks[i]});
   }
   /* The part a purchase says something about: one sound part at one price, or nothing. */
-  const PICK_SKIP=["NEW_ITEM","BLOWER","DEFECT","UNTESTED","REPAIRED","NO_CABLES","MINING_EDITION","CUT_DOWN","COOLER_BUNDLE","MULTI_QTY","QTY_UNCLEAR","CONDITION_CONFLICT","DEALER_LIST","EXCLUDED_PART","PARTIAL_VALUE","AMBIGUOUS_VARIANT"];
+  const PICK_SKIP=["NEW_ITEM","WORN_DRIVE","BLOWER","DEFECT","UNTESTED","REPAIRED","NO_CABLES","MINING_EDITION","CUT_DOWN","COOLER_BUNDLE","MULTI_QTY","QTY_UNCLEAR","CONDITION_CONFLICT","DEALER_LIST","EXCLUDED_PART","PARTIAL_VALUE","AMBIGUOUS_VARIANT"];
   function pickKey(r){
     if(!r||r.category==="FULL_PC"||r.category==="BUNDLE"||(r.valueParts||[]).length!==1||(r.flags||[]).some(f=>PICK_SKIP.indexOf(f)>=0))return null;
     return r.valueParts[0].key||null;
