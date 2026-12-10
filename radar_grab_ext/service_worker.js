@@ -35,8 +35,9 @@ async function deliver(tabId,message) {
 }
 // An ad the owner opened. Only ads from the last sweep are kept; everything else they browse is ignored.
 async function adRead(rec,sender){
-  const id=rec?.adId, page=(String(sender.url).match(/\/oglas\/(\d+)/)||[])[1];
-  if(!isOrigin(sender.url,KP)||typeof id!=='string'||id!==page)return;
+  /* KP changes the address without reloading; the sender's own url keeps the first one, the tab has the current one */
+  const at=sender.frameId===0&&sender.tab?.url||sender.url, id=rec?.adId, page=(String(at).match(/\/oglas\/(\d+)/)||[])[1];
+  if(!isOrigin(at,KP)||typeof id!=='string'||id!==page)return;
   const fail=async reason=>{const x=(await chrome.storage.local.get('pnRadarReadFailures')).pnRadarReadFailures||{};x[id]={reason:String(reason||'READ_FAILED').slice(0,120),at:Date.now()};await chrome.storage.local.set({pnRadarReadFailures:x});return {tone:'LOOK',head:'Not updated',todo:String(reason||'Full ad read failed.'),part:''};};
   const last=(await chrome.storage.local.get(LAST))[LAST]||{};
   if(!Object.hasOwn(last,id))return;

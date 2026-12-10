@@ -100,11 +100,20 @@ async function main(){
   await open('199999999');await sleep(1500);assert.equal(await seen(),'');
   assert.equal(await worker.eval('chrome.storage.local.get("pnRadarKnownAds").then(x=>Object.keys(x.pnRadarKnownAds).sort().join())'),'197800001,197800105');
   console.log('PASS ads outside the last sweep are ignored');
-  const again=await sweep(3);assert.equal(again.read,2);assert.equal(opened,0);assert.equal((await grade('197800105')).status,'FINAL');
+  /* KP switches ads without reloading: the address changes first, the new text arrives later */
+  const swap=async(page,id,note,delay)=>{await page.eval('history.pushState({},"","/kompjuteri-desktop/graficke-kartice/rx-5700-xt/oglas/'+id+'");true');await sleep(delay);
+    await page.eval('fetch("/kompjuteri-desktop/graficke-kartice/rx-5700-xt/oglas/'+id+'").then(r=>r.text()).then(h=>{const d=new DOMParser().parseFromString(h,"text/html");d.querySelector("[class*=_sectionContent]").textContent+=" '+note+'";document.body.innerHTML=d.body.innerHTML;return true})');};
+  const knownText=id=>worker.eval('chrome.storage.local.get("pnRadarKnownAds").then(x=>x.pnRadarKnownAds["'+id+'"]?.rec.description||"")');
+  await open('197800105');await until(seen);
+  await swap(ad,'197800106','Druga kartica.',1200);
+  await until(async()=>(await grade('197800106')).status==='FINAL');await until(seen);
+  assert.match(await knownText('197800106'),/Druga kartica./);
+  console.log('PASS the next ad opened without a page reload is read, from its own text');
+  const again=await sweep(3);assert.equal(again.read,3);assert.equal(opened,0);assert.equal((await grade('197800105')).status,'FINAL');
   console.log('PASS the next sweep remembers ads already read');
   {
     const total=()=>pn.eval('PN_RADAR_UI.ads.length'),had=await total();let asked=[];
-    const list2=await page();await intercept(list2,url=>{const u=new URL(url);if(u.origin!==KP||/x.png$|favicon.ico$/.test(u.pathname))return{status:404,body:""};asked.push(u.pathname+u.search);return{status:200,body:fixture(KP+'/pretraga?page=8',false).body};});
+    const list2=await page();await intercept(list2,url=>{const u=new URL(url);if(u.origin!==KP||/x.png$|favicon.ico$/.test(u.pathname))return{status:404,body:""};if(/\/oglas\/\d+/.test(u.pathname))return fixture(url,false);asked.push(u.pathname+u.search);return{status:200,body:fixture(KP+'/pretraga?page=8',false).body};});
     const box=()=>list2.eval('document.getElementById("pn-radar-verdict")?.shadowRoot.querySelector(".box").innerText||""');
     await list2.send('Page.navigate',{url:KP+'/pretraga?categoryId=10&groupId=465'});await sleep(3000);
     assert.equal(await box(),'');assert.equal(await total(),had);
@@ -117,6 +126,10 @@ async function main(){
     await list2.eval('history.pushState({},"","/pretraga?categoryId=10&groupId=1&saved=true")');
     assert.match(await until(box),/Nothing new/);
     console.log('PASS a list opened from a KP notification is added by itself, other lists are left alone');
+    await swap(list2,'197800806','Sa liste.',300);
+    await until(async()=>(await grade('197800806')).status==='FINAL');
+    assert.match(await until(box),/RADAR · PRICE/);assert.match(await knownText('197800806'),/Sa liste./);
+    console.log('PASS an ad opened from the notification list without a reload gets its verdict');
   }
   robot=true;const stopped=await sweep(3);assert.equal(stopped.pages,1);assert.equal(listed,1);assert.match(stopped.warning,/not a robot/);
   console.log('PASS the sweep stops at the KP robot check after one request');

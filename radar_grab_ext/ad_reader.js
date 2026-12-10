@@ -17,10 +17,35 @@ function readAd(doc, href) {
   if(!description||description.length>50000)return null;
   return {v:1,status:'OK',adId,url:url.origin+url.pathname,scannedAt:new Date().toISOString(),title,priceRaw,kpCondition,description,descriptionComplete:true};
 }
-(async()=>{
-  for(let i=0;i<10;i++){
-    const rec=readAd(document,location.href);
-    if(rec){const say=await chrome.runtime.sendMessage({type:'AD_READ',rec}).catch(()=>null);if(say)showVerdict(say);return;}
-    await new Promise(r=>setTimeout(r,600));
-  }
-})();
+// KP opens ads without reloading the page, from its lists and from one ad to the next. The reader therefore runs on every KP
+// page and follows the address: each new ad is read once its own text is on screen, never the text of the ad before it.
+if(!globalThis.__pnRadarReader){
+  globalThis.__pnRadarReader=true;
+  const idOf=href=>(String(href).match(/\/oglas\/(\d+)(?:[/?#]|$)/)||[])[1]||null;
+  const sig=rec=>rec?rec.title+'|'+rec.priceRaw+'|'+rec.description:'';
+  let href='',shownFor=null;
+  const read=async(target,before)=>{
+    let last='';
+    for(let i=0;i<30;i++){
+      await new Promise(r=>setTimeout(r,i?500:300));
+      if(location.href!==target)return;
+      const rec=readAd(document,target),now=sig(rec);
+      /* the same text twice in a row, and not what was on screen before the address changed (a repost may look the same: wait 5 s) */
+      if(rec&&now===last&&(now!==before||i>=10)){
+        const say=await chrome.runtime.sendMessage({type:'AD_READ',rec}).catch(()=>null);
+        if(say&&location.href===target){showVerdict(say);shownFor=rec.adId;}
+        return;
+      }
+      last=now;
+    }
+  };
+  const watch=()=>{
+    if(location.href===href)return;
+    const before=href?sig(readAd(document,'https://www.kupujemprodajem.com/x/oglas/1')):null;   /* a fresh page has nothing old on it */
+    href=location.href;
+    const id=idOf(href);
+    if(shownFor&&shownFor!==id){document.getElementById('pn-radar-verdict')?.remove();shownFor=null;}
+    if(id)read(href,before);
+  };
+  watch();setInterval(watch,400);
+}

@@ -1,6 +1,8 @@
 # BLOODWORKS RADAR GRAB
 Load this folder unpacked via brave://extensions (Developer mode). Pin it. Open a KP search, choose 1 to 10 pages (default 3) and click INITIATE SWEEP. It reads the results pages only and sends the sanitized listing HTML to the authenticated PROFITNODE tab, which runs the sweep.
 
+KP opens ads without reloading the page, so the reader runs on every KP page and follows the address (1.6.5). It reads nothing but the ad on screen and makes no requests.
+
 After files in this folder are updated, click **Reload RADAR GRAB** in the extension popup. You can also bind **Alt+Shift+R** at `brave://extensions/shortcuts`; Brave may leave the suggested key unassigned. The first update to version 1.6.4 needs one manual reload in `brave://extensions` so Brave loads the new popup and command. Later updates use the popup button. Reloading does not clear the extension's saved data or open any KP pages.
 
 It never opens ads by itself. Versions 1.1 to 1.3 did, and KP answered with its "Nisam robot" check. When the owner opens an ad from the last sweep, ad_reader.js reads the page on screen, without any request, RADAR regrades that ad, and the verdict appears in the corner of the KP page. The verdict separates asking price, estimated postage, reference values, and the resulting gap. Serbian Latin and Cyrillic seller phrases are interpreted conservatively and quoted as seller words. Deal grade profit floors are €15/€25/€40 for A/S/GOD, with estimated postage included. It reads the title, description, and KP condition; it does not analyze photos. Seller-stated missing accessories are warnings, with no invented price deduction. If KP shows the robot check during a sweep, the sweep stops; do not retry, hide or work around it.
