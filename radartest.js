@@ -605,6 +605,27 @@ t("a later explicit missing shield is not hidden by an earlier denial", (()=>{co
 t("zero and free prices never produce top grades", ["0 din","besplatno"].every(price=>{const r=oneP("RX 6600 8GB",price,"Ispravna");return r && !["GOD","S"].includes(r.grade)}));
 t("equal-time pin clear wins in both merge orders", (()=>{const a=E.emptyHunt(),b=E.emptyHunt();a.prices.k={v:60,u:77};b.prices.k={v:null,u:77};return E.mergeHunt(a,b).prices.k.v===null&&E.mergeHunt(b,a).prices.k.v===null})());
 t("expanded evidence labels distinguish condition from market", (()=>{const r=oneP("RX 6600 8GB","100 eur","Ispravna");const e=E.evidenceLabels(r);return !!e.identification&&!!e.market&&e.condition==="Seller claim only"})());
+{
+  const card = (id, title, price, tail) => '<div><a href="https://www.kupujemprodajem.com/kompjuteri-desktop/graficke-kartice/x/oglas/' + id + '"><div>' + title + '</div></a><div>Beograd</div><div>Opis</div><div>' + price + '</div><div>pre 2 dana</div></div>' + (tail || "");
+  const byId = (ads, id) => ads.find(a => a.id === String(id)) || {};
+  const marked = E.parseInput({html: card(190000001, "RTX 3060 12GB", "300 €", "<!--PN_KP_COND new-->") + card(190000002, "RTX 3060 12GB", "300 €", "<!--PN_KP_COND as-new-->") + card(190000003, "RTX 3060 12GB", "300 €", "<!--PN_KP_COND used-->") + card(190000004, "RTX 3060 12GB", "300 €")}).ads;
+  t("new: the extension's KP condition marker is read for each card, and never becomes ad text", byId(marked, 190000001).kpListCondition === "NEW" && byId(marked, 190000002).kpListCondition === "LIKE_NEW" && byId(marked, 190000003).kpListCondition === "USED" && !byId(marked, 190000004).kpListCondition && marked.every(a => !/PN_KP_COND/.test(a.title + a.desc + a.priceRaw + a.location)));
+  const page = card(190000011, "RTX 3060 12GB", "300 €") + card(190000012, "RTX 3060 12GB", "500 €") + '<script>{"ads":[{"id":190000012,"userId":7,"user":{"id":190000099},"conditionId":"new"},{"id":190000011,"userId":8,"conditionId":"used"}]}</script>';
+  const embedded = E.parseInput({html: page}).ads;
+  t("new: a saved KP page's embedded ad data gives each ad its own condition, matched by ad number", byId(embedded, 190000011).kpListCondition === "USED" && byId(embedded, 190000012).kpListCondition === "NEW");
+  const NEWF = x => hasF(x, "NEW_ITEM");
+  t("new: KP's new and unused conditions mark an item as new; used does not", NEWF(E.analyze([Object.assign({}, byId(marked, 190000001))], O).results[0]) && NEWF(E.analyze([Object.assign({}, byId(marked, 190000002))], O).results[0]) && !NEWF(E.analyze([Object.assign({}, byId(marked, 190000003))], O).results[0]));
+  t("new: KP's used condition wins over wording ('novi ventilatori', 'Novo!')", !NEWF(E.analyze([Object.assign({}, byId(marked, 190000003), {title: "GTX 1080 Ti Novi original ventilatori"})], O).results[0]) && !NEWF(E.analyze([Object.assign({}, byId(marked, 190000003), {title: "RX 7600 XFX 8GB - Novo!"})], O).results[0]));
+  t("new: without a KP condition, sealed wording or a title opening with 'Novo' marks it new", NEWF(oneP("RTX 3060 12GB Asus Dual", "450 €", "Neotpakovana, garancija 3 godine")) && NEWF(oneP("NOVO RTX 3060 12GB Asus Dual", "450 €")) && NEWF(oneP("RTX 3060 12GB, nova!", "450 €")));
+  t("new: 'kao nova', new paste or fans, a new price and Novi Sad are used items", [["RTX 3060 12GB kao nova", ""], ["RTX 3060 12GB nova termalna pasta", ""], ["RTX 3060 12GB novi ventilatori", ""], ["RTX 3060 12GB nova cena", ""], ["RTX 3060 12GB Novi Sad", ""], ["RTX 3060 12GB", "Kao nova, korišćena godinu dana."]].every(([title, desc]) => !NEWF(oneP(title, "300 €", desc))));
+  const usedAd = oneP("RTX 3060 12GB Asus Dual", "250 €"), newAd = oneP("RTX 3060 12GB Asus Dual", "250 €", "Neotpakovana");
+  t("new: a new item is graded like the same used one", NEWF(newAd) && !NEWF(usedAd) && newAd.grade === usedAd.grade && newAd.marketRsd === usedAd.marketRsd);
+  const shop = desc => Array.from({length: 8}, (_, i) => "AMD Ryzen 5 5600 " + i + "\nBeograd " + i + "\n" + desc + "\n" + (160 + i) + " €\n1\n1\npre 1 dan").join("\n");
+  const remembered = desc => { const rs = sweepText(shop(desc)).results.map((r, i) => Object.assign({}, r, {id: String(191000000 + i), gradeStatus: "FINAL"})); return E.memoryView(E.trackSweep(E.emptyHunt(), rs, "2026-12-10T10:00:00Z").state)["cpu:ryzen55600"]; };
+  t("new: eight new shop CPUs are not remembered as the market; eight used ones are", !remembered("Neotpakovan, garancija 3 godine") && !!remembered("Ispravan"));
+  t("new: buying a new item says nothing about the used market", E.pickKey(newAd) === null && !!E.pickKey(usedAd));
+  t("new: RADAR never shows a label for a new item", !/NEW_ITEM/.test(fs.readFileSync(path.join(__dirname, "bloodworks_radar_v1.js"), "utf8")) && !/NEW_ITEM/.test(fs.readFileSync(path.join(__dirname, "radar_grab_ext", "verdict.js"), "utf8")));
+}
 const failed = out.filter(r => !r[1]);
 out.forEach(r => console.log((r[1] ? "PASS " : "FAIL ") + r[0]));
 console.log("\nRADAR tests: " + (out.length - failed.length) + "/" + out.length + " passed");

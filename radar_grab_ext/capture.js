@@ -15,6 +15,14 @@ async function captureKP(options) {
     }
     return '';
   }
+  // KP's own condition for each ad, from the data KP embeds in the page. Matched by ad number; a card without it gets no marker.
+  function conditions(doc, ids) {
+    const out = {}, src = [...doc.querySelectorAll('script')].map(s => s.textContent).find(t => t.includes('"conditionId":"')) || '';
+    if (!src) return out;
+    const at = ids.map(id => ({id, i: src.indexOf('"id":'+id+',')})).filter(x => x.i >= 0).sort((a,b) => a.i-b.i);
+    at.forEach((x,n) => { const end = n+1<at.length ? at[n+1].i : Math.min(src.length, x.i+20000), m = src.slice(x.i,end).match(/"conditionId":"(new|as-new|used)"/); if (m) out[x.id] = m[1]; });
+    return out;
+  }
   function cards(doc, url) {
     const seen = new Set(), result = [];
     for (const a of doc.querySelectorAll('a[href*="/oglas/"]')) {
@@ -40,6 +48,8 @@ async function captureKP(options) {
       // Preserve block structure because RADAR extracts price/location/age by lines.
       result.push({id,sig:signature(clone),html:clone.outerHTML,url:new URL(a.getAttribute("href"),url).href.split(/[?#]/)[0]});
     }
+    const cond = conditions(doc, result.map(r => r.id));
+    for (const r of result) if (cond[r.id]) r.html += '<!--PN_KP_COND '+cond[r.id]+'-->';
     return result;
   }
   const delay = ms => new Promise(r=>setTimeout(r,ms));

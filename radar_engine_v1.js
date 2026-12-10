@@ -170,6 +170,19 @@
     return null;
   }
   /* Official KP "Stanje" field. Unrecognised wording is null, never guessed. */
+  /* A new or unused item is graded like any ad, but RADAR never learns from it. Shops list new cards as KP "Nekorišćeno": in one
+     RTX 3060 search those asked 440-570 € while used ones asked 300-340 €. The seller's "kao nov" (like new) is a used item and stays in. */
+  const SEALED_RE=/\b(?:neotpakovan\w*|nije\s+(?:ni\s+)?otpakovan\w*|nikad\s+(?:nije\s+)?otpakovan\w*|fabricki\s+(?:zapakovan\w*|nov\w*|zatvoren\w*)|u\s+celofanu|sealed|brand\s+new)\b/;
+  const NEW_TITLE_RE=/(?:^|[\s(\[|,!*\-])(?:novo|nova|novi|new)(?=$|[\s)\]|,!.*\-])/;
+  const NOT_NEW_RE=/\b(?:kao|ko|k'o|skoro|gotovo|poput|kao\s+potpuno|stanje\s+kao)\s+(?:nov\w*|new)\b|\b(?:nov\w*)\s+(?:\w+\s+)?(?:termaln\w*|past\w*|pad\w*|ventilator\w*|kuler\w*|fan\w*|kabl\w*|cen\w*|kutij\w*)\b|\blike\s+new\b|\bnovi\s+(?:sad|beograd|pazar)\b/;
+  function isNewItem(ad,cond,title,desc){
+    /* KP's own condition, set by the seller, wins over wording: "novi ventilatori" on a used card is not a new card. */
+    const kp=cond&&cond.kp||ad&&ad.kpListCondition||null;
+    if(kp)return kp==="NEW"||kp==="LIKE_NEW";
+    const t=fold(title||""),d=fold(desc||"");
+    if(SEALED_RE.test(t)||SEALED_RE.test(d))return true;
+    return NEW_TITLE_RE.test(t)&&!NOT_NEW_RE.test(t);
+  }
   function normalizeKpCondition(raw){
     const t=fold(raw).replace(/[^a-z ]+/g," ").replace(/\s+/g," ").trim();
     if(!t)return null;
@@ -701,6 +714,16 @@
   }
   function stripTags(s){return decodeEntities(String(s||"").replace(/<[^>]+>/g," ")).replace(/\s+/g," ").trim()}
 
+  /* KP's own "Stanje" for each listed ad (new / unused / used). The extension leaves it after each card as <!--PN_KP_COND x-->;
+     a whole saved page carries it in KP's embedded ad data, matched to the ad by its number so it can never land on another ad. */
+  const KP_LIST_COND={"new":"NEW","as-new":"LIKE_NEW","used":"USED"};
+  function kpListConditions(src,ids){
+    const out={};
+    if(src.indexOf('"conditionId":"')<0)return out;
+    const at=ids.map(id=>({id,i:src.indexOf('"id":'+id+',')})).filter(x=>x.i>=0).sort((a,b)=>a.i-b.i);
+    at.forEach((x,n)=>{const end=n+1<at.length?at[n+1].i:Math.min(src.length,x.i+20000),m=src.slice(x.i,end).match(/"conditionId":"([\w-]+)"/);if(m&&KP_LIST_COND[m[1]])out[x.id]=KP_LIST_COND[m[1]]});
+    return out;
+  }
   function parseHtmlAds(html){
     const src=String(html||"");
     const re=/<a\b[^>]*\bhref\s*=\s*["']([^"']*\/oglas\/(\d+)[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi;
@@ -709,14 +732,16 @@
     if(!hits.length)return [];
     const order=[],byId={};
     hits.forEach(h=>{if(!byId[h.id]){byId[h.id]={id:h.id,href:h.href,first:h.start,last:h.end,texts:[],titles:[]};order.push(byId[h.id])}else byId[h.id].last=Math.max(byId[h.id].last,h.end);if(h.text)byId[h.id].texts.push(h.text);if(h.titleAttr)byId[h.id].titles.push(decodeEntities(h.titleAttr))});
-    const ads=[];
+    const ads=[],kpConds=kpListConditions(src,order.map(o=>o.id));
     order.forEach((o,i)=>{
       const next=order[i+1],end=next?next.first:Math.min(src.length,o.last+3500);
       const region=src.slice(o.first,end);
+      const mark=(region.match(/<!--PN_KP_COND ([\w-]+)-->/)||[])[1];
       const lines=htmlToLines(region);
       const title=o.texts.sort((a,b)=>b.length-a.length)[0]||o.titles[0]||slugTitle(o.href);
       const fields=extractFields(lines,title);
       fields.id=o.id;fields.url=absUrl(o.href);fields.source="html";
+      const kc=mark&&KP_LIST_COND[mark]||kpConds[o.id];if(kc)fields.kpListCondition=kc;
       ads.push(fields);
     });
     return ads;
@@ -1426,6 +1451,7 @@
     if(cond.sold)flags.push("POSSIBLY_SOLD");
     if(condScan(condText(rawTitle),COND.sold).hits.length||/^ ?(?:rezervisan|prodat)[oa]?\b/.test(d1))flags.push("SOLD_IN_TITLE");
     if(cond.stock)flags.push("STOCK_PHOTO");
+    if(isNewItem(ad,cond,rawTitle,rawDesc))flags.push("NEW_ITEM");
     if(cond.evidence.length)flags.push("EVIDENCE");
     else if(cond.claims.length&&!cond.defect.length)flags.push("CLAIM_ONLY");
     if(/\b(vec od|cene od|cena od)\b/.test(fold(title+" "+desc))||/(?:^|\s)od \d[\d.]*\s?(?:€|eur|din|rsd)/.test(fold(title)))flags.push("PRICE_FROM");
@@ -1563,7 +1589,7 @@
     return tierOf(rr&&rr.overall);
   }
 
-  const COMP_SKIP=["BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
+  const COMP_SKIP=["NEW_ITEM","BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
   const RISK_CAP_FLAGS=["BLOWER","NO_CABLES","RISKY_PSU","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","MINING_EDITION","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","LOW_LIQUIDITY","CATEGORY_MISMATCH","PRICE_MISMATCH","PRICE_PARTIAL","OEM_BOARD"];
   /* Money amounts written in the description, to compare with the listed price (brief 09). */
   /* What the seller says about the price. "Hitno" is ignored on purpose: dealers put it on their whole stock. */
@@ -2048,7 +2074,7 @@
   function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},reviews:{},observations:{},expeditionAsks:{},realized:{},gone:{},lists:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
-  const ANNOTATE_SKIP=["BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
+  const ANNOTATE_SKIP=["NEW_ITEM","BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
   /* Keeps the newest SEEN_CAP ads plus every watched one. Ties break by id so every device keeps the same set. */
   function pruneSeen(st){
     const ids=Object.keys(st.seen);
@@ -2063,7 +2089,7 @@
     ids.sort((a,b)=>(Number(st.picks[b].u)||0)-(Number(st.picks[a].u)||0)||(a<b?1:-1)).slice(PICK_CAP).forEach(i=>{delete st.picks[i]});
   }
   /* The part a purchase says something about: one sound part at one price, or nothing. */
-  const PICK_SKIP=["BLOWER","DEFECT","UNTESTED","REPAIRED","NO_CABLES","MINING_EDITION","CUT_DOWN","COOLER_BUNDLE","MULTI_QTY","QTY_UNCLEAR","CONDITION_CONFLICT","DEALER_LIST","EXCLUDED_PART","PARTIAL_VALUE","AMBIGUOUS_VARIANT"];
+  const PICK_SKIP=["NEW_ITEM","BLOWER","DEFECT","UNTESTED","REPAIRED","NO_CABLES","MINING_EDITION","CUT_DOWN","COOLER_BUNDLE","MULTI_QTY","QTY_UNCLEAR","CONDITION_CONFLICT","DEALER_LIST","EXCLUDED_PART","PARTIAL_VALUE","AMBIGUOUS_VARIANT"];
   function pickKey(r){
     if(!r||r.category==="FULL_PC"||r.category==="BUNDLE"||(r.valueParts||[]).length!==1||(r.flags||[]).some(f=>PICK_SKIP.indexOf(f)>=0))return null;
     return r.valueParts[0].key||null;

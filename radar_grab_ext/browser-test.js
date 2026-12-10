@@ -19,7 +19,8 @@ function fixture(url,failed){
  const u=new URL(url),p=Number(u.searchParams.get('page'))||1;if(/\/oglas\/\d+/.test(u.pathname)){const id=u.pathname.split("/").pop();return {status:200,body:id==="197800001"?fs.readFileSync(path.join(process.env.TEMP,"zotac-detail.html"),"utf8").replaceAll("197493383",id).replaceAll("GeForce GTX 1080 ti Zotac AMP EXTREME CORE EDITION","RX 5700 XT 8GB").replace("90 €","13000 din"): "<h1 class=x_name>RX 5700 XT 8GB</h1><h2 class=x_price><span>13000 din</span></h2><div class=x_conditionAndAvailableAdHolder><div>Korisceno (polovno)</div></div><div class=x_sectionTitle>Opis oglasa</div><div class=x_sectionContent>Ispravna, Furmark prosla.</div>"}};if(failed&&p===3)return {status:503,body:'temporary unavailable'};
  const cards=Array.from({length:30},(_,i)=>{const id=i===0?197800001:197800000+p*100+i;const href='/kompjuteri-desktop/graficke-kartice/rx-5700-xt/oglas/'+id;return '<div class="AdItem"><a href="'+href+'"><img src="x.png"></a><section><a href="'+href+'"><div>RX 5700 XT 8GB</div></a><div>Beograd</div><div>Ispravna graficka kartica</div><div>13000 din</div><div>pre 2 dana</div></section></div>';}).join('');
  u.searchParams.set('page',String(p+1));
- return {status:200,body:'<!doctype html><html><body><h1>KP results</h1>'+cards+(p<10?'<a aria-label="Sledeća" href="'+u.href.replace(/&/g,'&amp;')+'">Sledeća</a>':'')+'</body></html>'};
+ const data='<script id="__NEXT_DATA__" type="application/json">{"ads":['+Array.from({length:30},(_,i)=>{const id=i===0?197800001:197800000+p*100+i;return '{"id":'+id+',"userId":5,"user":{"id":9},"conditionId":"'+(i===2?'new':i===3?'as-new':'used')+'"}'}).join(',')+']}</script>';
+ return {status:200,body:'<!doctype html><html><body><h1>KP results</h1>'+data+cards+(p<10?'<a aria-label="Sledeća" href="'+u.href.replace(/&/g,'&amp;')+'">Sledeća</a>':'')+'</body></html>'};
 }
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2'};
 async function intercept(cdp,handler){
@@ -81,6 +82,9 @@ async function main(){
     assert.equal(await pn.eval('PN_RADAR_UI.out.summary.total'),j.count);
     console.log('PASS '+depth+' pages: '+j.count+' ads sifted in '+((Date.now()-t)/1000).toFixed(1)+' s without opening a single ad');
   }
+  const kpNew=await pn.eval('(()=>{const f=id=>((PN_RADAR_UI.out.results.find(x=>x.id===id)||{}).flags||[]).includes("NEW_ITEM");return [f("197800102"),f("197800103"),f("197800104"),f("197800302"),f("197800303"),f("197800304")]})()');
+  assert.deepEqual(kpNew,[true,true,false,true,true,false],'KP new and unused cards, on the open page and on fetched pages');
+  console.log('PASS KP new and unused cards are kept out of what RADAR learns, from KP\'s own data');
   assert.equal((await grade('197800105')).status,'PROVISIONAL');
   const ad=await page();await intercept(ad,url=>new URL(url).origin!==KP?{status:404,body:''}:fixture(url,false));
   const open=id=>ad.send('Page.navigate',{url:KP+'/kompjuteri-desktop/graficke-kartice/rx-5700-xt/oglas/'+id});
