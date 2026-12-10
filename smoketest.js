@@ -405,7 +405,7 @@ const probe = `
   log('pending sale is excluded from realized dashboard totals', pendingStatsAfter.totalRevenue === pendingStatsBefore.totalRevenue && pendingStatsAfter.realizedProfit === pendingStatsBefore.realizedProfit && pendingStatsAfter.componentsSold === pendingStatsBefore.componentsSold);
   log('pending sale is excluded from completed ledger summary', pendingSummaryAfter.revenue === pendingSummaryBefore.revenue && pendingSummaryAfter.profit === pendingSummaryBefore.profit && pendingSummaryAfter.components === pendingSummaryBefore.components);
   const pendingLedgerHtml = renderSales();
-  log('LEDGER renders pending sales and the completed ledger as separate sections', pendingLedgerHtml.includes('PENDING SALES') && pendingLedgerHtml.includes('COMPLETED LEDGER') && pendingLedgerHtml.includes('EVGA Pending Test GPU'));
+  log('LEDGER renders pending sales and the completed ledger as separate sections', pendingLedgerHtml.includes('Pending sales') && pendingLedgerHtml.includes('Completed ledger') && pendingLedgerHtml.includes('EVGA Pending Test GPU'));
   log('pending sale exposes an explicit completion action', pendingLedgerHtml.includes('data-complete-pending-sale="'+pendingSale.id+'"'));
   Actions.updateSale(pendingSale.id,{saleState:'COMPLETED'});
   const completedStats = dashboardStats('RSD');
@@ -1830,7 +1830,7 @@ const projectBuildProbe = `
   out.push(['FAMILY / GIFT completion ends in GIFTED rather than SOLD/COMPLETED', giftDone.ok && giftFinal.status==='GIFTED' && giftFinal.buildLocked===true]);
   out.push(['GIFTED rig creates one completed RIG ledger entry marked GIFT with zero revenue', !!giftSale && saleIsCompleted(giftSale) && saleTypeResolved(giftSale)==='RIG' && giftSale.buyerPrice===0 && saleDispositionResolved(giftSale)==='GIFT']);
   out.push(['GIFTED rig reduces realized profit by its full cost basis exactly once', afterGiftProfit===beforeGiftProfit-giftCost]);
-  out.push(['LEDGER visually distinguishes GIFT from sold rigs and tracks gifted count', giftHtml.includes('GIFTED RIGS') && giftHtml.includes('pn-gift-present') && giftHtml.includes('pn-gift-box')]);
+  out.push(['LEDGER visually distinguishes GIFT from sold rigs and tracks gifted count', giftHtml.includes('Gifted rigs') && giftHtml.includes('pn-gift-present') && giftHtml.includes('pn-gift-box')]);
 
   return out;
 })()
