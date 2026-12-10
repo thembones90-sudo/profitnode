@@ -67,7 +67,7 @@ function fakeCloud(s, ledger){
     const clean = act("RX 6600 8GB", "140 €");
     t("a part well under the normal price with nothing to clear up says message now", clean.action === "MESSAGE" && clean.savingRsd >= 40 * E.fx, JSON.stringify(clean));
     t("the same deal with a risk says check first and names it", (() => { const r = ask("RX 6600 8GB", "140 €"); r.flags = r.flags.concat("POSSIBLY_SOLD"); const d = E.decide(r); return d.action === "CHECK" && d.checks[0] === "POSSIBLY_SOLD"; })());
-    const offer = ask("RX 6600 8GB", "175 €"), od = E.decide(offer);
+    const offer = ask("RX 6600 8GB", "212 €"), od = E.decide(offer);
     t("a part the owner builds with, a realistic offer away from a good buy, says make an offer", od.action === "OFFER" && od.discount <= 0.2 && E.savingOf(Object.assign({}, offer, {priceRsd: od.offerRsd})) >= offer.marketRsd * 0.15 - 1, JSON.stringify(od));
     t("no offer is suggested when the seller says the price is firm", (() => { const r = Object.assign({}, offer, {flags: offer.flags.concat("PRICE_FIRM")}); const d = E.decide(r); return d.action === "SKIP" && d.firm; })());
     const other = ask("GTX 1060 6GB", "56 €");
@@ -85,7 +85,7 @@ function fakeCloud(s, ledger){
     t("CPU, GPU, PSU, SSD, NVMe and half configurations are main items; RAM, boards and hard disks are not", ["Ryzen 5 5600 procesor", "RX 6600 8GB", "Corsair RM750x", "SSD 500GB", "Samsung 970 EVO 1TB", "Ryzen 5 5600 + B550 ploca komplet"].every(x => E.mainItem(ask(x, "50 €"))) && ["Kingston Fury 16GB (2x8GB) DDR4 3200", "MSI B450 Tomahawk MAX", "WD Blue 1TB HDD"].every(x => !E.mainItem(ask(x, "20 €"))));
     t("a main item ranks above a secondary part in the same group", (() => { const a = ask("Samsung 970 EVO Plus 500GB", "30 €"), b = ask("MSI B450 Tomahawk MAX", "35 €"); return act("Samsung 970 EVO Plus 500GB", "30 €").action === "MESSAGE" && E.decide(b).action === "MESSAGE" && E.savingOf(b) > E.savingOf(a) && E.compareActions(a, b) < 0; })());
     t("ads RADAR cannot grade need a look and junk is skipped", E.decide({grade: "UNRATED", flags: []}).action === "LOOK" && E.decide({grade: "JUNK", flags: [], marketRsd: 10000, priceRsd: 100}).action === "SKIP");
-    t("the owner's own target changes the action", act("RX 6600 8GB", "140 €").action === "MESSAGE" && act("RX 6600 8GB", "140 €", null, {dealPct: 35}).action !== "MESSAGE");
+    t("the owner's own target changes the action", act("RX 6600 8GB", "165 €").action === "MESSAGE" && act("RX 6600 8GB", "165 €", null, {dealPct: 35}).action !== "MESSAGE");
     t("the bigger saving ranks first even when an open build needs the other part", (() => { const a = Object.assign(ask("RX 6600 8GB", "150 €"), {fits: [{name: "GHOUL"}]}), b = ask("RX 6700 XT 12GB", "150 €"); return E.savingOf(b) > E.savingOf(a) && E.compareActions(a, b) > 0; })());
     const S = E.priceStance;
     t("firm prices are read", ["Cena je fiksna", "cena fiksna, bez zamene", "130 € fiksno", "Bez cenkanja", "Poslednja cena 100e"].every(x => S(x) === "PRICE_FIRM"));

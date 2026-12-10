@@ -238,12 +238,15 @@
      A pinned price beats these; sweep and memory never move them. They are dated observations, not permanent prices. */
   const REF_STALE_DAYS=150;
   const MANUAL_REFS={
+    "cpu:ryzen55600x":{rsd:15300,asOf:"2026-12",kind:"MANUAL",note:"used KP asks, December 2026: 6 ads, usually 140 EUR"},
+    "cpu:i78700":{rsd:8450,asOf:"2026-12",kind:"MANUAL",note:"used KP asks, December 2026: 6 ads, usually 70 EUR"},
+    "gpu:gtx10606gb":{rsd:7650,asOf:"2026-12",kind:"MANUAL",note:"used KP asks, December 2026: 8 ads, usually 70 EUR"},
     "gpu:rx4704gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
     "gpu:rx4708gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
     "gpu:rx4804gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
     "gpu:rx4808gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
     "gpu:rx5804gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
-    "gpu:rx5808gb":{rsd:3500,lo:3000,hi:4000,asOf:"2026-11",kind:"MANUAL",note:"ordinary used RX 470/480/580 resell around 3.000-4.000 din"},
+    "gpu:rx5808gb":{rsd:5300,asOf:"2026-12",kind:"MANUAL",note:"used KP asks, December 2026: 27 ads, usually 55 EUR"},
     "sto:nvme:250":{rsd:3200,lo:2950,hi:3500,asOf:"2026-12",kind:"MANUAL",note:"owner: used 256GB NVMe drives go for about 25-30 €"},
     "sto:nvme:500":{rsd:6150,lo:5900,hi:6450,asOf:"2026-12",kind:"MANUAL",note:"owner: used 500GB NVMe drives go for about 50-55 €"},
     "sto:nvme:1000":{rsd:12900,asOf:"2026-12",kind:"MANUAL",note:"owner: used 1TB NVMe drives go for about 110 €"},
@@ -257,14 +260,14 @@
       "M"
     ],
     "RX 6600 8GB": [
-      185,
-      195,
+      225,
+      235,
       "M"
     ],
     "RX 6600 XT 8GB": [
-      230,
-      240,
-      "L"
+      250,
+      260,
+      "M"
     ],
     "RX 6650 XT 8GB": [
       245,
@@ -277,8 +280,8 @@
       "E"
     ],
     "RX 6700 XT 12GB": [
-      290,
-      310,
+      330,
+      350,
       "M"
     ],
     "RX 6750 XT 12GB": [
@@ -292,8 +295,8 @@
       "L"
     ],
     "RX 6800 16GB": [
-      350,
-      370,
+      365,
+      385,
       "M"
     ],
     "RX 6800 XT 16GB": [
@@ -372,8 +375,8 @@
       "L"
     ],
     "GTX 1070 8GB": [
-      90,
       95,
+      100,
       "M"
     ],
     "GTX 1070 Ti 8GB": [
@@ -382,9 +385,9 @@
       "L"
     ],
     "GTX 1080 8GB": [
-      110,
       120,
-      "L"
+      130,
+      "M"
     ],
     "GTX 1080 Ti 11GB": [
       170,
@@ -447,18 +450,18 @@
       "M"
     ],
     "RTX 3070 8GB": [
-      320,
-      340,
+      330,
+      350,
       "M"
     ],
     "RTX 3070 Ti 8GB": [
-      350,
       370,
-      "L"
+      390,
+      "M"
     ],
     "RTX 3080 10GB": [
-      420,
-      450,
+      445,
+      475,
       "M"
     ],
     "RTX 3080 12GB": [
