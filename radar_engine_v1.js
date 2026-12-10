@@ -633,6 +633,10 @@
     return best?{name:best[1],local:!!best[2]}:null;
   }
   const POSTAGE_RSD={GPU:700,CPU:400,MOBO:700,RAM:400,STORAGE:400,PSU:700,BUNDLE:900,FULL_PC:2500};
+  /* Owner rule (2026-12-10): an ad in Novi Sad is a better deal. There is no postage, and the owner picks it up and tests it in person.
+     It is graded as if it cost 5% of its value less, and never less than the postage it saves. The money paid is unchanged. */
+  const LOCAL_SHARE=0.05;
+  function localCredit(r){return r&&r.localRsd||0}
   /* Parts needed to finish a half build, at market (brief 07). */
   const COMPLETION_EUR={cooler:10,storage:12,psu:20,case:15};
   function esc(s){return String(s==null?"":s).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}
@@ -1689,7 +1693,7 @@
   const OFFER_MIN_SHARE=0.5;   /* below half of the value an offer is not realistic, so none is suggested */
   function dealPct(settings){const n=Number(settings&&settings.dealPct);return settings&&settings.dealPct!=null&&n>=1&&n<=60?n:DEAL_PCT}
   /* The most to pay the seller so the part still counts as a good buy. */
-  function goodPrice(r,settings){return Math.min(r.marketRsd*(1-dealPct(settings)/100),r.marketRsd-eurToRsd(DEAL_MIN_EUR))-(r.postageRsd||0)}
+  function goodPrice(r,settings){return Math.min(r.marketRsd*(1-dealPct(settings)/100),r.marketRsd-eurToRsd(DEAL_MIN_EUR))-(r.postageRsd||0)+localCredit(r)}
   function gradeFor(ratio,savingEur,tierName,opts){
     let g;
     if(ratio<=0.60)g="GOD";else if(ratio<=0.75)g="S";else if(ratio<=0.90)g="A";else if(ratio<=1.12)g="B";else g="JUNK";
@@ -1907,6 +1911,7 @@
       if(idn.qty>1&&base.flags.indexOf("PRICE_MISMATCH")>=0){idn.qty=0;base.flags.push("QTY_UNCLEAR")}
       if(idn.qty>1&&comp.length===1&&idn.category!=="FULL_PC"){marketEur*=idn.qty;base.qty=idn.qty;base.flags.push("MULTI_QTY")}
       base.marketRsd=valuedAll&&parts.length?round(eurToRsd(marketEur)):null;
+      if(city&&city.local&&base.marketRsd>0&&base.flags.indexOf("SHIP_ONLY")<0&&base.flags.indexOf("DEFECT")<0)base.localRsd=round(Math.max(POSTAGE_RSD[idn.category]||600,base.marketRsd*LOCAL_SHARE));
       if(base.completeRsd&&base.marketRsd){const k=base.marketRsd/Math.max(1,round(eurToRsd(parts.reduce((a,p)=>a+p.eur,0))));base.completeRsd=round(base.completeRsd*k)}
       base.valueBasis=Object.keys(basisSet).join(" ");
       base.valueParts=parts.map(p=>({cat:p.cat,name:p.name,rsd:round(eurToRsd(p.eur)),basis:p.basis,key:p.key,groupKey:p.groupKey,ref:p.ref}));
@@ -1947,8 +1952,8 @@
         results.push(base);return;
       }
       const askRatio=base.priceRsd/base.marketRsd;
-      const ratio=(base.priceRsd+(base.postageRsd||0))/base.marketRsd;
-      const savingRsd=base.marketRsd-base.priceRsd-(base.postageRsd||0);
+      const ratio=(base.priceRsd+(base.postageRsd||0)-localCredit(base))/base.marketRsd;
+      const savingRsd=base.marketRsd-base.priceRsd-(base.postageRsd||0)+localCredit(base);
       const savingEur=savingRsd/FX_EUR_RSD;
       const implausible=askRatio<0.12&&base.marketRsd>=eurToRsd(25);
       const suspicious=askRatio<0.35;
@@ -1965,7 +1970,7 @@
       const oldOnly=belowAm4(comp);
       const gateCap=g=>provisional?capTo(g,PROVISIONAL_MAX_GRADE):g;
       const gradeRaw=(priceRsd,mRsd,tierFor)=>{
-        const allIn=priceRsd+(base.postageRsd||0),rt=allIn/mRsd;
+        const allIn=priceRsd+(base.postageRsd||0)-localCredit(base),rt=allIn/mRsd;
         let g=gradeFor(rt,(mRsd-allIn)/FX_EUR_RSD,tierFor||tier,{suspicious:priceRsd/mRsd<0.35||riskCap});
         if(base.flags.indexOf("DEFECT")>=0&&GRADE_RANK[g]<GRADE_RANK.B)g="B";
         if(quality<0.6&&GRADE_RANK[g]<GRADE_RANK.A)g="A";
@@ -2039,7 +2044,7 @@
   function verdictFor(b,savingRsd){
     const pct=Math.round(Math.abs(1-b.ratio)*100);
     const dir=b.ratio<=1?pct+"% under":pct+"% over";
-    let s="Asking "+fmtRsd(b.priceRsd)+(b.postageRsd?" + estimated postage "+fmtRsd(b.postageRsd):"")+" vs about "+fmtRsd(b.marketRsd)+" ("+dir+")";
+    let s="Asking "+fmtRsd(b.priceRsd)+(b.postageRsd?" + estimated postage "+fmtRsd(b.postageRsd):"")+(b.localRsd?" (local pickup counts as "+fmtRsd(b.localRsd)+" less)":"")+" vs about "+fmtRsd(b.marketRsd)+" ("+dir+")";
     if(savingRsd>0)s+=", saves about "+fmtRsd(savingRsd);else s+=", about "+fmtRsd(-savingRsd)+" above value";
     s+=".";
     if(b.flags.indexOf("DEFECT")>=0)s+=" Stated defect; valued as parts.";
@@ -2302,7 +2307,7 @@
   /* What buying this ad saves against the normal used price, postage included. */
   function savingOf(r){
     if(!r||r.marketRsd==null||r.priceRsd==null||!(r.marketRsd>0)||(r.flags||[]).includes("QTY_UNCLEAR")||(r.flags||[]).includes("CONDITION_CONFLICT")||r.conditionClass==="MALFUNCTION")return null;
-    return Math.round(r.marketRsd-r.priceRsd-(r.postageRsd||0));
+    return Math.round(r.marketRsd-r.priceRsd-(r.postageRsd||0)+localCredit(r));
   }
   /* The same sum at another price, such as an offer: positive is below the normal price, negative above it. */
   function outcomeAt(r,priceRsd){

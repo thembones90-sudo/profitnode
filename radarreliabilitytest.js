@@ -70,7 +70,7 @@ function fakeCloud(s, ledger){
     const offer = ask("RX 6600 8GB", "212 €"), od = E.decide(offer);
     t("a part the owner builds with, a realistic offer away from a good buy, says make an offer", od.action === "OFFER" && od.discount <= 0.2 && E.savingOf(Object.assign({}, offer, {priceRsd: od.offerRsd})) >= offer.marketRsd * 0.15 - 1, JSON.stringify(od));
     t("no offer is suggested when the seller says the price is firm", (() => { const r = Object.assign({}, offer, {flags: offer.flags.concat("PRICE_FIRM")}); const d = E.decide(r); return d.action === "SKIP" && d.firm; })());
-    const other = ask("GTX 1060 6GB", "56 €");
+    const other = ask("GTX 1060 6GB", "56 €", undefined, "Beograd");
     t("a fair price is worth an offer whether or not a build needs the part", E.decide(other).action === "OFFER" && !other.flags.includes("PREFERRED"));
     t("an open build never changes what RADAR says about a deal", ["GTX 1060 6GB", "GTX 660 Ti 2GB", "MSI B450 Tomahawk MAX", "Ryzen 3 3100 procesor"].every(x => ["15 €", "30 €", "56 €"].every(p => { const r = ask(x, p); return E.decide(r).action === E.decide(Object.assign({}, r, {fits: [{name: "GHOUL"}]})).action; })));
     t("a bargain no build needs is still a good deal", (() => { const r = ask("GTX 660 Ti 2GB", "18 €"); return E.savingOf(r) > 0 && /^(MESSAGE|CHECK)$/.test(E.decide(r).action); })());

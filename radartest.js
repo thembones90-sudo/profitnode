@@ -295,7 +295,7 @@ t("02 RX 470 and RX 480 share the same reference", ["RX 470 8GB", "RX 480 8GB"].
 t("02 twenty cheaper or dearer sellers cannot move a manual reference", (() => { const cards = []; for (let i = 0; i < 20; i++) cards.push("RX 580 8GB sapphire " + i + "\nBeograd\nopis...\n" + (12 + (i % 3)) + " €\n1\n1\npre 1 dan"); const r = sweepText(cards.join("\n")); return r.results.every(x => x.marketRsd === 5300); })());
 t("02 a pinned value still beats the built-in reference", (() => { const x = oneP("RX 580 8GB", "30 €", "Opis", "Novi Sad", {userPrices: {"gpu:rx5808gb": 60}}); return x.marketRsd === Math.round(60 * 117.5) && /USER/.test(x.valueBasis); })());
 t("02 a 16GB DDR4 kit is valued on the €85 reference, priced at that it is only fair", (() => { const x = oneP("DDR4 16GB 2x8GB 3200MHz", "85 €"); return Math.abs(x.marketRsd - Math.round(85 * 117.5)) <= 5 && x.valueParts[0].basis === "REF" && GR[x.grade] >= GR.B; })());
-t("02 ASRock B450M Pro4 R2.0 is valued on its realized 5.000 din sale, not assumed profitable at 5.700", (() => { const x = oneP("ASRock B450M Pro4 R2.0 maticna ploca", "5.700 din"); return x.marketRsd === 5000 && x.valueParts[0].ref.kind === "SOLD" && x.saving < 0 && GR[x.grade] >= GR.B; })());
+t("02 ASRock B450M Pro4 R2.0 is valued on its realized 5.000 din sale, not assumed profitable at 5.700", (() => { const x = oneP("ASRock B450M Pro4 R2.0 maticna ploca", "5.700 din", "Opis", "Beograd"); return x.marketRsd === 5000 && x.valueParts[0].ref.kind === "SOLD" && x.saving < 0 && GR[x.grade] >= GR.B; })());
 t("02 references age: an old observation is flagged as possibly out of date", (() => { const x = oneP("RX 580 8GB", "30 €", "Opis", "Novi Sad", {now: "2027-08-01"}); return x.valueParts[0].ref.age > 150; })());
 /* 03 platforms and donor value */
 t("03 our platforms are tagged and gain no better grade", (() => { const a = oneP("Ryzen 5 5600X", "100 €"), b = oneP("RX 6700 XT 12GB", "200 €"), c = oneP("GTX 1060 6GB", "40 €"); return hasF(a, "PREFERRED") && hasF(b, "PREFERRED") && !hasF(c, "PREFERRED"); })());
@@ -326,7 +326,7 @@ t("06 an excellent GPU does not rescue an overpriced configuration", (() => { co
 t("07 a half build lists what is missing and prices it at market", (() => { const x = oneP("Ryzen 5 5600 + ASUS B450 maticna ploca", "12.000 din", "Procesor i ploca bez kulera"); return x.category === "BUNDLE" && hasF(x, "INCOMPLETE_BUILD") && ["RAM", "PSU", "case", "cooler", "storage"].every(m => x.completion.missing.indexOf(m) >= 0) && x.completion.estRsd > 10000; })());
 t("07 spare parts cut the cash needed but not the cost", (() => { const x = oneP("Ryzen 5 5600 + ASUS B450 maticna ploca", "12.000 din"); const a = E.cashNeeded(x, {costRsd: 500}), b = E.cashNeeded(x, {costRsd: 500, haveStock: true}); return b.nowRsd < a.nowRsd && b.economicRsd === a.economicRsd && a.completionRsd > 0; })());
 t("07 profit with missing parts is a floor, never only the attractive figure", (() => { const x = oneP("Ryzen 5 3600 RX 580 8GB 16GB DDR4 racunar", "150 €", "SSD 480GB"); const pr = E.savingRange(x); return pr.uncertain && pr.highRsd >= pr.lowRsd && E.savingOf(x, {}) === pr.lowRsd; })());
-t("07 postage is part of the cost for ship-only ads and for ads outside Novi Sad", (() => { const a = oneP("RX 5700 XT 8GB", "110 €", "Opis", "Novi Sad"), b = oneP("RX 5700 XT 8GB", "110 €", "Opis", "Svilajnac"), c = oneP("RX 5700 XT 8GB", "110 €", "Samo slanje postom", "Novi Sad"); return !a.postageRsd && b.postageRsd > 0 && c.postageRsd > 0 && E.savingOf(b, {}) === E.savingOf(a, {}) - b.postageRsd; })());
+t("07 postage is part of the cost for ship-only ads and for ads outside Novi Sad", (() => { const a = oneP("RX 5700 XT 8GB", "110 €", "Opis", "Novi Sad"), b = oneP("RX 5700 XT 8GB", "110 €", "Opis", "Svilajnac"), c = oneP("RX 5700 XT 8GB", "110 €", "Samo slanje postom", "Novi Sad"); return !a.postageRsd && b.postageRsd > 0 && c.postageRsd > 0 && a.localRsd > 0 && !c.localRsd && E.savingOf(b, {}) === E.savingOf(a, {}) - b.postageRsd - a.localRsd; })());
 /* 08 Serbian condition language, with negation */
 const flagsOf = (title, desc) => oneP(title, "100 €", desc).flags;
 t("08 'nije popravljana' is not a repair, 'popravljana' and 'reball' are", !flagsOf("RX 5700 XT 8GB", "Nije popravljana, radi").includes("REPAIRED") && flagsOf("RX 5700 XT 8GB", "Popravljana pre mesec dana").includes("REPAIRED") && flagsOf("RX 5700 XT 8GB", "Radjen reball").includes("REPAIRED"));
@@ -377,7 +377,7 @@ t("13 an excellent deal in Svilajnac, Sombor or Beograd is graded exactly like o
 t("13 location is read and the shipping consideration is explained", (() => { const x = oneP("RX 5700 XT 8GB", "100 €", "Opis", "Sombor"), y = oneP("RX 5700 XT 8GB", "100 €", "Opis", "Novi Sad"); return x.city === "Sombor" && x.localCity === false && y.localCity === true; })());
 /* 14 asking is not the final opportunity */
 t("14 the Gigabyte RX 5700 XT Gaming OC at €130: asking grade stays, an attractive price near our 13.000 din offer is suggested", (() => { const x = oneP("Gigabyte RX 5700 XT Gaming OC 8GB", "130 €"); const o = x.offer; return o && o.gradeNow === x.grade && o.attractiveRsd >= 11500 && o.attractiveRsd <= 14000 && GR[o.gradeAtAttractive] < GR[x.grade] && o.maxRsd >= o.attractiveRsd && o.maxRsd <= x.priceRsd && hasF(x, "NEGOTIABLE"); })());
-t("14 nothing treats an offer as accepted: the row keeps its asking grade and ratio", (() => { const x = oneP("Gigabyte RX 5700 XT Gaming OC 8GB", "130 €"); return Math.abs(x.ratio - x.priceRsd / x.marketRsd) < 1e-9; })());
+t("14 nothing treats an offer as accepted: the row keeps its asking grade and ratio", (() => { const x = oneP("Gigabyte RX 5700 XT Gaming OC 8GB", "130 €", "Opis", "Srbija"); return Math.abs(x.ratio - x.priceRsd / x.marketRsd) < 1e-9; })());
 t("14 an ad already at the attractive price is not called negotiable", !hasF(oneP("RX 5700 XT 8GB", "60 €"), "NEGOTIABLE"));
 /* 15 VALKYRIE I */
 t("15 VALKYRIE I: the Ryzen 5 5600 + ASUS B450 bundle is a bundle with our platform, a missing-parts list and an unidentified board", (() => { const x = oneP("Ryzen 5 5600 + ASUS B450 maticna ploca", "12.000 din"); return x.category === "BUNDLE" && hasF(x, "PREFERRED") && hasF(x, "BOARD_MODEL_UNKNOWN") && x.completion.missing.length >= 4; })());
@@ -638,7 +638,7 @@ t("expanded evidence labels distinguish condition from market", (()=>{const r=on
 }
 {
   /* worn drives: the health the seller states sets the value; a worn drive never teaches RADAR the market */
-  const D = (title, price) => oneP(title, price, "Ispravan");
+  const D = (title, price) => oneP(title, price, "Ispravan", "Beograd");
   const plain = D("Samsung 1TB m.2 NVMe SSD", "80 €"), fine = D("Samsung 1TB m.2 NVMe SSD 97% Health", "80 €"), half = D("Samsung 1TB m.2 NVMe SSD 60% Health", "40 €"), dead = D("Seagate Barracuda 1TB HDD 9% Health", "4 €");
   t("worn: 80-100% health is valued like a drive with no health stated", fine.marketRsd === plain.marketRsd && fine.grade === plain.grade);
   t("worn: 60% health is worth half, so a half-price ask is no deal", half.marketRsd === Math.round(plain.marketRsd / 2) && !["GOD", "S", "A"].includes(half.grade));
@@ -646,6 +646,16 @@ t("expanded evidence labels distinguish condition from market", (()=>{const r=on
   t("worn: health is read in Serbian and as 'Health: 72%'", D("Kingston 480GB SSD zdravlje 65%", "20 €").marketRsd === Math.round(D("Kingston 480GB SSD", "20 €").marketRsd / 2) && D("Kingston 480GB SSD Health: 72%", "20 €").marketRsd === D("Kingston 480GB SSD zdravlje 65%", "20 €").marketRsd);
   t("worn: a worn drive says nothing about the market", E.pickKey(half) === null && !!E.pickKey(fine));
   t("worn: RADAR never shows a label for a worn drive", !/WORN_DRIVE/.test(fs.readFileSync(path.join(__dirname, "bloodworks_radar_v1.js"), "utf8")) && !/WORN_DRIVE/.test(fs.readFileSync(path.join(__dirname, "radar_grab_ext", "verdict.js"), "utf8")));
+}
+{
+  /* owner rule 2026-12-10: Novi Sad is local pickup, no postage and tested in person, so the same ad is a better deal there */
+  const at = (loc, title, price, desc) => oneP(title, price, desc || "Ispravna", loc);
+  const ns = at("Novi Sad", "RX 6600 8GB", "175 €"), bg = at("Beograd", "RX 6600 8GB", "175 €"), none = at("Srbija", "RX 6600 8GB", "175 €");
+  t("local: the same ad grades better in Novi Sad than in Beograd", GR[ns.grade] < GR[bg.grade] && E.savingOf(ns) > E.savingOf(bg));
+  t("local: Novi Sad also beats an ad with no known city", E.savingOf(ns) > E.savingOf(none) && GR[ns.grade] <= GR[none.grade]);
+  t("local: the pickup counts as 5% of the value, never less than the postage it saves", Math.abs(ns.localRsd - ns.marketRsd * 0.05) <= 10 && at("Novi Sad", "Kingston 8GB DDR4 3200", "20 €").localRsd === 400);
+  t("local: a ship-only ad in Novi Sad gets no pickup bonus", !at("Novi Sad", "RX 6600 8GB", "175 €", "Samo slanje postom").localRsd);
+  t("local: the money paid is unchanged", E.cashNeeded(ns).nowRsd === ns.priceRsd);
 }
 const failed = out.filter(r => !r[1]);
 out.forEach(r => console.log((r[1] ? "PASS " : "FAIL ") + r[0]));
