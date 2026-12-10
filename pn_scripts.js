@@ -70,6 +70,7 @@ window.__PN_SCRIPTS = [
   "bloodworks_sold_archive_v1.js?v=bloodworks-sold-archive-v1-20261108",
   "bloodworks_workspace_v1.js?v=rig-eur-hints-v1-20261202",
   "bloodworks_workspace_lists_v1.js?v=bloodworks-workspace-lists-v2-20261129",
+  "rig_list_v2.js?v=rig-list-cards-v1-20261210",
   "rig_icons_v1.js?v=rig-icons-motion-v1-20261202",
   "rig_budget_allocation_v1.js?v=allocated-row-sum-v2-20261208",
   "postage_costs_v1.js?v=postage-costs-v1-20261129",

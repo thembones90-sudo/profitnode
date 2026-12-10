@@ -171,7 +171,7 @@ const results = vm.runInContext(`(function(){
     mk("BP EUR RIG", "EUR"); mk("BP RSD RIG", "RSD");
     const html = renderRigFamilyList();
     t("Builds list: Best profit of a EUR-tagged rig reads EUR 263.83, not EUR 31,000", html.indexOf("263.83") > -1 && html.indexOf("31,000") === -1);
-    t("Builds list: an RSD-tagged rig reads the same EUR figure", (html.match(/-€263\.83/g) || []).length >= 2);
+    t("Builds list: an RSD-tagged rig reads the same EUR figure (total cost on both cards)", (html.match(/€263\.83/g) || []).length >= 2);
   })();
   // ---- Rig Assembly EUR entry: RSD can be typed, EUR is what is kept on screen ----
   const E = typeof PN_RIG_EUR !== "undefined" ? PN_RIG_EUR : null;
