@@ -103,7 +103,7 @@ window.__PN_SCRIPTS = [
   "hall_of_legends_visual_v2.js?v=hall-campaign-v3-20261021",
   "catalog_picker_visual_v1.js?v=catalog-picker-v4-20261129",
   "radar_engine_v1.js?v=radar-local-pickup-v51-20261210",
-  "bloodworks_radar_v1.js?v=radar-local-pickup-v48-20261210",
+  "bloodworks_radar_v1.js?v=radar-local-popup-v49-20261211",
   "builds_workspace_v1.js?v=builds-workspace-v1-20261207",
   "route_memory_v1.js?v=route-memory-v1-20261205"
 ];

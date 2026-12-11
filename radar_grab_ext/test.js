@@ -68,6 +68,17 @@ const flush=()=>new Promise(r=>setImmediate(r));
   assert.match(say.math,new RegExp(Math.round(E.savingOf(graded)/graded.marketRsd*100)+'% below'));
   assert.match(say.evidence,/Photos not analyzed/);assert.match(say.signals,/Ploča nema limčić/);assert.match(say.caveat,/I\/O shield.*no cost deducted/);
   assert.equal(say.tone,'CHECK');assert.equal(env.run(s,'JSON.stringify(Store.load())'),ledger);
+  assert.equal(say.local,'');
+  {
+    const id2='299000004',url2=url.replace(id,id2),scan2=Object.assign({},scan,{adId:id2,url:url2});
+    assert.equal((await add('local-1',half.replace(url,url2).replace('Beograd | Palilula','Novi Sad | Liman'))).ok,true);
+    R.receive({source:s.window,origin:s.window.location.origin,data:{type:'PN_RADAR_AD',v:1,id:'local-2',scan:scan2}});
+    const ls=last().say,lg=U.out.results.find(x=>x.id===id2);
+    assert.equal(last().ok,true,JSON.stringify(last()));assert(lg.localRsd>0);
+    assert.match(ls.local,/^Local pickup in Novi Sad: no postage, test it before you pay\. Graded .* better for it\.$/);
+    assert.match(ls.cost,/no postage \(local pickup\)/);assert.match(ls.math,/local pickup = /);
+    console.log('PASS KP popup says clearly when an ad is a local pickup in Novi Sad');
+  }
   console.log('PASS KP half-build popup exposes postage math, text evidence, photo limit and missing shield without changing money');
   console.log('PASS ads from a notification join the sweep, count as new once and disturb nothing');
  }

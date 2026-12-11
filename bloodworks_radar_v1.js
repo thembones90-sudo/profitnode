@@ -1383,12 +1383,13 @@
     if ((r.claims || []).length) caveats.push("Working condition is the seller's claim");
     if ((r.flags || []).includes("BOARD_MODEL_UNKNOWN")) caveats.push("exact board model unconfirmed from text");
     if ((r.flags || []).includes("MISSING_IO_SHIELD")) caveats.push("seller reports no I/O shield; no cost deducted");
-    const cost = total == null ? "" : "Cost: " + money(r.priceRsd) + " asking" + (post ? " + " + money(post) + " estimated postage" : " + no postage estimate") + " = " + money(total);
+    const pickup = !!r.localCity && !(r.flags || []).includes("SHIP_ONLY"), bonus = r.localRsd || 0;
+    const cost = total == null ? "" : "Cost: " + money(r.priceRsd) + " asking" + (post ? " + " + money(post) + " estimated postage" : pickup ? " + no postage (local pickup)" : " + no postage estimate") + " = " + money(total);
     const reference = r.marketRsd == null ? "" : "Reference: " + money(r.marketRsd) + (parts.length ? " from " + parts.join(" + ") + (Math.abs(r.marketRsd - partSum) > 50 ? " (adjusted)" : "") : "");
-    const math = gap == null ? "" : "Gap: " + money(r.marketRsd) + " − " + money(total) + " = " + money(gap) + " (" + d.pct + "% " + (gap >= 0 ? "below" : "above") + ")";
+    const math = gap == null ? "" : "Gap: " + money(r.marketRsd) + " − " + money(total) + (bonus ? " + " + money(bonus) + " local pickup" : "") + " = " + money(gap) + " (" + d.pct + "% " + (gap >= 0 ? "below" : "above") + ")";
     return {grade: r.grade, tone: cond || gone(r) || (r.flags || []).includes("MISSING_IO_SHIELD") ? "CHECK" : d && d.good ? "MESSAGE" : "SKIP",
       head: r.grade === "UNRATED" ? "Not graded" : "Grade " + GRADE_LABEL[r.grade] + dealWords(d),
-      part: r.hardwareName, cost, reference, math,
+      part: r.hardwareName, local: pickup ? "Local pickup in " + (r.city || "Novi Sad") + ": no postage, test it before you pay" + (bonus ? ". Graded " + money(bonus) + " better for it." : ".") : "", cost, reference, math,
       evidence: "Read: listing title, seller description and KP condition. Photos not analyzed.", signals: signals ? "Seller words: " + signals : "",
       caveat: caveats.length ? caveats.join("; ") + "." : "",
       todo: decision.sold ? "Reserved or sold." : cond ? cond[1] + cond[2] : !d ? r.verdict || "" : o ? "Most to pay " + money(o.maxRsd) : ""};
