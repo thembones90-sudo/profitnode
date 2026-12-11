@@ -3,7 +3,7 @@
   const root=globalThis;
   if(root.PN_GOODWILL)return;
   const KEYS=["goodwillCampaigns","goodwillDonors","goodwillDonations","goodwillRigs"];
-  const CATEGORIES=[["CPU","CPU"],["MOBO","Motherboard"],["RAM","RAM"],["GPU","GPU"],["PSU","PSU"],["COOLER","CPU cooler"],["SSD","SSD"],["HDD","HDD"],["CASE","Case"],["FAN","Case fan"],["MONITOR","Monitor"],["KEYBOARD","Keyboard"],["MOUSE","Mouse"],["HEADPHONES","Headphones"],["MOUSEPAD","Mousepad"],["SATA_CABLE","SATA cable"],["DISPLAY_CABLE","Display cable"],["POWER_CABLE","Power cable"],["OTHER","Other"]];
+  const CATEGORIES=[["CPU","CPU"],["MOBO","Motherboard"],["RAM","RAM"],["GPU","GPU"],["PSU","PSU"],["COOLER","CPU cooler"],["SSD","SSD"],["HDD","HDD"],["CASE","Case"],["FAN","Case fan"],["MONITOR","Monitor"],["KEYBOARD","Keyboard"],["MOUSE","Mouse"],["HEADPHONES","Headphones"],["MOUSEPAD","Mousepad"],["GAMEPAD","Gamepad / controller"],["WEBCAM","Webcam"],["SPEAKERS","Speakers"],["ACCESSORY","Other accessory"],["SATA_CABLE","SATA cable"],["DISPLAY_CABLE","Display cable"],["POWER_CABLE","Power cable"],["OTHER","Other"]];
   const CAT_LABEL=Object.fromEntries(CATEGORIES);
   const STATUSES=[["POTENTIAL","Potential"],["PLEDGED","Pledged"],["ARRANGED","Arranged"],["IN_TRANSIT","In transit"],["RECEIVED","Received"],["DEFERRED","Deferred"],["DECLINED","Declined"]];
   const STATUS_LABEL=Object.fromEntries(STATUSES);
@@ -15,7 +15,7 @@
   const CONDITION_LABEL=Object.fromEntries(CONDITIONS);
   const METHODS=[["UNKNOWN","Not arranged"],["OWNED","Already here"],["LOCAL_PICKUP","Local collection"],["HAND_DELIVERY","Brought by donor"],["COURIER_DONOR","Courier, donor pays"],["COURIER","Courier"],["INTERMEDIARY","Through a helper"]];
   const METHOD_LABEL=Object.fromEntries(METHODS);
-  const ROLES=[["DONOR","Donor"],["LOGISTICS","Logistics"],["RECRUITER","Found donors"],["REPAIR","Repairs"]];
+  const ROLES=[["DONOR","Donor"],["ASSEMBLY","Assembly"],["REPAIR","Repairs"],["LOGISTICS","Transport"],["POSTAGE","Postage"],["RECRUITER","Found donors"],["VOLUNTEER","Other help"]];
   const ROLE_LABEL=Object.fromEntries(ROLES);
   const RIG_STATUSES=[["PLANNED","Planned"],["COLLECTING","Collecting components"],["READY_ASSEMBLY","Ready for assembly"],["ASSEMBLED","Assembled"],["TESTING","Testing"],["READY_DELIVERY","Ready for delivery"],["DELIVERED","Delivered"]];
   const RIG_STATUS_LABEL=Object.fromEntries(RIG_STATUSES),RIG_ORDER=RIG_STATUSES.map(x=>x[0]);
@@ -38,6 +38,10 @@
     {k:"FAN",l:"Case fans",cats:["FAN"],mode:"OPTIONAL",multi:true},
     {k:"HEADPHONES",l:"Headphones",cats:["HEADPHONES"],mode:"OPTIONAL"},
     {k:"MOUSEPAD",l:"Mousepad",cats:["MOUSEPAD"],mode:"OPTIONAL"},
+    {k:"GAMEPAD",l:"Gamepad / controller",cats:["GAMEPAD"],mode:"OPTIONAL"},
+    {k:"WEBCAM",l:"Webcam",cats:["WEBCAM"],mode:"OPTIONAL"},
+    {k:"SPEAKERS",l:"Speakers",cats:["SPEAKERS"],mode:"OPTIONAL"},
+    {k:"ACCESSORY",l:"Other accessories",cats:["ACCESSORY"],mode:"OPTIONAL",multi:true},
     {k:"SATA_CABLE",l:"SATA cables",cats:["SATA_CABLE"],mode:"OPTIONAL",multi:true},
     {k:"OTHER",l:"Other",cats:["OTHER"],mode:"OPTIONAL",multi:true}
   ];
@@ -94,7 +98,8 @@
   function normDonor(d,prev){
     const p=prev||{},x=d||{},g=k=>x[k]!==undefined?x[k]:p[k];
     const roles=(Array.isArray(g("roles"))?g("roles"):["DONOR"]).filter(r=>ROLE_LABEL[r]);
-    return {id:p.id||x.id||uid("gwd"),name:str(g("name"),120),anonymous:!!g("anonymous"),roles:roles.length?[...new Set(roles)]:["DONOR"],notes:str(g("notes"),2000),seedKey:p.seedKey||x.seedKey||undefined,createdAt:p.createdAt||now(),updatedAt:now()};
+    const campaignIds=[...new Set((Array.isArray(g("campaignIds"))?g("campaignIds"):[]).map(v=>str(v,80)).filter(Boolean))];
+    return {id:p.id||x.id||uid("gwd"),name:str(g("name"),120),anonymous:!!g("anonymous"),roles:roles.length?[...new Set(roles)]:["DONOR"],campaignIds,credit:str(g("credit"),240),notes:str(g("notes"),2000),seedKey:p.seedKey||x.seedKey||undefined,createdAt:p.createdAt||now(),updatedAt:now()};
   }
   function normDonation(d,prev){
     const p=prev||{},x=d||{},g=k=>x[k]!==undefined?x[k]:p[k];
@@ -106,7 +111,7 @@
       condition:pick(g("condition"),CONDITIONS,"UNKNOWN"),conditionNote:str(g("conditionNote"),300),
       status:pick(g("status"),STATUSES,"PLEDGED"),receivedQty:Math.max(0,Math.floor(Number(g("receivedQty"))||0)),
       test:pick(g("test"),TESTS,"NOT_TESTED"),repair:pick(g("repair"),REPAIRS,"NONE"),
-      method:pick(g("method"),METHODS,"UNKNOWN"),dispatchDate:dateOrEmpty(g("dispatchDate")),collectionDate:dateOrEmpty(g("collectionDate")),receivedDate:dateOrEmpty(g("receivedDate")),
+      method:pick(g("method"),METHODS,"UNKNOWN"),dispatchDate:dateOrEmpty(g("dispatchDate")),dispatchedDate:dateOrEmpty(g("dispatchedDate")),collectionDate:dateOrEmpty(g("collectionDate")),receivedDate:dateOrEmpty(g("receivedDate")),
       notes:str(g("notes"),2000),allocations:(Array.isArray(p.allocations)?p.allocations:Array.isArray(x.allocations)?x.allocations:[]).map(a=>({id:a.id||uid("gwa"),rigId:str(a.rigId,80),slot:SLOT[a.slot]?a.slot:"OTHER",qty:Math.max(1,Math.floor(Number(a.qty)||1)),at:a.at||now()})),
       seedKey:p.seedKey||x.seedKey||undefined,splitFrom:p.splitFrom||x.splitFrom||undefined,createdAt:p.createdAt||now(),updatedAt:now()};
     if(ram&&out.ramSticks&&out.ramStickGb)out.ramTotalGb=Math.round(out.ramSticks*out.ramStickGb*100)/100;
@@ -278,6 +283,56 @@
     return out;
   }
 
+  /* Physical quantities of a list of donations. Records and units are different things: one record can hold several units.
+     Unknown quantities count as "at least one" and are flagged in unknown[...], never shown as confirmed.
+     Hardware that is faulty or waiting for repair is counted only as faulty, never as usable cover. RAM is counted in GB. */
+  function qtyStats(list){
+    const S={records:0,units:0,possible:0,deferred:0,pending:0,received:0,tested:0,partial:0,faulty:0,allocated:0,free:0,unknown:{},ram:false,sticks:0,layoutUnknown:0,gbUnknown:false};
+    const add=(k,v,vague,force)=>{if(v>0||force){S[k]+=Math.max(0,v);if(vague)S.unknown[k]=true}};
+    (list||[]).forEach(d=>{
+      if(!d||d.status==="DECLINED")return;S.records++;
+      const ram=d.category==="RAM",u=units(d),per=stickGb(d);if(ram)S.ram=true;
+      const vague=ram?!per:u==null,noGb=ram&&!per&&!d.ramTotalGb;
+      const total=ram?(per?u*per:(d.ramTotalGb||0)):(u==null?1:u),rec=received(d),recAmt=ram?(per?rec*per:(d.status==="RECEIVED"?total:0)):rec;
+      const confirmed=ALLOCATABLE.has(d.status),broken=!!brokenReason(d);
+      if(ram&&confirmed){if(u)S.sticks+=u;else S.layoutUnknown++;if(noGb)S.gbUnknown=true}
+      if(confirmed)add("units",total,vague,noGb);
+      if(broken){if(d.status!=="DEFERRED")add("faulty",total,vague,noGb);return}
+      if(d.status==="POTENTIAL"){add("possible",total,vague,noGb);return}
+      if(d.status==="DEFERRED"){add("deferred",total,vague,noGb);return}
+      const left=Math.max(0,total-recAmt);
+      add("pending",left,vague&&!recAmt,noGb&&!recAmt);
+      add("received",recAmt,vague);
+      if(functional(d)&&d.condition!=="PARTIAL")add("tested",recAmt,vague);
+      if(d.condition==="PARTIAL")add("partial",total,vague);
+      const al=allocated(d);add("allocated",ram?al*(per||0):al,false);
+      const fr=free(d);add("free",ram?fr*(per||0):fr,vague&&fr>0);
+    });
+    return S;
+  }
+  /* Where a donation is on its way to us. A planned date is only ever "planned": it never says that anything was sent or collected. */
+  const PHASE_LABEL={COLLECTION_PLANNED:"Collection planned",DISPATCH_PLANNED:"Dispatch planned",DROPOFF_PLANNED:"Drop-off planned",DISPATCHED:"Dispatched",IN_TRANSIT:"In transit",RECEIVED:"Received",PARTIAL:"Partly received"};
+  function logistics(d){
+    if(!d||d.status==="DECLINED"||d.status==="DEFERRED")return null;
+    const u=units(d),rec=received(d),t=today();
+    if(d.status==="RECEIVED")return {phase:"RECEIVED",label:PHASE_LABEL.RECEIVED,date:d.receivedDate||"",done:true,partial:""};
+    const part=rec>0?(u!=null?rec+" of "+u+" received":rec+" received so far"):"";
+    if(d.status==="IN_TRANSIT"){const sent=d.dispatchedDate||(d.dispatchDate&&d.dispatchDate<=t?d.dispatchDate:"");return {phase:sent?"DISPATCHED":"IN_TRANSIT",label:sent?"Dispatched, in transit":PHASE_LABEL.IN_TRANSIT,date:sent,moving:true,partial:part}}
+    let phase=null,date="";
+    if(d.collectionDate&&(d.method==="LOCAL_PICKUP"||!d.dispatchDate)){phase="COLLECTION_PLANNED";date=d.collectionDate}
+    else if(d.dispatchDate){phase=d.method==="HAND_DELIVERY"?"DROPOFF_PLANNED":"DISPATCH_PLANNED";date=d.dispatchDate}
+    if(!phase)return part?{phase:"PARTIAL",label:PHASE_LABEL.PARTIAL,date:"",partial:part}:null;
+    return {phase,label:PHASE_LABEL[phase],date,planned:true,overdue:date<t,partial:part};
+  }
+  /* Upcoming arrivals grouped by day, then by person. Planned dates that have passed come first, things in transit without a date last. */
+  function upcoming(cid){
+    const groups=new Map();
+    campaignDonations(cid).forEach(d=>{const L=logistics(d);if(!L||L.done||!(L.planned||L.moving))return;
+      const key=L.planned?(L.overdue?"0-overdue":"1-"+L.date):(L.date?"1-"+L.date:"2-transit");
+      if(!groups.has(key))groups.set(key,{key,date:L.planned||L.date?L.date:"",overdue:!!L.overdue,transit:!L.planned&&!L.date,people:new Map()});
+      const g=groups.get(key),k=d.donorId||"";if(!g.people.has(k))g.people.set(k,{donorId:k,name:donorName(donor(k)),items:[]});g.people.get(k).items.push({d,L})});
+    return [...groups.values()].sort((a,b)=>a.key.localeCompare(b.key)).map(g=>({key:g.key,date:g.overdue?"":g.date,overdue:g.overdue,transit:g.transit,people:[...g.people.values()].sort((a,b)=>a.name.localeCompare(b.name))}));
+  }
   function campaignRigs(cid){return rigs().filter(r=>r.campaignId===cid).sort((a,b)=>(a.number||99)-(b.number||99)||String(a.createdAt).localeCompare(String(b.createdAt)))}
   function campaignDonations(cid){return donations().filter(d=>d.campaignId===cid)}
   function campaignModel(cid){return cached("camp:"+cid,()=>campaignModelRaw(cid))}
@@ -289,16 +344,9 @@
     const donorIds=new Set(ds.filter(d=>d.status!=="DECLINED").map(d=>d.donorId).filter(Boolean));
     const helperIds=new Set(ds.filter(d=>d.status!=="DECLINED").flatMap(d=>d.helperIds||[]).filter(id=>!donorIds.has(id)));
     const coverage=CATEGORIES.map(([k,l])=>{
-      const row={k,l,need:0,potential:0,pledged:0,received:0,tested:0,allocated:0,unknown:{},ram:k==="RAM"};
-      ds.filter(d=>d.category===k).forEach(d=>{
-        const ram=k==="RAM",u=units(d),per=stickGb(d),vague=ram?!per:u==null;
-        const total=ram?(per?u*per:(d.ramTotalGb||0)):(u==null?1:u),rec=received(d),recAmt=ram?(per?rec*per:(d.status==="RECEIVED"?total:0)):rec;
-        const put=(col,v)=>{if(v>0){row[col]+=v;if(vague)row.unknown[col]=true}};
-        if(d.status==="POTENTIAL")put("potential",total);
-        else if(INCOMING.has(d.status)||d.status==="RECEIVED"){put("pledged",Math.max(0,total-recAmt));put("received",recAmt);if(functional(d)&&d.condition!=="PARTIAL")put("tested",recAmt)}
-        if(allocatable(d)){const al=allocated(d);put("allocated",ram?al*(per||0):al)}
-      });
-      return row;
+      const S=qtyStats(ds.filter(d=>d.category===k)),U=S.unknown;
+      return {k,l,need:0,potential:S.possible,pledged:S.pending,received:S.received,tested:S.tested,allocated:S.allocated,faulty:S.faulty,partial:S.partial,ram:k==="RAM",
+        unknown:{potential:!!U.possible,pledged:!!U.pending,received:!!U.received,tested:!!U.tested,faulty:!!U.faulty},stats:S};
     });
     const active=models.filter(m=>m.rig.status!=="DELIVERED");
     active.forEach(m=>m.required.forEach(s=>{const cat=s.cats[0],row=coverage.find(x=>x.k===cat);if(row)row.need+=s.k==="RAM"?m.rig.ramTargetGb:1}));
@@ -319,7 +367,7 @@
     const collections=ds.filter(d=>(INCOMING.has(d.status)||d.status==="POTENTIAL")&&d.collectionDate).sort((a,b)=>a.collectionDate.localeCompare(b.collectionDate));
     const awaitingTest=ds.filter(d=>received(d)>0&&(d.test==="NOT_TESTED"||d.test==="PENDING")&&!brokenReason(d)&&d.status!=="DECLINED");
     const repair=ds.filter(d=>d.status!=="DECLINED"&&(d.test==="REPAIR"||d.repair==="NEEDED"||d.repair==="IN_REPAIR"||d.repair==="REPAIRED"||d.test==="FAILED"));
-    return {campaign:c,rigs:models,counts,donorCount:donorIds.size,helperCount:helperIds.size,coverage:coverage.filter(r=>r.need||r.potential||r.pledged||r.received||r.allocated),shortages,unallocated,incoming,collections,awaitingTest,repair};
+    return {campaign:c,rigs:models,counts,donorCount:donorIds.size,helperCount:helperIds.size,coverage:coverage.filter(r=>r.need||r.potential||r.pledged||r.received||r.allocated||r.faulty||r.unknown.potential||r.unknown.pledged),shortages,unallocated,incoming,collections,awaitingTest,repair};
   }
 
   function createCampaign(input){
@@ -362,8 +410,15 @@
     if(!d.model&&!d.manufacturer&&!d.specs&&!d.notes)return "Describe the part: a model, a maker or a note.";
     return "";
   }
+  const nameKey=d=>N([d.manufacturer,d.model].filter(Boolean).join(" ")||d.specs||d.notes);
+  /* The same person, part type and name in one campaign is almost always the same offer entered twice. */
+  function findDuplicate(input){
+    const d=normDonation(Object.assign({},input,{allocations:[]})),k=nameKey(d);if(!k)return null;
+    return donations().find(x=>x.campaignId===d.campaignId&&x.donorId===d.donorId&&x.category===d.category&&x.status!=="DECLINED"&&nameKey(x)===k)||null;
+  }
   function createDonation(input){
     const d=normDonation(Object.assign({},input,{allocations:[]}));const bad=checkDonation(d);if(bad)return fail(bad);
+    if(!(input&&input.allowDuplicate)){const dup=findDuplicate(input);if(dup)return Object.assign(fail(donorName(donor(dup.donorId))+" already has "+label(dup)+" ("+STATUS_LABEL[dup.status].toLowerCase()+") in this campaign. Edit that record, or confirm this is a separate donation."),{code:"DUPLICATE",duplicateOf:dup.id})}
     return commit(L=>{L.goodwillDonations.push(strip(d));return {ok:true,value:d}});
   }
   function frozen(d){return (d.allocations||[]).some(a=>{const r=rig(a.rigId);return r&&r.status==="DELIVERED"})}
@@ -392,7 +447,7 @@
     const u=units(d),have=d.receivedQty||0,n=qty==null||qty===""?(u==null?1:u-have):Math.floor(Number(qty));
     if(!(n>0))return fail("Enter how many arrived.");
     if(u!=null&&have+n>u)return fail("Only "+(u-have)+" of "+u+" are still expected.");
-    return commit(L=>{const z=byId(L.goodwillDonations,id);z.receivedQty=have+n;z.receivedDate=dateOrEmpty(date)||today();if(u==null||z.receivedQty>=u)z.status="RECEIVED";else if(z.status==="POTENTIAL"||z.status==="DEFERRED")z.status="IN_TRANSIT";z.updatedAt=now();return {ok:true,value:z}});
+    return commit(L=>{const z=byId(L.goodwillDonations,id);z.receivedQty=have+n;z.receivedDate=dateOrEmpty(date)||today();if(u==null||z.receivedQty>=u)z.status="RECEIVED";else if(z.status==="POTENTIAL"||z.status==="DEFERRED")z.status="PLEDGED";z.updatedAt=now();return {ok:true,value:z}});
   }
   function split(id,qty){
     const d=donation(id);if(!d)return fail("Donation not found.");
@@ -519,9 +574,11 @@
       const own=ds.filter(d=>d.donorId===p.id),helped=ds.filter(d=>(d.helperIds||[]).includes(p.id));
       const inSnap=rigs().filter(r=>r.snapshot&&(!cid||r.campaignId===cid)&&r.snapshot.contributors.some(x=>x.id===p.id));
       const camps=[...new Set([...own,...helped].map(d=>d.campaignId).concat(inSnap.map(r=>r.campaignId)))].map(id=>campaign(id)).filter(Boolean).map(c=>c.name);
-      const roles=new Set(p.roles||[]);if(helped.length)roles.add("LOGISTICS");if(own.length)roles.add("DONOR");
-      return {donor:p,name:donorName(p),anonymous:!!p.anonymous,roles:[...roles],gave:own.map(d=>({id:d.id,category:d.category,label:label(d),ram:ramLabel(d),qty:units(d),status:d.status})),helped:helped.map(d=>({id:d.id,label:label(d)})),campaigns:camps,rigs:inSnap.map(r=>r.name)};
-    }).filter(x=>!cid||x.gave.length||x.helped.length||x.rigs.length);
+      const roles=new Set(p.roles||[]);if(helped.length)roles.add("LOGISTICS");if(own.length)roles.add("DONOR");if(!own.length)roles.delete("DONOR");if(!roles.size)roles.add("VOLUNTEER");
+      const member=!!cid&&(p.campaignIds||[]).includes(cid);
+      if(member&&!camps.includes((campaign(cid)||{}).name))camps.push((campaign(cid)||{}).name);
+      return {donor:p,name:donorName(p),anonymous:!!p.anonymous,member,credit:p.anonymous?"":p.credit||"",roles:ROLES.map(x=>x[0]).filter(r=>roles.has(r)),gave:own.map(d=>({id:d.id,category:d.category,label:label(d),ram:ramLabel(d),qty:units(d),status:d.status})),helped:helped.map(d=>({id:d.id,label:label(d)})),campaigns:camps,rigs:inSnap.map(r=>r.name)};
+    }).filter(x=>!cid||x.gave.length||x.helped.length||x.rigs.length||x.member);
     return people.sort((a,b)=>(a.anonymous-b.anonymous)||a.name.localeCompare(b.name,undefined,{sensitivity:"base"}));
   }
   function delivered(cid){return rigs().filter(r=>r.status==="DELIVERED"&&r.snapshot&&(!cid||r.campaignId===cid)).sort((a,b)=>String(b.deliveredAt).localeCompare(String(a.deliveredAt)))}
@@ -611,6 +668,44 @@
     const list=(ids||[]).filter((v,i,a)=>v&&a.indexOf(v)===i);if(!list.length)return fail("Tick at least one part.");
     for(const id of list){const d=donation(id);if(!d)return fail("A part was not found.");if(d.status==="DECLINED")return fail(label(d)+" was declined.");if(d.status==="RECEIVED"&&received(d)>=cap(d))return fail(label(d)+" is already here.")}
     return commit(L=>{for(const id of list){const why=receiveCore(L,id,date);if(why)return fail(label(byId(L.goodwillDonations,id))+": "+why+".")}return {ok:true,value:list.length}});
+  }
+  const OUTSTANDING=new Set(["POTENTIAL","PLEDGED","ARRANGED","IN_TRANSIT"]);
+  /* Everything a person still has to bring: possible, pledged, arranged or in transit, including the rest of a partial arrival. */
+  function outstandingByDonor(cid){
+    const out=new Map();campaignDonations(cid).filter(d=>OUTSTANDING.has(d.status)&&!frozen(d)).forEach(d=>{const k=d.donorId||"";if(!out.has(k))out.set(k,{donorId:k,name:donorName(donor(k)),items:[]});out.get(k).items.push(d)});
+    return [...out.values()].sort((a,b)=>a.name.localeCompare(b.name));
+  }
+  /* A drop-off from one person. Each item: {id, qty (units, or sticks for RAM), ramStickGb?, manufacturer?, model?, condition?, conditionNote?, awaitTest}.
+     Quantities can be partial; an unknown quantity becomes what actually arrived. Nothing is ever marked as tested here. All or nothing. */
+  function receiveDropoff(donorId,date,items){
+    const list=(items||[]).filter(x=>x&&x.id);if(!list.length)return fail("Tick at least one part that arrived.");
+    if(new Set(list.map(x=>x.id)).size!==list.length)return fail("A part is listed twice.");
+    const day=dateOrEmpty(date)||today(),plans=[];
+    for(const x of list){
+      const d=donation(x.id);if(!d)return fail("A part was not found.");
+      if(d.donorId!==donorId)return fail(label(d)+" belongs to someone else.");
+      if(!OUTSTANDING.has(d.status))return fail(label(d)+" is not outstanding ("+STATUS_LABEL[d.status].toLowerCase()+").");
+      if(frozen(d))return fail(label(d)+" is in a delivered rig.");
+      const n=Math.floor(Number(x.qty));if(!(n>0))return fail("Enter how many of "+label(d)+" arrived.");
+      const u=units(d),have=d.receivedQty||0;
+      const next={receivedQty:have+n,receivedDate:day};
+      if(d.category==="RAM"){
+        if(u==null){next.ramSticks=have+n;const per=numOrNull(x.ramStickGb)||(d.ramTotalGb&&(d.ramTotalGb/(have+n))%1===0?d.ramTotalGb/(have+n):null);if(per)next.ramStickGb=per}
+        else if(have+n>u)next.ramSticks=have+n;
+        if(numOrNull(x.ramStickGb)&&!d.ramStickGb)next.ramStickGb=numOrNull(x.ramStickGb);
+      }else if(u==null||have+n>u)next.qty=have+n;
+      const total=d.category==="RAM"?(next.ramSticks||u):(next.qty||u);
+      next.status=total!=null&&have+n>=total?"RECEIVED":(d.status==="POTENTIAL"?"PLEDGED":d.status);
+      if(x.manufacturer!==undefined)next.manufacturer=x.manufacturer;
+      if(x.model!==undefined)next.model=x.model;
+      if(x.condition!==undefined)next.condition=x.condition;
+      if(x.conditionNote!==undefined)next.conditionNote=x.conditionNote;
+      if(x.awaitTest!==false&&d.test==="NOT_TESTED")next.test="PENDING";
+      const z=normDonation(next,d);if(!z.model&&!z.manufacturer&&!z.specs&&!z.notes)return fail("Keep a name for "+label(d)+".");
+      if(allocated(d)>cap(z))return fail(label(d)+" is assigned more often than what arrived.");
+      plans.push(z);
+    }
+    return commit(L=>{plans.forEach(z=>{const i=L.goodwillDonations.findIndex(y=>y.id===z.id);L.goodwillDonations[i]=strip(z)});return {ok:true,value:plans.length}});
   }
   function incomingByDonor(cid){
     const out=new Map();campaignDonations(cid).filter(d=>INCOMING.has(d.status)).forEach(d=>{const k=d.donorId||"";if(!out.has(k))out.set(k,{donorId:k,name:donorName(donor(k)),items:[]});out.get(k).items.push(d)});
@@ -702,6 +797,93 @@
     const out=Object.assign({},plan,{ok:true,campaignId:res.value&&res.value.id||(campaigns().find(x=>x.seedKey===s.campaign.seedKey)||{}).id});delete out.seed;return out;
   }
 
+  /* ---------- campaign update files ----------
+     {kind:"PN_GOODWILL_CAMPAIGN_UPDATE",version:1,campaign:"<campaign seedKey>",label,
+      donors:[{seedKey,name,roles,credit,member}],      new people, or roles/credit/membership added to people already here (never removed)
+      donations:[{seedKey,donor,category,...}],           new donations; skipped when the person already has that part type here
+      changes:[{donation:"<seedKey>",expect:{...},set:{...}}]}  edits applied only while the record still matches "expect" */
+  const UPDATE_KIND="PN_GOODWILL_CAMPAIGN_UPDATE";
+  const CHANGE_FIELDS=["manufacturer","model","specs","qty","qtyNote","status","method","dispatchDate","dispatchedDate","collectionDate","condition","conditionNote","notes"];
+  const blank=v=>v===undefined||v===null||v==="";
+  const same=(a,b)=>blank(a)&&blank(b)||String(a)===String(b);
+  const lower=v=>String(v||"").trim().toLowerCase();
+  function readUpdate(raw){
+    let s=raw;if(typeof raw==="string"){try{s=JSON.parse(raw)}catch(_){return {error:"The file is not valid JSON."}}}
+    if(!s||s.kind!==UPDATE_KIND||!s.campaign)return {error:"This is not a GOODWILL campaign update file."};
+    const keys=new Set(),dup=[];[].concat(s.donors||[],s.donations||[]).forEach(x=>{if(!x||!x.seedKey)dup.push("a record without seedKey");else if(keys.has(x.seedKey))dup.push(x.seedKey);else keys.add(x.seedKey)});
+    if(dup.length)return {error:"Duplicate or missing keys in the file: "+dup.slice(0,5).join(", ")};
+    return {seed:s};
+  }
+  function planUpdate(raw){
+    const r=readUpdate(raw);if(r.error)return {ok:false,reason:r.error};const s=r.seed;
+    const c=campaigns().find(x=>x.seedKey===s.campaign);if(!c)return {ok:false,reason:"The campaign this update belongs to is not here. Import the campaign file first."};
+    const byKey=(list,k)=>list.find(x=>x.seedKey===k)||null;
+    const plan={ok:true,kind:"update",label:str(s.label,120),campaign:{id:c.id,name:c.name},donors:{create:[],linked:[],updated:[],same:[]},donations:{create:[],existing:[],duplicates:[],problems:[]},changes:{apply:[],done:[],conflicts:[]},seed:s};
+    const people={};
+    (s.donors||[]).forEach(d=>{
+      const hit=byKey(donors(),d.seedKey)||(d.name?donors().find(x=>!x.seedKey&&lower(x.name)===lower(d.name)):null);
+      if(!hit){plan.donors.create.push(d.name+(d.member?" (listed in the hall of honour)":""));people[d.seedKey]={spec:d};return}
+      people[d.seedKey]={hit,spec:d};
+      const roles=(d.roles||[]).filter(x=>ROLE_LABEL[x]&&!(hit.roles||[]).includes(x)),member=!!d.member&&!(hit.campaignIds||[]).includes(c.id),credit=!!d.credit&&!hit.credit;
+      const what=[roles.length?"adds "+roles.map(x=>ROLE_LABEL[x]).join(", "):"",member?"listed in this campaign":"",credit?"adds the credit line":""].filter(Boolean);
+      if(!hit.seedKey)plan.donors.linked.push(d.name);
+      if(what.length)plan.donors.updated.push(donorName(hit)+": "+what.join(", "));else if(hit.seedKey)plan.donors.same.push(donorName(hit));
+    });
+    const who=k=>people[k]||(byKey(donors(),k)?{hit:byKey(donors(),k)}:null);
+    const taken=new Set();
+    (s.donations||[]).forEach(x=>{
+      const name=(x.manufacturer?x.manufacturer+" ":"")+(x.model||CAT_LABEL[x.category]||x.category);
+      if(byKey(donations(),x.seedKey)){plan.donations.existing.push(name);return}
+      const p=who(x.donor);if(!p){plan.donations.problems.push(name+": unknown person "+x.donor);return}
+      if(!CAT_LABEL[x.category]){plan.donations.problems.push(name+": unknown part type "+x.category);return}
+      const k=(p.hit?p.hit.id:"new:"+x.donor)+"|"+x.category;
+      const dup=p.hit&&donations().find(y=>y.campaignId===c.id&&y.donorId===p.hit.id&&y.category===x.category&&y.status!=="DECLINED");
+      if((dup||taken.has(k))&&!x.allowSameCategory){plan.donations.duplicates.push(name+" from "+(p.hit?donorName(p.hit):p.spec.name)+": "+(dup?"already has "+label(dup)+" ("+STATUS_LABEL[dup.status].toLowerCase()+")":"listed twice in this file")+", so it is not added");return}
+      taken.add(k);plan.donations.create.push(name+" from "+(p.hit?donorName(p.hit):p.spec.name));
+    });
+    (s.changes||[]).forEach(ch=>{
+      const d=byKey(donations(),ch&&ch.donation);if(!d){plan.changes.conflicts.push((ch&&ch.donation||"?")+": not found here");return}
+      if(d.campaignId!==c.id){plan.changes.conflicts.push(label(d)+": belongs to another campaign");return}
+      const set={};Object.keys(ch.set||{}).forEach(k=>{if(CHANGE_FIELDS.includes(k))set[k]=ch.set[k]});
+      const diffs=Object.keys(set).filter(k=>!same(d[k],set[k]));
+      if(!diffs.length){plan.changes.done.push(label(d));return}
+      const bad=Object.keys(ch.expect||{}).filter(k=>!same(d[k],ch.expect[k]));
+      if(bad.length){plan.changes.conflicts.push(label(d)+": changed here since the file was made ("+bad.map(k=>k+" is now "+(blank(d[k])?"empty":JSON.stringify(d[k]))).join(", ")+"). Edit it by hand.");return}
+      if(frozen(d)){plan.changes.conflicts.push(label(d)+": in a delivered rig");return}
+      const next=normDonation(set,d);if(allocated(d)>cap(next)){plan.changes.conflicts.push(label(d)+": assigned more often than the new quantity");return}
+      plan.changes.apply.push({id:d.id,label:label(d),diffs:diffs.map(k=>({k,from:blank(d[k])?"":String(d[k]),to:blank(set[k])?"":String(set[k])})),set});
+    });
+    plan.nothing=!plan.donors.create.length&&!plan.donors.updated.length&&!plan.donors.linked.length&&!plan.donations.create.length&&!plan.changes.apply.length;
+    return plan;
+  }
+  function previewUpdate(raw){const p=planUpdate(raw);if(!p.ok)return p;const out=Object.assign({},p);delete out.seed;out.changes=Object.assign({},p.changes,{apply:p.changes.apply.map(x=>({id:x.id,label:x.label,diffs:x.diffs}))});return out}
+  function applyUpdate(raw){
+    const plan=planUpdate(raw);if(!plan.ok)return plan;if(plan.nothing)return Object.assign(previewUpdate(raw),{ok:true,applied:0});
+    const s=plan.seed,cid=plan.campaign.id;
+    const res=commit(L=>{
+      const byKey=(list,k)=>list.find(x=>x.seedKey===k)||null,ids={};
+      (s.donors||[]).forEach(d=>{
+        let hit=byKey(L.goodwillDonors,d.seedKey)||(d.name?L.goodwillDonors.find(x=>!x.seedKey&&lower(x.name)===lower(d.name)):null);
+        if(!hit){hit=strip(normDonor({name:d.name,anonymous:!!d.anonymous,roles:d.roles,credit:d.credit,notes:d.notes,campaignIds:d.member?[cid]:[]}));hit.seedKey=d.seedKey;L.goodwillDonors.push(hit)}
+        else{if(!hit.seedKey)hit.seedKey=d.seedKey;const roles=[...new Set((hit.roles||[]).concat((d.roles||[]).filter(x=>ROLE_LABEL[x])))];const camps=[...new Set((hit.campaignIds||[]).concat(d.member?[cid]:[]))];
+          const next=strip(normDonor({roles,campaignIds:camps,credit:hit.credit||d.credit||""},hit));next.seedKey=hit.seedKey;const i=L.goodwillDonors.indexOf(hit);L.goodwillDonors[i]=next;hit=next}
+        ids[d.seedKey]=hit.id});
+      const idOf=k=>ids[k]||(byKey(L.goodwillDonors,k)||{}).id;
+      const taken=new Set();
+      (s.donations||[]).forEach(x=>{
+        if(byKey(L.goodwillDonations,x.seedKey))return;const did=idOf(x.donor);if(!did||!CAT_LABEL[x.category])return;
+        const k=did+"|"+x.category;
+        if(!x.allowSameCategory&&(taken.has(k)||L.goodwillDonations.some(y=>y.campaignId===cid&&y.donorId===did&&y.category===x.category&&y.status!=="DECLINED")))return;
+        taken.add(k);
+        const y=Object.assign({},x,{campaignId:cid,donorId:did,helperIds:(x.helpers||[]).map(idOf).filter(Boolean),allocations:[]});delete y.donor;delete y.helpers;delete y.allowSameCategory;
+        const z=strip(normDonation(y));z.seedKey=x.seedKey;L.goodwillDonations.push(z)});
+      plan.changes.apply.forEach(ch=>{const i=L.goodwillDonations.findIndex(z=>z.id===ch.id);if(i<0)return;const z=strip(normDonation(ch.set,L.goodwillDonations[i]));L.goodwillDonations[i]=z});
+      return {ok:true};
+    });
+    if(!res.ok)return res;
+    return Object.assign(previewUpdate(raw),{ok:true,applied:1,result:{people:plan.donors.create.length,updatedPeople:plan.donors.updated.length,donations:plan.donations.create.length,changes:plan.changes.apply.length}});
+  }
+
   function normalizeLedger(L){
     if(!L||typeof L!=="object")return L;
     KEYS.forEach(k=>{if(!Array.isArray(L[k]))L[k]=[];L[k]=L[k].filter(x=>x&&typeof x==="object"&&x.id)});
@@ -712,7 +894,7 @@
     roman,units,cap,allocated,free,received,allocatable,functional,blockReason,label,ramLabel,cpuInfo,boardInfo,ramType,psuWatts,gpuNeeds,donorName,
     campaigns,donors,donations,rigs,campaign,donor,donation,rig,campaignRigs,campaignDonations,activeCampaign,
     createCampaign,updateCampaign,removeCampaign,createDonor,updateDonor,removeDonor,createDonation,updateDonation,removeDonation,receive,split,
-    candidatesFor,allocate,release,reassign,fillPlan,applyFill,finishPlan,setRater,receiveMany,incomingByDonor,setTest,chaseList,needsPost,thankYous,createRig,updateRig,removeRig,setCheck,setRigStatus,deliver,
+    candidatesFor,allocate,release,reassign,fillPlan,applyFill,finishPlan,setRater,receiveMany,incomingByDonor,outstandingByDonor,receiveDropoff,findDuplicate,qtyStats,logistics,upcoming,UPDATE_KIND,previewUpdate,applyUpdate,setTest,chaseList,needsPost,thankYous,createRig,updateRig,removeRig,setCheck,setRigStatus,deliver,
     rigModel,campaignModel,withCache,honour,delivered,publicSummary,previewSeed,applySeed,normalizeLedger,lastError:()=>lastError});
   root.PN_GOODWILL=api;if(typeof window!=="undefined"&&window!==root)window.PN_GOODWILL=api;
 })();

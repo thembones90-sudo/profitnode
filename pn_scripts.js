@@ -105,7 +105,7 @@ window.__PN_SCRIPTS = [
   "radar_engine_v1.js?v=radar-local-pickup-v51-20261210",
   "bloodworks_radar_v1.js?v=radar-local-popup-v49-20261211",
   "builds_workspace_v1.js?v=builds-workspace-v1-20261207",
-  "goodwill_model_v1.js?v=goodwill-quality-v4-20261211",
-  "goodwill_page_v1.js?v=goodwill-quality-v4-20261211",
+  "goodwill_model_v1.js?v=goodwill-v2-20261211",
+  "goodwill_page_v1.js?v=goodwill-v2-20261211",
   "route_memory_v1.js?v=route-memory-v1-20261205"
 ];

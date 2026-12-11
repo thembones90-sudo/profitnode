@@ -13,7 +13,7 @@ const results=vm.runInContext(`(()=>{
   const route=ROUTES.find(r=>r.key==="goodwill");
   check("GOODWILL is a navigation route right after QUESTS",!!route&&route.label==="GOODWILL"&&ROUTES.findIndex(r=>r.key==="goodwill")===ROUTES.findIndex(r=>r.key==="quests")+1);
   const empty=route.render();
-  check("empty GOODWILL offers a campaign and an import, no money",empty.includes("No campaign yet")&&empty.includes("Import a campaign file")&&!/€|RSD|profit|budget/i.test(empty.replace(/<style[\\s\\S]*?<\\/style>/g,"")));
+  check("empty GOODWILL offers a campaign and an import, no money",empty.includes("No campaign yet")&&empty.includes("Import a campaign or update file")&&!/€|RSD|profit|budget/i.test(empty.replace(/<style[\\s\\S]*?<\\/style>/g,"")));
 
   const c1=val(G.createCampaign({name:"Fictional Goodwill 2031",startedAt:"2031-01-05",goalPrimary:3,goalStretch:5}));
   check("campaign creation keeps the goals and is active",c1&&c1.goalPrimary===3&&c1.goalStretch===5&&c1.status==="ACTIVE"&&G.activeCampaign().id===c1.id);

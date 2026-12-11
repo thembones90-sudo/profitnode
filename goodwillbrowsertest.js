@@ -58,7 +58,7 @@ async function main(){
     const iconOk=await ev(`fetch(document.querySelector('.mainnav [data-route="goodwill"] img').src).then(r=>r.text()).then(t=>/#07060a/.test(t)&&/stroke="#d9d2c5"/.test(t))`);
     check("the heart icon is black with a light outline for the dark theme",iconOk);
     const empty=await ev(`(()=>{${H}click('.mainnav [data-route="goodwill"]');return{route:state.route,text:$('[data-gw-page]')?.textContent||''}})()`);
-    check("GOODWILL opens to an empty state with start and import",empty.route==="goodwill"&&empty.text.includes("No campaign yet")&&empty.text.includes("Import a campaign file"),JSON.stringify(empty).slice(0,200));
+    check("GOODWILL opens to an empty state with start and import",empty.route==="goodwill"&&empty.text.includes("No campaign yet")&&empty.text.includes("Import a campaign or update file"),JSON.stringify(empty).slice(0,200));
 
     const made=await ev(`(()=>{${H}click('[data-gw-act="campaign-new"]');submit(fill('[data-gw-form="campaign-new"]',{name:"Fictional Goodwill 2039",startedAt:"2039-12-11",goalPrimary:3,goalStretch:5}));return{tabs:$$('[data-gw-tab]').map(b=>b.textContent),hero:$('.gw-hero')?.textContent||'',campaigns:PN_GOODWILL.campaigns().length}})()`);
     check("a campaign is created from the form and the five sections appear",made.campaigns===1&&made.tabs.join("|")==="Overview|Donations|Rigs|Hall of honour|Delivered"&&made.hero.includes("Fictional Goodwill 2039")&&/Goal\s*3/.test(made.hero),JSON.stringify(made));
@@ -128,7 +128,7 @@ async function main(){
       out.cpu=$('.gw-comp[data-gw-slot="CPU"]').className;click('.gw-comp[data-gw-slot="CPU"] [data-gw-act="test"][data-gw-result="PASSED"]');out.cpuTest=G.donations().find(d=>d.model==="Core i5-6500"&&d.campaignId===c.id).test;out.cpuSub=$('.gw-comp[data-gw-slot="CPU"] .gw-comp-state small')?.textContent||'';
       out.cpuPill=$('.gw-comp[data-gw-slot="CPU"] .gw-tierpill')?.textContent||'';out.quality=!!$('.gw-quality');out.badge=$('.gw-rigcard.is-on .gw-qual')?.textContent||'';
       click('[data-gw-tab="donations"]');out.groups=$$('.gw-catgroup').map(g=>g.getAttribute('data-gw-cat')).join(",");
-      click('[data-gw-act="dropoff"]');const f=$('[data-gw-form="dropoff"]');out.drop=f.querySelectorAll('input[name="ids"]').length;f.requestSubmit?f.requestSubmit():f.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+      click('[data-gw-act="dropoff"]');const f=$('[data-gw-form="dropoff"]');out.drop=f.querySelectorAll('[data-gw-drop-item]').length;f.querySelector('[data-gw-act="dropoff-all"]').click();f.requestSubmit?f.requestSubmit():f.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
       out.received=G.campaignDonations(c.id).filter(d=>d.status==="RECEIVED").length;click('[data-gw-fcatchip="PSU"]');out.psuOnly=$$('.gw-catgroup').map(g=>g.getAttribute('data-gw-cat')).join(",");click('[data-gw-fcatchip=""]');
       click('[data-gw-tab="overview"]');click('[data-gw-act="post"]');out.post=$('[data-gw-post]')?.value||'';return out})()`);
     check("Fill this rig shows a preview, writes nothing, then assigns in one click",wf.preview>=3&&wf.written===0&&wf.after===wf.preview&&/assigned/.test(wf.ok)&&/Next up/.test(wf.next),JSON.stringify(wf).slice(0,400));
