@@ -71,6 +71,24 @@ All four sync with the private cloud ledger like every other collection (record-
   - Grey: optional slots with nothing assigned.
 - **Load:** only the catalogue suggestion list for the part type being entered is rendered.
 
+## Workflow tools
+
+- **Fill this rig** (`fillPlan` / `applyFill`):
+  - The plan only reads data. It picks the best free part for each missing required slot, in this order: tested, received, in transit, arranged, pledged.
+  - It skips parts that don't fit: CPU socket against the board, a board unsupported for the CPU, DDR generation and mixed RAM types, and cooler vendor.
+  - RAM is filled in whole sticks up to the rig's GB target.
+  - Apply re-checks every move against the live data and saves all of them at once, or nothing.
+- **Finish first** (`finishPlan`): ranks the unfinished rigs by what still blocks them. A missing part that cannot come from stock weighs the most, then pending parts, then parts that can be filled from stock, then untested parts. It shows the first rig's blockers, and who to chase for each.
+- **Quick test** (`setTest`): Pass and Fail buttons on received, untested parts in the rig rows.
+- **Drop-off** (`receiveMany`): marks every ticked part from one person as received in full, in one save.
+- **Chase list** (`chaseList`): pledges older than 7 days, grouped by person. It is private and never exported.
+- **Still-needed post** (`needsPost`, English or Serbian): part types and counts only, never names.
+- **Thank-you drafts** (`thankYous`, English or Serbian): one per named donor or helper of a delivered rig. Anonymous donors are skipped.
+- **Printable delivery card:** the parts, plus "Built with help from" the named donors (anonymous donors are only counted) and photos with consent. Nothing about the recipient.
+- **Donations tab:** grouped by part type, with part-type chips and here / on-the-way / in-a-rig counts.
+- **Cache:** `withCache` keeps rig and campaign models for one render only, and any save clears it.
+- **Parts Vault:** GOODWILL never moves parts to or from the Parts Vault. The owner does that by hand.
+
 ## Campaign import
 
 The data comes in through an explicit file import (Overview → Import a campaign file). The import works like this:

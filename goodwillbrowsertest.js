@@ -119,6 +119,22 @@ async function main(){
     const r3=await ev(`(()=>{${H}click('[data-gw-tab="rigs"]');return{gpu:document.querySelector('.gw-comp[data-gw-slot="GPU"]')?.className||'',warn:document.querySelector('.gw-warn')?.textContent||''}})()`);
     check("a Ryzen 3 1200 rig requires a graphics card",/is-missing/.test(r3.gpu),JSON.stringify(r3).slice(0,200));
 
+    const wf=await ev(`(()=>{${H}const G=PN_GOODWILL,v=r=>r.value;const c=v(G.createCampaign({name:"Fictional Flow 2041",goalPrimary:2,goalStretch:2}));const p=v(G.createDonor({name:"Flow Donor"}));
+      const mk=x=>v(G.createDonation(Object.assign({campaignId:c.id,donorId:p.id,method:"OWNED",qty:1},x)));
+      mk({category:"CPU",model:"Core i5-6500",status:"RECEIVED"});mk({category:"MOBO",model:"ASUS H110M-K",status:"RECEIVED"});mk({category:"PSU",model:"500W PSU",status:"PLEDGED"});mk({category:"MONITOR",model:"Flow monitor",status:"PLEDGED"});
+      const r=v(G.createRig({campaignId:c.id}));PN_GOODWILL_UI.state.campaignId=c.id;
+      const out={};click('[data-gw-tab="overview"]');out.next=$('.gw-next')?.textContent||'';click('[data-gw-act="fill-open"]');out.preview=$$('[data-gw-fill-preview] .gw-fill-list li').length;out.written=G.rigModel(G.rig(r.id)).allocs.length;
+      click('[data-gw-act="fill-apply"]');out.after=G.rigModel(G.rig(r.id)).allocs.length;out.ok=$('.gw-okmsg')?.textContent||'';
+      out.cpu=$('.gw-comp[data-gw-slot="CPU"]').className;click('.gw-comp[data-gw-slot="CPU"] [data-gw-act="test"][data-gw-result="PASSED"]');out.cpuTest=G.donations().find(d=>d.model==="Core i5-6500"&&d.campaignId===c.id).test;out.cpuSub=$('.gw-comp[data-gw-slot="CPU"] .gw-comp-state small')?.textContent||'';
+      click('[data-gw-tab="donations"]');out.groups=$$('.gw-catgroup').map(g=>g.getAttribute('data-gw-cat')).join(",");
+      click('[data-gw-act="dropoff"]');const f=$('[data-gw-form="dropoff"]');out.drop=f.querySelectorAll('input[name="ids"]').length;f.requestSubmit?f.requestSubmit():f.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+      out.received=G.campaignDonations(c.id).filter(d=>d.status==="RECEIVED").length;click('[data-gw-fcatchip="PSU"]');out.psuOnly=$$('.gw-catgroup').map(g=>g.getAttribute('data-gw-cat')).join(",");click('[data-gw-fcatchip=""]');
+      click('[data-gw-tab="overview"]');click('[data-gw-act="post"]');out.post=$('[data-gw-post]')?.value||'';return out})()`);
+    check("Fill this rig shows a preview, writes nothing, then assigns in one click",wf.preview>=3&&wf.written===0&&wf.after===wf.preview&&/assigned/.test(wf.ok)&&/Next up/.test(wf.next),JSON.stringify(wf).slice(0,400));
+    check("Pass on a rig row marks the part tested and the row says so",/s-have/.test(wf.cpu)&&wf.cpuTest==="PASSED"&&/Tested/.test(wf.cpuSub),JSON.stringify({cpu:wf.cpu,t:wf.cpuTest,s:wf.cpuSub}));
+    check("Donations are grouped by part type and the type chips filter them",wf.groups==="CPU,MOBO,PSU,MONITOR"&&wf.psuOnly==="PSU",wf.groups+" | "+wf.psuOnly);
+    check("Receive a drop-off marks every ticked part received in one save",wf.drop===2&&wf.received===4,JSON.stringify({drop:wf.drop,rec:wf.received}));
+    check("the still-needed post has counts and no names",/We still need/.test(wf.post)&&!/Flow Donor/.test(wf.post),wf.post.slice(0,200));
     const shots=[];
     await ev(`(()=>{const sel=document.querySelector('[data-gw-campaign]');sel.value=PN_GOODWILL.campaigns().find(c=>c.name==="Fictional Goodwill 2039").id;sel.dispatchEvent(new Event("change",{bubbles:true}));document.querySelector('[data-gw-tab="overview"]').click()})()`);
     await size(2560,1300);shots.push(await shot("overview-2560"));
@@ -135,7 +151,7 @@ async function main(){
 
     await ev("history.replaceState(null,\"\",location.pathname+\"#/goodwill\")");{const p=new Promise(r=>cdp.on("Page.loadEventFired",r));await cdp.send("Page.reload",{ignoreCache:true});await p;await delay(1500)}
     const back=await ev(`(()=>({route:state.route,donations:PN_GOODWILL.donations().length,rigs:PN_GOODWILL.rigs().length,text:document.querySelector('[data-gw-page]')?.textContent.slice(0,200)||''}))()`);
-    check("after a reload GOODWILL reopens with its data",back.route==="goodwill"&&back.donations===6&&back.rigs===2,JSON.stringify(back));
+    check("after a reload GOODWILL reopens with its data",back.route==="goodwill"&&back.donations===10&&back.rigs===3,JSON.stringify(back));
     const after=await ev("JSON.stringify({d:dashboardStats('RSD'),inv:Store.load().inventory,sales:Store.load().sales,t:Store.load().treasury})");
     check("commercial dashboard, stock, sales and treasury are unchanged",after===base);
     const backup=await ev(`(()=>{const raw=JSON.parse(JSON.stringify(Store.load()));return{n:inspectBackupFile(raw).GOODWILL_records,schema:raw.meta.schemaVersion}})()`);

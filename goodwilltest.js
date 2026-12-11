@@ -196,6 +196,60 @@ const results=vm.runInContext(`(()=>{
   check("CPU socket and integrated graphics are read from names",sockets.every(([m,s,i])=>{const x=G.cpuInfo({category:"CPU",model:m,specs:""});return x&&x.socket===s&&x.igpu===i}));
   check("unknown CPUs are not guessed",G.cpuInfo({category:"CPU",model:"Mystery processor",specs:""})===null);
   check("socket mismatch is flagged as a failure",(()=>{const ra=val(G.createRig({campaignId:c2.id}));const x=val(G.createDonation({campaignId:c2.id,donorId:dA.id,category:"CPU",model:"Xeon E3-1220 v2",status:"RECEIVED"}));const b=val(G.createDonation({campaignId:c2.id,donorId:dA.id,category:"MOBO",model:"H110M board",status:"RECEIVED"}));G.allocate(x.id,ra.id,"CPU",1);G.allocate(b.id,ra.id,"MOBO",1);return G.rigModel(G.rig(ra.id)).warnings.some(w=>w.level==="fail"&&/LGA1155/.test(w.text))})());
+
+  /* ---- workflow v3: fill, finish-first, drop-off, quick test, posts, thank-yous ---- */
+  const c3=val(G.createCampaign({name:"Fictional Workflow 2033",goalPrimary:2,goalStretch:3}));
+  const pA=val(G.createDonor({name:"Vera Primer"})),pB=val(G.createDonor({name:"Zoran Test"})),pAnon=val(G.createDonor({name:"Hidden Person",anonymous:true}));
+  const wMk=(x,who)=>val(G.createDonation(Object.assign({campaignId:c3.id,donorId:(who||pA).id,method:"OWNED",qty:1},x)));
+  const W={cpu:wMk({category:"CPU",model:"Core i5-6500",status:"RECEIVED",test:"PASSED"}),boardOld:wMk({category:"MOBO",model:"ASRock B450M-HDV",status:"RECEIVED"}),board:wMk({category:"MOBO",model:"ASUS H110M-K",status:"PLEDGED"},pB),
+    ramD3:wMk({category:"RAM",model:"DDR3 kit",ramSticks:2,ramStickGb:4,ramType:"DDR3",status:"RECEIVED"}),ram:wMk({category:"RAM",model:"DDR4 kit",ramSticks:2,ramStickGb:4,ramType:"DDR4",status:"RECEIVED"}),
+    amdCool:wMk({category:"COOLER",model:"AMD Wraith Stealth",status:"RECEIVED"}),intelCool:wMk({category:"COOLER",model:"Intel stock cooler",status:"PLEDGED"}),
+    psuPledged:wMk({category:"PSU",model:"500W PSU",status:"PLEDGED"},pB),psuTested:wMk({category:"PSU",model:"Corsair CX450",status:"RECEIVED",test:"PASSED"},pAnon)};
+  const g1=val(G.createRig({campaignId:c3.id})),g2=val(G.createRig({campaignId:c3.id}));
+  const wBefore=JSON.stringify(Store.load().goodwillDonations);
+  const wPlan=G.fillPlan(g1.id),wSlot=k=>wPlan.moves.find(x=>x.slot===k);
+  check("fill plan writes nothing",JSON.stringify(Store.load().goodwillDonations)===wBefore);
+  check("fill plan prefers a tested part over a pledged one",wSlot("PSU")&&wSlot("PSU").donationId===W.psuTested.id&&wSlot("CPU").donationId===W.cpu.id,JSON.stringify(wPlan.moves.map(x=>x.slot+":"+x.label)));
+  check("fill plan skips a board that does not fit the CPU (AM4 board, LGA1151 CPU)",wSlot("MOBO")&&wSlot("MOBO").donationId===W.board.id,JSON.stringify(wSlot("MOBO")));
+  check("fill plan matches RAM to the board and the 8GB target (DDR4, not DDR3)",wSlot("RAM")&&wSlot("RAM").donationId===W.ram.id&&wSlot("RAM").qty===2,JSON.stringify(wSlot("RAM")));
+  check("fill plan skips a cooler made for the other vendor",wSlot("COOLER")&&wSlot("COOLER").donationId===W.intelCool.id,JSON.stringify(wSlot("COOLER")));
+  check("fill plan lists what it could not fill, with a reason",wPlan.skipped.some(x=>x.slot==="CASE"&&/nothing free/.test(x.reason)));
+  const wSavedP=Store.persist;Store.persist=()=>false;const wBad=G.applyFill(g1.id,wPlan.moves);Store.persist=wSavedP;
+  check("a failed fill save assigns nothing",!wBad.ok&&JSON.stringify(Store.load().goodwillDonations)===wBefore);
+  const wStolen=val(G.createRig({campaignId:c3.id}));G.allocate(W.psuTested.id,wStolen.id,"PSU",1);
+  const wStale=G.applyFill(g1.id,wPlan.moves);
+  check("a stale fill (a planned part was taken meanwhile) is refused as a whole",!wStale.ok&&G.rigModel(G.rig(g1.id)).allocs.length===0,wStale.reason);
+  G.removeRig(wStolen.id);
+  const wApplied=G.applyFill(g1.id,G.fillPlan(g1.id).moves);
+  check("applying a fresh plan assigns every planned part in one save",wApplied.ok&&wApplied.value===G.rigModel(G.rig(g1.id)).allocs.length&&G.rig(g1.id).status==="COLLECTING");
+  check("the second rig's fill never reuses a part already assigned",G.fillPlan(g2.id).moves.every(m=>G.free(G.donation(m.donationId))>=m.qty));
+  const wfp=G.finishPlan(c3.id);
+  check("finish-first picks the rig closest to done",wfp.first&&wfp.first.rigId===g1.id&&wfp.rows.length===2,JSON.stringify(wfp.rows.map(r=>r.name+":"+r.score)));
+  check("finish-first lists pledged parts with who has them",wfp.first.pending.some(x=>x.slot==="MOBO"&&x.items[0].donor==="Zoran Test"));
+  check("a part that has not arrived cannot be marked tested",!ok(G.setTest(W.board.id,"PASSED")));
+  check("quick test marks a received part as passed",ok(G.setTest(W.ram.id,"PASSED"))&&G.donation(W.ram.id).test==="PASSED");
+  const wInc=G.incomingByDonor(c3.id).find(x=>x.donorId===pB.id);
+  check("drop-off lists a person's incoming parts",wInc&&wInc.items.length===2);
+  Store.persist=()=>false;const wDropFail=G.receiveMany(wInc.items.map(d=>d.id));Store.persist=wSavedP;
+  check("a failed drop-off save receives nothing",!wDropFail.ok&&wInc.items.every(d=>G.donation(d.id).status!=="RECEIVED"));
+  check("a drop-off receives every ticked part in one save",ok(G.receiveMany(wInc.items.map(d=>d.id),"2033-02-01"))&&wInc.items.every(d=>G.donation(d.id).status==="RECEIVED"&&G.donation(d.id).receivedDate==="2033-02-01"));
+  check("a drop-off refuses a part that is already here",!ok(G.receiveMany([W.cpu.id])));
+  const oldP=wMk({category:"MONITOR",model:"Old pledge monitor",status:"PLEDGED"},pA);Store.load().goodwillDonations.find(d=>d.id===oldP.id).createdAt=new Date(Date.now()-10*864e5).toISOString();
+  const wCh=G.chaseList(c3.id,7);
+  check("chase list shows pledges older than a week, by person",wCh.length===1&&wCh[0].name==="Vera Primer"&&wCh[0].items[0].days>=10);
+  const wPostEn=G.needsPost(c3.id,"en"),wPostSr=G.needsPost(c3.id,"sr");
+  check("the still-needed post lists counts and never names a person",/We still need/.test(wPostEn)&&/case/.test(wPostEn)&&!/Vera|Zoran|Hidden/.test(wPostEn)&&/Još nam treba/.test(wPostSr)&&!/Vera|Zoran|Hidden/.test(wPostSr),wPostEn);
+  ["NOT_TESTED"].length;
+  const wDr=val(G.createRig({campaignId:c3.id}));
+  const wt1=wMk({category:"CPU",model:"Core i3-6100",status:"RECEIVED",test:"PASSED"},pA),wt2=wMk({category:"PSU",model:"Seasonic 400W",status:"RECEIVED",test:"PASSED"},pAnon);
+  G.allocate(wt1.id,wDr.id,"CPU",1);G.allocate(wt2.id,wDr.id,"PSU",1);
+  const wL3=Store.load(),wRr=wL3.goodwillRigs.find(x=>x.id===wDr.id);wRr.status="DELIVERED";wRr.deliveredAt="2033-03-01";wRr.snapshot={name:wRr.name,campaignName:c3.name,deliveredAt:"2033-03-01",parts:[{slot:"CPU",slotLabel:"CPU",category:"CPU",manufacturer:"",model:"Core i3-6100",qty:1,donor:{id:pA.id,name:"Vera Primer",anonymous:false},helpers:[{id:pB.id,name:"Zoran Test",anonymous:false}]},{slot:"PSU",slotLabel:"PSU",category:"PSU",manufacturer:"",model:"Seasonic 400W",qty:1,donor:{id:pAnon.id,name:"Anonymous donor",anonymous:true},helpers:[]}],contributors:[]};
+  const wTy=G.thankYous(wDr.id,"en"),wTySr=G.thankYous(wDr.id,"sr");
+  check("thank-you drafts go to named donors and helpers, never to anonymous ones",wTy.length===2&&wTy.some(x=>x.name==="Vera Primer"&&/Core i3-6100/.test(x.text))&&wTy.some(x=>x.name==="Zoran Test"&&/helped/.test(x.text))&&!wTy.some(x=>/Hidden|Anonymous/.test(x.name)),JSON.stringify(wTy.map(x=>x.name)));
+  check("thank-you drafts exist in Serbian too",wTySr.length===2&&/Hvala/.test(wTySr[0].text));
+  const wCacheHit=G.withCache(()=>G.rigModel(G.rig(g1.id))===G.rigModel(G.rig(g1.id)));
+  check("models are cached within one render and not outside it",wCacheHit&&G.rigModel(G.rig(g1.id))!==G.rigModel(G.rig(g1.id)));
+  check("a save inside a cached render clears the cache",G.withCache(()=>{const a=G.rigModel(G.rig(g2.id));G.updateRig(g2.id,{notes:"cache test"});return G.rigModel(G.rig(g2.id))!==a}));
   return out;
 })()`,sandbox);
 let failed=0;results.forEach(([name,ok,info])=>{if(!ok){failed++;console.log("FAIL - "+name+(info?" :: "+info:""))}else console.log("PASS - "+name)});
