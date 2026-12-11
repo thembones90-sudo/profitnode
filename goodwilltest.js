@@ -250,6 +250,20 @@ const results=vm.runInContext(`(()=>{
   const wCacheHit=G.withCache(()=>G.rigModel(G.rig(g1.id))===G.rigModel(G.rig(g1.id)));
   check("models are cached within one render and not outside it",wCacheHit&&G.rigModel(G.rig(g1.id))!==G.rigModel(G.rig(g1.id)));
   check("a save inside a cached render clears the cache",G.withCache(()=>{const a=G.rigModel(G.rig(g2.id));G.updateRig(g2.id,{notes:"cache test"});return G.rigModel(G.rig(g2.id))!==a}));
+
+  /* ---- quality: ratings break ties in Fill, never beat readiness ---- */
+  const c4=val(G.createCampaign({name:"Fictional Quality 2034"})),q4=val(G.createDonor({name:"Q Donor"}));
+  const qa=val(G.createDonation({campaignId:c4.id,donorId:q4.id,category:"GPU",model:"Weak card",status:"RECEIVED",test:"PASSED",method:"OWNED",qty:1}));
+  const qb=val(G.createDonation({campaignId:c4.id,donorId:q4.id,category:"GPU",model:"Strong card",status:"RECEIVED",test:"PASSED",method:"OWNED",qty:1}));
+  const qc=val(G.createDonation({campaignId:c4.id,donorId:q4.id,category:"GPU",model:"Best but pledged",status:"PLEDGED",method:"OWNED",qty:1}));
+  const qr=val(G.createRig({campaignId:c4.id}));G.updateRig(qr.id,{igpu:"NO"});
+  G.setRater(d=>({"Weak card":10,"Strong card":70,"Best but pledged":100})[d.model]);
+  const qp=G.fillPlan(qr.id).moves.find(x=>x.slot==="GPU");
+  check("Fill prefers the higher-rated part when both are equally ready",qp&&qp.donationId===qb.id&&qp.rating===70,JSON.stringify(qp));
+  check("a rating never beats readiness (a tested part wins over a better pledged one)",qp&&qp.donationId!==qc.id);
+  G.setRater(()=>{throw new Error("broken rater")});
+  check("a broken rater is ignored",!!G.fillPlan(qr.id).moves.find(x=>x.slot==="GPU"));
+  G.setRater(null);
   return out;
 })()`,sandbox);
 let failed=0;results.forEach(([name,ok,info])=>{if(!ok){failed++;console.log("FAIL - "+name+(info?" :: "+info:""))}else console.log("PASS - "+name)});

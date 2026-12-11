@@ -537,7 +537,12 @@
 
   /* ---------- workflow helpers: fill, finish-first planner, bulk receive, quick test ---------- */
   const STATUS_SCORE={RECEIVED:3,IN_TRANSIT:2,ARRANGED:1.5,PLEDGED:1};
-  function partScore(d){return (d.status==="RECEIVED"?(functional(d)?40:30):STATUS_SCORE[d.status]*10||0)+(units(d)!=null?2:0)+(d.condition==="PARTIAL"?-15:0)}
+  /* Optional part rating (0-100) supplied by the page from the hardware catalogue. Readiness always wins:
+     the rating adds at most 4 points, less than the gap between two readiness steps. */
+  let rater=null;
+  function setRater(fn){rater=typeof fn==="function"?fn:null}
+  function ratingOf(d){if(!rater)return null;try{const v=rater(d);return v==null||!Number.isFinite(Number(v))?null:Number(v)}catch(_){return null}}
+  function partScore(d){const q=ratingOf(d);return (d.status==="RECEIVED"?(functional(d)?40:30):STATUS_SCORE[d.status]*10||0)+(units(d)!=null?2:0)+(d.condition==="PARTIAL"?-15:0)+(q==null?0:Math.min(4,Math.max(0,q/25)))}
   function stageOfDonation(d){return d.status==="RECEIVED"?(functional(d)?"tested":"received"):"pledged"}
   /* Plan, never write: for each required slot that is not satisfied, the best free part of the campaign that fits.
      Order CPU, board, RAM, cooler first, so later picks are checked against earlier ones. */
@@ -569,7 +574,7 @@
       const best=ok[0];
       if(!best){skipped.push({slot:k,l:s.l,reason:refused.length?"nothing that fits ("+refused.join("; ")+")":"nothing free in this campaign"});return}
       taken.set(best.id,(taken.get(best.id)||0)+1);
-      moves.push({slot:k,l:s.l,donationId:best.id,label:label(best),donor:donorName(donor(best.donorId)),stage:stageOfDonation(best),status:best.status,qty:1});
+      moves.push({slot:k,l:s.l,donationId:best.id,label:label(best),donor:donorName(donor(best.donorId)),stage:stageOfDonation(best),status:best.status,qty:1,rating:ratingOf(best)});
     });
     return {ok:true,rigId,rigName:r.name,moves,skipped};
   }
@@ -707,7 +712,7 @@
     roman,units,cap,allocated,free,received,allocatable,functional,blockReason,label,ramLabel,cpuInfo,boardInfo,ramType,psuWatts,gpuNeeds,donorName,
     campaigns,donors,donations,rigs,campaign,donor,donation,rig,campaignRigs,campaignDonations,activeCampaign,
     createCampaign,updateCampaign,removeCampaign,createDonor,updateDonor,removeDonor,createDonation,updateDonation,removeDonation,receive,split,
-    candidatesFor,allocate,release,reassign,fillPlan,applyFill,finishPlan,receiveMany,incomingByDonor,setTest,chaseList,needsPost,thankYous,createRig,updateRig,removeRig,setCheck,setRigStatus,deliver,
+    candidatesFor,allocate,release,reassign,fillPlan,applyFill,finishPlan,setRater,receiveMany,incomingByDonor,setTest,chaseList,needsPost,thankYous,createRig,updateRig,removeRig,setCheck,setRigStatus,deliver,
     rigModel,campaignModel,withCache,honour,delivered,publicSummary,previewSeed,applySeed,normalizeLedger,lastError:()=>lastError});
   root.PN_GOODWILL=api;if(typeof window!=="undefined"&&window!==root)window.PN_GOODWILL=api;
 })();

@@ -89,6 +89,18 @@ All four sync with the private cloud ledger like every other collection (record-
 - **Cache:** `withCache` keeps rig and campaign models for one render only, and any save clears it.
 - **Parts Vault:** GOODWILL never moves parts to or from the Parts Vault. The owner does that by hand.
 
+## Quality (catalogue ratings)
+
+- **Parts:** CPU, GPU, motherboard, RAM, SSD/HDD, PSU, cooler and case are rated with the same catalogue and engine as BLOODWORKS: a score out of 100 and a tier from Poor to Artifact.
+  - A part is looked up by its maker and model as typed. RAM is rated from its stick layout and DDR type.
+  - A part that is not found shows "Unrated" with a hint to use the exact model name. Nothing is guessed.
+  - Peripherals and cables have no ratings.
+- **Rigs:** a "Build quality" rating comes from a temporary BLOODWORKS rig draft with the "Family gift" purpose. It is built in memory and never saved.
+  - It shows a score, a tier and a plain-language use line, from Basic to Strong.
+  - It breaks down into performance, balance, part quality, reliability and upgrade path. There is no value or price.
+  - The rating is cached against the rig's parts list, so it is only recalculated when the parts change.
+- **Fill:** the model takes an optional rater (`setRater`). The rating adds at most 4 points, so readiness always wins and a rating only breaks ties between equally ready parts.
+
 ## Campaign import
 
 The data comes in through an explicit file import (Overview → Import a campaign file). The import works like this:

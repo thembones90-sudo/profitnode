@@ -126,12 +126,14 @@ async function main(){
       const out={};click('[data-gw-tab="overview"]');out.next=$('.gw-next')?.textContent||'';click('[data-gw-act="fill-open"]');out.preview=$$('[data-gw-fill-preview] .gw-fill-list li').length;out.written=G.rigModel(G.rig(r.id)).allocs.length;
       click('[data-gw-act="fill-apply"]');out.after=G.rigModel(G.rig(r.id)).allocs.length;out.ok=$('.gw-okmsg')?.textContent||'';
       out.cpu=$('.gw-comp[data-gw-slot="CPU"]').className;click('.gw-comp[data-gw-slot="CPU"] [data-gw-act="test"][data-gw-result="PASSED"]');out.cpuTest=G.donations().find(d=>d.model==="Core i5-6500"&&d.campaignId===c.id).test;out.cpuSub=$('.gw-comp[data-gw-slot="CPU"] .gw-comp-state small')?.textContent||'';
+      out.cpuPill=$('.gw-comp[data-gw-slot="CPU"] .gw-tierpill')?.textContent||'';out.quality=!!$('.gw-quality');out.badge=$('.gw-rigcard.is-on .gw-qual')?.textContent||'';
       click('[data-gw-tab="donations"]');out.groups=$$('.gw-catgroup').map(g=>g.getAttribute('data-gw-cat')).join(",");
       click('[data-gw-act="dropoff"]');const f=$('[data-gw-form="dropoff"]');out.drop=f.querySelectorAll('input[name="ids"]').length;f.requestSubmit?f.requestSubmit():f.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
       out.received=G.campaignDonations(c.id).filter(d=>d.status==="RECEIVED").length;click('[data-gw-fcatchip="PSU"]');out.psuOnly=$$('.gw-catgroup').map(g=>g.getAttribute('data-gw-cat')).join(",");click('[data-gw-fcatchip=""]');
       click('[data-gw-tab="overview"]');click('[data-gw-act="post"]');out.post=$('[data-gw-post]')?.value||'';return out})()`);
     check("Fill this rig shows a preview, writes nothing, then assigns in one click",wf.preview>=3&&wf.written===0&&wf.after===wf.preview&&/assigned/.test(wf.ok)&&/Next up/.test(wf.next),JSON.stringify(wf).slice(0,400));
     check("Pass on a rig row marks the part tested and the row says so",/s-have/.test(wf.cpu)&&wf.cpuTest==="PASSED"&&/Tested/.test(wf.cpuSub),JSON.stringify({cpu:wf.cpu,t:wf.cpuTest,s:wf.cpuSub}));
+    check("parts show their catalogue tier and each rig has a Build quality card",/COMMON\s*41/.test(wf.cpuPill)&&wf.quality&&wf.badge.length>0,JSON.stringify({p:wf.cpuPill,q:wf.quality,b:wf.badge}));
     check("Donations are grouped by part type and the type chips filter them",wf.groups==="CPU,MOBO,PSU,MONITOR"&&wf.psuOnly==="PSU",wf.groups+" | "+wf.psuOnly);
     check("Receive a drop-off marks every ticked part received in one save",wf.drop===2&&wf.received===4,JSON.stringify({drop:wf.drop,rec:wf.received}));
     check("the still-needed post has counts and no names",/We still need/.test(wf.post)&&!/Flow Donor/.test(wf.post),wf.post.slice(0,200));
