@@ -12,7 +12,7 @@
   const LOG_KEY="pn_sync_log_v1",DEVICE_KEY="pn_device_id_v1",RETENTION_KEY="pn_recovery_retention_v1";
   const RETENTION_DAYS=60,LOOKBACK_DAYS=45,NEW_ITEM_WINDOW_DAYS=7;
   const AUTO_REASONS=/^(DIVERGENT_CACHE|STALE_QUEUE|CAS_RACE|PROMOTE_RACE|PRE_PROMOTE_CLOUD_COPY)(_LATE_EDITS)?(_MERGED)?$/;
-  const LABELS={quests:"Quests",rigs:"Bloodworks rigs",inventory:"Parts vault",projects:"Projects",sales:"Sales",deals:"Deals",timeline:"Timeline",plans:"Plans",repairs:"Repairs",roadTo:"Road To",mail:"Mail",
+  const LABELS={quests:"Quests",rigs:"Bloodworks rigs",inventory:"Parts vault",projects:"Projects",sales:"Sales",deals:"Deals",timeline:"Timeline",plans:"Plans",repairs:"Repairs",roadTo:"Road To",mail:"Mail",goodwillCampaigns:"Goodwill campaigns",goodwillDonors:"Goodwill people",goodwillDonations:"Goodwill donations",goodwillRigs:"Goodwill rigs",
     "treasury.balances":"Treasury balances","treasury.obligations":"Treasury obligations","treasury.flows":"Treasury flows","treasury.incomes":"Treasury incomes","treasury.pendingAssets":"Treasury pending assets"};
   const FINANCE=/^treasury\.|^sales$/;
   const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

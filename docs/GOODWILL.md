@@ -1,0 +1,94 @@
+# GOODWILL
+
+GOODWILL is the humanitarian department of BLOODWORKS. It assembles complete computers from donated and owned spare parts and gives them to children whose families cannot afford one. It is not a commercial operation: it has no prices, no profit, no budget and no money fields of any kind.
+
+## Files
+
+| File | Role |
+|---|---|
+| `goodwill_model_v1.js` | Pure model, global `PN_GOODWILL`. CRUD, allocation, shortages, compatibility, delivery snapshots, import, public summary. No DOM. |
+| `goodwill_page_v1.js` | The `goodwill` route (sidebar after QUESTS, black heart icon `assets/nav/goodwill.svg`), five sections, backup/restore hooks. |
+| `goodwilltest.js` | Node tests of the model and the page HTML (fictional data). |
+| `goodwillbrowsertest.js` | Real headless Chrome/Edge test driven through the UI, desktop and phone (fictional data). |
+
+## Data
+
+The ledger has four collections, added by schema migration 7 (older ledgers get empty arrays; nothing else changes):
+
+- `goodwillCampaigns`: `{id, name, startedAt, goalPrimary, goalStretch, status: ACTIVE|COMPLETED, links[{label,url}], notes, seedKey?}`
+- `goodwillDonors`: `{id, name, anonymous, roles[DONOR|LOGISTICS|RECRUITER|REPAIR], notes, seedKey?}`. People are shared across campaigns; the hall of honour lists them per campaign.
+- `goodwillDonations`: `{id, campaignId, donorId, helperIds[], category, manufacturer, model, specs, qty|null, qtyNote, ramSticks|null, ramStickGb, ramTotalGb, ramType, condition, conditionNote, status, receivedQty, test, repair, method, dispatchDate, collectionDate, receivedDate, notes, allocations[{id, rigId, slot, qty, at}], splitFrom?, seedKey?}`
+- `goodwillRigs`: `{id, campaignId, name, number, status, igpu: AUTO|YES|NO, ramTargetGb, modes{SLOT: REQUIRED|OPTIONAL|OFF|AUTO}, assembly{key:{s,at}}, tests{key:{s,at}}, notes, privateNote, photos[{label,url,consent}], assembledAt, testedAt, deliveredAt, snapshot|null, seedKey?}`
+
+All four sync with the private cloud ledger like every other collection (record-by-record three-way merge), appear in the sync review, and are part of the full JSON backup.
+
+## Rules
+
+- **Statuses.** POTENTIAL, PLEDGED, ARRANGED, IN_TRANSIT, RECEIVED, DEFERRED, DECLINED. Testing (not tested, pending, passed, failed, repair required) and repair (none, needed, in repair, repaired, beyond repair) are separate fields.
+- **Partial receipts.** `receivedQty` counts what has arrived. The donation becomes RECEIVED when all of it has arrived.
+- **Allocation.** Allocations live on the donation, which is the single source of truth. The assigned units never exceed the quantity. An unknown quantity allows one assignment ("at least one exists"). RAM is counted in sticks: an unknown stick layout cannot be assigned, and a 1×16GB stick is one stick, not two 8GB kits. Releasing restores the free quantity.
+- **What can be assigned.** PLEDGED, ARRANGED, IN_TRANSIT or RECEIVED parts that are not faulty, not failed and not waiting for repair. A part marked repaired goes back to "testing pending", and it counts as tested only after it passes.
+- **Stages.** Pledged (assigned, not here), received, tested (received and passed). A partly working part (condition PARTIAL) can be used, but it is never counted as "tested OK" and it shows a warning.
+- **Required parts.** CPU, motherboard, RAM (target GB, 8 by default), cooler, system drive (SSD or HDD), PSU, case, monitor, keyboard, mouse, display cable and power cables. A graphics card is required only when the CPU has no integrated graphics, or when that is unknown. The owner can override this per rig. Second drive, fans, headphones, mousepad, SATA cables and other parts are optional, and optional parts never block a rig. Every slot can be set to required, optional or not needed per rig.
+- **Rig stages.**
+  - Planned, then Collecting components (set automatically on the first assignment).
+  - Ready for assembly: needs every required part received.
+  - Assembled: needs the assembly checklist done.
+  - Testing.
+  - Ready for delivery: needs every required part tested, plus the 19-point testing checklist with every item Pass or N/A.
+  - Delivered: done through Deliver, never by choosing a stage.
+- **Delivery.** It freezes `snapshot`: the parts, their donors and helpers by name, the dates and the test results. Later edits to donations or people never change it. Delivered rigs cannot be deleted, renamed or re-staged. Their parts cannot be released, deleted or re-described. People in a snapshot cannot be removed.
+- **Shortages.** They are computed from the planned, undelivered rigs' required slots that have no usable assignment. Free usable stock in the campaign covers them first. RAM is counted in GB. Deferred offers, possible offers, parts awaiting repair and offered RAM with an unknown layout are listed, but they never count as cover.
+- **Coverage.** Each part type is shown as needed, possible, pledged (not here yet), received, tested OK and assigned. Unknown quantities are marked `+?` and never inflated.
+- **Compatibility.** Warnings only appear where the names make the facts clear:
+  - CPU socket against the board chipset.
+  - Board memory generation against the RAM.
+  - BIOS notes (7th-gen Intel on 100-series boards; Ryzen 3000+ on 300/400-series boards; Ryzen 1000/2000 on A520/B550).
+  - Cooler vendor.
+  - GPU power, from `profitnode_gpu_psu_requirements_v1.json`.
+  - Partly working parts.
+  - An HDD as the system drive.
+
+  When something is unknown, the warning says so; it never confirms compatibility.
+- **Campaigns.** Each campaign has its own donations, rigs and counts. A part from one campaign cannot go into another campaign's rig. Raising the stretch goal never creates rigs. A campaign that has records cannot be deleted; mark it completed instead.
+- **Hall of honour.** People are listed alphabetically, with anonymous donors last and shown as "Anonymous donor". Helpers are credited for logistics. There are no values, no ranks and no tiers.
+- **Privacy.** The public summary (Overview → Show public summary) contains:
+  - the campaign and its goals
+  - delivered rigs with their parts and donor display names
+  - photos only where consent is ticked
+  - the thank-you list
+
+  It never contains notes, private notes, recipients or anonymous donors' names. Recipients are not recorded at all; the rig's private note is never exported in the summary.
+
+## Campaign import
+
+The data comes in through an explicit file import (Overview → Import a campaign file). The import works like this:
+
+- It shows a preview first and writes nothing until Import is pressed.
+- Every record carries a `seedKey`. Records already present are kept as they are (never overwritten), so importing the same file again adds nothing.
+- A campaign or person created by hand with the same name is linked instead of duplicated.
+- Assignments in the file go through the same conservation checks; unsafe ones are skipped and listed.
+
+File format:
+
+```json
+{"kind":"PN_GOODWILL_CAMPAIGN_SEED","version":1,
+ "campaign":{"seedKey":"...","name":"...","startedAt":"YYYY-MM-DD","goalPrimary":3,"goalStretch":5,"links":[{"label":"...","url":"https://..."}]},
+ "donors":[{"seedKey":"...","name":"...","roles":["DONOR"]}],
+ "donations":[{"seedKey":"...","donor":"<donor seedKey>","helpers":["<donor seedKey>"],"category":"CPU","manufacturer":"Intel","model":"Core i5-6500","status":"RECEIVED"}],
+ "rigs":[{"seedKey":"...","name":"GOODWILL I","number":1,"alloc":[{"slot":"CPU","donation":"<donation seedKey>","qty":1}]}]}
+```
+
+The real PROJECT GOODWILL 2027 file holds donor names, so it lives outside this public repo (on the owner's A: drive). Never commit real donor data here. Tests use fictional names only.
+
+## Backup and restore
+
+- The full JSON backup includes the four collections. The restore preview counts them as "GOODWILL records".
+- Restoring a backup that has no GOODWILL collections (made before GOODWILL existed) keeps the current GOODWILL data instead of wiping it.
+- Restoring a backup that has GOODWILL replaces GOODWILL with the backup's copy, like every other collection.
+
+## Not included in the first release
+
+- **Commercial Vault transfer.** Moving a Parts Vault item into GOODWILL would lower the commercial stock value without a sale, so it would change commercial metrics. It is not offered. A shop part given to GOODWILL is entered as a new GOODWILL donation, and the Vault item is handled in the Vault as the owner decides.
+- **Google Sheets.** The public tracker is only a link on the campaign. Nothing is read from or written to it.
+- **Photos.** They are https links with a consent tick. No image upload or storage.

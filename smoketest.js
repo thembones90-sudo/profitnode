@@ -92,7 +92,7 @@ const meta = env.run(sandbox, `(() => ({
 
 const routes = meta.routes.map(r => r.split('|'));
 const routeKeys = routes.map(r => r[0]);
-checks.push(['ROUTES has 18 entries including QUESTS and the hidden build workspace', routes.length === 18]);
+checks.push(['ROUTES has 19 entries including QUESTS, GOODWILL and the hidden build workspace', routes.length === 19]);
 checks.push(['no Build Planner route', !routeKeys.includes('planner')]);
 checks.push(['roulette route present', routeKeys.includes('roulette')]);
 checks.push(['road-to route present', routeKeys.includes('roadto')]);
@@ -101,7 +101,7 @@ checks.push(['backup route still present', routeKeys.includes('backup')]);
 const expectedSeq = [
   ['dashboard','COMMAND'], ['hall','HALL OF LEGENDS'], ['treasury','WAR CHEST'], ['analytics','INTEL'], ['rigbuild','BLOODWORKS'], ['radar','RADAR'], ['myrig','MY RIG'],
   ['projects','BUILDS'], ['inventory','PARTS VAULT'], ['repairs','REPAIR BAY'],
-  ['roadto','ROAD TO'], ['quests','QUESTS'], ['sales','LEDGER'], ['mail','MAIL'], ['history','ARCHIVE'],
+  ['roadto','ROAD TO'], ['quests','QUESTS'], ['goodwill','GOODWILL'], ['sales','LEDGER'], ['mail','MAIL'], ['history','ARCHIVE'],
   ['roulette','THE ROULETTE'], ['backup','BLACKBOX'], ['projectbuild','Build Workspace']
 ];
 checks.push(['nav order/labels match terminal rename + roulette insert + mail insert + hidden build workspace route',
@@ -149,7 +149,7 @@ const migrationProbe = env.run(sandbox, `(() => {
     blankVersion:emptyLedger().meta.schemaVersion
   };
 })()`);
-checks.push(['ledger migrations upgrade legacy data to current schema', migrationProbe.version===6&&migrationProbe.from===0&&migrationProbe.to===6&&migrationProbe.changed&&migrationProbe.meta===6&&migrationProbe.blankVersion===6]);
+checks.push(['ledger migrations upgrade legacy data to current schema', migrationProbe.version===7&&migrationProbe.from===0&&migrationProbe.to===7&&migrationProbe.changed&&migrationProbe.meta===7&&migrationProbe.blankVersion===7]);
 checks.push(['storage health migration clamps values and trims catalog overrides', migrationProbe.high===100&&migrationProbe.low===0&&migrationProbe.override==='Samsung 970 EVO Plus 1TB']);
 checks.push(['ledger migration restores canonical collection arrays', migrationProbe.collections]);
 const futureMigration = env.run(sandbox, `migrateLedger({meta:{schemaVersion:9},inventory:[]})`);

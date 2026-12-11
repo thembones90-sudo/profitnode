@@ -1,0 +1,150 @@
+"use strict";
+// GOODWILL in a real headless browser, driven through the UI. Every name is FICTIONAL (public repo).
+const fs=require("fs"),http=require("http"),os=require("os"),path=require("path"),{spawn}=require("child_process");
+const DIR=__dirname,checks=[],errors=[],delay=ms=>new Promise(r=>setTimeout(r,ms)),check=(name,ok,detail="")=>checks.push([name,!!ok,detail]);
+function browserPath(){
+  const explicit=process.env.CHROME_PATH||process.env.CHROMIUM_PATH;if(explicit&&fs.existsSync(explicit))return explicit;
+  for(const c of ["/usr/bin/google-chrome","/usr/bin/google-chrome-stable","/usr/bin/chromium","/usr/bin/chromium-browser"])if(fs.existsSync(c))return c;
+  for(const root of [process.env.PROGRAMFILES,process.env["PROGRAMFILES(X86)"],process.env.LOCALAPPDATA].filter(Boolean))for(const parts of [["Google","Chrome","Application","chrome.exe"],["Microsoft","Edge","Application","msedge.exe"]]){const c=path.join(root,...parts);if(fs.existsSync(c))return c}
+  return null;
+}
+function staticServer(){
+  const mime={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".json":"application/json; charset=utf-8",".css":"text/css; charset=utf-8",".svg":"image/svg+xml",".png":"image/png",".woff2":"font/woff2"};
+  return http.createServer((req,res)=>{const p=decodeURIComponent(new URL(req.url,"http://local").pathname),rel=p==="/"?"index.html":p.replace(/^\/+/,""),file=path.resolve(DIR,rel);
+    if(!file.startsWith(path.resolve(DIR)+path.sep)){res.writeHead(403).end();return}
+    fs.readFile(file,(err,body)=>{if(err){res.writeHead(404).end();return}res.writeHead(200,{"Content-Type":mime[path.extname(file).toLowerCase()]||"application/octet-stream","Cache-Control":"no-store"});res.end(body)})});
+}
+class Cdp{
+  constructor(url){this.url=url;this.id=0;this.pending=new Map();this.events=new Map()}
+  async open(){this.ws=new WebSocket(this.url);await new Promise((res,rej)=>{this.ws.onopen=res;this.ws.onerror=rej});
+    this.ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&this.pending.has(m.id)){const {resolve,reject}=this.pending.get(m.id);this.pending.delete(m.id);m.error?reject(new Error(m.error.message)):resolve(m.result||{})}else if(m.method)(this.events.get(m.method)||[]).forEach(fn=>fn(m.params||{}))}}
+  on(n,fn){const l=this.events.get(n)||[];l.push(fn);this.events.set(n,l)}
+  send(method,params={}){const id=++this.id;return new Promise((resolve,reject)=>{this.pending.set(id,{resolve,reject});this.ws.send(JSON.stringify({id,method,params}))})}
+  close(){if(this.ws)this.ws.close()}
+}
+async function waitFor(fn,timeout=12000){const t=Date.now();let last;while(Date.now()-t<timeout){try{const v=await fn();if(v)return v}catch(e){last=e}await delay(100)}throw last||new Error("timeout")}
+
+async function main(){
+  const exe=browserPath();if(!exe)throw new Error("Chrome or Edge was not found");
+  const server=staticServer();await new Promise(r=>server.listen(0,"127.0.0.1",r));
+  const url=`http://127.0.0.1:${server.address().port}/`,profile=fs.mkdtempSync(path.join(os.tmpdir(),"profitnode-goodwill-"));
+  const seedFile=path.join(profile,"fictional-goodwill-seed.json");
+  fs.writeFileSync(seedFile,JSON.stringify({kind:"PN_GOODWILL_CAMPAIGN_SEED",version:1,campaign:{seedKey:"fict-2040",name:"Fictional Goodwill 2040",startedAt:"2040-01-02",goalPrimary:3,goalStretch:5},
+    donors:[{seedKey:"p1",name:"Zora Izmišljena"},{seedKey:"p2",name:"Vuk Primer",roles:["DONOR","LOGISTICS"]}],
+    donations:[{seedKey:"i1",donor:"p1",category:"CPU",manufacturer:"AMD",model:"Ryzen 3 1200",status:"PLEDGED"},{seedKey:"i2",donor:"p2",category:"MONITOR",model:"19-inch monitor",status:"PLEDGED"}],
+    rigs:[{seedKey:"r1",name:"GOODWILL I",number:1,alloc:[{slot:"CPU",donation:"i1"},{slot:"MONITOR",donation:"i2"}]}]}));
+  const browser=spawn(exe,["--headless=new","--no-sandbox","--disable-gpu","--no-first-run","--no-default-browser-check","--remote-debugging-port=0",`--user-data-dir=${profile}`,"about:blank"],{stdio:["ignore","ignore","pipe"],windowsHide:true});
+  let cdp;
+  try{
+    const active=path.join(profile,"DevToolsActivePort");await waitFor(()=>fs.existsSync(active));
+    const port=fs.readFileSync(active,"utf8").split(/\r?\n/)[0];
+    const targets=await waitFor(async()=>{const r=await fetch(`http://127.0.0.1:${port}/json/list`);return r.ok&&r.json()});
+    cdp=new Cdp(targets.find(t=>t.type==="page").webSocketDebuggerUrl);await cdp.open();
+    cdp.on("Runtime.exceptionThrown",e=>errors.push("EXCEPTION: "+(e.exceptionDetails&&(e.exceptionDetails.exception&&e.exceptionDetails.exception.description||e.exceptionDetails.text))));
+    cdp.on("Runtime.consoleAPICalled",e=>{if(["error","warning"].includes(e.type))errors.push(e.type+": "+e.args.map(a=>a.value||a.description||"").join(" "))});
+    cdp.on("Log.entryAdded",e=>{if(e.entry&&["error","warning"].includes(e.entry.level)){const m=e.entry.text+" "+(e.entry.url||"");if(!/fonts\.googleapis|ERR_NETWORK_ACCESS_DENIED|supabase|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED/.test(m))errors.push(m)}});
+    await Promise.all([cdp.send("Page.enable"),cdp.send("Runtime.enable"),cdp.send("Log.enable"),cdp.send("DOM.enable")]);
+    const nav=async u=>{const p=new Promise(r=>cdp.on("Page.loadEventFired",r));await cdp.send("Page.navigate",{url:u});await p;await delay(1500)};
+    const ev=async expr=>{if(process.env.GW_DEBUG)console.log("STEP "+expr.replace(/const $=[^;]*;/,"").slice(0,90));const r=await cdp.send("Runtime.evaluate",{expression:expr,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw new Error(expr.slice(0,80)+" :: "+(r.exceptionDetails.exception&&r.exceptionDetails.exception.description));return r.result.value};
+    const size=(w,h,mobile)=>cdp.send("Emulation.setDeviceMetricsOverride",{width:w,height:h,deviceScaleFactor:1,mobile:!!mobile});
+    const shot=async name=>{await ev("document.getElementById('pn-cloud-gate')?.style.setProperty('display','none','important');document.getElementById('pn-cloud-badge')?.style.setProperty('display','none','important')");await delay(250);const s=await cdp.send("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});const f=path.join(os.tmpdir(),"profitnode-goodwill-"+name+".png");fs.writeFileSync(f,Buffer.from(s.data,"base64"));return f};
+    const H=`const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s));const click=s=>{const e=typeof s==="string"?$(s):s;if(!e)throw Error("missing "+s);e.click()};const fill=(form,vals)=>{if(!$(form))throw Error("no form "+form);Object.entries(vals).forEach(([k,v])=>{const el=$(form).elements.namedItem(k);if(!el)throw Error("no field "+k);if(el.type==="checkbox")el.checked=!!v;else el.value=v;el.dispatchEvent(new Event("change",{bubbles:true}))});return $(form)};const submit=f=>f.requestSubmit();`;
+
+    await size(1920,1080);await nav(url);
+    await ev("loadHardwareCatalog().then(()=>{render();return 1})");
+    const base=await ev("JSON.stringify({d:dashboardStats('RSD'),inv:Store.load().inventory,sales:Store.load().sales,t:Store.load().treasury})");
+    const navInfo=await ev(`(()=>{const keys=Array.from(document.querySelectorAll('.mainnav [data-route]'),e=>e.dataset.route),item=document.querySelector('.mainnav [data-route="goodwill"]');return{keys,label:item&&item.textContent.trim(),icon:item&&item.querySelector('img')?.getAttribute('src')}})()`);
+    check("GOODWILL is in the sidebar right after QUESTS with the black heart icon",navInfo.keys.indexOf("goodwill")===navInfo.keys.indexOf("quests")+1&&navInfo.label==="GOODWILL"&&/assets\/nav\/goodwill\.svg/.test(navInfo.icon),JSON.stringify(navInfo));
+    const iconOk=await ev(`fetch(document.querySelector('.mainnav [data-route="goodwill"] img').src).then(r=>r.text()).then(t=>/#07060a/.test(t)&&/stroke="#d9d2c5"/.test(t))`);
+    check("the heart icon is black with a light outline for the dark theme",iconOk);
+    const empty=await ev(`(()=>{${H}click('.mainnav [data-route="goodwill"]');return{route:state.route,text:$('[data-gw-page]')?.textContent||''}})()`);
+    check("GOODWILL opens to an empty state with start and import",empty.route==="goodwill"&&empty.text.includes("No campaign yet")&&empty.text.includes("Import a campaign file"),JSON.stringify(empty).slice(0,200));
+
+    const made=await ev(`(()=>{${H}click('[data-gw-act="campaign-new"]');submit(fill('[data-gw-form="campaign-new"]',{name:"Fictional Goodwill 2039",startedAt:"2039-12-11",goalPrimary:3,goalStretch:5}));return{tabs:$$('[data-gw-tab]').map(b=>b.textContent),hero:$('.gw-hero')?.textContent||'',campaigns:PN_GOODWILL.campaigns().length}})()`);
+    check("a campaign is created from the form and the five sections appear",made.campaigns===1&&made.tabs.join("|")==="Overview|Donations|Rigs|Hall of honour|Delivered"&&made.hero.includes("Fictional Goodwill 2039")&&/Goal\s*3/.test(made.hero),JSON.stringify(made));
+
+    const person=await ev(`(()=>{${H}click('[data-gw-tab="honour"]');click('[data-gw-act="donor-new"]');submit(fill('[data-gw-form="donor"]',{name:"Jelena Izmišljena"}));return{cards:$$('.gw-person').length,names:$$('.gw-person b').map(b=>b.textContent),donors:PN_GOODWILL.donors().length}})()`);
+    check("Hall of honour adds a person through its form",person.donors===1&&person.names.includes("Jelena Izmišljena"),JSON.stringify(person));
+
+    const don=await ev(`(()=>{${H}click('[data-gw-tab="donations"]');click('[data-gw-act="donation-new"]');const id=PN_GOODWILL.donors()[0].id;
+      submit(fill('[data-gw-form="donation"]',{donorId:id,category:"CPU",manufacturer:"Intel",model:"Core i5-6500",status:"RECEIVED"}));
+      const r1=$$('[data-gw-donation]').length;
+      click('[data-gw-act="donation-new"]');fill('[data-gw-form="donation"]',{donorId:"__new"});const newVisible=getComputedStyle($('[data-gw-form="donation"] .gw-newdonor')).display!=="none";
+      submit(fill('[data-gw-form="donation"]',{newDonor:"Milos Primer",category:"PSU",model:"500W PSU (model unknown)",status:"PLEDGED",collectionDate:"2039-12-13",method:"LOCAL_PICKUP"}));
+      click('[data-gw-act="donation-new"]');fill('[data-gw-form="donation"]',{donorId:id});fill('[data-gw-form="donation"]',{category:"RAM"});const ramFields=!!$('[data-gw-form="donation"] [name="ramSticks"]');
+      submit(fill('[data-gw-form="donation"]',{model:"DDR4 kit",ramSticks:2,ramStickGb:4,ramType:"DDR4",status:"RECEIVED"}));
+      click('[data-gw-act="donation-new"]');submit(fill('[data-gw-form="donation"]',{donorId:id,category:"GPU",model:"GTX 660 Ti",status:"RECEIVED",test:"PENDING"}));
+      return{r1,newVisible,ramFields,rows:$$('[data-gw-donation]').length,donors:PN_GOODWILL.donors().map(d=>d.name),notice:$('.gw-notice')?.textContent||'',table:$('.gw-don')?.textContent||''}})()`);
+    check("donations are added through the form, including a new person and an old GPU",don.r1===1&&don.newVisible&&don.donors.includes("Milos Primer")&&don.table.includes("GTX 660 Ti")&&don.table.includes("500W PSU")&&!don.notice,JSON.stringify(don).slice(0,400));
+    check("choosing RAM switches the form to stick count and size",don.ramFields&&don.table.includes("2×4GB DDR4"),JSON.stringify(don).slice(0,300));
+    const filt=await ev(`(()=>{${H}click('[data-gw-fstatus="PLEDGED"]');const a=$$('[data-gw-donation]').length;click('[data-gw-fstatus="ALL"]');return{a,b:$$('[data-gw-donation]').length}})()`);
+    check("status filter chips narrow the donation list",filt.a===1&&filt.b===4,JSON.stringify(filt));
+    const recv=await ev(`(()=>{${H}const row=$$('[data-gw-donation]').find(r=>r.textContent.includes('500W'));click(row.querySelector('[data-gw-act="receive"]'));submit(fill('[data-gw-form="receive"]',{qty:1}));const d=PN_GOODWILL.donations().find(x=>/500W/.test(x.model));return{status:d.status,rec:d.receivedQty}})()`);
+    check("marking a pledged PSU as arrived through the inline form",recv.status==="RECEIVED"&&recv.rec===1,JSON.stringify(recv));
+
+    const rig=await ev(`(()=>{${H}click('[data-gw-tab="rigs"]');click('[data-gw-act="rig-new"]');const name=$('.gw-rigdetail h2')?.textContent;
+      click('[data-gw-act="assign"][data-gw-slot="CPU"]');const cpuChip=$('tr[data-gw-slot="CPU"] .gw-chip')?.textContent;
+      const ram=$('[data-gw-pickqty="RAM"]');ram.value=2;click('[data-gw-act="assign"][data-gw-slot="RAM"]');
+      click('[data-gw-act="assign"][data-gw-slot="PSU"]');
+      const gpuMode=$('tr[data-gw-slot="GPU"] [data-gw-mode]').selectedOptions[0].textContent;
+      const st=$('[data-gw-form="rig-stage"]');st.elements.status.value="READY_ASSEMBLY";submit(st);
+      return{name,cpuChip,gpuMode,notice:$('.gw-notice')?.textContent||'',status:PN_GOODWILL.rigs()[0].status,ramState:$('tr[data-gw-slot="RAM"]')?.textContent||''}})()`);
+    check("a new rig is GOODWILL I and parts are assigned from the dropdowns",rig.name==="GOODWILL I"&&rig.cpuChip==="Received"&&/8 of 8GB/.test(rig.ramState),JSON.stringify(rig));
+    check("an i5-6500 makes the graphics card optional (integrated graphics)",/Auto \(optional\)/.test(rig.gpuMode),rig.gpuMode);
+    check("the stage guard refuses Ready for assembly while parts are missing",rig.status==="COLLECTING"&&/missing/.test(rig.notice),JSON.stringify(rig));
+    const chk=await ev(`(()=>{${H}const b=$('[data-gw-check="tests"][data-gw-key="post"][data-gw-state="PASS"]');click(b);const on=$('[data-gw-check="tests"][data-gw-key="post"][data-gw-state="PASS"]').getAttribute('aria-pressed');click('[data-gw-check="tests"][data-gw-key="post"][data-gw-state="PASS"]');return{on,off:$('[data-gw-check="tests"][data-gw-key="post"][data-gw-state="PASS"]').getAttribute('aria-pressed')}})()`);
+    check("testing checklist buttons toggle Pass on and off",chk.on==="true"&&chk.off==="false",JSON.stringify(chk));
+    const rel=await ev(`(()=>{${H}click('tr[data-gw-slot="PSU"] [data-gw-act="release"]');const d=PN_GOODWILL.donations().find(x=>/500W/.test(x.model));return{alloc:d.allocations.length,pick:!!$('[data-gw-pick="PSU"]')}})()`);
+    check("releasing a part frees it and offers it again",rel.alloc===0&&rel.pick,JSON.stringify(rel));
+
+    const ov=await ev(`(()=>{${H}click('[data-gw-tab="overview"]');const rows=Object.fromEntries($$('.gw-cov tbody tr').map(tr=>[tr.querySelector('th').textContent,Array.from(tr.querySelectorAll('td'),td=>td.textContent)]));return{short:$('.gw-short')?.textContent||'',rows,hero:$('.gw-hero')?.textContent||''}})()`);
+    check("overview shortages are computed from the rig",/PSU/.test(ov.short)&&/1 waiting to be assigned/.test(ov.short)&&/Monitor/.test(ov.short)&&/Case/.test(ov.short),ov.short.slice(0,300));
+    check("coverage separates received, tested and assigned",ov.rows.CPU&&ov.rows.CPU[3]==="1"&&ov.rows.CPU[4]==="0"&&ov.rows.CPU[5]==="1",JSON.stringify(ov.rows.CPU));
+
+    const fileInput=await cdp.send("Runtime.evaluate",{expression:"document.querySelector('[data-gw-import]')"});
+    await cdp.send("DOM.setFileInputFiles",{files:[seedFile],objectId:fileInput.result.objectId});
+    await waitFor(()=>ev("!!document.querySelector('[data-gw-import-preview]')"),5000).catch(()=>false);
+    const prev=await ev(`(()=>{const p=document.querySelector('[data-gw-import-preview]');return{text:p?.textContent||'',campaigns:PN_GOODWILL.campaigns().length}})()`);
+    check("importing a campaign file shows a preview and writes nothing yet",/Import preview/.test(prev.text)&&/2\s*new donations/.test(prev.text)&&prev.campaigns===1,prev.text.slice(0,200));
+    const applied=await ev(`(()=>{${H}click('[data-gw-act="import-apply"]');return{campaigns:PN_GOODWILL.campaigns().length,ok:document.querySelector('.gw-okmsg')?.textContent||'',sel:document.querySelector('[data-gw-campaign]')?.selectedOptions[0]?.textContent||''}})()`);
+    check("Import adds the campaign and switches to it",applied.campaigns===2&&/Imported/.test(applied.ok)&&applied.sel==="Fictional Goodwill 2040",JSON.stringify(applied));
+    const fileInput2=await cdp.send("Runtime.evaluate",{expression:"document.querySelector('[data-gw-import]')"});
+    await cdp.send("DOM.setFileInputFiles",{files:[seedFile],objectId:fileInput2.result.objectId});
+    await waitFor(()=>ev("!!document.querySelector('[data-gw-import-preview]')"),5000).catch(()=>false);
+    const again=await ev(`(()=>({text:document.querySelector('[data-gw-import-preview]')?.textContent||'',apply:!!document.querySelector('[data-gw-act="import-apply"]'),sizes:PN_GOODWILL.KEYS.map(k=>Store.load()[k].length).join(',')}))()`);
+    check("importing the same file again offers nothing new",/already here/.test(again.text)&&!again.apply,JSON.stringify(again).slice(0,200));
+    await ev(`document.querySelector('[data-gw-act="import-cancel"]').click()`);
+    const r3=await ev(`(()=>{${H}click('[data-gw-tab="rigs"]');return{gpu:document.querySelector('tr[data-gw-slot="GPU"]')?.className||'',warn:document.querySelector('.gw-warn')?.textContent||''}})()`);
+    check("a Ryzen 3 1200 rig requires a graphics card",/is-missing/.test(r3.gpu),JSON.stringify(r3).slice(0,200));
+
+    const shots=[];
+    await ev(`(()=>{const sel=document.querySelector('[data-gw-campaign]');sel.value=PN_GOODWILL.campaigns().find(c=>c.name==="Fictional Goodwill 2039").id;sel.dispatchEvent(new Event("change",{bubbles:true}));document.querySelector('[data-gw-tab="overview"]').click()})()`);
+    await size(2560,1300);shots.push(await shot("overview-2560"));
+    await ev(`document.querySelector('[data-gw-tab="rigs"]').click()`);shots.push(await shot("rigs-2560"));
+    await ev(`document.querySelector('[data-gw-tab="donations"]').click()`);shots.push(await shot("donations-2560"));
+    const wide=await ev(`({sw:document.documentElement.scrollWidth,w:innerWidth})`);
+    check("no sideways scrolling at 2560 px",wide.sw<=wide.w+1,JSON.stringify(wide));
+    await size(390,844,false);
+    const mob={};
+    for(const tab of ["overview","donations","rigs","honour","delivered"]){await ev(`document.querySelector('[data-gw-tab="${tab}"]').click()`);await delay(80);mob[tab]=await ev(`(()=>{const page=document.querySelector('.pn-gw');const over=Array.from(page.querySelectorAll('*')).filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.right>innerWidth+2&&!e.closest('.gw-cov')}).slice(0,3).map(e=>(e.className||e.tagName)+":"+Math.round(e.getBoundingClientRect().left)+"-"+Math.round(e.getBoundingClientRect().right));return{w:innerWidth,page:Math.round(page.getBoundingClientRect().width),over}})()`)}
+    shots.push(await shot("rigs-390"));await ev(`document.querySelector('[data-gw-tab="overview"]').click()`);await size(391,844,false);await delay(150);await size(390,844,false);shots.push(await shot("overview-390"));
+    check("all five sections fit a 390 px phone without content off-screen",Object.values(mob).every(m=>m.over.length===0&&m.page<=m.w+1),JSON.stringify(mob));
+    await size(1920,1080);
+
+    await ev("history.replaceState(null,\"\",location.pathname+\"#/goodwill\")");{const p=new Promise(r=>cdp.on("Page.loadEventFired",r));await cdp.send("Page.reload",{ignoreCache:true});await p;await delay(1500)}
+    const back=await ev(`(()=>({route:state.route,donations:PN_GOODWILL.donations().length,rigs:PN_GOODWILL.rigs().length,text:document.querySelector('[data-gw-page]')?.textContent.slice(0,200)||''}))()`);
+    check("after a reload GOODWILL reopens with its data",back.route==="goodwill"&&back.donations===6&&back.rigs===2,JSON.stringify(back));
+    const after=await ev("JSON.stringify({d:dashboardStats('RSD'),inv:Store.load().inventory,sales:Store.load().sales,t:Store.load().treasury})");
+    check("commercial dashboard, stock, sales and treasury are unchanged",after===base);
+    const backup=await ev(`(()=>{const raw=JSON.parse(JSON.stringify(Store.load()));return{n:inspectBackupFile(raw).GOODWILL_records,schema:raw.meta.schemaVersion}})()`);
+    check("the JSON backup carries GOODWILL and the schema is 7",backup.n>=10&&backup.schema===7,JSON.stringify(backup));
+    check("no console errors or warnings",errors.length===0,errors.join(" | "));
+    console.log("Screenshots: "+shots.join(", "));
+  }finally{
+    if(cdp)cdp.close();browser.kill();if(typeof server.closeAllConnections==="function")server.closeAllConnections();
+    await Promise.race([new Promise(r=>server.close(r)),delay(1000)]);try{fs.rmSync(profile,{recursive:true,force:true})}catch(_){}
+  }
+  let failed=0;for(const [n,ok,d] of checks){console.log((ok?"PASS":"FAIL")+" - "+n+(!ok&&d?" ("+d+")":""));if(!ok)failed++}
+  if(failed){console.error("\n"+failed+" GOODWILL browser assertion(s) failed.");process.exitCode=1}else console.log("\nALL PASSED ("+checks.length+" GOODWILL browser assertions)");
+}
+main().catch(e=>{console.error("GOODWILL BROWSER TEST FAILED - "+(e&&e.stack||e));process.exitCode=1});

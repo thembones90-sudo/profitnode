@@ -1187,7 +1187,7 @@ const Calc = {
   },
   STORAGE_KEY = "profitnode_ledger_v1",
   LEGACY_STORAGE_KEY = "shadezy_ledger_v1",
-  PN_LEDGER_SCHEMA_VERSION = 6;
+  PN_LEDGER_SCHEMA_VERSION = 7;
 function emptyLedger() {
   return {
     meta: {
@@ -1205,6 +1205,10 @@ function emptyLedger() {
     rigs: [],
     roadTo: [],
     quests: [],
+    goodwillCampaigns: [],
+    goodwillDonors: [],
+    goodwillDonations: [],
+    goodwillRigs: [],
     myRig: null,
     mail: [],
     treasury: {
@@ -1324,6 +1328,11 @@ const PN_LEDGER_MIGRATIONS = {
   },
   6: (e) => {
     if (!Array.isArray(e.quests)) e.quests = [];
+  },
+  7: (e) => {
+    ["goodwillCampaigns", "goodwillDonors", "goodwillDonations", "goodwillRigs"].forEach((k) => {
+      if (!Array.isArray(e[k])) e[k] = [];
+    });
   },
 };
 function migrateLedger(e) {

@@ -1,0 +1,203 @@
+"use strict";
+// GOODWILL module tests. Every name here is FICTIONAL: the repo is public.
+const vm=require("node:vm"),env=require("./pn_test_env.js");
+const sandbox=env.createSandbox();env.loadAll(sandbox,__dirname);env.fireDOMContentLoaded(sandbox);
+const results=vm.runInContext(`(()=>{
+  const out=[],check=(name,ok,info)=>out.push([name,!!ok,info]);
+  Store.load();const G=PN_GOODWILL,L=Store.load();
+  const financial=()=>JSON.stringify({records:["projects","inventory","deals","sales","timeline","plans","repairs","rigs","roadTo","myRig","mail","treasury","quests"].map(k=>Store.load()[k]),dashboard:dashboardStats("RSD")});
+  const baseline=financial(),same=()=>financial()===baseline;
+  const ok=r=>r&&r.ok,val=r=>r&&r.value;
+
+  check("schema 7 ledger has four empty GOODWILL collections",PN_LEDGER_SCHEMA_VERSION===7&&G.KEYS.every(k=>Array.isArray(L[k])&&L[k].length===0));
+  const route=ROUTES.find(r=>r.key==="goodwill");
+  check("GOODWILL is a navigation route right after QUESTS",!!route&&route.label==="GOODWILL"&&ROUTES.findIndex(r=>r.key==="goodwill")===ROUTES.findIndex(r=>r.key==="quests")+1);
+  const empty=route.render();
+  check("empty GOODWILL offers a campaign and an import, no money",empty.includes("No campaign yet")&&empty.includes("Import a campaign file")&&!/€|RSD|profit|budget/i.test(empty.replace(/<style[\\s\\S]*?<\\/style>/g,"")));
+
+  const c1=val(G.createCampaign({name:"Fictional Goodwill 2031",startedAt:"2031-01-05",goalPrimary:3,goalStretch:5}));
+  check("campaign creation keeps the goals and is active",c1&&c1.goalPrimary===3&&c1.goalStretch===5&&c1.status==="ACTIVE"&&G.activeCampaign().id===c1.id);
+  check("a campaign needs a name",!ok(G.createCampaign({name:"  "})));
+  check("both goals are editable and stretch never drops below primary",ok(G.updateCampaign(c1.id,{goalPrimary:4,goalStretch:2}))&&G.campaign(c1.id).goalPrimary===4&&G.campaign(c1.id).goalStretch===4&&ok(G.updateCampaign(c1.id,{goalPrimary:3,goalStretch:5})));
+
+  const dA=val(G.createDonor({name:"Ana Fiktivna"})),dB=val(G.createDonor({name:"Boris Primer",roles:["DONOR","LOGISTICS"]})),dC=val(G.createDonor({name:"Ceca Zamišljena",anonymous:true})),dHelp=val(G.createDonor({name:"Dule Vozač",roles:["LOGISTICS"]}));
+  check("donor create, anonymous and roles",dA&&dB&&dC&&dC.anonymous&&G.donorName(dC)==="Anonymous donor"&&dB.roles.includes("LOGISTICS"));
+  check("a donor needs a name unless anonymous",!ok(G.createDonor({name:""}))&&ok(G.removeDonor(val(G.createDonor({name:"",anonymous:true})).id)));
+  check("donor edit",ok(G.updateDonor(dA.id,{name:"Ana Fiktivna-Test"}))&&G.donor(dA.id).name==="Ana Fiktivna-Test");
+
+  const add=x=>val(G.createDonation(Object.assign({campaignId:c1.id,donorId:dA.id,status:"RECEIVED",method:"OWNED"},x)));
+  const cpu=add({category:"CPU",manufacturer:"Intel",model:"Core i5-6500"});
+  const cpu2=add({category:"CPU",manufacturer:"Intel",model:"Core i5-6400"});
+  const board=add({category:"MOBO",model:"H110 motherboard",qty:2});
+  const ram=add({category:"RAM",model:"DDR4 kit",ramSticks:2,ramStickGb:4,ramType:"DDR4"});
+  const ramUnknown=val(G.createDonation({campaignId:c1.id,donorId:dB.id,category:"RAM",model:"DDR4 3200",ramTotalGb:16,ramType:"DDR4",status:"PLEDGED"}));
+  const cooler=add({category:"COOLER",manufacturer:"Intel",model:"Stock cooler",qty:2});
+  const ssd=val(G.createDonation({campaignId:c1.id,donorId:dB.id,category:"SSD",model:"240GB SATA SSD",status:"PLEDGED"}));
+  const psu=val(G.createDonation({campaignId:c1.id,donorId:dB.id,category:"PSU",model:"500W PSU (model unknown)",status:"ARRANGED",collectionDate:"2031-01-10",method:"LOCAL_PICKUP"}));
+  const fans=val(G.createDonation({campaignId:c1.id,donorId:dB.id,helperIds:[dHelp.id],category:"FAN",model:"120mm fan",qty:3,status:"IN_TRANSIT",dispatchDate:"2031-01-08",method:"COURIER_DONOR"}));
+  const cables=val(G.createDonation({campaignId:c1.id,donorId:dC.id,category:"DISPLAY_CABLE",model:"HDMI cables",qty:null,qtyNote:"several",status:"PLEDGED"}));
+  const oldGpu=add({category:"GPU",manufacturer:"NVIDIA",model:"GTX 660 Ti",test:"PENDING"});
+  const ddr3=add({category:"RAM",model:"DDR3 stick",ramSticks:1,ramStickGb:4,ramType:"DDR3"});
+  const vague=val(G.createDonation({campaignId:c1.id,donorId:dA.id,category:"OTHER",notes:"Half a computer, specs pending",status:"POTENTIAL"}));
+  check("donations are created with no commercial eligibility gate (DDR3, old GPU, unknown specs)",[cpu,cpu2,board,ram,ramUnknown,cooler,ssd,psu,fans,cables,oldGpu,ddr3,vague].every(Boolean)&&same());
+  check("unknown quantity and unknown RAM layout stay unknown, never invented",G.units(cables)===null&&cables.qtyNote==="several"&&G.units(ramUnknown)===null&&ramUnknown.ramTotalGb===16&&G.ramLabel(ramUnknown).includes("stick layout unknown"));
+  check("a donation needs a donor and some description",!ok(G.createDonation({campaignId:c1.id,donorId:"nobody",category:"PSU",model:"x"}))&&!ok(G.createDonation({campaignId:c1.id,donorId:dA.id,category:"PSU"})));
+  check("donation edit",ok(G.updateDonation(ssd.id,{model:"240GB SATA SSD (Fictional A400)"}))&&G.donation(ssd.id).model.includes("A400"));
+
+  const r1=val(G.createRig({campaignId:c1.id})),r2=val(G.createRig({campaignId:c1.id}));
+  check("rigs are named GOODWILL I, II…",r1.name==="GOODWILL I"&&r2.name==="GOODWILL II"&&r1.status==="PLANNED");
+  check("raising the stretch goal never creates rigs",ok(G.updateCampaign(c1.id,{goalStretch:9}))&&G.campaignRigs(c1.id).length===2&&ok(G.updateCampaign(c1.id,{goalStretch:5})));
+
+  check("allocation of a part to a matching slot",ok(G.allocate(cpu.id,r1.id,"CPU",1))&&G.rig(r1.id).status==="COLLECTING");
+  check("the same physical CPU cannot go to two rigs",!ok(G.allocate(cpu.id,r2.id,"CPU",1))&&G.allocated(G.donation(cpu.id))===1);
+  check("a slot holds one part unless it is multi",!ok(G.allocate(cpu2.id,r1.id,"CPU",1))&&ok(G.allocate(cpu2.id,r2.id,"CPU",1)));
+  check("a part only goes in a slot of its kind",!ok(G.allocate(cooler.id,r1.id,"CPU",1)));
+  check("multi-unit donation splits across rigs with quantity conservation",ok(G.allocate(board.id,r1.id,"MOBO",1))&&ok(G.allocate(board.id,r2.id,"MOBO",1))&&G.free(G.donation(board.id))===0&&!ok(G.allocate(board.id,r2.id,"MOBO",1)));
+  check("partial allocation of fans",ok(G.allocate(fans.id,r1.id,"FAN",2))&&G.free(G.donation(fans.id))===1&&!ok(G.allocate(fans.id,r2.id,"FAN",2))&&ok(G.allocate(fans.id,r2.id,"FAN",1)));
+  const fanAlloc=G.donation(fans.id).allocations.find(a=>a.rigId===r2.id);
+  check("release restores the available quantity",ok(G.release(fans.id,fanAlloc.id))&&G.free(G.donation(fans.id))===1);
+  check("an unknown quantity allows one assignment at most",ok(G.allocate(cables.id,r1.id,"DISPLAY_CABLE",1))&&!ok(G.allocate(cables.id,r2.id,"DISPLAY_CABLE",1)));
+  check("unknown RAM stick layout cannot be assigned",!ok(G.allocate(ramUnknown.id,r2.id,"RAM",1))&&/stick/i.test(G.allocate(ramUnknown.id,r2.id,"RAM",1).reason));
+  check("a 2×4GB kit fills one rig's 8GB",ok(G.allocate(ram.id,r1.id,"RAM",2))&&G.rigModel(G.rig(r1.id)).slots.find(s=>s.k==="RAM").satisfied);
+  check("16GB as 1×16GB cannot serve two rigs",(()=>{const one=val(G.createDonation({campaignId:c1.id,donorId:dB.id,category:"RAM",model:"16GB stick",ramSticks:1,ramStickGb:16,ramType:"DDR4",status:"PLEDGED"}));const r=ok(G.allocate(one.id,r2.id,"RAM",1))&&G.free(G.donation(one.id))===0&&!ok(G.allocate(one.id,r1.id,"RAM",1));G.release(one.id,G.donation(one.id).allocations[0].id);G.removeDonation(one.id);return r})());
+  check("16GB as 2×8GB serves two rigs",(()=>{const two=val(G.createDonation({campaignId:c1.id,donorId:dB.id,category:"RAM",model:"8GB sticks",ramSticks:2,ramStickGb:8,ramType:"DDR4",status:"PLEDGED"}));const ra=val(G.createRig({campaignId:c1.id}));const r=ok(G.allocate(two.id,r2.id,"RAM",1))&&ok(G.allocate(two.id,ra.id,"RAM",1))&&G.free(G.donation(two.id))===0;G.donation(two.id).allocations.slice().forEach(a=>G.release(two.id,a.id));G.removeRig(ra.id);G.removeDonation(two.id);return r})());
+  check("DDR3 memory on an H110 board is flagged",(()=>{const ra=val(G.createRig({campaignId:c1.id}));const b2=val(G.createDonation({campaignId:c1.id,donorId:dA.id,category:"MOBO",model:"H110M test board",status:"RECEIVED"}));G.allocate(b2.id,ra.id,"MOBO",1);G.allocate(ddr3.id,ra.id,"RAM",1);const w=G.rigModel(G.rig(ra.id)).warnings.some(x=>x.level==="fail"&&/DDR3/.test(x.text));G.removeRig(ra.id);G.removeDonation(b2.id);return w})());
+
+  const m0=G.campaignModel(c1.id),cov=k=>m0.coverage.find(r=>r.k===k);
+  check("pledged and received stay distinct in coverage",cov("SSD").pledged===1&&cov("SSD").received===0&&cov("CPU").received===2&&cov("CPU").pledged===0&&cov("FAN").pledged===3&&cov("FAN").received===0);
+  check("nothing untested counts as tested",m0.coverage.every(r=>r.tested===0));
+  check("unknown quantities are marked, not counted as more",cov("DISPLAY_CABLE").pledged===1&&cov("DISPLAY_CABLE").unknown.pledged);
+
+  const short=k=>G.campaignModel(c1.id).shortages.find(s=>s.k===k);
+  check("PSU shortage is computed: 2 rigs need one, 1 pledged waits",short("PSU").needed===2&&short("PSU").covered===1&&short("PSU").gap===1);
+  const psu2=val(G.createDonation({campaignId:c1.id,donorId:dC.id,category:"PSU",model:"450W PSU",status:"PLEDGED"}));
+  check("shortages update when a donation arrives",short("PSU").gap===0);
+  G.updateDonation(psu2.id,{status:"DECLINED"});
+  check("declined offers do not cover shortages",short("PSU").gap===1);
+  check("optional parts never create shortages",!short("FAN")&&!short("HEADPHONES")&&!short("HDD"));
+
+  check("integrated graphics: an i5-6500 makes the GPU optional",G.rigModel(G.rig(r1.id)).slots.find(s=>s.k==="GPU").mode==="OPTIONAL");
+  const ry=add({category:"CPU",manufacturer:"AMD",model:"Ryzen 3 1200"});const r3=val(G.createRig({campaignId:c1.id}));G.allocate(ry.id,r3.id,"CPU",1);
+  check("integrated graphics: a Ryzen 3 1200 needs a card",G.rigModel(G.rig(r3.id)).slots.find(s=>s.k==="GPU").mode==="REQUIRED"&&!!short("GPU"));
+  const r4=val(G.createRig({campaignId:c1.id}));
+  check("integrated graphics unknown counts the card as required",G.rigModel(G.rig(r4.id)).slots.find(s=>s.k==="GPU").mode==="REQUIRED");
+  check("the owner can override integrated graphics",ok(G.updateRig(r4.id,{igpu:"YES"}))&&G.rigModel(G.rig(r4.id)).slots.find(s=>s.k==="GPU").mode==="OPTIONAL");
+  check("a slot can be switched off",ok(G.updateRig(r4.id,{modes:{MONITOR:"OFF"}}))&&!G.rigModel(G.rig(r4.id)).required.some(s=>s.k==="MONITOR"));
+  G.removeRig(r4.id);
+
+  const broken=val(G.createDonation({campaignId:c1.id,donorId:dB.id,category:"GPU",manufacturer:"XFX",model:"RX 580 8GB",qty:null,qtyNote:"several",status:"POTENTIAL",condition:"FAULTY",test:"REPAIR",repair:"NEEDED"}));
+  check("hardware that needs repair is not usable stock",!G.allocatable(broken)&&!ok(G.allocate(broken.id,r3.id,"GPU",1))&&G.campaignModel(c1.id).repair.some(d=>d.id===broken.id));
+  G.updateDonation(broken.id,{status:"RECEIVED",qty:1,condition:"WORN",repair:"REPAIRED"});
+  check("a repaired card goes back to testing, not to tested",G.donation(broken.id).test==="PENDING"&&!G.functional(G.donation(broken.id)));
+  G.updateDonation(broken.id,{test:"PASSED"});
+  check("after it passes its test it is usable",G.functional(G.donation(broken.id))&&ok(G.allocate(broken.id,r3.id,"GPU",1)));
+
+  check("partial receipt: 1 of 3 fans arrived",ok(G.receive(fans.id,1,"2031-01-09"))&&G.donation(fans.id).receivedQty===1&&G.donation(fans.id).status==="IN_TRANSIT"&&G.received(G.donation(fans.id))===1);
+  check("cannot receive more than pledged",!ok(G.receive(fans.id,5)));
+  check("receiving the rest completes the donation",ok(G.receive(fans.id,2))&&G.donation(fans.id).status==="RECEIVED");
+  const split=val(G.split(fans.id,1));
+  check("split keeps the donor and helper",split&&split.donorId===dB.id&&split.helperIds[0]===dHelp.id&&G.units(G.donation(fans.id))===2&&G.units(split)===1&&split.splitFrom===fans.id);
+  check("split never takes assigned units",!ok(G.split(fans.id,1)));
+  G.updateDonation(split.id,{test:"FAILED"});
+  check("a failed unit is no longer usable",!G.allocatable(G.donation(split.id)));
+
+  check("assembly is refused while parts are only pledged",!ok(G.setRigStatus(r1.id,"READY_ASSEMBLY"))&&/missing|pledged/.test(G.setRigStatus(r1.id,"READY_ASSEMBLY").reason));
+  ["COOLER","DRIVE","PSU"].forEach(()=>{});
+  G.allocate(cooler.id,r1.id,"COOLER",1);G.allocate(ssd.id,r1.id,"DRIVE",1);G.allocate(psu.id,r1.id,"PSU",1);
+  const caseD=add({category:"CASE",model:"Fictional mid tower"}),mon=add({category:"MONITOR",model:"22-inch monitor"}),kb=add({category:"KEYBOARD",model:"Keyboard"}),mouse=add({category:"MOUSE",model:"Mouse"}),pc=add({category:"POWER_CABLE",model:"Power cables",qty:2});
+  [[caseD,"CASE"],[mon,"MONITOR"],[kb,"KEYBOARD"],[mouse,"MOUSE"],[pc,"POWER_CABLE"]].forEach(([d,s])=>G.allocate(d.id,r1.id,s,1));
+  let m1=G.rigModel(G.rig(r1.id));
+  check("all required parts assigned but some only pledged",m1.missing.length===0&&!m1.partsHere&&m1.pledged.length>0);
+  [ssd,psu,cables].forEach(d=>G.receive(d.id));
+  m1=G.rigModel(G.rig(r1.id));
+  check("ready for assembly only once everything required is received",m1.partsHere&&ok(G.setRigStatus(r1.id,"READY_ASSEMBLY")));
+  check("assembled needs the assembly checklist",!ok(G.setRigStatus(r1.id,"ASSEMBLED")));
+  G.ASSEMBLY.forEach(([k])=>G.setCheck(r1.id,"assembly",k,k==="gpu"?"NA":"PASS"));
+  check("assembled after the checklist",ok(G.setRigStatus(r1.id,"ASSEMBLED"))&&!!G.rig(r1.id).assembledAt);
+  G.TESTLIST.forEach(([k])=>G.setCheck(r1.id,"tests",k,k==="gpustress"?"NA":"PASS"));
+  check("ready for delivery refused until every required part passed its own test",!ok(G.setRigStatus(r1.id,"READY_DELIVERY"))&&!ok(G.deliver(r1.id,"2031-02-01")));
+  G.rigModel(G.rig(r1.id)).allocs.forEach(x=>{if(x.d.test!=="PASSED")G.updateDonation(x.d.id,{test:"PASSED"})});
+  G.setCheck(r1.id,"tests","usb","FAIL");
+  check("a failed checklist test blocks delivery",!ok(G.setRigStatus(r1.id,"READY_DELIVERY")));
+  G.setCheck(r1.id,"tests","usb","PASS");
+  check("ready for delivery when parts and checklist passed",ok(G.setRigStatus(r1.id,"READY_DELIVERY"))&&!!G.rig(r1.id).testedAt);
+  G.updateRig(r1.id,{privateNote:"FICTIONAL family note: Petrović, Ulica 1",photos:[{label:"Consented",url:"https://example.org/ok.jpg",consent:true},{label:"No consent",url:"https://example.org/private.jpg",consent:false}]});
+  check("deliver freezes a snapshot",ok(G.deliver(r1.id,"2031-02-01"))&&G.rig(r1.id).status==="DELIVERED"&&G.rig(r1.id).snapshot.parts.length>=10);
+  const snapBefore=JSON.stringify(G.rig(r1.id).snapshot);
+  G.updateDonation(ssd.id,{notes:"changed later"});G.updateDonor(dB.id,{name:"Boris Renamed"});
+  check("later edits never rewrite a delivered record",JSON.stringify(G.rig(r1.id).snapshot)===snapBefore&&G.rig(r1.id).snapshot.parts.find(p=>p.slot==="DRIVE").donor.name==="Boris Primer");
+  check("delivered parts cannot be released, deleted or re-described",!ok(G.release(ssd.id,G.donation(ssd.id).allocations[0].id))&&!ok(G.removeDonation(ssd.id))&&!ok(G.updateDonation(ssd.id,{model:"Other SSD"})));
+  check("delivered rigs cannot be deleted or re-staged",!ok(G.removeRig(r1.id))&&!ok(G.setRigStatus(r1.id,"PLANNED"))&&!ok(G.updateRig(r1.id,{name:"X"}).ok===false?{ok:false}:{ok:G.rig(r1.id).name==="X"}));
+  check("donors in a delivered record cannot be removed",!ok(G.removeDonor(dB.id)));
+  check("counts follow the rigs",(()=>{const k=G.campaignModel(c1.id).counts;return k.delivered===1&&k.assembled===1&&k.tested===1})());
+
+  const sum=G.publicSummary(c1.id);
+  check("public summary has no private note, no anonymous name, only consented photos",sum.includes("GOODWILL I")&&!sum.includes("Petrović")&&!sum.includes("Ceca")&&sum.includes("Anonymous donor")&&sum.includes("ok.jpg")&&!sum.includes("private.jpg")&&!/€|RSD/.test(sum));
+  const hall=G.honour(c1.id);
+  check("hall of honour is alphabetical, anonymous last, with helpers credited and no values",hall[hall.length-1].anonymous&&hall.slice(0,-1).every((h,i,a)=>!i||a[i-1].name.localeCompare(h.name,undefined,{sensitivity:"base"})<=0)&&hall.some(h=>h.donor.id===dHelp.id&&h.roles.includes("LOGISTICS"))&&!JSON.stringify(hall).match(/price|value|eur|rsd/i));
+
+  const c2=val(G.createCampaign({name:"Fictional Goodwill 2032",startedAt:"2032-01-01"}));
+  const other=val(G.createDonation({campaignId:c2.id,donorId:dA.id,category:"CPU",model:"Core i3-7100",status:"PLEDGED"}));
+  check("campaigns are isolated",!ok(G.allocate(other.id,r2.id,"CPU",1))&&G.campaignModel(c2.id).counts.planned===0&&G.campaignModel(c1.id).coverage.find(r=>r.k==="CPU").pledged===0);
+  check("a campaign with records cannot be deleted",!ok(G.removeCampaign(c1.id))&&ok(G.updateCampaign(c1.id,{status:"COMPLETED"}))&&G.campaign(c1.id).status==="COMPLETED"&&G.activeCampaign().id===c2.id);
+  check("a completed campaign stays readable",G.campaignModel(c1.id).counts.delivered===1&&G.delivered(c1.id).length===1);
+
+  ["overview","donations","rigs","honour","delivered"].forEach(tab=>{PN_GOODWILL_UI.state.tab=tab;PN_GOODWILL_UI.state.campaignId=c1.id;const html=route.render();check("the "+tab+" section renders",html.includes('data-gw-panel="'+tab+'"')&&html.includes("gw-tabs"))});
+  PN_GOODWILL_UI.state.tab="overview";
+  check("overview shows pledged vs received and shortages",route.render().includes("Shortages")&&route.render().includes("Tested OK"));
+  check("GOODWILL work leaves every commercial figure untouched",same());
+
+  const seed={kind:G.SEED_KIND,version:1,campaign:{seedKey:"fict-2033",name:"Fictional seed 2033",startedAt:"2033-01-01",goalPrimary:3,goalStretch:5,links:[{label:"Tracker",url:"https://example.org/sheet"}]},
+    donors:[{seedKey:"p1",name:"Pera Izmišljeni"},{seedKey:"p2",name:"Mika Primer",roles:["DONOR","LOGISTICS"]}],
+    donations:[{seedKey:"i1",donor:"p1",category:"CPU",manufacturer:"Intel",model:"Core i5-6500",status:"RECEIVED"},{seedKey:"i2",donor:"p2",category:"FAN",model:"120mm",qty:2,status:"PLEDGED"},{seedKey:"i3",donor:"p2",category:"RAM",model:"DDR4",ramTotalGb:16,status:"PLEDGED"}],
+    rigs:[{seedKey:"r1",name:"GOODWILL I",number:1,alloc:[{slot:"CPU",donation:"i1"},{slot:"FAN",donation:"i2",qty:2},{slot:"RAM",donation:"i3"}]},{seedKey:"r2",name:"GOODWILL II",number:2,alloc:[{slot:"FAN",donation:"i2"}]}]};
+  const before=JSON.stringify(G.KEYS.map(k=>Store.load()[k]));
+  const prev=G.previewSeed(JSON.stringify(seed));
+  check("import preview writes nothing",prev.ok&&prev.donations.create.length===3&&prev.rigs.create.length===2&&JSON.stringify(G.KEYS.map(k=>Store.load()[k]))===before);
+  check("import preview reports unsafe assignments",prev.allocations.create.length===2&&prev.allocations.skipped.length===2&&prev.allocations.skipped.some(s=>/stick layout/.test(s))&&prev.allocations.skipped.some(s=>/not enough/.test(s)));
+  const ap=G.applySeed(JSON.stringify(seed));
+  const sizes=()=>G.KEYS.map(k=>Store.load()[k].length).join(",");const afterFirst=sizes();
+  const ap2=G.applySeed(JSON.stringify(seed));
+  check("campaign import is idempotent",ap.ok&&ap2.ok&&sizes()===afterFirst&&ap2.donations.create.length===0&&ap2.rigs.create.length===0&&ap2.allocations.create.length===0);
+  check("import keeps quantity conservation",G.allocated(G.donations().find(d=>d.seedKey==="i2"))===2);
+  check("rejects files that are not campaign files",!G.previewSeed("{}").ok&&!G.previewSeed("not json").ok);
+  const manual=val(G.createCampaign({name:"Fictional seed 2034"}));
+  const ap3=G.applySeed(JSON.stringify(Object.assign({},seed,{campaign:Object.assign({},seed.campaign,{seedKey:"fict-2034",name:"Fictional seed 2034"}),donors:[{seedKey:"p1",name:"Pera Izmišljeni"}],donations:[],rigs:[]})));
+  check("import links to a campaign started by hand with the same name",ap3.ok&&ap3.campaignId===manual.id&&G.campaigns().filter(c=>c.name==="Fictional seed 2034").length===1);
+
+  const full=JSON.parse(JSON.stringify(Store.load()));
+  check("backup preview counts GOODWILL records",inspectBackupFile(full).GOODWILL_records===G.KEYS.reduce((n,k)=>n+full[k].length,0));
+  Store.replaceAll(JSON.parse(JSON.stringify(full)));
+  check("full backup restore keeps GOODWILL",G.KEYS.every(k=>JSON.stringify(Store.load()[k])===JSON.stringify(full[k]))&&same());
+  const old=JSON.parse(JSON.stringify(full));G.KEYS.forEach(k=>delete old[k]);old.meta.schemaVersion=6;
+  Store.replaceAll(old);
+  check("restoring an older backup without GOODWILL never wipes GOODWILL",G.KEYS.every(k=>Store.load()[k].length===full[k].length)&&same());
+  const gwOnly={meta:{schemaVersion:7},goodwillCampaigns:full.goodwillCampaigns,goodwillDonors:[],goodwillDonations:[],goodwillRigs:[]};
+  Store.replaceAll(gwOnly);
+  check("a backup that has GOODWILL restores exactly that",Store.load().goodwillDonors.length===0&&Store.load().goodwillCampaigns.length===full.goodwillCampaigns.length);
+  Store.replaceAll(JSON.parse(JSON.stringify(full)));
+  Store._data=null;
+  check("GOODWILL survives a simulated reload",Store.load().goodwillDonations.length===full.goodwillDonations.length&&Store.load().meta.schemaVersion===7);
+
+  const legacy=migrateLedger({meta:{schemaVersion:6},inventory:[{id:"inv-1",category:"CPU",model:"x"}],quests:[{id:"q"}]});
+  check("schema 6 ledgers migrate to 7 with empty GOODWILL and keep their data",legacy.toVersion===7&&legacy.changed&&G.KEYS.every(k=>Array.isArray(legacy.ledger[k])&&!legacy.ledger[k].length)&&legacy.ledger.inventory[0].id==="inv-1"&&legacy.ledger.quests.length===1);
+  check("very old ledgers migrate too",G.KEYS.every(k=>Array.isArray(migrateLedger({meta:{schemaVersion:0}}).ledger[k])));
+
+  const base={goodwillDonations:[{id:"a",model:"PSU",status:"PLEDGED",updatedAt:"2031-01-01T00:00:00Z"},{id:"b",model:"Fan",status:"PLEDGED",updatedAt:"2031-01-01T00:00:00Z"}]};
+  const local=JSON.parse(JSON.stringify(base));local.goodwillDonations[0].status="RECEIVED";local.goodwillDonations.push({id:"c",model:"Mouse"});
+  const remote=JSON.parse(JSON.stringify(base));remote.goodwillDonations[1].status="IN_TRANSIT";remote.goodwillDonations.push({id:"d",model:"Keyboard"});
+  const merged=(window.PN_LEDGER_MERGE||globalThis.PN_LEDGER_MERGE).merge(base,local,remote).ledger.goodwillDonations;
+  check("cloud merge keeps GOODWILL edits from both devices",merged.length===4&&merged.find(x=>x.id==="a").status==="RECEIVED"&&merged.find(x=>x.id==="b").status==="IN_TRANSIT");
+
+  const savedPersist=Store.persist;Store.persist=()=>false;
+  const n=Store.load().goodwillDonors.length,res=G.createDonor({name:"Fail Save"});Store.persist=savedPersist;
+  check("a failed save rolls back and reports",!res.ok&&Store.load().goodwillDonors.length===n);
+  const sockets=[["Core i5-6500","LGA1151",true],["Ryzen 3 1200","AM4",false],["Xeon E3-1220 v2","LGA1155",false],["Xeon E3-1225 v2","LGA1155",true],["Ryzen 5 5600G","AM4",true],["Core i3-7100","LGA1151",true]];
+  check("CPU socket and integrated graphics are read from names",sockets.every(([m,s,i])=>{const x=G.cpuInfo({category:"CPU",model:m,specs:""});return x&&x.socket===s&&x.igpu===i}));
+  check("unknown CPUs are not guessed",G.cpuInfo({category:"CPU",model:"Mystery processor",specs:""})===null);
+  check("socket mismatch is flagged as a failure",(()=>{const ra=val(G.createRig({campaignId:c2.id}));const x=val(G.createDonation({campaignId:c2.id,donorId:dA.id,category:"CPU",model:"Xeon E3-1220 v2",status:"RECEIVED"}));const b=val(G.createDonation({campaignId:c2.id,donorId:dA.id,category:"MOBO",model:"H110M board",status:"RECEIVED"}));G.allocate(x.id,ra.id,"CPU",1);G.allocate(b.id,ra.id,"MOBO",1);return G.rigModel(G.rig(ra.id)).warnings.some(w=>w.level==="fail"&&/LGA1155/.test(w.text))})());
+  return out;
+})()`,sandbox);
+let failed=0;results.forEach(([name,ok,info])=>{if(!ok){failed++;console.log("FAIL - "+name+(info?" :: "+info:""))}else console.log("PASS - "+name)});
+console.log(failed?failed+" FAILED ("+results.length+" assertions)":"ALL PASSED ("+results.length+" assertions)");
+process.exit(failed?1:0);

@@ -4,7 +4,7 @@
   const URL="https://emnroovdtopxfzwoyhhp.supabase.co";
   const KEY="sb_publishable__tkOfCLkhpkz4BtvSXNQTg_FAmNF3CO";
   const LEDGER_KEY="profitnode_ledger_v1",ROW_ID="primary",SYNC_KEY="profitnode_cloud_sync_v3",QUEUE_KEY="profitnode_cloud_queue_v1";
-  const COLLECTIONS=["projects","inventory","deals","sales","timeline","plans","repairs","rigs","roadTo","mail","quests"];
+  const COLLECTIONS=["projects","inventory","deals","sales","timeline","plans","repairs","rigs","roadTo","mail","quests","goodwillCampaigns","goodwillDonors","goodwillDonations","goodwillRigs"];
   let client=null,user=null,cloudRevision=0,saveTimer=null,wrapped=false,phase="BOOTING",channel=null,checking=false,lastCloudFingerprint="",hydrated=false,localWorkspace=false,lastAuthRefresh=0;
 
   function parse(raw){try{return JSON.parse(raw||"null")}catch(_){return null}}
@@ -57,7 +57,8 @@
   function compatibleLedger(value){
     if(!value||typeof value!=="object"||Array.isArray(value)||!value.meta||!Array.isArray(value.projects))return value;
     const out={...value,quests:Array.isArray(value.quests)?value.quests:[]};
-    if(Number(value.meta.schemaVersion)===5)out.meta={...value.meta,schemaVersion:6};
+    ["goodwillCampaigns","goodwillDonors","goodwillDonations","goodwillRigs"].forEach(k=>{out[k]=Array.isArray(value[k])?value[k]:[]});
+    if(Number(value.meta.schemaVersion)===5||Number(value.meta.schemaVersion)===6)out.meta={...value.meta,schemaVersion:7};
     return out;
   }
   function fingerprint(value){return digest(signature(compatibleLedger(value))||"")}
@@ -177,7 +178,7 @@
     const link=document.createElement("a");link.href=url;link.download="profitnode-browser-recovery-"+new Date().toISOString().slice(0,10)+".json";
     document.body.appendChild(link);link.click();link.remove();setTimeout(()=>window.URL.revokeObjectURL(url),5000);
   }
-  const RECOVERY_COMPARE_KEYS=["inventory","projects","sales","timeline","treasury","rigs","roadTo","mail","plans","repairs","deals"];
+  const RECOVERY_COMPARE_KEYS=["inventory","projects","sales","timeline","treasury","rigs","roadTo","mail","plans","repairs","deals","goodwillCampaigns","goodwillDonors","goodwillDonations","goodwillRigs"];
   const RECOVERY_ACCEPTED_CACHE="pn3:70713:f88e1115fd0e7b211ce0c06b";
   const RECOVERY_ACCEPTED_QUEUE="pn3:69616:b53715db1cb7943225ceaff9";
   function recoveryCoreFingerprint(ledger){

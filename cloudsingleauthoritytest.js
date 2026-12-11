@@ -129,6 +129,19 @@ function fakeBrowser(db,initial={},options={}){
  check(questDb.row.revision===2489&&questDb.row.ledger.quests.length===1,"quest-only local ledger promotes to cloud");
  let secondDevice=fakeBrowser(questDb,{});await secondDevice.boot();
  check(JSON.parse(secondDevice.data[LEDGER]).quests.length===1,"new device receives personal quests from cloud");
+ const gwOld={...clone(base),meta:{schemaVersion:6},quests:[]};
+ const gwMigrated={...clone(base),meta:{schemaVersion:7},quests:[],goodwillCampaigns:[],goodwillDonors:[],goodwillDonations:[],goodwillRigs:[]};
+ check(h.api.fingerprint(gwOld)===h.api.fingerprint(gwMigrated),"schema 6 cloud ledger without GOODWILL matches the migrated schema 7 local ledger");
+ check(h.api.authorityDecision(gwMigrated,null,{revision:2488,ledger:gwOld},null)==="CURRENT","the GOODWILL schema bump does not create a false sync conflict");
+ const gwEmptyOld={...clone(emptyOld),meta:{schemaVersion:6},quests:[]};
+ const gwOnly={...clone(gwEmptyOld),meta:{schemaVersion:7},goodwillCampaigns:[{id:"gwc1",name:"Fictional campaign"}],goodwillDonors:[{id:"gwd1",name:"Fictional donor"}],goodwillDonations:[{id:"gwi1",campaignId:"gwc1",donorId:"gwd1",category:"PSU",allocations:[]}],goodwillRigs:[]};
+ check(h.api.meaningful(gwOnly),"a GOODWILL-only ledger counts as meaningful local data");
+ check(h.api.strictLocalDescendant(gwOnly,gwEmptyOld),"GOODWILL records added to an older cloud ledger are safe to promote");
+ let gwDb={row:{id:"primary",revision:3000,ledger:clone(gwEmptyOld)},recovery:[]};
+ let gwBrowser=fakeBrowser(gwDb,{[LEDGER]:JSON.stringify(gwOnly)});await gwBrowser.boot();
+ check(gwDb.row.revision===3001&&gwDb.row.ledger.goodwillDonations.length===1&&gwDb.row.ledger.goodwillCampaigns.length===1,"GOODWILL records upload to the cloud");
+ let gwSecond=fakeBrowser(gwDb,{});await gwSecond.boot();
+ check(JSON.parse(gwSecond.data[LEDGER]).goodwillDonors[0].name==="Fictional donor","a new device receives GOODWILL records from the cloud");
 
  // Two devices edited different records while this browser's edit never uploaded:
  // the reload merges both instead of setting the local edit aside.
