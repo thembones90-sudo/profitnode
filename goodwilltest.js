@@ -144,7 +144,7 @@ const results=vm.runInContext(`(()=>{
 
   ["overview","donations","rigs","honour","delivered"].forEach(tab=>{PN_GOODWILL_UI.state.tab=tab;PN_GOODWILL_UI.state.campaignId=c1.id;const html=route.render();check("the "+tab+" section renders",html.includes('data-gw-panel="'+tab+'"')&&html.includes("gw-tabs"))});
   PN_GOODWILL_UI.state.tab="overview";
-  check("overview shows pledged vs received and shortages",route.render().includes("Shortages")&&route.render().includes("Tested OK"));
+  check("overview shows pledged vs received and shortages",route.render().includes("Still needed")&&route.render().includes("Tested OK"));
   check("GOODWILL work leaves every commercial figure untouched",same());
 
   const seed={kind:G.SEED_KIND,version:1,campaign:{seedKey:"fict-2033",name:"Fictional seed 2033",startedAt:"2033-01-01",goalPrimary:3,goalStretch:5,links:[{label:"Tracker",url:"https://example.org/sheet"}]},

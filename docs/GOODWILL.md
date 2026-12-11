@@ -60,6 +60,17 @@ All four sync with the private cloud ledger like every other collection (record-
 
   It never contains notes, private notes, recipients or anonymous donors' names. Recipients are not recorded at all; the rig's private note is never exported in the summary.
 
+## Look
+
+- **Overview:** a fleet of goal and stretch tiles, one per computer. Each tile shows its stage track and one dot per required part. Below it are "Still needed" tiles, a parts pipeline with a bar per part, and lists that only show when they have something in them.
+- **Rigs:** these follow the BLOODWORKS assembly view. Rig cards sit across the top, followed by the stage stepper. The Components panel is grouped into Core components, Peripherals, and Cables and extras, with one row per slot. The Readiness, Compatibility and Delivery cards sit on the right.
+- **Colours** (one rule everywhere):
+  - Green: we have it (received; "Tested ✓" once it passes).
+  - Yellow: pending (pledged, arranged or in transit).
+  - Red: missing.
+  - Grey: optional slots with nothing assigned.
+- **Load:** only the catalogue suggestion list for the part type being entered is rendered.
+
 ## Campaign import
 
 The data comes in through an explicit file import (Overview → Import a campaign file). The import works like this:

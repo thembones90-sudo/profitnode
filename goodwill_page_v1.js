@@ -9,6 +9,16 @@
   const heart='<svg class="gw-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3 4.6 13.2a4.7 4.7 0 0 1 0-6.7 4.6 4.6 0 0 1 6.6 0l.8.8.8-.8a4.6 4.6 0 0 1 6.6 0 4.7 4.7 0 0 1 0 6.7L12 20.3Z"/></svg>';
   const STAGE={tested:["Tested","ok"],received:["Received","here"],pledged:["Pledged","wait"],blocked:["Blocked","bad"]};
   const stageChip=s=>s?'<span class="gw-chip gw-'+STAGE[s][1]+'">'+STAGE[s][0]+"</span>":"";
+  const EXTRA_ICONS={MONITOR:'<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>',KEYBOARD:'<rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/>',MOUSE:'<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>',
+    HEADPHONES:'<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',MOUSEPAD:'<rect width="18" height="14" x="3" y="5" rx="3"/><path d="M15 9h.01"/>',DISPLAY_CABLE:'<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+    POWER_CABLE:'<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',SATA_CABLE:'<path d="M4 9h16"/><path d="M4 15h16"/><path d="M10 3 8 21"/><path d="M16 3l-2 18"/>',FAN:'<path d="M10.827 16.379a6.082 6.082 0 0 1-8.618-7.002l5.412 1.45a6.082 6.082 0 0 1 7.002-8.618l-1.45 5.412a6.082 6.082 0 0 1 8.618 7.002l-5.412-1.45a6.082 6.082 0 0 1-7.002 8.618l1.45-5.412Z"/><path d="M12 12v.01"/>',
+    OTHER:'<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>'};
+  const PART_STATE={tested:"Tested",received:"Here, not tested",pledged:"Pledged, not here yet",blocked:"Blocked",missing:"Missing"};
+  const partState=s=>s.satisfied?(s.stage||"received"):"missing";
+  const dots=m=>'<span class="gw-dots" role="img" aria-label="'+attr(m.required.filter(s=>s.satisfied).length+" of "+m.required.length+" required parts assigned")+'">'+m.required.map(s=>'<i class="d-'+partState(s)+'" title="'+attr(s.l+": "+PART_STATE[partState(s)])+'"></i>').join("")+"</span>";
+  const stageIndex=st=>Math.max(0,G.RIG_STATUSES.findIndex(x=>x[0]===st));
+  const stepper=st=>{const i=stageIndex(st);return '<ol class="gw-steps" aria-label="Rig stage">'+G.RIG_STATUSES.map(([k,l],j)=>'<li class="'+(j<i?"is-done":j===i?"is-now":"")+'"'+(j===i?' aria-current="step"':"")+"><i></i><span>"+esc(l)+"</span></li>").join("")+"</ol>"};
+  const track=st=>{const n=G.RIG_STATUSES.length,i=stageIndex(st);return '<span class="gw-track" aria-hidden="true">'+G.RIG_STATUSES.map((x,j)=>'<i class="'+(j<=i?"on":"")+'"></i>').join("")+"</span>"};
   const statusTone={POTENTIAL:"dim",PLEDGED:"wait",ARRANGED:"wait",IN_TRANSIT:"wait",RECEIVED:"here",DEFERRED:"dim",DECLINED:"dim"};
   const testTone={NOT_TESTED:"dim",PENDING:"dim",PASSED:"ok",FAILED:"bad",REPAIR:"bad"};
   const fmtDate=d=>{if(!d)return "";const t=new Date(d+"T12:00:00");return Number.isNaN(t.getTime())?d:t.toLocaleDateString(undefined,{day:"numeric",month:"short"})};
@@ -59,34 +69,44 @@
   function count(v,unknown,ram){if(!v&&!unknown)return '<span class="gw-zero">0</span>';return esc(v)+(ram?"GB":"")+(unknown?'<span class="gw-dim">+?</span>':"")}
   function overview(c){
     const m=G.campaignModel(c.id),k=m.counts;
+    const models=G.campaignRigs(c.id).map(G.rigModel),goalN=Math.max(1,Number(c.goalPrimary)||1),total=Math.max(goalN,Number(c.goalStretch)||0,models.length);
+    const tile=(rm,i)=>{const r=rm.rig,req=rm.required.length,have=rm.required.filter(s=>s.satisfied).length,tested=rm.required.filter(s=>s.stage==="tested").length,zone=i<goalN?"goal":"stretch";
+      return '<button type="button" class="gw-tile is-'+zone+(r.status==="DELIVERED"?" is-delivered":"")+'" data-gw-rig="'+attr(r.id)+'" data-gw-goto="rigs"><span class="gw-tile-top"><b>'+esc(r.name)+'</b>'+(r.status==="DELIVERED"?heart:"")+'</span><span class="gw-tile-stage">'+esc(G.RIG_STATUS_LABEL[r.status])+"</span>"+track(r.status)
+        +(r.status==="DELIVERED"?'<span class="gw-tile-foot">Delivered '+esc(fmtDate(r.snapshot&&r.snapshot.deliveredAt||r.deliveredAt))+"</span>":dots(rm)+'<span class="gw-tile-foot">'+have+"/"+req+" parts · "+tested+" tested</span>")+"</button>"};
+    const fleet=Array.from({length:total},(_,i)=>models[i]?tile(models[i],i):'<div class="gw-tile is-empty is-'+(i<goalN?"goal":"stretch")+'"><span class="gw-tile-top"><b>'+(i<goalN?"Goal":"Stretch")+" #"+(i+1)+'</b></span><span class="gw-tile-stage">Not planned yet</span></div>').join("");
     const goal='<div class="gw-goal"><span>Goal <b>'+c.goalPrimary+'</b> computers</span><span>Stretch <b>'+c.goalStretch+"</b></span>"+(k.planned<c.goalPrimary?'<span class="gw-dim">'+(c.goalPrimary-k.planned)+" more rig"+(c.goalPrimary-k.planned===1?"":"s")+" to plan for the goal</span>":"")+"</div>";
-    const stats='<div class="gw-statrow gw-big">'+[["Planned",k.planned],["Assembled",k.assembled],["Tested",k.tested],["Delivered",k.delivered],["Donors",m.donorCount]].map(([l,v])=>"<span><b>"+v+"</b>"+l+"</span>").join("")+"</div>";
-    const hero='<section class="gw-card gw-hero"><div class="gw-hero-id"><span class="gw-kicker">'+esc(G.CAMPAIGN_STATUSES.find(x=>x[0]===c.status)[1])+" campaign · since "+esc(fmtDate(c.startedAt))+'</span><h2>'+esc(c.name)+"</h2>"+goal+"</div>"+stats+"</section>";
+    const stats='<div class="gw-statrow">'+[["Planned",k.planned],["Assembled",k.assembled],["Tested",k.tested],["Delivered",k.delivered],["People",m.donorCount]].map(([l,v])=>"<span"+(v?"":' class="is-zero"')+"><b>"+v+"</b>"+l+"</span>").join("")+"</div>";
+    const hero='<section class="gw-card gw-hero"><div class="gw-hero-head"><div class="gw-hero-id"><span class="gw-kicker">'+esc(G.CAMPAIGN_STATUSES.find(x=>x[0]===c.status)[1])+" campaign · since "+esc(fmtDate(c.startedAt))+'</span><h2>'+esc(c.name)+"</h2>"+goal+"</div>"+stats+'</div><div class="gw-fleet">'+fleet+'</div><div class="gw-legend" aria-hidden="true"><span><i class="d-tested"></i>Tested</span><span><i class="d-received"></i>Here, not tested</span><span><i class="d-pledged"></i>Pledged</span><span><i class="d-missing"></i>Missing</span></div></section>';
     const short=m.shortages.length?m.shortages.map(s=>{
       const have=s.covered?'<span class="gw-dim">'+(s.ram?s.covered+"GB":s.covered)+" waiting to be assigned"+(s.unknownQty?" (quantity not confirmed)":"")+"</span>":"";
       const extra=[s.unresolved.length?"Offered, stick layout unknown: "+s.unresolved.map(x=>x.label).join(", "):"",s.deferred.length?"Deferred offers: "+s.deferred.map(x=>x.label).join(", "):"",s.potential.length?"Possible: "+s.potential.map(x=>x.label).join(", "):"",s.repair.length?"Needs repair first: "+s.repair.map(x=>x.label).join(", "):""].filter(Boolean);
-      return '<li class="'+(s.gap?"is-gap":"is-covered")+'"><b>'+esc(s.l)+'</b><span class="gw-dim">'+esc(s.rigs.join(", "))+'</span><span class="gw-short-n">'+(s.gap?(s.ram?s.gap+"GB":s.gap)+" short":"covered")+"</span>"+(have||extra.length?'<div class="gw-note">'+[have].concat(extra.map(esc)).filter(Boolean).join("<br>")+"</div>":"")+"</li>";
-    }).join(""):'<li class="is-covered">Every required part of every planned rig is assigned.</li>';
+      const n=s.gap?(s.ram?s.gap+"<small>GB</small>":s.gap):'<span class="gw-okmark">✓</span>';
+      return '<li class="'+(s.gap?"is-gap":"is-covered")+'"><span class="gw-short-n">'+n+'</span><span class="gw-short-body"><b>'+esc(s.l)+'</b><span class="gw-short-rigs" title="'+attr(s.rigs.join(", "))+'">'+(s.gap?"short for ":"covered for ")+esc(s.rigs.length>2?s.rigs.length+" rigs":s.rigs.join(", "))+"</span>"+(have||extra.length?'<span class="gw-note">'+[have].concat(extra.map(esc)).filter(Boolean).join("<br>")+"</span>":"")+"</span></li>";
+    }).sort((x,y)=>(y.indexOf('"is-gap"')>-1)-(x.indexOf('"is-gap"')>-1)).join(""):'<li class="is-covered is-all"><span class="gw-short-n"><span class="gw-okmark">✓</span></span><span class="gw-short-body"><b>Nothing missing</b><span class="gw-short-rigs">Every required part of every planned rig is assigned.</span></span></li>';
     const cov='<table class="gw-table gw-cov"><thead><tr><th>Part</th><th title="Needed by planned rigs">Needed</th><th>Possible</th><th>Pledged</th><th>Received</th><th>Tested OK</th><th>Assigned</th></tr></thead><tbody>'
-      +m.coverage.map(r=>'<tr><th scope="row">'+esc(r.l)+"</th><td>"+count(r.need,false,r.ram)+"</td><td>"+count(r.potential,r.unknown.potential,r.ram)+"</td><td>"+count(r.pledged,r.unknown.pledged,r.ram)+"</td><td>"+count(r.received,r.unknown.received,r.ram)+"</td><td>"+count(r.tested,r.unknown.tested,r.ram)+"</td><td>"+count(r.allocated,r.unknown.allocated,r.ram)+"</td></tr>").join("")+"</tbody></table>";
+      +m.coverage.map(r=>{const need=Math.max(1,r.need||0),w=v=>Math.min(100,Math.round((v||0)/need*100));return '<tr><th scope="row">'+esc(r.l)+'<span class="gw-covbar" aria-hidden="true"><i class="b-tested" style="width:'+w(r.tested)+'%"></i><i class="b-received" style="width:'+w(Math.max(0,r.received-r.tested))+'%"></i><i class="b-pledged" style="width:'+w(r.pledged)+'%"></i></span></th><td>'+count(r.need,false,r.ram)+"</td><td>"+count(r.potential,r.unknown.potential,r.ram)+"</td><td>"+count(r.pledged,r.unknown.pledged,r.ram)+"</td><td>"+count(r.received,r.unknown.received,r.ram)+"</td><td>"+count(r.tested,r.unknown.tested,r.ram)+"</td><td>"+count(r.allocated,false,r.ram)+"</td></tr>"}).join("")+"</tbody></table>";
     const item=(d,when)=>{const dn=G.donor(d.donorId);return "<li><span>"+partName(d)+(d.category!=="RAM"&&G.units(d)>1?" ×"+G.units(d):"")+'</span><span class="gw-dim">'+esc(G.donorName(dn))+(when?" · "+esc(when):"")+"</span></li>"};
     const upcoming=[].concat(m.incoming.map(d=>({d,when:d.dispatchDate?"sent "+fmtDate(d.dispatchDate):G.METHOD_LABEL[d.method],sort:d.dispatchDate||"9"})),m.collections.map(d=>({d,when:"collect "+fmtDate(d.collectionDate),sort:d.collectionDate}))).sort((a,b)=>a.sort.localeCompare(b.sort));
-    const col=(t,list,empty)=>'<section class="gw-card"><h3>'+t+' <span class="gw-count">'+list.length+'</span></h3>'+(list.length?'<ul class="gw-list">'+list.join("")+"</ul>":'<p class="gw-dim">'+empty+"</p>")+"</section>";
+    const col=(t,list,empty)=>list.length?'<section class="gw-card gw-feed"><h3>'+t+' <span class="gw-count">'+list.length+'</span></h3><ul class="gw-list">'+list.join("")+"</ul></section>":"";
+    const quiet=[];
     const un=m.unallocated.map(x=>{const dn=G.donor(x.d.donorId);return '<li><span>'+partName(x.d)+'</span><span class="gw-dim">'+[x.free==null?"quantity unknown":x.free>1?x.free+" free":"",esc(G.donorName(dn)),esc(G.STATUS_LABEL[x.d.status])].filter(Boolean).join(" · ")+"</span></li>"});
     const links=(c.links||[]).length?'<div class="gw-links">'+c.links.map(l=>'<a href="'+attr(l.url)+'" target="_blank" rel="noopener noreferrer">'+esc(l.label||l.url)+"</a>").join("")+"</div>":"";
     const tools='<section class="gw-card gw-tools"><h3>Campaign</h3>'+links+'<div class="gw-actions"><button type="button" class="gw-btn gw-quiet" data-gw-act="campaign-edit">Edit campaign</button><label class="gw-btn gw-quiet gw-file">Import a campaign file<input type="file" accept=".json,application/json" data-gw-import hidden></label><button type="button" class="gw-btn gw-quiet" data-gw-act="summary">'+(ui.summary?"Hide":"Show")+" public summary</button></div>"
       +(ui.summary?'<p class="gw-dim">Names of anonymous donors, private notes and recipients are never in this text. Photos appear only with consent.</p><textarea class="gw-summary" readonly rows="12" data-gw-summary>'+esc(G.publicSummary(c.id))+'</textarea><div class="gw-actions"><button type="button" class="gw-btn gw-quiet" data-gw-act="copy-summary">Copy</button></div>':"")+"</section>";
     return (ui.campaignEdit?campaignForm(c):"")+importPanel()+hero
-      +'<div class="gw-cols2"><section class="gw-card"><h3>Shortages <span class="gw-count">'+m.shortages.filter(s=>s.gap).length+'</span></h3><p class="gw-dim">Worked out from the planned rigs and the parts assigned to them. Optional extras never count.</p><ul class="gw-short">'+short+'</ul></section><section class="gw-card"><h3>Coverage</h3><p class="gw-dim">Pledged parts are not here yet. Only received parts that passed their test count as tested.</p>'+cov+"</section></div>"
-      +'<div class="gw-cols3">'+col("Coming up",upcoming.map(x=>item(x.d,x.when)),"No shipments or collections planned.")+col("Waiting for a test",m.awaitingTest.map(d=>item(d,G.TEST_LABEL[d.test])),"Nothing received is waiting for a test.")+col("Needs repair",m.repair.map(d=>item(d,G.REPAIR_LABEL[d.repair]+" · "+G.STATUS_LABEL[d.status])),"Nothing needs repair.")+"</div>"
-      +col("Not assigned to a rig",un,"Every usable part is assigned.")+tools;
+      +'<div class="gw-cols2"><section class="gw-card"><h3>Still needed <span class="gw-count">'+m.shortages.filter(s=>s.gap).length+'</span></h3><p class="gw-dim">From the planned rigs\' required parts. Optional extras never count.</p><ul class="gw-short">'+short+'</ul></section><section class="gw-card"><h3>Parts pipeline</h3><p class="gw-dim">Bar: <span class="gw-key b-tested"></span>tested <span class="gw-key b-received"></span>here <span class="gw-key b-pledged"></span>pledged, against what the rigs need.</p>'+cov+"</section></div>"
+      +(()=>{const feeds=[["Coming up",upcoming.map(x=>item(x.d,x.when)),"no shipments planned"],["Waiting for a test",m.awaitingTest.map(d=>item(d,G.TEST_LABEL[d.test])),"nothing waiting for a test"],["Needs repair",m.repair.map(d=>item(d,G.REPAIR_LABEL[d.repair]+" · "+G.STATUS_LABEL[d.status])),"nothing needs repair"],["Not assigned to a rig",un,"every usable part is assigned"]];
+        const full=feeds.filter(f=>f[1].length),empty=feeds.filter(f=>!f[1].length).map(f=>f[2]);
+        return (full.length?'<div class="gw-feeds">'+full.map(f=>col(f[0],f[1])).join("")+"</div>":"")+(empty.length?'<p class="gw-allclear">'+heart+esc(empty.join(" · ").replace(/^./,x=>x.toUpperCase()))+".</p>":"")})()
+      +tools;
   }
 
   function donorOptions(cur){return G.donors().slice().sort((a,b)=>G.donorName(a).localeCompare(G.donorName(b))).map(d=>'<option value="'+attr(d.id)+'"'+(d.id===cur?" selected":"")+">"+esc(G.donorName(d))+(d.anonymous&&d.name?" ("+esc(d.name)+")":"")+"</option>").join("")}
   function suggestions(){
     const H=typeof HardwareCatalog!=="undefined"?HardwareCatalog:null;if(!H)return "";
     const dl=(id,list)=>list&&list.length?'<datalist id="'+id+'">'+list.slice(0,1500).map(x=>'<option value="'+attr([x.brand,x.model].filter(Boolean).join(" "))+'">').join("")+"</datalist>":"";
-    return dl("gw-dl-CPU",H.cpus)+dl("gw-dl-GPU",H.gpus)+dl("gw-dl-MOBO",H.boards);
+    const cat=(ui.donationDraft&&ui.donationDraft.category)||(ui.editDonation&&(G.donation(ui.editDonation)||{}).category)||"";
+    return cat==="CPU"?dl("gw-dl-CPU",H.cpus):cat==="GPU"?dl("gw-dl-GPU",H.gpus):cat==="MOBO"?dl("gw-dl-MOBO",H.boards):"";
   }
   function donationForm(c){
     const p=ui.donationDraft||{},editing=ui.editDonation&&G.donation(ui.editDonation),d=Object.assign({category:"OTHER",qty:1,ramSticks:"",status:"PLEDGED",test:"NOT_TESTED",repair:"NONE",condition:"UNKNOWN",method:"UNKNOWN"},editing||{},p);
@@ -140,8 +160,9 @@
 
   function rigCard(m,sel){
     const r=m.rig,req=m.required.length,filled=req-m.missing.length;
-    return '<button type="button" class="gw-rigcard'+(sel?" is-on":"")+(r.status==="DELIVERED"?" is-done":"")+'" data-gw-rig="'+attr(r.id)+'"><span class="gw-rigname">'+esc(r.name)+'</span><span class="gw-dim">'+esc(G.RIG_STATUS_LABEL[r.status])+"</span>"
-      +(r.status==="DELIVERED"?"":'<span class="gw-meter" aria-label="'+filled+" of "+req+' required parts assigned"><i style="width:'+(req?Math.round(filled/req*100):0)+'%"></i></span><span class="gw-dim">'+filled+" of "+req+" required parts"+(m.missing.length?" · missing "+esc(m.missing.map(s=>s.l).join(", ")):"")+"</span>")+"</button>";
+    const miss=m.missing.map(s=>s.l);
+    return '<button type="button" class="gw-rigcard'+(sel?" is-on":"")+(r.status==="DELIVERED"?" is-done":"")+'" data-gw-rig="'+attr(r.id)+'"><span class="gw-rigcard-top"><span class="gw-rigname">'+esc(r.name)+'</span><span class="gw-rigcount">'+(r.status==="DELIVERED"?heart:filled+"/"+req)+'</span></span><span class="gw-tile-stage">'+esc(G.RIG_STATUS_LABEL[r.status])+"</span>"+track(r.status)
+      +(r.status==="DELIVERED"?"":dots(m)+(miss.length?'<span class="gw-dim gw-miss" title="'+attr("Missing: "+miss.join(", "))+'">Missing '+esc(miss.slice(0,3).join(", "))+(miss.length>3?" +"+(miss.length-3)+" more":"")+"</span>":'<span class="gw-dim">Every required part assigned</span>'))+"</button>";
   }
   function checklist(m,list){
     const items=list==="assembly"?m.asmItems:m.testItems,locked=m.rig.status==="DELIVERED";
@@ -150,37 +171,59 @@
   function rigDetail(m){
     const r=m.rig,locked=r.status==="DELIVERED";
     if(locked)return deliveredCard(r,true);
+    const ICO=k=>{const base={DRIVE:"STORAGE",HDD:"STORAGE"}[k]||k;if(globalThis.PN_RIG_ICONS){const x=PN_RIG_ICONS.svg(base,18);if(x)return x}const P=EXTRA_ICONS[k]||EXTRA_ICONS.OTHER;return '<svg class="pn-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+P+"</svg>"};
+    const slotState=s=>{if(s.mode==="OFF")return "off";const st=s.items.map(x=>x.st.stage);
+      if(s.mode==="REQUIRED"){if(!s.satisfied)return "missing";return st.includes("pledged")||s.stage==="pledged"?"pending":"have"}
+      if(!s.items.length)return "optional";return st.includes("pledged")?"pending":st.includes("blocked")?"missing":"have"};
+    const STATE_PILL={have:["Have it","have"],pending:["Pending","pending"],missing:["Missing","missing"],optional:["Optional","optional"],off:["Not needed","optional"]};
     const slotRow=s=>{
-      const items=s.items.map(x=>{const dn=G.donor(x.d.donorId);return '<div class="gw-assigned"><span>'+partName(x.d)+(x.a.qty>1?" ×"+x.a.qty:"")+' <span class="gw-dim">· '+esc(G.donorName(dn))+"</span></span>"+(s.multi?stageChip(x.st.stage):"")+'<button type="button" class="gw-link" data-gw-act="release" data-gw-id="'+attr(x.d.id)+'" data-gw-alloc="'+attr(x.a.id)+'">Release</button></div>'}).join("");
-      const cands=G.candidatesFor(r.id,s.k).filter(x=>s.multi||!s.items.some(y=>y.d.id===x.d.id)),can=s.multi||!s.items.length;
-      const pickId="gw-pick-"+s.k;
-      const pick=can&&cands.length?'<span class="gw-assign"><select id="'+pickId+'" data-gw-pick="'+s.k+'" aria-label="Assign a '+attr(s.l.toLowerCase())+'">'+cands.map(x=>'<option value="'+attr(x.d.id)+'">'+esc(G.label(x.d))+(x.d.category==="RAM"?" "+esc(G.ramLabel(x.d)):"")+" · "+esc(G.donorName(G.donor(x.d.donorId)))+" · "+esc(G.STATUS_LABEL[x.d.status])+(x.known?(x.free>1?" · "+x.free+" free":""):" · quantity unknown")+"</option>").join("")+"</select>"+(s.multi?'<input type="number" min="1" value="'+(s.k==="RAM"?2:1)+'" data-gw-pickqty="'+s.k+'" aria-label="How many">':"")+'<button type="button" class="gw-btn gw-quiet" data-gw-act="assign" data-gw-slot="'+s.k+'">Assign</button></span>':"";
+      const state=slotState(s),testedAll=s.items.length&&s.items.every(x=>x.st.stage==="tested");
+      const cands=G.candidatesFor(r.id,s.k).filter(x=>s.multi||!s.items.some(y=>y.d.id===x.d.id)),can=s.multi||!s.items.length||(s.k==="RAM"&&!s.satisfied);
+      const sub=state==="have"?(testedAll?"Tested ✓":"Here, not tested"):state==="pending"?esc(Array.from(new Set(s.items.filter(x=>x.st.stage==="pledged").map(x=>G.STATUS_LABEL[x.d.status]))).join(", ")||"On its way"):state==="missing"?(s.items.length?"Not enough yet":can&&cands.length?"Free part ready to assign":"Nobody has it yet"):"";
+      const items=s.items.map(x=>{const dn=G.donor(x.d.donorId),tone=x.st.stage==="tested"||x.st.stage==="received"?"have":x.st.stage==="pledged"?"pending":"missing";
+        return '<div class="gw-assigned t-'+tone+'"><i class="gw-pip" aria-hidden="true"></i><span class="gw-part"><b>'+esc(G.label(x.d))+(x.d.category==="RAM"&&G.ramLabel(x.d)?' <small>'+esc(G.ramLabel(x.d))+"</small>":"")+(x.a.qty>1?" ×"+x.a.qty:"")+'</b><span class="gw-part-meta">'+esc(G.donorName(dn))+" · "+esc(G.STATUS_LABEL[x.d.status])+(x.d.status==="RECEIVED"?" · "+esc(G.TEST_LABEL[x.d.test]):"")+(x.d.condition==="PARTIAL"?" · partly working":"")+"</span></span>"
+          +'<button type="button" class="gw-link" data-gw-act="release" data-gw-id="'+attr(x.d.id)+'" data-gw-alloc="'+attr(x.a.id)+'">Release</button></div>'}).join("");
+      const pick=can&&cands.length?'<span class="gw-assign"><select data-gw-pick="'+s.k+'" aria-label="Assign a '+attr(s.l.toLowerCase())+'">'+cands.map(x=>'<option value="'+attr(x.d.id)+'">'+esc(G.label(x.d))+(x.d.category==="RAM"?" "+esc(G.ramLabel(x.d)):"")+" · "+esc(G.donorName(G.donor(x.d.donorId)))+" · "+esc(G.STATUS_LABEL[x.d.status])+(x.known?(x.free>1?" · "+x.free+" free":""):" · quantity unknown")+"</option>").join("")+"</select>"+(s.multi||s.k==="RAM"?'<input type="number" min="1" value="'+(s.k==="RAM"?2:1)+'" data-gw-pickqty="'+s.k+'" aria-label="How many">':"")+'<button type="button" class="gw-btn gw-quiet" data-gw-act="assign" data-gw-slot="'+s.k+'">Assign</button></span>':"";
+      const none=!pick&&can&&!s.items.length&&(s.mode==="REQUIRED")?'<span class="gw-none">None free in this campaign · add a donation or a pledge</span>':"";
       const mode='<select class="gw-mode" data-gw-mode="'+s.k+'" aria-label="'+attr(s.l)+' needed">'+(s.k==="GPU"?'<option value="AUTO"'+(!r.modes.GPU||r.modes.GPU==="AUTO"?" selected":"")+">Auto ("+(s.mode==="REQUIRED"?"required":"optional")+")</option>":"")+[["REQUIRED","Required"],["OPTIONAL","Optional"],["OFF","Not needed"]].map(([k,l])=>'<option value="'+k+'"'+((r.modes[s.k]||(s.k==="GPU"?"AUTO":G.SLOT[s.k].mode))===k?" selected":"")+">"+l+"</option>").join("")+"</select>";
-      const state=s.mode==="REQUIRED"?(s.satisfied?stageChip(s.stage):'<span class="gw-chip gw-bad">Missing</span>'):s.mode==="OFF"?'<span class="gw-dim">Not needed</span>':'<span class="gw-dim">Optional</span>';
-      return '<tr class="gw-slot gw-mode-'+s.mode.toLowerCase()+(s.mode==="REQUIRED"&&!s.satisfied?" is-missing":"")+'" data-gw-slot="'+s.k+'"><th scope="row">'+esc(s.l)+(s.k==="RAM"?'<div class="gw-dim">'+(s.gb||0)+" of "+r.ramTargetGb+"GB</div>":"")+"</th><td>"+state+"</td><td>"+(items||(s.note&&s.mode==="REQUIRED"?'<span class="gw-dim">'+esc(s.note)+"</span>":""))+pick+(!pick&&can&&s.mode==="REQUIRED"&&!s.items.length?'<span class="gw-dim">'+(s.note&&s.k==="RAM"?" · ":"")+"None free in this campaign</span>":"")+"</td><td>"+mode+"</td></tr>";
+      const ram=s.k==="RAM"&&s.mode!=="OFF"?'<span class="gw-rambar" title="'+attr((s.gb||0)+" of "+r.ramTargetGb+"GB")+'"><i style="width:'+Math.min(100,Math.round((s.gb||0)/(r.ramTargetGb||8)*100))+'%"></i></span><span class="gw-ramtxt">'+(s.gb||0)+" of "+r.ramTargetGb+"GB</span>":"";
+      return '<div class="gw-comp s-'+state+(s.mode==="REQUIRED"&&!s.satisfied?" is-missing":"")+(state==="optional"?" is-quiet":"")+'" data-gw-slot="'+s.k+'" role="row">'
+        +'<div class="gw-comp-id"><span class="gw-comp-ico">'+ICO(s.k)+'</span><span class="gw-comp-name"><b>'+esc(s.l)+"</b>"+ram+"</span></div>"
+        +'<div class="gw-comp-state"><span class="gw-chip gw-st-'+STATE_PILL[state][1]+'">'+STATE_PILL[state][0]+"</span>"+(sub?'<small>'+sub+"</small>":"")+"</div>"
+        +'<div class="gw-comp-part">'+items+(s.note&&s.mode==="REQUIRED"&&!s.satisfied?'<span class="gw-none">'+esc(s.note)+"</span>":"")+pick+none+"</div>"
+        +'<div class="gw-comp-need">'+mode+"</div></div>";
     };
     const warn=m.warnings.length?'<ul class="gw-warn">'+m.warnings.map(w=>'<li class="gw-w-'+w.level+'">'+esc(w.text)+"</li>").join("")+"</ul>":'<p class="gw-dim">No compatibility problems found in what is known.</p>';
     const stageOpts=G.RIG_STATUSES.filter(([k])=>k!=="DELIVERED").map(([k,l])=>'<option value="'+k+'"'+(k===r.status?" selected":"")+">"+l+"</option>").join("");
     const edit=ui.rigEdit?'<form class="gw-form gw-sub" data-gw-form="rig-edit" data-gw-id="'+attr(r.id)+'"><div class="gw-grid"><label>Name<input name="name" maxlength="80" value="'+attr(r.name)+'"></label><label>Integrated graphics<select name="igpu">'+opt([["AUTO","Work it out from the CPU"],["YES","Works, no card needed"],["NO","None, a card is needed"]],r.igpu)+'</select></label><label>RAM target (GB)<input type="number" min="1" name="ramTargetGb" value="'+attr(r.ramTargetGb)+'"></label><label class="gw-wide">Notes<textarea name="notes" rows="3" maxlength="3000">'+esc(r.notes)+'</textarea></label><label class="gw-wide">Private note (never exported or shown in the public summary)<textarea name="privateNote" rows="2" maxlength="2000">'+esc(r.privateNote)+'</textarea></label></div><div class="gw-actions"><button type="submit" class="gw-btn gw-main">Save</button><button type="button" class="gw-btn gw-quiet" data-gw-act="rig-edit-cancel">Cancel</button></div></form>':"";
-    const ready=m.partsTested&&m.testsDone,head='<div class="gw-righead"><div><span class="gw-kicker">'+esc(G.RIG_STATUS_LABEL[r.status])+"</span><h2>"+esc(r.name)+'</h2><p class="gw-dim">'+m.required.length+" required parts · "+(m.required.length-m.missing.length)+" assigned · "+m.required.filter(s=>s.satisfied&&s.stage!=="pledged").length+" received · "+m.required.filter(s=>s.stage==="tested").length+" tested · graphics: "+esc(m.igpu.value===true?"integrated":m.igpu.value===false?"card needed":"card needed unless confirmed")+"</p></div>"
-      +'<form class="gw-stage" data-gw-form="rig-stage" data-gw-id="'+attr(r.id)+'"><label>Stage<select name="status">'+stageOpts+'</select></label><button type="submit" class="gw-btn gw-quiet">Set</button></form></div>';
+    const ready=m.partsTested&&m.testsDone,head='<div class="gw-righead"><div><span class="gw-kicker">'+esc(G.campaign(r.campaignId)?G.campaign(r.campaignId).name:"")+"</span><h2>"+esc(r.name)+"</h2></div>"+'<form class="gw-stage" data-gw-form="rig-stage" data-gw-id="'+attr(r.id)+'"><label>Stage<select name="status">'+stageOpts+'</select></label><button type="submit" class="gw-btn gw-quiet">Set</button></form></div>'+stepper(r.status);
     const photos='<section class="gw-sub"><h3>Photos</h3>'+(r.photos.length?'<ul class="gw-list">'+r.photos.map(ph=>'<li><a href="'+attr(ph.url)+'" target="_blank" rel="noopener noreferrer">'+esc(ph.label||"Photo")+'</a><span class="gw-dim">'+(ph.consent?"Consent for public sharing":"Private")+'</span><button type="button" class="gw-link gw-link-bad" data-gw-act="photo-remove" data-gw-photo="'+attr(ph.id)+'">Remove</button></li>').join("")+"</ul>":"")
       +'<form class="gw-inline" data-gw-form="photo" data-gw-id="'+attr(r.id)+'"><input name="label" maxlength="120" placeholder="Label" aria-label="Photo label"><input name="url" maxlength="500" placeholder="https:// link to the photo" aria-label="Photo link"><label class="gw-tick"><input type="checkbox" name="consent"> Consent for public sharing</label><button type="submit" class="gw-btn gw-quiet">Add photo</button></form></section>';
     const deliver='<section class="gw-sub gw-deliver"><h3>Delivery</h3>'+(ready&&m.canDeliver?'<form class="gw-inline" data-gw-form="deliver" data-gw-id="'+attr(r.id)+'"><label>Delivered on<input type="date" name="date" value="'+attr(new Date().toISOString().slice(0,10))+'"></label><button type="submit" class="gw-btn gw-main">Deliver and archive</button><span class="gw-dim">The final parts and donors are frozen in the Delivered archive.</span></form>'
       :'<p class="gw-dim">Delivery opens when the rig is assembled, every required part is received and passed its test, and the testing checklist is complete'+(m.testsFailed?" ("+m.testsFailed+" check failed)":"")+".</p>")
       +(ui.rigDelete?'<div class="gw-inline"><span>Delete '+esc(r.name)+"? Its parts go back to the free pool.</span><button type=\"button\" class=\"gw-btn gw-danger\" data-gw-act=\"rig-delete-confirm\">Delete</button><button type=\"button\" class=\"gw-btn gw-quiet\" data-gw-act=\"rig-delete-cancel\">Cancel</button></div>":'<div class="gw-actions"><button type="button" class="gw-btn gw-quiet" data-gw-act="rig-edit">Edit rig</button><button type="button" class="gw-btn gw-danger" data-gw-act="rig-delete">Delete rig</button></div>')+"</section>";
-    return '<section class="gw-card gw-rigdetail" data-gw-rig-detail="'+attr(r.id)+'">'+head+edit+(r.notes?'<p class="gw-notes">'+esc(r.notes)+"</p>":"")
-      +'<table class="gw-table gw-slots"><thead><tr><th>Part</th><th>State</th><th>Assigned</th><th>Needed</th></tr></thead><tbody>'+m.slots.filter(s=>s.mode!=="OFF").map(slotRow).join("")+"</tbody></table>"
-      +(m.slots.some(s=>s.mode==="OFF")?'<details class="gw-off"><summary>Not needed for this rig ('+m.slots.filter(s=>s.mode==="OFF").length+')</summary><table class="gw-table gw-slots"><tbody>'+m.slots.filter(s=>s.mode==="OFF").map(slotRow).join("")+"</tbody></table></details>":"")
-      +'<section class="gw-sub"><h3>Compatibility</h3>'+warn+"</section>"
-      +'<div class="gw-cols2"><section class="gw-sub"><h3>Assembly checklist</h3>'+checklist(m,"assembly")+'</section><section class="gw-sub"><h3>Testing checklist</h3><p class="gw-dim">Mark tests that do not apply as N/A. Reliability matters more than scores.</p>'+checklist(m,"tests")+"</section></div>"
-      +photos+deliver+"</section>";
+    const GROUPS=[["Core components",["CPU","MOBO","RAM","COOLER","GPU","DRIVE","HDD","PSU","CASE","FAN"]],["Peripherals",["MONITOR","KEYBOARD","MOUSE","HEADPHONES","MOUSEPAD"]],["Cables and extras",["DISPLAY_CABLE","POWER_CABLE","SATA_CABLE","OTHER"]]];
+    const bySlot=Object.fromEntries(m.slots.map(x=>[x.k,x])),tally={have:0,pending:0,missing:0};
+    m.slots.forEach(x=>{if(x.mode==="REQUIRED")tally[slotState(x)]++});
+    const groups=GROUPS.map(([t,keys])=>{const list=keys.map(k=>bySlot[k]).filter(x=>x&&x.mode!=="OFF");if(!list.length)return "";const c={have:0,pending:0,missing:0};list.forEach(x=>{const st=slotState(x);if(c[st]!=null&&(x.mode==="REQUIRED"||x.items.length))c[st]++});
+      return '<section class="gw-compgroup"><h4>'+t+'<span class="gw-gcount">'+["have","pending","missing"].filter(k=>c[k]).map(k=>'<span class="g-'+k+'">'+c[k]+" "+(k==="have"?"have":k)+"</span>").join("")+"</span></h4>"+list.map(slotRow).join("")+"</section>"}).join("");
+    const off=m.slots.filter(x=>x.mode==="OFF");
+    const total=tally.have+tally.pending+tally.missing,pct=v=>total?(v/total*100).toFixed(1):0;
+    const ring='<div class="gw-ready"><div class="gw-ready-bar" role="img" aria-label="'+attr(tally.have+" have, "+tally.pending+" pending, "+tally.missing+" missing")+'"><i class="g-have" style="width:'+pct(tally.have)+'%"></i><i class="g-pending" style="width:'+pct(tally.pending)+'%"></i><i class="g-missing" style="width:'+pct(tally.missing)+'%"></i></div>'
+      +'<div class="gw-ready-n"><span class="g-have"><b>'+tally.have+"</b>Have</span><span class=\"g-pending\"><b>"+tally.pending+"</b>Pending</span><span class=\"g-missing\"><b>"+tally.missing+"</b>Missing</span></div>"
+      +'<p class="gw-dim">'+total+" required parts · "+m.required.filter(x=>x.stage==="tested").length+" tested · graphics: "+esc(m.igpu.value===true?"integrated":m.igpu.value===false?"card needed":"card needed unless confirmed")+"</p></div>";
+    return '<section class="gw-rigdetail" data-gw-rig-detail="'+attr(r.id)+'">'+head+edit+(r.notes?'<p class="gw-notes">'+esc(r.notes)+"</p>":"")
+      +'<div class="gw-build"><div class="gw-card gw-comps"><div class="gw-comps-head"><h3>Components</h3><span class="gw-dim">'+tally.have+" of "+total+" required in hand</span></div>"+groups
+      +(off.length?'<details class="gw-off"><summary>Not needed for this rig ('+off.length+')</summary>'+off.map(slotRow).join("")+"</details>":"")+"</div>"
+      +'<aside class="gw-side"><section class="gw-card"><h3>Readiness</h3>'+ring+'</section><section class="gw-card"><h3>Compatibility</h3>'+warn+'</section><section class="gw-card">'+deliver.replace('<section class="gw-sub gw-deliver">','<div class="gw-deliver">').replace(/<\/section>$/,"</div>")+"</section></aside></div>"
+      +'<div class="gw-cols2"><section class="gw-card"><h3>Assembly checklist</h3>'+checklist(m,"assembly")+'</section><section class="gw-card"><h3>Testing checklist</h3><p class="gw-dim">Mark tests that do not apply as N/A. Reliability matters more than scores.</p>'+checklist(m,"tests")+"</section></div>"
+      +photos.replace('<section class="gw-sub">','<section class="gw-card">')+"</section>";
   }
   function rigsView(c){
     const models=G.campaignRigs(c.id).map(G.rigModel);
     if(!ui.rigId||!models.some(m=>m.rig.id===ui.rigId))ui.rigId=(models.find(m=>m.rig.status!=="DELIVERED")||models[0]||{rig:{}}).rig.id||null;
     const sel=models.find(m=>m.rig.id===ui.rigId);
-    return '<div class="gw-rigs"><aside class="gw-riglist"><button type="button" class="gw-btn gw-main" data-gw-act="rig-new">New rig</button>'+(models.map(m=>rigCard(m,m===sel)).join("")||'<p class="gw-dim">No rigs planned yet.</p>')+"</aside>"+(sel?rigDetail(sel):'<section class="gw-card"><p class="gw-dim">Plan a rig to start assigning parts. Rigs are never added automatically, not even when the stretch goal changes.</p></section>')+"</div>";
+    return '<div class="gw-rigs"><nav class="gw-riglist" aria-label="Rigs">'+models.map(m=>rigCard(m,m===sel)).join("")+'<button type="button" class="gw-newrig" data-gw-act="rig-new"><span>+</span>New rig</button></nav>'+(sel?rigDetail(sel):'<section class="gw-card"><p class="gw-dim">Plan a rig to start assigning parts. Rigs are never added automatically, not even when the stretch goal changes.</p></section>')+"</div>";
   }
 
   function donorForm(){
@@ -269,7 +312,7 @@
     const t=ev.target;if(!inPage(t))return;
     const tab=t.closest("[data-gw-tab]");if(tab){ui.tab=tab.getAttribute("data-gw-tab");ui.notice="";ui.ok="";ui.form=null;refresh();return}
     const fs=t.closest("[data-gw-fstatus]");if(fs){ui.filter.status=fs.getAttribute("data-gw-fstatus");refresh();return}
-    const rc=t.closest("[data-gw-rig]");if(rc){ui.rigId=rc.getAttribute("data-gw-rig");ui.rigEdit=false;ui.rigDelete=false;ui.notice="";ui.ok="";refresh();return}
+    const rc=t.closest("[data-gw-rig]");if(rc){ui.rigId=rc.getAttribute("data-gw-rig");if(rc.hasAttribute("data-gw-goto")){ui.tab="rigs";ui.form=null}ui.rigEdit=false;ui.rigDelete=false;ui.notice="";ui.ok="";refresh();return}
     const ck=t.closest("[data-gw-check]");
     if(ck){const r=G.rig(ui.rigId);if(!r)return;const list=ck.getAttribute("data-gw-check"),key=ck.getAttribute("data-gw-key"),st=ck.getAttribute("data-gw-state");const cur=(list==="assembly"?r.assembly:r.tests)[key];done(G.setCheck(r.id,list,key,cur&&cur.s===st?null:st));refresh('[data-gw-check="'+list+'"][data-gw-key="'+key+'"][data-gw-state="'+st+'"]');return}
     const b=t.closest("[data-gw-act]");if(!b)return;
@@ -346,89 +389,164 @@
   });
 
   const style=document.createElement("style");style.id="pn-goodwill-style";style.textContent=`
-    .pn-gw{--gw-ink:#efe9df;--gw-soft:#cfc6b8;--gw-dim:#8f8699;--gw-line:rgba(230,220,203,.14);--gw-card:#181320;--gw-ok:#3ecf7e;--gw-here:#5b9dd9;--gw-wait:#e0a641;--gw-bad:#ef5a5a;background:#100c16!important;color:var(--gw-ink);font-family:'IBM Plex Sans',system-ui,sans-serif;padding:22px clamp(16px,2.6vw,44px) 72px!important;min-height:calc(100vh - 82px)}
-    .gw-title{display:inline-flex;align-items:center;gap:12px}.gw-heart{width:1.05em;height:1.05em;fill:#07060a;stroke:#e6dccb;stroke-width:1.6;stroke-linejoin:round}
-    .pn-gw .gw-wrap{max-width:1760px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.pn-gw .gw-wrap>*{min-width:0}
+    .pn-gw{--gw-ink:#f3eee6;--gw-soft:#cdc4d4;--gw-dim:#8c8398;--gw-line:rgba(255,255,255,.08);--gw-line2:rgba(255,255,255,.13);--gw-card:#16111d;--gw-card2:#1c1625;
+      --gw-have:#3ecf7e;--gw-pend:#f2c94c;--gw-miss:#ff5d6c;--gw-rose:#ff8aa0;--gw-ok:var(--gw-have);--gw-here:var(--gw-have);--gw-wait:var(--gw-pend);--gw-bad:var(--gw-miss);
+      color:var(--gw-ink);font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:14px}
+    .gw-title{display:inline-flex;align-items:center;gap:12px}.gw-heart{width:1em;height:1em;fill:rgba(255,138,160,.16);stroke:var(--gw-rose,#ff8aa0);stroke-width:1.6;vertical-align:-.12em}
+    .pn-gw .gw-wrap{max-width:1880px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.pn-gw .gw-wrap>*{min-width:0}
     .pn-gw button,.pn-gw input,.pn-gw select,.pn-gw textarea{font:inherit;color:inherit}
-    .pn-gw input,.pn-gw select,.pn-gw textarea{background:#0f0b15;border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:7px 9px;min-width:0}
-    .pn-gw input:focus-visible,.pn-gw select:focus-visible,.pn-gw textarea:focus-visible,.pn-gw button:focus-visible{outline:2px solid #e6dccb;outline-offset:2px}
-    .gw-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;border-bottom:1px solid var(--gw-line);padding-bottom:10px}
-    .gw-tab{border:1px solid transparent;background:transparent;padding:8px 14px;border-radius:999px;color:var(--gw-soft);cursor:pointer;font-weight:600;letter-spacing:.02em}
-    .gw-tab:hover{border-color:var(--gw-line)}.gw-tab.is-on{background:#efe9df;color:#141019;border-color:#efe9df}
-    .gw-tabs-end{margin-left:auto;display:flex;gap:10px;align-items:center}.gw-campsel{display:flex;gap:8px;align-items:center;color:var(--gw-dim);font-size:13px}
-    .gw-card{background:var(--gw-card);border:1px solid var(--gw-line);border-radius:12px;padding:16px 18px;min-width:0}
-    .gw-card h3,.gw-sub h3{margin:0 0 10px;font:600 13px/1.3 'IBM Plex Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--gw-soft)}
-    .gw-count{color:var(--gw-dim);font-weight:400;margin-left:4px}
-    .gw-dim{color:var(--gw-dim)!important;font-size:.92em}.gw-zero{color:#4d4656}.gw-bad{color:var(--gw-bad)}
+    .pn-gw input,.pn-gw select,.pn-gw textarea{background:#0e0a13;border:1px solid var(--gw-line2);border-radius:8px;padding:7px 10px;min-width:0;width:100%;box-sizing:border-box}
+    .pn-gw input:focus-visible,.pn-gw select:focus-visible,.pn-gw textarea:focus-visible,.pn-gw button:focus-visible{outline:2px solid var(--gw-rose);outline-offset:2px}
+    .gw-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:4px;border:1px solid var(--gw-line);border-radius:12px;background:var(--gw-card)}
+    .gw-tab{border:0;background:transparent;padding:8px 16px;border-radius:9px;color:var(--gw-soft);cursor:pointer;font-weight:500}
+    .gw-tab:hover{color:var(--gw-ink);background:rgba(255,255,255,.04)}.gw-tab.is-on{background:rgba(255,138,160,.12);color:#ffd6de;box-shadow:inset 0 0 0 1px rgba(255,138,160,.35)}
+    .gw-tabs-end{margin-left:auto;display:flex;gap:10px;align-items:center;padding-right:4px}.gw-campsel{display:flex;gap:8px;align-items:center;color:var(--gw-dim);font-size:13px}.gw-campsel select{width:auto}
+    .gw-card{background:linear-gradient(180deg,var(--gw-card2),var(--gw-card));border:1px solid var(--gw-line);border-radius:14px;padding:18px 20px;min-width:0}
+    .gw-card h3,.gw-sub h3{margin:0 0 10px;font:600 15px/1.3 'IBM Plex Sans',sans-serif;color:var(--gw-ink);letter-spacing:0}
+    .gw-card h3+.gw-dim{margin:-4px 0 12px}
+    .gw-count{color:var(--gw-dim);font-weight:500;margin-left:6px;font-size:13px}
+    .gw-dim{color:var(--gw-dim)!important;font-size:.92em}.gw-zero{color:#4b4455}.gw-bad{color:var(--gw-miss)}
     .gw-kicker{display:block;color:var(--gw-dim);font:600 11px/1.4 'IBM Plex Mono',monospace;letter-spacing:.12em;text-transform:uppercase}
-    .gw-hero{display:flex;flex-wrap:wrap;gap:18px 40px;align-items:flex-end;justify-content:space-between}
-    .gw-hero h2,.gw-righead h2,.gw-delivered h2{margin:4px 0 6px;font:600 clamp(24px,2vw,34px)/1.1 Oswald,'IBM Plex Sans',sans-serif;letter-spacing:.03em}
-    .gw-goal{display:flex;flex-wrap:wrap;gap:16px;color:var(--gw-soft)}.gw-goal b{color:var(--gw-ink);font-size:1.15em;margin-right:4px}
-    .gw-statrow{display:flex;flex-wrap:wrap;gap:8px}.gw-statrow span{display:grid;gap:2px;min-width:92px;padding:8px 12px;border:1px solid var(--gw-line);border-radius:10px;color:var(--gw-dim);font-size:12px}
-    .gw-statrow b{color:var(--gw-ink);font:600 22px/1 Oswald,'IBM Plex Sans',sans-serif}
-    .gw-cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:16px}.gw-cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+    /* hero + fleet */
+    .gw-hero{display:grid;gap:18px;padding:22px 24px;background:radial-gradient(90% 140% at 0 0,rgba(255,138,160,.09),transparent 55%),linear-gradient(180deg,var(--gw-card2),var(--gw-card))}
+    .gw-hero-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px 40px}
+    .gw-hero h2,.gw-righead h2,.gw-delivered h2{margin:6px 0 8px;font:600 clamp(26px,2.2vw,38px)/1.05 Oswald,'IBM Plex Sans',sans-serif;letter-spacing:.03em}
+    .gw-goal{display:flex;flex-wrap:wrap;gap:18px;color:var(--gw-soft);align-items:baseline}.gw-goal b{color:var(--gw-ink);font-size:1.25em;margin-right:4px}
+    .gw-statrow{display:flex;flex-wrap:wrap;gap:0;border:1px solid var(--gw-line);border-radius:12px;overflow:hidden;background:rgba(0,0,0,.18)}
+    .gw-statrow span{display:grid;gap:3px;min-width:96px;padding:10px 16px;color:var(--gw-dim);font-size:12px}.gw-statrow span+span{border-left:1px solid var(--gw-line)}
+    .gw-statrow b{color:var(--gw-ink);font:600 24px/1 'IBM Plex Sans',sans-serif;font-variant-numeric:tabular-nums}.gw-statrow .is-zero b{color:#5b5366}
+    .gw-fleet{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+    .gw-tile{display:grid;gap:8px;align-content:start;text-align:left;min-height:128px;padding:14px 16px;border-radius:12px;border:1px solid var(--gw-line2);background:rgba(255,255,255,.025);cursor:pointer;color:var(--gw-ink);transition:border-color .15s,transform .15s}
+    .gw-tile:hover{border-color:rgba(255,138,160,.5);transform:translateY(-1px)}
+    .gw-tile.is-stretch{border-style:dashed}.gw-tile.is-empty{cursor:default;background:transparent;border-style:dashed;opacity:.55}.gw-tile.is-empty:hover{transform:none;border-color:var(--gw-line2)}
+    .gw-tile.is-delivered{background:linear-gradient(160deg,rgba(62,207,126,.14),rgba(62,207,126,.03));border-color:rgba(62,207,126,.45)}
+    .gw-tile-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.gw-tile-top b{font:600 18px/1.1 Oswald,sans-serif;letter-spacing:.05em}
+    .gw-tile-stage{color:var(--gw-soft);font-size:12.5px}.gw-tile-foot{color:var(--gw-dim);font-size:12px}
+    .gw-track{display:grid;grid-auto-flow:column;gap:3px}.gw-track i{height:4px;border-radius:2px;background:rgba(255,255,255,.08)}.gw-track i.on{background:var(--gw-rose)}
+    .is-delivered .gw-track i.on{background:var(--gw-have)}
+    .gw-dots{display:flex;flex-wrap:wrap;gap:4px}.gw-dots i,.gw-legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+    .d-tested{background:var(--gw-have);box-shadow:0 0 6px rgba(62,207,126,.6)}.d-received{background:rgba(62,207,126,.55)}.d-pledged{background:var(--gw-pend)}.d-missing{background:var(--gw-miss)}.d-blocked{background:#7a3141}
+    .gw-legend{display:flex;flex-wrap:wrap;gap:16px;color:var(--gw-dim);font-size:12px}.gw-legend span{display:inline-flex;align-items:center;gap:6px}
+    /* columns */
+    .gw-cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px}.gw-cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+    .gw-feeds{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+    .gw-allclear{display:flex;align-items:center;gap:10px;margin:0;padding:12px 16px;border:1px dashed var(--gw-line2);border-radius:12px;color:var(--gw-dim);font-size:13px}
     .gw-short,.gw-list,.gw-mini{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-    .gw-short{gap:4px!important}.gw-short li{padding:6px 10px;border:1px solid var(--gw-line);border-left:3px solid var(--gw-wait);border-radius:6px;display:grid;grid-template-columns:minmax(110px,auto) minmax(0,1fr) auto;gap:2px 12px;align-items:baseline}.gw-short li .gw-note{grid-column:1/-1}.gw-short li .gw-note .gw-dim{font-size:1em}
-    .gw-short li.is-covered{border-left-color:var(--gw-ok)}.gw-short li.is-gap{border-left-color:var(--gw-bad)}
-    .gw-short-n{font:600 13px 'IBM Plex Mono',monospace;color:var(--gw-soft)}.is-gap .gw-short-n{color:#ff8a8a}
-    .gw-note{font-size:12.5px;color:var(--gw-soft);margin-top:2px}
-    .gw-list li{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.05)}.gw-list li:last-child{border-bottom:0}
+    .gw-short{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+    .gw-short li{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:10px;border:1px solid rgba(255,93,108,.28);background:rgba(255,93,108,.06)}
+    .gw-short li.is-covered{border-color:rgba(62,207,126,.28);background:rgba(62,207,126,.05)}.gw-short li.is-all{grid-column:1/-1}
+    .gw-short-n{flex:none;min-width:34px;font:600 26px/1 'IBM Plex Sans',sans-serif;color:var(--gw-miss);font-variant-numeric:tabular-nums}.gw-short-n small{font-size:13px;margin-left:1px}
+    .is-covered .gw-short-n{color:var(--gw-have)}.gw-okmark{font-size:22px}
+    .gw-short-body{display:grid;gap:3px;min-width:0}.gw-short-body b{font-weight:600}.gw-short-rigs{color:var(--gw-dim);font-size:12.5px}
+    .gw-note{font-size:12px;color:var(--gw-soft)}
+    .gw-list li{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--gw-line)}.gw-list li:last-child{border-bottom:0}
     .gw-mini li{font-size:13px;color:var(--gw-soft)}
-    .gw-table{width:100%;border-collapse:collapse;font-size:13.5px}.pn-gw table.gw-table{min-width:0!important}.gw-table th,.gw-table td{text-align:left;padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.06);vertical-align:top}
-    .gw-table thead th{font:600 11px 'IBM Plex Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--gw-dim);border-bottom-color:var(--gw-line)}
-    .gw-cov td{font-family:'IBM Plex Mono',monospace;text-align:right}.gw-cov thead th:not(:first-child){text-align:right}.gw-cov tbody th{font-weight:500;color:var(--gw-soft)}
-    .gw-chip{display:inline-block;padding:1px 8px;border-radius:999px;border:1px solid currentColor;font:600 11px/1.6 'IBM Plex Mono',monospace;letter-spacing:.04em;white-space:nowrap}
-    .gw-chip.gw-ok{color:var(--gw-ok)}.gw-chip.gw-here{color:var(--gw-here)}.gw-chip.gw-wait{color:var(--gw-wait)}.gw-chip.gw-bad{color:var(--gw-bad)}.gw-chip.gw-dim{color:var(--gw-dim)}
-    .gw-btn{border:1px solid var(--gw-line);background:transparent;padding:7px 14px;border-radius:8px;cursor:pointer;font-weight:600;color:var(--gw-ink);white-space:nowrap}
-    .gw-btn.gw-main{background:#efe9df;color:#141019;border-color:#efe9df}.gw-btn.gw-quiet:hover{border-color:#e6dccb}.gw-btn.gw-danger{border-color:rgba(239,90,90,.45);color:#ff9b9b}
+    .gw-table{width:100%;border-collapse:collapse;font-size:13.5px}.pn-gw table.gw-table{min-width:0!important}.gw-table th,.gw-table td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--gw-line);vertical-align:top}
+    .gw-table thead th{font:600 11px 'IBM Plex Sans',sans-serif;letter-spacing:.04em;color:var(--gw-dim);border-bottom:1px solid var(--gw-line2)}
+    .gw-cov td{font-variant-numeric:tabular-nums;text-align:right;color:var(--gw-soft)}.gw-cov thead th:not(:first-child){text-align:right}.gw-cov tbody th{font-weight:500;min-width:150px}
+    .gw-covbar{display:flex;height:4px;margin-top:6px;border-radius:2px;overflow:hidden;background:rgba(255,93,108,.22)}.gw-covbar i{display:block;height:100%}
+    .b-tested{background:var(--gw-have)}.b-received{background:rgba(62,207,126,.5)}.b-pledged{background:var(--gw-pend)}
+    .gw-key{display:inline-block;width:10px;height:4px;border-radius:2px;margin:0 4px 2px 6px;vertical-align:middle}
+    .gw-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:999px;border:1px solid currentColor;font:600 11.5px/1.5 'IBM Plex Sans',sans-serif;white-space:nowrap}
+    .gw-chip.gw-ok,.gw-chip.gw-here,.gw-chip.gw-st-have{color:var(--gw-have);background:rgba(62,207,126,.08)}.gw-chip.gw-wait,.gw-chip.gw-st-pending{color:var(--gw-pend);background:rgba(242,201,76,.08)}
+    .gw-chip.gw-bad,.gw-chip.gw-st-missing{color:var(--gw-miss);background:rgba(255,93,108,.08)}.gw-chip.gw-dim,.gw-chip.gw-st-optional{color:var(--gw-dim);border-color:var(--gw-line2);background:transparent}
+    .gw-btn{border:1px solid var(--gw-line2);background:rgba(255,255,255,.03);padding:7px 14px;border-radius:9px;cursor:pointer;font-weight:600;color:var(--gw-ink);white-space:nowrap}
+    .gw-btn:hover{border-color:rgba(255,255,255,.3)}
+    .gw-btn.gw-main{background:var(--gw-ink);color:#141019;border-color:var(--gw-ink)}.gw-btn.gw-danger{border-color:rgba(255,93,108,.45);color:#ffaab3;background:transparent}
     .gw-file{display:inline-flex;align-items:center}
-    .gw-link{border:0;background:none;color:#d9cfbf;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:0 4px;font-size:13px}.gw-link-bad{color:#ff9b9b}
-    .gw-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
-    .gw-form h3{margin-bottom:12px}.gw-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px}
-    .gw-grid label,.gw-grid fieldset{display:grid;gap:4px;font-size:12px;color:var(--gw-dim)}.gw-grid fieldset{border:1px solid var(--gw-line);border-radius:8px;padding:8px 10px;display:flex;flex-wrap:wrap;gap:12px}
+    .gw-link{border:0;background:none;color:var(--gw-soft);text-decoration:underline;text-decoration-color:rgba(255,255,255,.25);text-underline-offset:3px;cursor:pointer;padding:0 2px;font-size:12.5px}.gw-link:hover{color:var(--gw-ink)}.gw-link-bad{color:#ffaab3}
+    .gw-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+    .gw-form h3{margin-bottom:14px}.gw-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 14px}
+    .gw-grid label,.gw-grid fieldset{display:grid;gap:5px;font-size:12px;color:var(--gw-dim)}.gw-grid fieldset{border:1px solid var(--gw-line);border-radius:10px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:14px}
     .gw-wide{grid-column:1/-1}.gw-span2{grid-column:span 2}
-    .gw-tick{display:flex!important;align-items:center;gap:8px;color:var(--gw-soft)!important;font-size:13px!important}
+    .gw-tick{display:flex!important;align-items:center;gap:8px;color:var(--gw-soft)!important;font-size:13px!important}.gw-tick input{width:auto}
     .gw-newdonor{display:none!important}.is-newdonor .gw-newdonor{display:grid!important}
-    .gw-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.pn-gw .gw-bar select{width:auto!important;min-width:150px;flex:0 0 auto}.pn-gw .gw-bar input[type=search]{width:240px!important;max-width:100%;flex:0 1 240px}.gw-bar>p{margin:0}
-    .gw-fchips{display:flex;flex-wrap:wrap;gap:6px}.gw-fchip{border:1px solid var(--gw-line);background:transparent;border-radius:999px;padding:4px 10px;cursor:pointer;color:var(--gw-soft);font-size:12.5px}.gw-fchip span{color:var(--gw-dim);margin-left:3px}.gw-fchip.is-on{border-color:#e6dccb;color:var(--gw-ink)}
-    .gw-flush{padding:4px 6px;overflow-x:auto}.gw-don td:first-child{min-width:240px}.gw-cat{display:block;color:var(--gw-dim);font:600 10.5px 'IBM Plex Mono',monospace;letter-spacing:.08em;text-transform:uppercase}
+    .gw-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.pn-gw .gw-bar select{width:auto!important;min-width:150px;flex:0 0 auto}.pn-gw .gw-bar input{width:auto;min-width:220px;flex:1 1 220px}
+    .gw-fchips{display:flex;flex-wrap:wrap;gap:6px}.gw-fchip{border:1px solid var(--gw-line2);background:transparent;border-radius:999px;padding:5px 12px;cursor:pointer;color:var(--gw-soft);font-size:12.5px}.gw-fchip.is-on,.gw-fchip[aria-pressed="true"]{background:rgba(255,138,160,.12);border-color:rgba(255,138,160,.4);color:#ffd6de}
+    .gw-flush{padding:6px 8px;overflow-x:auto}.gw-don td:first-child{min-width:240px}.gw-cat{display:block;color:var(--gw-dim);font:600 10.5px 'IBM Plex Mono',monospace;letter-spacing:.1em;text-transform:uppercase;margin-bottom:2px}
+    .gw-don tbody tr:hover td{background:rgba(255,255,255,.02)}
     .gw-rowact{white-space:nowrap;text-align:right}
-    .gw-inline{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.gw-inline label{display:grid;gap:3px;font-size:12px;color:var(--gw-dim)}.gw-inline-row td{background:rgba(255,255,255,.02)}
-    .gw-notice{padding:10px 14px;border:1px solid rgba(239,90,90,.5);border-radius:8px;background:rgba(239,90,90,.08);color:#ffb3b3}
-    .gw-okmsg{padding:8px 14px;border:1px solid rgba(62,207,126,.35);border-radius:8px;background:rgba(62,207,126,.06);color:#9fe8bf}
-    .gw-rigs{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:16px;align-items:start}
-    .gw-riglist{display:grid;gap:8px;position:sticky;top:12px}
-    .gw-rigcard{display:grid;gap:5px;text-align:left;border:1px solid var(--gw-line);background:var(--gw-card);border-radius:10px;padding:12px 14px;cursor:pointer;color:var(--gw-ink)}
-    .gw-rigcard.is-on{border-color:#e6dccb}.gw-rigcard.is-done{opacity:.75}.gw-rigname{font:600 18px/1.1 Oswald,'IBM Plex Sans',sans-serif;letter-spacing:.04em}
-    .gw-meter{display:block;height:4px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden}.gw-meter i{display:block;height:100%;background:#e6dccb}
-    .gw-righead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-end;margin-bottom:8px}.gw-righead p{margin:0}
-    .gw-stage{display:flex;gap:8px;align-items:flex-end}.gw-stage label{display:grid;gap:3px;font-size:12px;color:var(--gw-dim)}
-    .gw-notes{white-space:pre-wrap;color:var(--gw-soft);font-size:13.5px;margin:6px 0 10px}
-    .gw-slots tbody th{width:150px;font-weight:600;color:var(--gw-soft)}.gw-slots td:nth-child(2){width:96px}.gw-slots td:last-child{width:170px}
-    .gw-slot.gw-mode-optional th{color:var(--gw-dim)}.gw-slot.is-missing th{color:#ffb3b3}
-    .gw-assigned{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:4px}.gw-assign{display:inline-flex;flex-wrap:nowrap;gap:6px;align-items:center}.gw-slots select,.gw-slots input,.gw-slots .gw-btn{padding:4px 8px;font-size:13px}.gw-slots th,.gw-slots td{padding:5px 8px}.gw-assign select{max-width:460px}.gw-assign input{width:64px}
-    .gw-mode{width:100%}
+    .gw-inline{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.gw-inline label{display:grid;gap:3px;font-size:12px;color:var(--gw-dim)}.gw-inline input{width:auto}
+    .gw-notice{padding:11px 16px;border:1px solid rgba(255,93,108,.5);border-radius:10px;background:rgba(255,93,108,.08);color:#ffb8bf}
+    .gw-okmsg{padding:10px 16px;border:1px solid rgba(62,207,126,.35);border-radius:10px;background:rgba(62,207,126,.06);color:#a6ecc4}
+    /* rigs */
+    .gw-rigs{display:grid;gap:16px}
+    .gw-riglist{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+    .gw-rigcard{display:grid;gap:8px;align-content:start;text-align:left;border:1px solid var(--gw-line);background:var(--gw-card);border-radius:12px;padding:14px 16px;cursor:pointer;color:var(--gw-ink);transition:border-color .15s}
+    .gw-rigcard:hover{border-color:rgba(255,255,255,.25)}.gw-rigcard.is-on{border-color:rgba(255,138,160,.6);box-shadow:0 0 0 1px rgba(255,138,160,.25),0 10px 26px rgba(0,0,0,.3);background:linear-gradient(180deg,rgba(255,138,160,.07),var(--gw-card))}
+    .gw-rigcard.is-done{opacity:.8}.gw-rigcard-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+    .gw-rigname{font:600 19px/1.1 Oswald,'IBM Plex Sans',sans-serif;letter-spacing:.05em}.gw-rigcount{font-variant-numeric:tabular-nums;color:var(--gw-soft);font-weight:600}
+    .gw-miss{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .gw-newrig{display:flex;align-items:center;justify-content:center;gap:8px;min-height:96px;border:1px dashed var(--gw-line2);border-radius:12px;background:transparent;color:var(--gw-soft);cursor:pointer;font-weight:600}
+    .gw-newrig span{font-size:20px;line-height:1}.gw-newrig:hover{border-color:rgba(255,138,160,.5);color:var(--gw-ink)}
+    .gw-rigdetail{display:grid;gap:16px}
+    .gw-righead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-end}
+    .gw-righead h2{margin:4px 0 0}
+    .gw-stage{display:flex;gap:8px;align-items:flex-end}.gw-stage label{display:grid;gap:3px;font-size:12px;color:var(--gw-dim)}.gw-stage select{width:auto}
+    .gw-steps{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+    .gw-steps li{display:grid;gap:7px;color:var(--gw-dim);font-size:12px;min-width:0}.gw-steps li i{height:5px;border-radius:3px;background:rgba(255,255,255,.08)}
+    .gw-steps li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .gw-steps li.is-done i{background:rgba(255,138,160,.55)}.gw-steps li.is-done{color:var(--gw-soft)}.gw-steps li.is-now i{background:var(--gw-rose);box-shadow:0 0 10px rgba(255,138,160,.55)}.gw-steps li.is-now{color:var(--gw-ink);font-weight:600}
+    .gw-notes{white-space:pre-wrap;color:var(--gw-soft);font-size:13.5px;margin:0}
+    .gw-build{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);gap:16px;align-items:start}
+    .gw-side{display:grid;gap:16px;position:sticky;top:12px}
+    .gw-comps{padding:6px 0 10px;overflow:hidden}
+    .gw-comps-head{display:flex;justify-content:space-between;align-items:baseline;padding:14px 20px 6px}.gw-comps-head h3{margin:0}
+    .gw-compgroup h4{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0;padding:14px 20px 8px;font:600 11px 'IBM Plex Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--gw-dim)}
+    .gw-gcount{display:flex;gap:10px;font:600 11.5px 'IBM Plex Sans',sans-serif;letter-spacing:0;text-transform:none}
+    .g-have{color:var(--gw-have)}.g-pending{color:var(--gw-pend)}.g-missing{color:var(--gw-miss)}
+    .gw-comp{--c:var(--gw-dim);position:relative;display:grid;grid-template-columns:minmax(150px,200px) 128px minmax(0,1fr) 150px;gap:14px;align-items:center;padding:12px 20px 12px 23px;border-top:1px solid var(--gw-line);
+      background:linear-gradient(90deg,color-mix(in srgb,var(--c) 11%,transparent),transparent 42%)}
+    .gw-comp:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c)}
+    .gw-comp.s-have{--c:var(--gw-have)}.gw-comp.s-pending{--c:var(--gw-pend)}.gw-comp.s-missing{--c:var(--gw-miss)}
+    .gw-comp.s-optional,.gw-comp.s-off{--c:transparent;background:none;padding-top:8px;padding-bottom:8px}.gw-comp.s-optional:before,.gw-comp.s-off:before{background:rgba(255,255,255,.06)}
+    .gw-comp-id{display:flex;align-items:center;gap:10px;min-width:0}
+    .gw-comp-ico{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;color:var(--c);background:color-mix(in srgb,var(--c) 14%,rgba(255,255,255,.03));border:1px solid color-mix(in srgb,var(--c) 35%,transparent)}
+    .s-optional .gw-comp-ico,.s-off .gw-comp-ico{color:var(--gw-dim);background:rgba(255,255,255,.03);border-color:var(--gw-line)}
+    .gw-comp-name{display:grid;gap:4px;min-width:0}.gw-comp-name b{font-weight:600;font-size:14.5px}.s-optional .gw-comp-name b,.s-off .gw-comp-name b{color:var(--gw-soft);font-weight:500}
+    .gw-rambar{display:block;width:90px;height:4px;border-radius:2px;background:rgba(255,93,108,.25);overflow:hidden}.gw-rambar i{display:block;height:100%;background:var(--gw-have)}.gw-ramtxt{font-size:11.5px;color:var(--gw-dim)}
+    .gw-comp-state{display:grid;gap:4px;justify-items:start}.gw-comp-state small{font-size:11.5px;color:var(--gw-dim)}
+    .gw-comp-part{display:grid;gap:6px;min-width:0}
+    .gw-assigned{display:flex;align-items:center;gap:10px;min-width:0}
+    .gw-pip{flex:none;width:8px;height:8px;border-radius:50%;background:var(--gw-dim)}.t-have .gw-pip{background:var(--gw-have)}.t-pending .gw-pip{background:var(--gw-pend)}.t-missing .gw-pip{background:var(--gw-miss)}
+    .gw-part{display:grid;gap:2px;min-width:0;flex:1}.gw-part b{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gw-part b small{color:var(--gw-dim);font-weight:500}
+    .gw-part-meta{font-size:12px;color:var(--gw-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .gw-assign{display:flex;flex-wrap:nowrap;gap:8px;align-items:center;min-width:0}.gw-assign select{flex:1 1 auto;min-width:0}.gw-assign input{width:64px;flex:none}
+    .gw-none{font-size:12.5px;color:var(--gw-dim)}.s-missing .gw-none{color:#ff9aa4}
+    .gw-comp-need .gw-mode{padding:5px 8px;font-size:12.5px;color:var(--gw-soft);background:transparent;border-color:var(--gw-line)}
+    .gw-ready{display:grid;gap:12px}.gw-ready-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:rgba(255,255,255,.06)}.gw-ready-bar i{display:block;height:100%}
+    .gw-ready-bar .g-have{background:var(--gw-have)}.gw-ready-bar .g-pending{background:var(--gw-pend)}.gw-ready-bar .g-missing{background:var(--gw-miss)}
+    .gw-ready-n{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.gw-ready-n span{display:grid;gap:2px;font-size:12px;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.03);border:1px solid var(--gw-line)}
+    .gw-ready-n b{font:600 24px/1 'IBM Plex Sans',sans-serif;font-variant-numeric:tabular-nums}.gw-ready p{margin:0}
     .gw-sub{border-top:1px solid var(--gw-line);margin-top:14px;padding-top:12px}
-    .gw-warn{list-style:none;margin:0;padding:0;display:grid;gap:6px}.gw-warn li{padding:6px 10px;border-radius:6px;font-size:13px;border-left:3px solid var(--gw-dim);background:rgba(255,255,255,.02)}
-    .gw-w-fail{border-left-color:var(--gw-bad)!important;color:#ffc2c2}.gw-w-warn{border-left-color:var(--gw-wait)!important;color:#f3d9a6}.gw-w-info{color:var(--gw-soft)}
-    .gw-check{list-style:none;margin:0;padding:0;display:grid;gap:4px}.gw-check li{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.04)}
-    .gw-seg{display:inline-flex;border:1px solid var(--gw-line);border-radius:7px;overflow:hidden;flex:none}.gw-segb{border:0;background:transparent;padding:3px 9px;font-size:12px;cursor:pointer;color:var(--gw-dim)}.gw-segb+.gw-segb{border-left:1px solid var(--gw-line)}
-    .gw-segb[aria-pressed="true"].gw-s-pass{background:rgba(62,207,126,.18);color:#9fe8bf}.gw-segb[aria-pressed="true"].gw-s-fail{background:rgba(239,90,90,.2);color:#ffb3b3}.gw-segb[aria-pressed="true"].gw-s-na{background:rgba(255,255,255,.1);color:var(--gw-ink)}
-    .gw-off{margin-top:8px;color:var(--gw-dim)}.gw-off summary{cursor:pointer;font-size:13px}
-    .gw-hall{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
-    .gw-person{background:var(--gw-card);border:1px solid var(--gw-line);border-radius:10px;padding:12px 14px;display:grid;gap:6px;align-content:start}.gw-person header{display:flex;justify-content:space-between;gap:8px}.gw-person b{font-size:15px}.gw-person.is-anon b{font-style:italic;color:var(--gw-soft)}.gw-person p{margin:0;font-size:12.5px}
+    .gw-warn{list-style:none;margin:0;padding:0;display:grid;gap:6px}.gw-warn li{padding:8px 10px;border-radius:8px;font-size:13px;border-left:3px solid var(--gw-line2);background:rgba(255,255,255,.03)}
+    .gw-w-fail{border-left-color:var(--gw-miss)!important;color:#ffc2c8}.gw-w-warn{border-left-color:var(--gw-pend)!important;color:#f3dca8}.gw-w-info{border-left-color:#7f9cff!important;color:var(--gw-soft)}
+    .gw-deliver h3{margin-bottom:8px}.gw-deliver p{margin:0}
+    .gw-check{list-style:none;margin:0;padding:0;display:grid;gap:2px}.gw-check li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--gw-line);font-size:13.5px}.gw-check li:last-child{border-bottom:0}
+    .gw-seg{display:inline-flex;border:1px solid var(--gw-line2);border-radius:8px;overflow:hidden;flex:none}.gw-segb{border:0;background:transparent;padding:4px 10px;font-size:12px;color:var(--gw-dim);cursor:pointer}.gw-segb+.gw-segb{border-left:1px solid var(--gw-line2)}
+    .gw-segb[aria-pressed="true"].gw-s-pass{background:rgba(62,207,126,.18);color:#a6ecc4}.gw-segb[aria-pressed="true"].gw-s-fail{background:rgba(255,93,108,.18);color:#ffb8bf}.gw-segb[aria-pressed="true"].gw-s-na{background:rgba(255,255,255,.1);color:var(--gw-ink)}
+    .gw-off{margin:0;color:var(--gw-dim)}.gw-off summary{cursor:pointer;font-size:13px;padding:12px 20px;border-top:1px solid var(--gw-line)}
+    .gw-hall{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+    .gw-person{background:linear-gradient(180deg,var(--gw-card2),var(--gw-card));border:1px solid var(--gw-line);border-radius:12px;padding:14px 16px;display:grid;gap:8px;align-content:start}
+    .gw-person header{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.gw-person header b{font-size:15px}.gw-person.is-anon header b{color:var(--gw-soft);font-style:italic}
     .gw-roles{display:flex;flex-wrap:wrap;gap:4px}
+    .gw-delivered{background:radial-gradient(100% 120% at 100% 0,rgba(62,207,126,.08),transparent 55%),linear-gradient(180deg,var(--gw-card2),var(--gw-card))}
     .gw-delivered header{margin-bottom:8px}.gw-delivered p{margin:8px 0 0}.gw-lead{margin:0}
-    .gw-links{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:6px}.gw-links a,.gw-list a{color:#d9cfbf}
+    .gw-links{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:6px}.gw-links a,.gw-list a{color:#e0d6e6}
     .gw-summary{width:100%;font:12.5px/1.5 'IBM Plex Mono',monospace}
-    .gw-empty{text-align:center;padding:40px 18px}.gw-empty-mark .gw-heart{width:54px;height:54px}.gw-empty h2{font:600 26px Oswald,sans-serif;margin:10px 0 4px}.gw-empty .gw-actions{justify-content:center}
+    .gw-empty{text-align:center;padding:48px 18px}.gw-empty-mark .gw-heart{width:56px;height:56px}.gw-empty h2{font:600 28px Oswald,sans-serif;letter-spacing:.04em;margin:12px 0 8px}.gw-empty p{color:var(--gw-soft);max-width:620px;margin:0 auto 14px}
     .gw-import details{margin-top:6px}.gw-import summary{cursor:pointer;color:var(--gw-soft);font-size:13px}
-    @media (min-width:2200px){.pn-gw{font-size:15.5px}.gw-table{font-size:14.5px}}
-    @media (max-width:1280px){.gw-cols3{grid-template-columns:1fr 1fr}.gw-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-    @media (max-width:980px){.gw-cols2,.gw-cols3,.gw-rigs{grid-template-columns:minmax(0,1fr)}.gw-riglist{position:static}.gw-tabs-end{margin-left:0;width:100%}}
-    @media (max-width:720px){.gw-grid{grid-template-columns:1fr}.gw-short li{grid-template-columns:minmax(0,1fr) auto}.gw-short li>.gw-dim{grid-column:1/-1;order:3}.gw-short li>.gw-note{order:4}.gw-tabs{gap:4px}.gw-tab{padding:6px 10px;font-size:13px}.gw-tabs-end{flex-wrap:wrap}.gw-campsel{min-width:0;max-width:100%}.gw-campsel select{max-width:62vw}.gw-slots tr>*{min-width:0}.gw-assign{display:flex;width:100%}.gw-assign select{flex:1 1 160px;min-width:0;width:100%}.gw-assigned{min-width:0}.gw-assigned>span{overflow-wrap:anywhere}.gw-span2{grid-column:auto}
-      .gw-don thead,.gw-slots thead{display:none}.gw-don,.gw-slots,.gw-don tbody,.gw-slots tbody{display:block;width:100%}.gw-don tr,.gw-slots tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:8px 4px;border-bottom:1px solid var(--gw-line)}.gw-don td,.gw-slots td,.gw-slots th{border:0;padding:2px 4px;width:auto!important}.gw-don td:first-child{grid-column:1/-1;min-width:0}.gw-rowact{text-align:left;grid-column:1/-1}.gw-slots td:nth-child(3){grid-column:1/-1}
-      .gw-cov{font-size:12px}.gw-cov th,.gw-cov td{padding:5px 4px}.gw-check li{flex-wrap:wrap}.gw-assign select{max-width:100%}}
+    @media (min-width:2200px){.pn-gw{font-size:15px}.gw-table{font-size:14.5px}}
+    @media (max-width:1500px){.gw-build{grid-template-columns:minmax(0,1fr)}.gw-side{position:static;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}}
+    @media (max-width:1280px){.gw-cols3{grid-template-columns:1fr 1fr}.gw-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gw-cols2{grid-template-columns:minmax(0,1fr)}
+      .gw-comp{grid-template-columns:minmax(140px,180px) 118px minmax(0,1fr)}.gw-comp-need{grid-column:3;justify-self:end;width:150px}}
+    @media (max-width:980px){.gw-cols3{grid-template-columns:minmax(0,1fr)}.gw-tabs-end{margin-left:0}.gw-steps{grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr))}}
+    @media (max-width:720px){.gw-tabs-end{flex-wrap:wrap;min-width:0;max-width:100%}.gw-campsel{flex-wrap:wrap;min-width:0;max-width:100%}.pn-gw .gw-campsel select{max-width:100%}.gw-grid{grid-template-columns:1fr}.gw-span2{grid-column:auto}.gw-short{grid-template-columns:1fr}
+      .gw-comp{grid-template-columns:minmax(0,1fr) auto;padding:12px 14px 12px 17px;gap:10px}.gw-comp-part{grid-column:1/-1}.gw-comp-need{grid-column:1/-1;justify-self:stretch;width:auto}
+      .gw-don thead{display:none}.gw-don,.gw-don tbody{display:block;width:100%}.gw-don tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;padding:10px 4px;border-bottom:1px solid var(--gw-line)}.gw-don td{border:0;padding:2px 4px}.gw-don td:first-child{grid-column:1/-1;min-width:0}.gw-rowact{grid-column:1/-1;text-align:left}
+      .gw-cov{font-size:12px}.gw-cov th,.gw-cov td{padding:6px 4px}.gw-cov tbody th{min-width:0}.gw-check li{flex-wrap:wrap}.gw-assign{flex-wrap:wrap}.gw-assign select{flex-basis:100%}
+      .gw-statrow span{min-width:0;flex:1 1 30%;padding:8px 10px}.gw-statrow span+span{border-left:0}.gw-statrow{border:0;gap:6px;background:none}.gw-statrow span{border:1px solid var(--gw-line);border-radius:10px}
+      .gw-steps{grid-template-columns:repeat(3,minmax(0,1fr))}.gw-fleet{grid-template-columns:1fr 1fr}.gw-riglist{grid-template-columns:minmax(0,1fr)}.gw-tile{min-height:0}.gw-tile,.gw-rigcard{min-width:0}.gw-tile-top b,.gw-rigname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
   `;document.head.appendChild(style);
 
   globalThis.PN_GOODWILL_UI=Object.freeze({render:renderGoodwill,state:ui});

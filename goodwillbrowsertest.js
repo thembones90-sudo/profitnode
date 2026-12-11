@@ -83,18 +83,20 @@ async function main(){
     check("marking a pledged PSU as arrived through the inline form",recv.status==="RECEIVED"&&recv.rec===1,JSON.stringify(recv));
 
     const rig=await ev(`(()=>{${H}click('[data-gw-tab="rigs"]');click('[data-gw-act="rig-new"]');const name=$('.gw-rigdetail h2')?.textContent;
-      click('[data-gw-act="assign"][data-gw-slot="CPU"]');const cpuChip=$('tr[data-gw-slot="CPU"] .gw-chip')?.textContent;
+      click('[data-gw-act="assign"][data-gw-slot="CPU"]');const cpuChip=$('.gw-comp[data-gw-slot="CPU"] .gw-chip')?.textContent;
       const ram=$('[data-gw-pickqty="RAM"]');ram.value=2;click('[data-gw-act="assign"][data-gw-slot="RAM"]');
       click('[data-gw-act="assign"][data-gw-slot="PSU"]');
-      const gpuMode=$('tr[data-gw-slot="GPU"] [data-gw-mode]').selectedOptions[0].textContent;
+      const gpuMode=$('.gw-comp[data-gw-slot="GPU"] [data-gw-mode]').selectedOptions[0].textContent;
       const st=$('[data-gw-form="rig-stage"]');st.elements.status.value="READY_ASSEMBLY";submit(st);
-      return{name,cpuChip,gpuMode,notice:$('.gw-notice')?.textContent||'',status:PN_GOODWILL.rigs()[0].status,ramState:$('tr[data-gw-slot="RAM"]')?.textContent||''}})()`);
-    check("a new rig is GOODWILL I and parts are assigned from the dropdowns",rig.name==="GOODWILL I"&&rig.cpuChip==="Received"&&/8 of 8GB/.test(rig.ramState),JSON.stringify(rig));
+      return{name,cpuChip,gpuMode,notice:$('.gw-notice')?.textContent||'',status:PN_GOODWILL.rigs()[0].status,ramState:$('.gw-comp[data-gw-slot="RAM"]')?.textContent||''}})()`);
+    check("a new rig is GOODWILL I and parts are assigned from the dropdowns",rig.name==="GOODWILL I"&&rig.cpuChip==="Have it"&&/8 of 8GB/.test(rig.ramState),JSON.stringify(rig));
+    const colours=await ev(`(()=>{const c=k=>(document.querySelector('.gw-comp[data-gw-slot="'+k+'"]')||{}).className||'';return{cpu:c('CPU'),mon:c('MONITOR'),groups:Array.from(document.querySelectorAll('.gw-compgroup h4')).map(h=>h.firstChild.textContent)}})()`);
+    check("each rig part is coloured: green when we have it, red when missing, peripherals in their own group",/s-have/.test(colours.cpu)&&/s-missing/.test(colours.mon)&&colours.groups.join("|")==="Core components|Peripherals|Cables and extras",JSON.stringify(colours));
     check("an i5-6500 makes the graphics card optional (integrated graphics)",/Auto \(optional\)/.test(rig.gpuMode),rig.gpuMode);
     check("the stage guard refuses Ready for assembly while parts are missing",rig.status==="COLLECTING"&&/missing/.test(rig.notice),JSON.stringify(rig));
     const chk=await ev(`(()=>{${H}const b=$('[data-gw-check="tests"][data-gw-key="post"][data-gw-state="PASS"]');click(b);const on=$('[data-gw-check="tests"][data-gw-key="post"][data-gw-state="PASS"]').getAttribute('aria-pressed');click('[data-gw-check="tests"][data-gw-key="post"][data-gw-state="PASS"]');return{on,off:$('[data-gw-check="tests"][data-gw-key="post"][data-gw-state="PASS"]').getAttribute('aria-pressed')}})()`);
     check("testing checklist buttons toggle Pass on and off",chk.on==="true"&&chk.off==="false",JSON.stringify(chk));
-    const rel=await ev(`(()=>{${H}click('tr[data-gw-slot="PSU"] [data-gw-act="release"]');const d=PN_GOODWILL.donations().find(x=>/500W/.test(x.model));return{alloc:d.allocations.length,pick:!!$('[data-gw-pick="PSU"]')}})()`);
+    const rel=await ev(`(()=>{${H}click('.gw-comp[data-gw-slot="PSU"] [data-gw-act="release"]');const d=PN_GOODWILL.donations().find(x=>/500W/.test(x.model));return{alloc:d.allocations.length,pick:!!$('[data-gw-pick="PSU"]')}})()`);
     check("releasing a part frees it and offers it again",rel.alloc===0&&rel.pick,JSON.stringify(rel));
 
     const ov=await ev(`(()=>{${H}click('[data-gw-tab="overview"]');const rows=Object.fromEntries($$('.gw-cov tbody tr').map(tr=>[tr.querySelector('th').textContent,Array.from(tr.querySelectorAll('td'),td=>td.textContent)]));return{short:$('.gw-short')?.textContent||'',rows,hero:$('.gw-hero')?.textContent||''}})()`);
@@ -114,7 +116,7 @@ async function main(){
     const again=await ev(`(()=>({text:document.querySelector('[data-gw-import-preview]')?.textContent||'',apply:!!document.querySelector('[data-gw-act="import-apply"]'),sizes:PN_GOODWILL.KEYS.map(k=>Store.load()[k].length).join(',')}))()`);
     check("importing the same file again offers nothing new",/already here/.test(again.text)&&!again.apply,JSON.stringify(again).slice(0,200));
     await ev(`document.querySelector('[data-gw-act="import-cancel"]').click()`);
-    const r3=await ev(`(()=>{${H}click('[data-gw-tab="rigs"]');return{gpu:document.querySelector('tr[data-gw-slot="GPU"]')?.className||'',warn:document.querySelector('.gw-warn')?.textContent||''}})()`);
+    const r3=await ev(`(()=>{${H}click('[data-gw-tab="rigs"]');return{gpu:document.querySelector('.gw-comp[data-gw-slot="GPU"]')?.className||'',warn:document.querySelector('.gw-warn')?.textContent||''}})()`);
     check("a Ryzen 3 1200 rig requires a graphics card",/is-missing/.test(r3.gpu),JSON.stringify(r3).slice(0,200));
 
     const shots=[];
