@@ -62,6 +62,9 @@ All four sync with the private cloud ledger like every other collection (record-
 
 ## Look
 
+- **Next up:** missing, incoming and untested parts open the exact rig slot. An incoming part's Check arrival link opens the drop-off form with that item selected; viewing it saves nothing.
+- **Readiness:** rig cards and fleet tiles separate parts assigned on paper, physically here and tested. Rig cards also state whether delivery is ready or blocked. Stage guards still decide what can advance.
+- **Arrivals:** Check arrival uses the full drop-off form so quantity, model and condition can be verified together. Parts still wait for a test after arrival. Less common row actions live under More, and checklist changes announce their result.
 - **Overview:** a fleet of goal and stretch tiles, one per computer. Each tile shows its stage track and one dot per required part. Below it are "Still needed" tiles, a parts pipeline with a bar per part, and lists that only show when they have something in them.
 - **Rigs:** these follow the BLOODWORKS assembly view. Rig cards sit across the top, followed by the stage stepper. The Components panel is grouped into Core components, Peripherals, and Cables and extras, with one row per slot. The Readiness, Compatibility and Delivery cards sit on the right.
 - **Colours** (one rule everywhere):

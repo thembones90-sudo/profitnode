@@ -41,7 +41,7 @@ async function main(){
     const targets=await waitFor(async()=>{const r=await fetch(`http://127.0.0.1:${port}/json/list`);return r.ok&&r.json()});
     cdp=new Cdp(targets.find(t=>t.type==="page").webSocketDebuggerUrl);await cdp.open();
     cdp.on("Runtime.exceptionThrown",e=>errors.push("EXCEPTION: "+(e.exceptionDetails&&(e.exceptionDetails.exception&&e.exceptionDetails.exception.description||e.exceptionDetails.text))));
-    cdp.on("Runtime.consoleAPICalled",e=>{if(["error","warning"].includes(e.type))errors.push(e.type+": "+e.args.map(a=>a.value||a.description||"").join(" "))});
+    cdp.on("Runtime.consoleAPICalled",e=>{if(["error","warning"].includes(e.type)){const msg=e.args.map(a=>a.value||a.description||"").join(" ");if(!/PROFITNODE CLOUD: Supabase client missing/.test(msg))errors.push(e.type+": "+msg)}});
     cdp.on("Log.entryAdded",e=>{if(e.entry&&["error","warning"].includes(e.entry.level)){const m=e.entry.text+" "+(e.entry.url||"");if(!/fonts\.googleapis|ERR_NETWORK_ACCESS_DENIED|supabase|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED/.test(m))errors.push(m)}});
     await Promise.all([cdp.send("Page.enable"),cdp.send("Runtime.enable"),cdp.send("Log.enable"),cdp.send("DOM.enable")]);
     const nav=async u=>{const p=new Promise(r=>cdp.on("Page.loadEventFired",r));await cdp.send("Page.navigate",{url:u});await p;await delay(1500)};
@@ -79,8 +79,8 @@ async function main(){
     check("choosing RAM switches the form to stick count and size",don.ramFields&&don.table.includes("2×4GB DDR4"),JSON.stringify(don).slice(0,300));
     const filt=await ev(`(()=>{${H}{const m=$('[data-gw-fstatus-more]');m.value='PLEDGED';m.dispatchEvent(new Event('change',{bubbles:true}))}const a=$$('[data-gw-donation]').length;click('[data-gw-fstatus="ALL"]');return{a,b:$$('[data-gw-donation]').length}})()`);
     check("status filter chips narrow the donation list",filt.a===1&&filt.b===4,JSON.stringify(filt));
-    const recv=await ev(`(()=>{${H}const row=$$('[data-gw-donation]').find(r=>r.textContent.includes('500W'));click(row.querySelector('[data-gw-act="receive"]'));submit(fill('[data-gw-form="receive"]',{qty:1}));const d=PN_GOODWILL.donations().find(x=>/500W/.test(x.model));return{status:d.status,rec:d.receivedQty}})()`);
-    check("marking a pledged PSU as arrived through the inline form",recv.status==="RECEIVED"&&recv.rec===1,JSON.stringify(recv));
+    const recv=await ev(`(()=>{${H}const row=$$('[data-gw-donation]').find(r=>r.textContent.includes('500W'));click(row.querySelector('[data-gw-act="receive"]'));const f=$('[data-gw-form="dropoff"]'),item=f.querySelector('[data-gw-drop-item].is-on');item.querySelector('[name="model"]').value='Verified 500W PSU';submit(f);const d=PN_GOODWILL.donations().find(x=>/Verified 500W/.test(x.model));return{status:d?.status,rec:d?.receivedQty,test:d?.test,focused:!!item,other:$('[data-gw-form="dropoff"]')?.textContent||''}})()`);
+    check("a part arrival opens the verified drop-off and waits for a test",recv.focused&&recv.status==="RECEIVED"&&recv.rec===1&&recv.test==="PENDING",JSON.stringify(recv));
 
     const rig=await ev(`(()=>{${H}click('[data-gw-tab="rigs"]');click('[data-gw-act="rig-new"]');const name=$('.gw-rigdetail h2')?.textContent;
       click('[data-gw-act="assign"][data-gw-slot="CPU"]');const cpuChip=$('.gw-comp[data-gw-slot="CPU"] .gw-chip')?.textContent;
@@ -123,16 +123,21 @@ async function main(){
       const mk=x=>v(G.createDonation(Object.assign({campaignId:c.id,donorId:p.id,method:"OWNED",qty:1},x)));
       mk({category:"CPU",model:"Core i5-6500",status:"RECEIVED"});mk({category:"MOBO",model:"ASUS H110M-K",status:"RECEIVED"});mk({category:"PSU",model:"500W PSU",status:"PLEDGED"});mk({category:"MONITOR",model:"Flow monitor",status:"PLEDGED"});
       const r=v(G.createRig({campaignId:c.id}));PN_GOODWILL_UI.state.campaignId=c.id;
-      const out={};click('[data-gw-tab="overview"]');out.next=$('.gw-next')?.textContent||'';click('[data-gw-act="fill-open"]');out.preview=$$('[data-gw-fill-preview] .gw-fill-list li').length;out.written=G.rigModel(G.rig(r.id)).allocs.length;
+      const out={};click('[data-gw-tab="overview"]');out.next=$('.gw-next')?.textContent||'';out.slotLinks=$$('[data-gw-act="next-slot"]').length;click('[data-gw-act="next-slot"]');out.slotFocused=document.activeElement?.matches('.gw-rigdetail .gw-comp')||false;click('[data-gw-tab="overview"]');click('[data-gw-act="fill-open"]');out.preview=$$('[data-gw-fill-preview] .gw-fill-list li').length;out.written=G.rigModel(G.rig(r.id)).allocs.length;
       click('[data-gw-act="fill-apply"]');out.after=G.rigModel(G.rig(r.id)).allocs.length;out.ok=$('.gw-okmsg')?.textContent||'';
-      out.cpu=$('.gw-comp[data-gw-slot="CPU"]').className;click('.gw-comp[data-gw-slot="CPU"] [data-gw-act="test"][data-gw-result="PASSED"]');out.cpuTest=G.donations().find(d=>d.model==="Core i5-6500"&&d.campaignId===c.id).test;out.cpuSub=$('.gw-comp[data-gw-slot="CPU"] .gw-comp-state small')?.textContent||'';
+      click('[data-gw-tab="overview"]');out.arrivalLinks=$$('[data-gw-act="next-arrival"]').length;click('[data-gw-act="next-arrival"]');out.arrivalSelected=!!$('[data-gw-form="dropoff"] [data-gw-drop-item].is-on');out.arrivalUnchanged=G.campaignDonations(c.id).filter(d=>d.status==="PLEDGED").length===2;click('[data-gw-act="dropoff-cancel"]');click('[data-gw-tab="rigs"]');
+      out.cpu=$('.gw-comp[data-gw-slot="CPU"]').className;click('.gw-comp[data-gw-slot="CPU"] [data-gw-act="test"][data-gw-result="PASSED"]');out.cpuTest=G.donations().find(d=>d.model==="Core i5-6500"&&d.campaignId===c.id).test;out.cpuSub=$('.gw-comp[data-gw-slot="CPU"] .gw-comp-state small')?.textContent||'';out.testMessage=$('.gw-okmsg[role="status"]')?.textContent||'';
+      out.readiness=$('.gw-rigcard.is-on .gw-rigfacts')?.textContent||'';
       out.cpuPill=$('.gw-comp[data-gw-slot="CPU"] .gw-tierpill')?.textContent||'';out.quality=!!$('.gw-quality');out.badge=$('.gw-rigcard.is-on .gw-qual')?.textContent||'';
       click('[data-gw-tab="donations"]');out.groups=$$('.gw-catgroup').map(g=>g.getAttribute('data-gw-cat')).join(",");
       click('[data-gw-act="dropoff"]');const f=$('[data-gw-form="dropoff"]');out.drop=f.querySelectorAll('[data-gw-drop-item]').length;f.querySelector('[data-gw-act="dropoff-all"]').click();f.requestSubmit?f.requestSubmit():f.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
       out.received=G.campaignDonations(c.id).filter(d=>d.status==="RECEIVED").length;click('[data-gw-fcatchip="PSU"]');out.psuOnly=$$('.gw-catgroup').map(g=>g.getAttribute('data-gw-cat')).join(",");click('[data-gw-fcatchip=""]');
       click('[data-gw-tab="overview"]');click('[data-gw-act="post"]');out.post=$('[data-gw-post]')?.value||'';return out})()`);
     check("Fill this rig shows a preview, writes nothing, then assigns in one click",wf.preview>=3&&wf.written===0&&wf.after===wf.preview&&/assigned/.test(wf.ok)&&/Next up/.test(wf.next),JSON.stringify(wf).slice(0,400));
+    check("Next up opens the exact slot and selects an arrival without saving it",wf.slotLinks>0&&wf.slotFocused&&wf.arrivalLinks>0&&wf.arrivalSelected&&wf.arrivalUnchanged,JSON.stringify({slots:wf.slotLinks,focused:wf.slotFocused,arrivals:wf.arrivalLinks,selected:wf.arrivalSelected,unchanged:wf.arrivalUnchanged}));
     check("Pass on a rig row marks the part tested and the row says so",/s-have/.test(wf.cpu)&&wf.cpuTest==="PASSED"&&/Tested/.test(wf.cpuSub),JSON.stringify({cpu:wf.cpu,t:wf.cpuTest,s:wf.cpuSub}));
+    check("rig readiness distinguishes paper, here, tested and delivery",/On paper/.test(wf.readiness)&&/Here/.test(wf.readiness)&&/Tested/.test(wf.readiness)&&/Delivery\s+Blocked/.test(wf.readiness),wf.readiness);
+    check("testing updates announce success",/Marked as tested OK/.test(wf.testMessage),wf.testMessage);
     check("parts show their catalogue tier and each rig has a Build quality card",/COMMON\s*41/.test(wf.cpuPill)&&wf.quality&&wf.badge.length>0,JSON.stringify({p:wf.cpuPill,q:wf.quality,b:wf.badge}));
     check("Donations are grouped by part type and the type chips filter them",wf.groups==="CPU,MOBO,PSU,MONITOR"&&wf.psuOnly==="PSU",wf.groups+" | "+wf.psuOnly);
     check("Receive a drop-off marks every ticked part received in one save",wf.drop===2&&wf.received===4,JSON.stringify({drop:wf.drop,rec:wf.received}));

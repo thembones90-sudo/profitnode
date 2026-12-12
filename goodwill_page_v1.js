@@ -163,9 +163,9 @@
   function overview(c){
     const m=G.campaignModel(c.id),k=m.counts;
     const models=G.campaignRigs(c.id).map(G.rigModel),goalN=Math.max(1,Number(c.goalPrimary)||1),total=Math.max(goalN,Number(c.goalStretch)||0,models.length);
-    const tile=(rm,i)=>{const r=rm.rig,req=rm.required.length,have=rm.required.filter(s=>s.satisfied).length,tested=rm.required.filter(s=>s.stage==="tested").length,zone=i<goalN?"goal":"stretch";
+    const tile=(rm,i)=>{const r=rm.rig,F=rigFacts(rm),zone=i<goalN?"goal":"stretch";
       return '<button type="button" class="gw-tile is-'+zone+(r.status==="DELIVERED"?" is-delivered":"")+'" data-gw-rig="'+attr(r.id)+'" data-gw-goto="rigs"><span class="gw-tile-top"><b>'+esc(r.name)+'</b>'+(r.status==="DELIVERED"?heart:"")+'</span>'+rigBadge(rm)+'<span class="gw-tile-stage">'+esc(G.RIG_STATUS_LABEL[r.status])+"</span>"+track(r.status)
-        +(r.status==="DELIVERED"?'<span class="gw-tile-foot">Delivered '+esc(fmtDate(r.snapshot&&r.snapshot.deliveredAt||r.deliveredAt))+"</span>":dots(rm)+'<span class="gw-tile-foot">'+have+"/"+req+" parts · "+tested+" tested</span>")+"</button>"};
+        +(r.status==="DELIVERED"?'<span class="gw-tile-foot">Delivered '+esc(fmtDate(r.snapshot&&r.snapshot.deliveredAt||r.deliveredAt))+"</span>":dots(rm)+'<span class="gw-tile-foot">Paper '+F.paper+"/"+F.req+" · Here "+F.here+"/"+F.req+" · Tested "+F.tested+"/"+F.req+"</span>")+"</button>"};
     const fleet=Array.from({length:total},(_,i)=>models[i]?tile(models[i],i):'<div class="gw-tile is-empty is-'+(i<goalN?"goal":"stretch")+'"><span class="gw-tile-top"><b>'+(i<goalN?"Goal":"Stretch")+" #"+(i+1)+'</b></span><span class="gw-tile-stage">Not planned yet</span></div>').join("");
     const goal='<div class="gw-goal"><span>Goal <b>'+c.goalPrimary+'</b> computers</span><span>Stretch <b>'+c.goalStretch+"</b></span>"+(k.planned<c.goalPrimary?'<span class="gw-dim">'+(c.goalPrimary-k.planned)+" more rig"+(c.goalPrimary-k.planned===1?"":"s")+" to plan for the goal</span>":"")+"</div>";
     const stats='<div class="gw-statrow">'+[["Planned",k.planned],["Assembled",k.assembled],["Tested",k.tested],["Delivered",k.delivered],["People",m.donorCount]].filter(([l,v])=>v||l==="Planned").map(([l,v])=>"<span"+(v?"":' class="is-zero"')+"><b>"+v+"</b>"+l+"</span>").join("")+"</div>";
@@ -189,11 +189,12 @@
     const un=m.unallocated.map(x=>{const dn=G.donor(x.d.donorId);return '<li><span>'+partName(x.d)+'</span><span class="gw-dim">'+[x.free==null?"quantity unknown":x.free>1?x.free+" free":"",esc(G.donorName(dn)),esc(G.STATUS_LABEL[x.d.status])].filter(Boolean).join(" · ")+"</span></li>"});
     const links=(c.links||[]).length?'<div class="gw-links">'+c.links.map(l=>'<a href="'+attr(l.url)+'" target="_blank" rel="noopener noreferrer">'+esc(l.label||l.url)+"</a>").join("")+"</div>":"";
     const fp=G.finishPlan(c.id),first=fp.first;
+    const nextSlot=(slot,label)=>'<button type="button" class="gw-next-link" data-gw-act="next-slot" data-gw-id="'+attr(first.rigId)+'" data-gw-slot="'+attr(slot)+'">'+esc(label)+'</button>';
     const nextUp=first?'<section class="gw-card gw-next"><div class="gw-next-head"><div><span class="gw-kicker">Next up · finish this one first</span><h3>'+esc(first.name)+'</h3><p class="gw-dim">'+(first.missing.length+first.pending.length+first.untested.length?"Closest to done. One finished computer beats three half-built ones.":"Every required part is here and tested. Assemble it and run the checklist.")+'</p></div><div class="gw-actions">'+(first.fillCount?'<button type="button" class="gw-btn gw-main" data-gw-act="fill-open" data-gw-id="'+attr(first.rigId)+'">Fill '+first.fillCount+" from stock</button>":"")+'<button type="button" class="gw-btn gw-quiet" data-gw-rig="'+attr(first.rigId)+'" data-gw-goto="rigs">Open rig</button></div></div>'
       +'<div class="gw-next-cols">'
-      +(first.missing.length?'<div><h4 class="g-missing">Missing '+first.missing.length+'</h4><ul class="gw-mini">'+first.missing.map(x=>"<li><b>"+esc(x.l)+"</b> "+(x.move?'<span class="gw-dim">← '+esc(x.move.label)+" ("+esc(x.move.donor)+")</span>":'<span class="gw-dim">needs a donation</span>')+"</li>").join("")+"</ul></div>":"")
-      +(first.pending.length?'<div><h4 class="g-pending">On the way '+first.pending.length+'</h4><ul class="gw-mini">'+first.pending.map(x=>"<li><b>"+esc(x.l)+"</b> "+x.items.map(i=>'<span class="gw-dim">'+esc(i.donor)+" · "+esc(G.STATUS_LABEL[i.status])+(i.days>=3?" · "+i.days+" days":"")+"</span>").join(", ")+"</li>").join("")+"</ul></div>":"")
-      +(first.untested.length?'<div><h4 class="g-have">To test '+first.untested.length+'</h4><ul class="gw-mini">'+first.untested.map(x=>"<li>"+esc(x.l)+"</li>").join("")+"</ul></div>":"")
+      +(first.missing.length?'<div><h4 class="g-missing">Missing '+first.missing.length+'</h4><ul class="gw-mini">'+first.missing.map(x=>"<li>"+nextSlot(x.slot,x.l)+(x.move?'<span class="gw-dim"> ← '+esc(x.move.label)+" ("+esc(x.move.donor)+")</span>":'<span class="gw-dim"> · needs a donation</span>')+"</li>").join("")+"</ul></div>":"")
+      +(first.pending.length?'<div><h4 class="g-pending">On the way '+first.pending.length+'</h4><ul class="gw-mini">'+first.pending.map(x=>"<li>"+nextSlot(x.slot,x.l)+" "+x.items.map(i=>'<span class="gw-dim">'+esc(i.donor)+" · "+esc(G.STATUS_LABEL[i.status])+(i.days>=3?" · "+i.days+" days":"")+'</span> <button type="button" class="gw-next-link" data-gw-act="next-arrival" data-gw-id="'+attr(i.donationId)+'">Check arrival</button>').join(", ")+"</li>").join("")+"</ul></div>":"")
+      +(first.untested.length?'<div><h4 class="g-have">To test '+first.untested.length+'</h4><ul class="gw-mini">'+first.untested.map(x=>"<li>"+nextSlot(x.slot,x.l)+"</li>").join("")+"</ul></div>":"")
       +"</div>"+(fp.rows.length>1?'<p class="gw-dim gw-next-rest">Then: '+fp.rows.slice(1).map(x=>esc(x.name)+" ("+x.missing.length+" missing, "+x.pending.length+" on the way)").join(" · ")+"</p>":"")+"</section>":"";
     const chase=G.chaseList(c.id,7).map(g=>'<li><span><b>'+esc(g.name)+"</b> "+esc(g.items.map(i=>i.label).join(", "))+'</span><span class="gw-dim">'+Math.max(...g.items.map(i=>i.days))+" days</span></li>");
     const post=ui.post?'<div class="gw-post"><div class="gw-seg" role="group" aria-label="Language"><button type="button" class="gw-segb'+(ui.post==="en"?' gw-s-na" aria-pressed="true':'" aria-pressed="false')+'" data-gw-act="post-lang" data-gw-lang="en">English</button><button type="button" class="gw-segb'+(ui.post==="sr"?' gw-s-na" aria-pressed="true':'" aria-pressed="false')+'" data-gw-act="post-lang" data-gw-lang="sr">Srpski</button></div><textarea class="gw-summary" readonly rows="12" data-gw-post>'+esc(G.needsPost(c.id,ui.post))+'</textarea><div class="gw-actions"><button type="button" class="gw-btn gw-quiet" data-gw-act="copy" data-gw-copy="[data-gw-post]">Copy</button><span class="gw-dim">Only part types and counts. No names.</span></div></div>':"";
@@ -272,7 +273,7 @@
         +'<td><span class="gw-chip gw-'+statusTone[d.status]+'">'+esc(G.STATUS_LABEL[d.status])+"</span>"+logLine(d)+"</td>"
         +"<td>"+(rec===0&&d.test==="NOT_TESTED"?'<span class="gw-dim" title="Tested once it arrives">—</span>':'<span class="gw-chip gw-'+testTone[d.test]+'">'+esc(G.TEST_LABEL[d.test])+"</span>")+(d.repair!=="NONE"?'<div class="gw-dim">'+esc(G.REPAIR_LABEL[d.repair])+"</div>":"")+"</td>"
         +"<td>"+(assigned||'<span class="gw-dim">—</span>')+"</td>"
-        +'<td class="gw-rowact"><button type="button" class="gw-link" data-gw-act="donation-edit" data-gw-id="'+attr(d.id)+'">Edit</button>'+(d.status!=="RECEIVED"&&d.status!=="DECLINED"?'<button type="button" class="gw-link" data-gw-act="receive" data-gw-id="'+attr(d.id)+'">Arrived</button>':"")+(u>1?'<button type="button" class="gw-link" data-gw-act="split" data-gw-id="'+attr(d.id)+'">Split</button>':"")+'<button type="button" class="gw-link gw-link-bad" data-gw-act="donation-delete" data-gw-id="'+attr(d.id)+'">Delete</button></td></tr>'
+        +'<td class="gw-rowact">'+(d.status!=="RECEIVED"&&d.status!=="DECLINED"?'<button type="button" class="gw-link" data-gw-act="receive" data-gw-id="'+attr(d.id)+'">Check arrival</button>':"")+'<details class="gw-rowmore"><summary>More</summary><div><button type="button" class="gw-link" data-gw-act="donation-edit" data-gw-id="'+attr(d.id)+'">Edit</button>'+(u>1?'<button type="button" class="gw-link" data-gw-act="split" data-gw-id="'+attr(d.id)+'">Split</button>':"")+'<button type="button" class="gw-link gw-link-bad" data-gw-act="donation-delete" data-gw-id="'+attr(d.id)+'">Delete</button></div></details></td></tr>'
         +(inline?'<tr class="gw-inline-row"><td colspan="7">'+inline+"</td></tr>":"");
     };
     const shownCats=G.CATEGORIES.filter(([k])=>list.some(d=>d.category===k));
@@ -290,7 +291,8 @@
     const g=groups.find(x=>x.donorId===ui.dropoff.donorId)||groups[0];
     if(!g)return '<section class="gw-card gw-form"><h3>Receive a drop-off</h3><p class="gw-dim">Nobody has anything outstanding right now.</p><div class="gw-actions"><button type="button" class="gw-btn gw-quiet" data-gw-act="dropoff-cancel">Close</button></div></section>';
     const item=d=>{const u=G.units(d),have=d.receivedQty||0,ram=d.category==="RAM",left=u==null?"":Math.max(1,u-have),L=G.logistics(d);
-      return '<div class="gw-dropitem" data-gw-drop-item="'+attr(d.id)+'"><label class="gw-dropon"><input type="checkbox" data-gw-drop-on aria-label="'+attr(G.label(d)+" arrived")+'"></label>'
+      const chosen=ui.dropoff.donationId===d.id;
+      return '<div class="gw-dropitem'+(chosen?' is-on':'')+'" data-gw-drop-item="'+attr(d.id)+'"><label class="gw-dropon"><input type="checkbox" data-gw-drop-on aria-label="'+attr(G.label(d)+" arrived")+'"'+(chosen?' checked':'')+'></label>'
         +'<div class="gw-dropname"><span class="gw-comp-ico">'+ICO(d.category,14)+'</span><span><b>'+esc(G.label(d))+"</b>"+(ram&&ramTxt(d)?' <span class="gw-dim">'+esc(ramTxt(d))+"</span>":"")+'<span class="gw-dim gw-dropmeta">'+esc(G.CAT_LABEL[d.category])+" · "+esc(G.STATUS_LABEL[d.status])+(L&&L.label&&!L.done?" · "+esc(L.label)+(L.date?" "+esc(fmtDate(L.date)):""):"")+(u!=null?" · expected "+(u-have)+(have?" more":""):" · quantity unknown")+"</span></span></div>"
         +'<label class="gw-dropf">'+(ram?"Sticks arrived":"Arrived")+'<input type="number" min="1" name="qty" value="'+attr(left)+'" placeholder="'+(u==null?"Count":"")+'"></label>'
         +(ram&&!d.ramStickGb?'<label class="gw-dropf">GB per stick<input type="number" min="1" step="any" name="ramStickGb" placeholder="?"></label>':'<span class="gw-dropf"></span>')
@@ -308,7 +310,7 @@
   function rigCard(m,sel){
     const r=m.rig,F=rigFacts(m),miss=m.missing.map(s=>s.l);
     return '<button type="button" class="gw-rigcard'+(sel?" is-on":"")+(r.status==="DELIVERED"?" is-done":"")+'" data-gw-rig="'+attr(r.id)+'"><span class="gw-rigcard-top"><span class="gw-rigname">'+esc(r.name)+'</span><span class="gw-rigcount">'+(r.status==="DELIVERED"?heart:"")+'</span></span>'+rigBadge(m)+'<span class="gw-tile-stage">'+esc(G.RIG_STATUS_LABEL[r.status])+"</span>"+track(r.status)
-      +(r.status==="DELIVERED"?"":dots(m)+'<span class="gw-rigfacts"><span>On paper <b>'+F.paper+"/"+F.req+"</b></span><span>Here <b>"+F.here+"</b></span><span>Tested <b>"+F.tested+"</b></span></span>"+(miss.length?'<span class="gw-dim gw-miss" title="'+attr("Missing: "+miss.join(", "))+'">Missing '+esc(miss.slice(0,3).join(", "))+(miss.length>3?" +"+(miss.length-3)+" more":"")+"</span>":'<span class="gw-dim">Complete on paper</span>'))+"</button>";
+      +(r.status==="DELIVERED"?"":dots(m)+'<span class="gw-rigfacts" aria-label="On paper '+F.paper+' of '+F.req+', here '+F.here+' of '+F.req+', tested '+F.tested+' of '+F.req+', delivery '+(m.canDeliver?'ready':'blocked')+'"><span>On paper <b>'+F.paper+"/"+F.req+"</b></span><span>Here <b>"+F.here+"/"+F.req+"</b></span><span>Tested <b>"+F.tested+"/"+F.req+"</b></span><span>Delivery <b>"+(m.canDeliver?"Ready":"Blocked")+"</b></span></span>"+(miss.length?'<span class="gw-dim gw-miss" title="'+attr("Missing: "+miss.join(", "))+'">Missing '+esc(miss.slice(0,3).join(", "))+(miss.length>3?" +"+(miss.length-3)+" more":"")+"</span>":'<span class="gw-dim">Complete on paper</span>'))+"</button>";
   }
   function checklist(m,list){
     const items=list==="assembly"?m.asmItems:m.testItems,locked=m.rig.status==="DELIVERED";
@@ -334,7 +336,7 @@
       const none=!pick&&can&&!s.items.length&&(s.mode==="REQUIRED")?'<span class="gw-none">None free in this campaign · add a donation or a pledge</span>':"";
       const mode='<select class="gw-mode" data-gw-mode="'+s.k+'" aria-label="'+attr(s.l)+' needed">'+(s.k==="GPU"?'<option value="AUTO"'+(!r.modes.GPU||r.modes.GPU==="AUTO"?" selected":"")+">Auto ("+(s.mode==="REQUIRED"?"required":"optional")+")</option>":"")+[["REQUIRED","Required"],["OPTIONAL","Optional"],["OFF","Not needed"]].map(([k,l])=>'<option value="'+k+'"'+((r.modes[s.k]||(s.k==="GPU"?"AUTO":G.SLOT[s.k].mode))===k?" selected":"")+">"+l+"</option>").join("")+"</select>";
       const ram=s.k==="RAM"&&s.mode!=="OFF"?'<span class="gw-rambar" title="'+attr((s.gb||0)+" of "+r.ramTargetGb+"GB")+'"><i style="width:'+Math.min(100,Math.round((s.gb||0)/(r.ramTargetGb||8)*100))+'%"></i></span><span class="gw-ramtxt">'+(s.gb||0)+" of "+r.ramTargetGb+"GB</span>":"";
-      return '<div class="gw-comp s-'+state+(s.mode==="REQUIRED"&&!s.satisfied?" is-missing":"")+(state==="optional"?" is-quiet":"")+'" data-gw-slot="'+s.k+'" role="row">'
+      return '<div class="gw-comp s-'+state+(s.mode==="REQUIRED"&&!s.satisfied?" is-missing":"")+(state==="optional"?" is-quiet":"")+'" data-gw-slot="'+s.k+'" role="row" tabindex="-1">'
         +'<div class="gw-comp-id"><span class="gw-comp-ico">'+ICO(s.k)+'</span><span class="gw-comp-name"><b>'+esc(s.l)+"</b>"+ram+"</span></div>"
         +'<div class="gw-comp-state"><span class="gw-chip gw-st-'+STATE_PILL[state][1]+'">'+STATE_PILL[state][0]+"</span>"+(sub?'<small>'+sub+"</small>":"")+"</div>"
         +'<div class="gw-comp-part">'+items+(s.note&&s.mode==="REQUIRED"&&!s.satisfied?'<span class="gw-none">'+esc(s.note)+"</span>":"")+pick+none+"</div>"
@@ -499,7 +501,7 @@
     const fs=t.closest("[data-gw-fstatus]");if(fs){ui.filter.status=fs.getAttribute("data-gw-fstatus");refresh();return}
     const rc=t.closest("[data-gw-rig]");if(rc){ui.rigId=rc.getAttribute("data-gw-rig");ui.fillRig=null;if(rc.hasAttribute("data-gw-goto")){ui.tab="rigs";ui.form=null}ui.rigEdit=false;ui.rigDelete=false;ui.notice="";ui.ok="";refresh();return}
     const ck=t.closest("[data-gw-check]");
-    if(ck){const r=G.rig(ui.rigId);if(!r)return;const list=ck.getAttribute("data-gw-check"),key=ck.getAttribute("data-gw-key"),st=ck.getAttribute("data-gw-state");const cur=(list==="assembly"?r.assembly:r.tests)[key];done(G.setCheck(r.id,list,key,cur&&cur.s===st?null:st));refresh('[data-gw-check="'+list+'"][data-gw-key="'+key+'"][data-gw-state="'+st+'"]');return}
+    if(ck){const r=G.rig(ui.rigId);if(!r)return;const list=ck.getAttribute("data-gw-check"),key=ck.getAttribute("data-gw-key"),st=ck.getAttribute("data-gw-state");const cur=(list==="assembly"?r.assembly:r.tests)[key],cleared=cur&&cur.s===st;done(G.setCheck(r.id,list,key,cleared?null:st),cleared?"Check cleared.":"Check marked "+(st==="NA"?"N/A":st.toLowerCase())+".");refresh('[data-gw-check="'+list+'"][data-gw-key="'+key+'"][data-gw-state="'+st+'"]');return}
     const b=t.closest("[data-gw-act]");if(!b)return;
     const act=b.getAttribute("data-gw-act"),id=b.getAttribute("data-gw-id");
     ev.preventDefault();
@@ -537,6 +539,8 @@
       case "fill-open":ui.tab="rigs";ui.rigId=id;ui.fillRig=id;ui.form=null;refresh("[data-gw-fill-preview]");return;
       case "fill-cancel":ui.fillRig=null;refresh();return;
       case "fill-apply":{const plan=G.fillPlan(ui.fillRig);const res=G.applyFill(ui.fillRig,plan.moves);if(done(res,res.ok?res.value+" part"+(res.value>1?"s":"")+" assigned.":""))ui.fillRig=null;refresh();return}
+      case "next-slot":{ui.tab="rigs";ui.rigId=id;ui.fillRig=null;ui.form=null;refresh();const row=document.querySelector('.gw-rigdetail .gw-comp[data-gw-slot="'+b.getAttribute("data-gw-slot")+'"]');if(row){row.focus({preventScroll:true});row.scrollIntoView({block:"center"})}return}
+      case "next-arrival":{const d=G.donation(id);if(!d)return;ui.tab="donations";ui.filter.status="ALL";ui.filter.cat="";ui.filter.q="";ui.dropoff={donorId:d.donorId,donationId:id};ui.form=null;refresh();const row=document.querySelector('[data-gw-drop-item="'+id+'"]');if(row)row.scrollIntoView({block:"center"});const qty=row&&row.querySelector('[name="qty"]');if(qty)qty.focus({preventScroll:true});return}
       case "test":{const res=G.setTest(id,b.getAttribute("data-gw-result"));done(res,b.getAttribute("data-gw-result")==="PASSED"?"Marked as tested OK.":"Marked as failed. It is blocked until it is repaired.");refresh();return}
       case "dropoff":ui.dropoff={donorId:null};ui.form=null;refresh('[data-gw-form="dropoff"] [name="donorId"]');return;
       case "dropoff-cancel":ui.dropoff=null;ui.notice="";refresh();return;
@@ -547,7 +551,7 @@
       case "donation-new":ui.form="donation";ui.editDonation=null;ui.donationDraft=null;ui.dup=false;refresh('[data-gw-form="donation"] [name="donorId"]');return;
       case "donation-edit":{ui.form="donation";ui.editDonation=id;ui.donationDraft=null;ui.tab="donations";refresh('[data-gw-form="donation"] [name="model"]');const f=document.querySelector('[data-gw-form="donation"]');if(f&&f.scrollIntoView)f.scrollIntoView({block:"start"});return}
       case "donation-cancel":ui.form=null;ui.editDonation=null;ui.donationDraft=null;ui.dup=false;ui.notice="";refresh();return;
-      case "receive":ui.receiveId=id;ui.splitId=null;ui.deleteId=null;refresh('[data-gw-form="receive"] [name="qty"]');return;
+      case "receive":{const d=G.donation(id);if(!d)return;ui.dropoff={donorId:d.donorId,donationId:id};ui.receiveId=null;ui.splitId=null;ui.deleteId=null;refresh();const row=document.querySelector('[data-gw-drop-item="'+id+'"]');if(row)row.scrollIntoView({block:"center"});const qty=row&&row.querySelector('[name="qty"]');if(qty)qty.focus({preventScroll:true});return}
       case "split":ui.splitId=id;ui.receiveId=null;ui.deleteId=null;refresh('[data-gw-form="split"] [name="qty"]');return;
       case "donation-delete":ui.deleteId=id;ui.receiveId=null;ui.splitId=null;refresh();return;
       case "donation-delete-confirm":done(G.removeDonation(id),"Donation deleted.");ui.deleteId=null;refresh();return;
@@ -787,6 +791,9 @@
     .gw-next-head h3{font:600 24px/1.1 Oswald,sans-serif;letter-spacing:.05em;margin:6px 0 4px}.gw-next-head p{margin:0}.gw-next-head .gw-actions{margin-top:0}
     .gw-next-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:14px}
     .gw-next-cols h4{margin:0 0 8px;font:600 12px 'IBM Plex Sans',sans-serif;letter-spacing:.02em}.gw-next-cols .gw-mini{gap:5px}.gw-next-cols b{font-weight:600;color:var(--gw-ink)}
+    .gw-next-link{border:0;background:none;padding:0;color:var(--gw-ink);font:600 13px 'IBM Plex Sans',sans-serif;text-decoration:underline;text-decoration-color:var(--gw-line2);text-underline-offset:3px;cursor:pointer}.gw-next-link:hover{text-decoration-color:var(--gw-rose);color:#fff}
+    .gw-rowmore{display:inline-block;margin-left:10px;text-align:left;vertical-align:middle;color:var(--gw-soft);font-size:12.5px}.gw-rowmore summary{cursor:pointer;text-decoration:underline;text-decoration-color:var(--gw-line2);text-underline-offset:3px}.gw-rowmore[open] div{display:flex;gap:10px;justify-content:flex-end;padding-top:8px}
+    .pn-gw :is(button,select,input,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--gw-rose);outline-offset:3px}.gw-comp:focus{outline:2px solid var(--gw-rose);outline-offset:-3px}
     .gw-next-rest{margin:14px 0 0;padding-top:10px;border-top:1px solid var(--gw-line)}
     .gw-post,.gw-thanks{display:grid;gap:10px;margin-top:12px}.gw-post .gw-seg,.gw-thanks .gw-seg{justify-self:start}
     .gw-thanks{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));align-items:start}.gw-thanks .gw-seg{grid-column:1/-1}
