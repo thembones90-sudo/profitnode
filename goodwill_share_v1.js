@@ -174,8 +174,9 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
       (PERIPHERAL.has(sl.k)?peripherals:computer).push(row);
     });
     peripherals.sort((x,y)=>PERIPHERAL_ORDER.indexOf(x.k)-PERIPHERAL_ORDER.indexOf(y.k));
+    const strict=list=>{const req=list.filter(r=>!r.extra),opt=list.filter(r=>r.extra);return {rows:req,extras:opt,need:req.length,here:req.filter(r=>r.state==="here"||r.state==="tested").length}};
     const req=m.required.length,paper=m.required.filter(x=>x.satisfied).length,here=m.required.filter(x=>x.satisfied&&(x.stage==="received"||x.stage==="tested")).length,tested=m.required.filter(x=>x.satisfied&&x.stage==="tested").length;
-    return {campaign:c?c.name:"",name:r.name,status:g.RIG_STATUS_LABEL[r.status],req,paper,here,tested,count,sections:[["Computer",computer],["Peripherals",peripherals]].filter(x=>x[1].length),date:new Date().toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"})};
+    return {campaign:c?c.name:"",name:r.name,status:g.RIG_STATUS_LABEL[r.status],req,paper,here,tested,count,sections:[["Computer",strict(computer)],["Peripherals",strict(peripherals)]].filter(x=>x[1].rows.length||x[1].extras.length),date:new Date().toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"})};
   }
   /* Draws the sheet on a canvas: 1080 px wide (phone friendly), at 2x for sharp text. Resolves to a PNG blob. */
   async function rigImage(rigId){
@@ -188,8 +189,10 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     const wrap=(t,font,max,lines)=>{x.font=font;const words=String(t||"").split(" "),out=[];let cur="";for(const w of words){const n=cur?cur+" "+w:w;if(x.measureText(n).width>max&&cur){out.push(cur);cur=w}else cur=n}if(cur)out.push(cur);if(out.length>lines){out.length=lines;let l=out[lines-1];while(x.measureText(l+"…").width>max&&l.length)l=l.slice(0,-1);out[lines-1]=l+"…"}return out};
     const SLOTW=230,TAGW=150,TEXTW=W-PAD*2-SLOTW-TAGW-56;
     const rows=[];let y=PAD+40+78+18+60+30+44;
-    d.sections.forEach(([title,list])=>{rows.push({type:"h",y,t:title});y+=60;
-      list.forEach(it=>{const main=it.part?wrap(it.part,"600 27px "+F1,TEXTW,2):[it.state==="missing"?"Needed":"—"],sub=it.from?wrap(it.from,"400 22px "+F1,TEXTW,1):[];const h=Math.max(60,main.length*36+sub.length*30+22);rows.push({type:"r",y,h,it,main,sub});y+=h});y+=26});
+    const addRow=it=>{const main=it.part?wrap(it.part,"600 27px "+F1,TEXTW,2):[it.state==="missing"?"Needed":"—"],sub=it.from?wrap(it.from,"400 22px "+F1,TEXTW,1):[];const h=Math.max(60,main.length*36+sub.length*30+22);rows.push({type:"r",y,h,it,main,sub});y+=h};
+    d.sections.forEach(([title,sec],i)=>{if(i)y+=22;const top=y;rows.push({type:"h",y,t:title,sec});y+=78;
+      sec.rows.forEach(addRow);if(sec.extras.length){rows.push({type:"s",y});y+=46;sec.extras.forEach(addRow)}
+      y+=14;rows.push({type:"box",top,bottom:y});y+=26});
     const H=y+64;
     cv.width=W*SCALE;cv.height=H*SCALE;x.scale(SCALE,SCALE);x.textBaseline="alphabetic";
     x.fillStyle=C.bg;x.fillRect(0,0,W,H);
@@ -202,12 +205,15 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     yy+=58;let cx=PAD;
     [["Planned",d.paper+"/"+d.req],["Here",d.here+"/"+d.req],["Tested",d.tested+"/"+d.req]].forEach(([l,v])=>{x.font="400 26px "+F1;x.fillStyle=C.dim;x.fillText(l,cx,yy);cx+=x.measureText(l).width+12;x.fillStyle=C.ink;x.font="600 26px "+F1;x.fillText(v,cx,yy);cx+=x.measureText(v).width+44});
     yy+=44;cx=PAD;[["missing","missing"],["coming","on the way"],["here","here"]].forEach(([k,l])=>{const col=TAG[k][1];x.fillStyle=col;x.beginPath();x.arc(cx+8,yy-8,8,0,Math.PI*2);x.fill();x.font="600 24px "+F1;const t=d.count[k]+" "+l;x.fillText(t,cx+24,yy);cx+=24+x.measureText(t).width+36});
+    rows.filter(r=>r.type==="box").forEach(r=>{x.strokeStyle="rgba(255,255,255,0.16)";x.lineWidth=2;x.strokeRect(PAD-1,r.top-1,W-PAD*2+2,r.bottom-r.top+2)});
     rows.forEach(r=>{
-      if(r.type==="h"){x.fillStyle=C.ink;x.font="600 36px "+F2;x.fillText(r.t,PAD,r.y+38);return}
+      if(r.type==="box")return;
+      if(r.type==="h"){x.fillStyle="rgba(255,255,255,0.06)";x.fillRect(PAD,r.y,W-PAD*2,62);x.fillStyle=C.ink;x.font="600 38px "+F2;x.fillText(r.t.toUpperCase(),PAD+22,r.y+46);
+        const sc=r.sec.here+" of "+r.sec.need+" here",done=r.sec.need&&r.sec.here===r.sec.need;x.font="600 25px "+F1;x.fillStyle=done?C.have:C.soft;x.fillText(sc,W-PAD-22-x.measureText(sc).width,r.y+41);return}
+      if(r.type==="s"){x.fillStyle=C.dim;x.font="600 21px "+F1;x.fillText("OPTIONAL EXTRAS",PAD+4,r.y+30);x.fillStyle="rgba(255,255,255,0.10)";x.fillRect(PAD+200,r.y+22,W-PAD*2-200,2);return}
       const tag=TAG[r.it.state];
       x.fillStyle=C.card;x.fillRect(PAD,r.y,W-PAD*2,r.h-8);x.fillStyle=tag[1];x.fillRect(PAD,r.y,6,r.h-8);
       x.fillStyle=C.soft;x.font="600 25px "+F1;const sl=wrap(r.it.slot,"600 25px "+F1,SLOTW-10,2);sl.forEach((l,i)=>x.fillText(l,PAD+26,r.y+39+i*30));
-      if(r.it.extra){x.fillStyle=C.dim;x.font="400 20px "+F1;x.fillText("extra",PAD+26,r.y+39+sl.length*30-4)}
       let ty=r.y+39;x.fillStyle=r.it.state==="missing"&&!r.it.part?C.miss:C.ink;x.font="600 27px "+F1;r.main.forEach(l=>{x.fillText(l,PAD+SLOTW+30,ty);ty+=36});
       x.fillStyle=C.dim;x.font="400 22px "+F1;r.sub.forEach(l=>{x.fillText(l,PAD+SLOTW+30,ty-4);ty+=30});
       x.fillStyle=tag[1];x.font="600 23px "+F1;x.fillText(tag[0],W-PAD-24-x.measureText(tag[0]).width,r.y+39);

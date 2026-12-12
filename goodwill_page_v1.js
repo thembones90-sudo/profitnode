@@ -355,7 +355,7 @@
     const GROUPS=[["Computer",["CPU","MOBO","RAM","COOLER","GPU","DRIVE","HDD","PSU","CASE","FAN","POWER_CABLE","SATA_CABLE"]],["Peripherals",["MONITOR","DISPLAY_CABLE","KEYBOARD","MOUSE","HEADPHONES","MOUSEPAD","GAMEPAD","WEBCAM","SPEAKERS","ACCESSORY"]],["Other",["OTHER"]]];
     const bySlot=Object.fromEntries(m.slots.map(x=>[x.k,x])),tally={have:0,pending:0,missing:0};
     m.slots.forEach(x=>{if(x.mode==="REQUIRED")tally[slotState(x)]++});
-    const groups=GROUPS.map(([t,keys])=>{const list=keys.map(k=>bySlot[k]).filter(x=>x&&x.mode!=="OFF");if(!list.length)return "";const c={have:0,pending:0,missing:0};list.forEach(x=>{const st=slotState(x);if(c[st]!=null&&(x.mode==="REQUIRED"||x.items.length))c[st]++});
+    const groups=GROUPS.map(([t,keys])=>{const list=keys.map(k=>bySlot[k]).filter(x=>x&&x.mode!=="OFF").sort((p,q)=>(p.mode==="REQUIRED"?0:1)-(q.mode==="REQUIRED"?0:1));if(!list.length)return "";const c={have:0,pending:0,missing:0};list.forEach(x=>{const st=slotState(x);if(c[st]!=null&&(x.mode==="REQUIRED"||x.items.length))c[st]++});
       return '<section class="gw-compgroup"><h4>'+t+'<span class="gw-gcount">'+["have","pending","missing"].filter(k=>c[k]).map(k=>'<span class="g-'+k+'">'+c[k]+" "+(k==="have"?"have":k)+"</span>").join("")+"</span></h4>"+list.map(slotRow).join("")+"</section>"}).join("");
     const off=m.slots.filter(x=>x.mode==="OFF");
     const total=tally.have+tally.pending+tally.missing,pct=v=>total?(v/total*100).toFixed(1):0;
