@@ -163,3 +163,11 @@ Real update files hold names and stay on the owner's A: drive, never in this rep
 - **Commercial Vault transfer.** Moving a Parts Vault item into GOODWILL would lower the commercial stock value without a sale, so it would change commercial metrics. It is not offered. A shop part given to GOODWILL is entered as a new GOODWILL donation, and the Vault item is handled in the Vault as the owner decides.
 - **Google Sheets.** The public tracker is only a link on the campaign. Nothing is read from or written to it.
 - **Photos.** They are https links with a consent tick. No image upload or storage.
+
+## Files
+- `goodwill_model_v1.js`: data and rules. Every write is one all-or-nothing save.
+- `goodwill_art_v1.js`: catalogue ratings, the drawn computer (`pcArt`), part icons. Display only.
+- `goodwill_styles_v1.js`: the one GOODWILL stylesheet. Add new rules here; do not inject styles from other files.
+  It was merged from five stacked layers with zero computed-style change. Note: `.pn-gw button{font:inherit}` beats `.gw-btn{font-weight:600}`, so buttons render at normal weight; that is the current look, kept on purpose.
+- `goodwill_page_v1.js`: state, the five tabs, handlers.
+- `goodwill_share_v1.js`: group page and pictures, loaded on demand. Bump its `SHARE_SRC` version in the page file when you edit it.
