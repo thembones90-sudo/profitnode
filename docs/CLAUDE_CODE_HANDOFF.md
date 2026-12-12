@@ -160,3 +160,9 @@ Files: `cloud_sync_extension.js`, `ledger_merge_v1.js`, `sync_review_v1.js`.
 ## 7. Commit style
 
 Short imperative subject, body explaining the why for anything non-trivial. End commit messages with the attribution line your environment requires. Update `AGENTS.md` whenever you add a module or change a data rule. That file is the shared memory between Claude, Codex and SKYNET.
+
+## Vendor integrity (incident 2026-12-12)
+`index.html` loads `vendor/supabase-js-2.57.4.min.js` with a `sha256-` integrity hash. If the hash does not match the file in git, browsers block the library and **cloud sync silently stops in production**. Commit 678cbf0 set a wrong hash, which kept sync off for about two hours.
+- Never hand-edit that hash. Compute it from the committed file: `git cat-file -p HEAD:vendor/supabase-js-2.57.4.min.js | openssl dgst -sha256 -binary | base64`.
+- `.gitattributes` marks `vendor/**` as `-text`, so Windows line-ending conversion cannot change those files.
+- `manifestintegritytest.js` now fails when a vendor hash does not match its file.

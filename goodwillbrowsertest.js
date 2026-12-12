@@ -98,7 +98,7 @@ async function main(){
     check("the stage guard refuses Ready for assembly while parts are missing",rig.status==="COLLECTING"&&/missing/.test(rig.notice),JSON.stringify(rig));
     const chk=await ev(`(()=>{${H}const b=$('[data-gw-check="tests"][data-gw-key="post"][data-gw-state="PASS"]');click(b);const on=$('[data-gw-check="tests"][data-gw-key="post"][data-gw-state="PASS"]').getAttribute('aria-pressed');click('[data-gw-check="tests"][data-gw-key="post"][data-gw-state="PASS"]');return{on,off:$('[data-gw-check="tests"][data-gw-key="post"][data-gw-state="PASS"]').getAttribute('aria-pressed')}})()`);
     check("testing checklist buttons toggle Pass on and off",chk.on==="true"&&chk.off==="false",JSON.stringify(chk));
-    const rel=await ev(`(()=>{${H}click('.gw-comp[data-gw-slot="PSU"] [data-gw-act="release"]');const d=PN_GOODWILL.donations().find(x=>/500W/.test(x.model));return{alloc:d.allocations.length,pick:!!$('[data-gw-pick="PSU"]')}})()`);
+    const rel=await ev(`(()=>{${H}click('.gw-comp[data-gw-slot="PSU"] [data-gw-act="part-edit"]');click('.gw-comp[data-gw-slot="PSU"] .gw-partedit [data-gw-act="release"]');const d=PN_GOODWILL.donations().find(x=>/500W/.test(x.model));return{alloc:d.allocations.length,pick:!!$('[data-gw-pick="PSU"]')}})()`);
     check("releasing a part frees it and offers it again",rel.alloc===0&&rel.pick,JSON.stringify(rel));
 
     const ov=await ev(`(()=>{${H}click('[data-gw-tab="overview"]');const rows=Object.fromEntries($$('.gw-cov tbody tr').map(tr=>[tr.querySelector('th').textContent,Array.from(tr.querySelectorAll('td'),td=>td.textContent)]));return{short:$('.gw-short')?.textContent||'',rows,hero:$('.gw-hero')?.textContent||''}})()`);
@@ -169,6 +169,19 @@ async function main(){
     check("Coming up groups planned arrivals by person and says planned",/Dana Primer/.test(v2.coming)&&/planned/i.test(v2.coming),v2.coming.slice(0,200));
     check("drop-off starts unticked and records a partial arrival waiting for a test",v2.unticked&&v2.fan.st==="PLEDGED"&&v2.fan.rec===2&&v2.fan.test==="PENDING"&&v2.pad==="PLEDGED"&&/2 of 3 here/.test(v2.partial),JSON.stringify(v2.fan)+" "+v2.pad+" "+v2.partial.slice(0,120));
     check("a gamepad is never a required rig part",v2.optional);
+    const pe=await ev(`(()=>{${H}const G=PN_GOODWILL,v=r=>r.value;const c=v(G.createCampaign({name:"Fictional Edit 2042",goalPrimary:1,goalStretch:1}));const p=v(G.createDonor({name:"Edit Donor"}));
+      const mk=x=>v(G.createDonation(Object.assign({campaignId:c.id,donorId:p.id,method:"OWNED",qty:1},x)));const a=mk({category:"CPU",model:"Core i5-6500",status:"RECEIVED"}),b=mk({category:"CPU",model:"Core i5-6600",status:"PLEDGED"});
+      const r=v(G.createRig({campaignId:c.id}));G.allocate(a.id,r.id,"CPU",1);PN_GOODWILL_UI.state.campaignId=c.id;PN_GOODWILL_UI.state.rigId=r.id;click('[data-gw-tab="rigs"]');
+      const out={};click('.gw-comp[data-gw-slot="CPU"] [data-gw-act="test"][data-gw-result="PASSED"]');out.passed=G.donation(a.id).test;
+      click('.gw-comp[data-gw-slot="CPU"] [data-gw-act="part-edit"]');out.editor=!!$('.gw-comp[data-gw-slot="CPU"] .gw-partedit');
+      click('.gw-comp[data-gw-slot="CPU"] .gw-partedit [data-gw-result="NOT_TESTED"]');out.undone=G.donation(a.id).test;
+      out.stillOpen=!!$('.gw-comp[data-gw-slot="CPU"] .gw-partedit');
+      const sel=$('.gw-comp[data-gw-slot="CPU"] [data-gw-swap]');out.opts=sel?sel.options.length:0;click('.gw-comp[data-gw-slot="CPU"] [data-gw-act="swap"]');
+      out.swapped=(G.donation(b.id).allocations||[]).length===1&&!(G.donation(a.id).allocations||[]).length;
+      click('.gw-comp[data-gw-slot="CPU"] [data-gw-act="arrived"]');out.arrived=G.donation(b.id).status;
+      click('.gw-comp[data-gw-slot="CPU"] [data-gw-act="part-edit"]');click('.gw-comp[data-gw-slot="CPU"] .gw-partedit [data-gw-act="not-arrived"]');out.back=G.donation(b.id).status;
+      click('.gw-comp[data-gw-slot="CPU"] .gw-partedit [data-gw-act="release"]');out.removed=!(G.donation(b.id).allocations||[]).length;return out})()`);
+    check("each rig part can be re-tested, undone, swapped, marked arrived or back, and removed",pe.passed==="PASSED"&&pe.editor&&pe.undone==="NOT_TESTED"&&pe.stillOpen&&pe.opts===1&&pe.swapped&&pe.arrived==="RECEIVED"&&pe.back==="PLEDGED"&&pe.removed,JSON.stringify(pe));
     const shots=[];
     await ev(`(()=>{const sel=document.querySelector('[data-gw-campaign]');sel.value=PN_GOODWILL.campaigns().find(c=>c.name==="Fictional Goodwill 2039").id;sel.dispatchEvent(new Event("change",{bubbles:true}));document.querySelector('[data-gw-tab="overview"]').click()})()`);
     await size(2560,1300);shots.push(await shot("overview-2560"));
@@ -185,7 +198,7 @@ async function main(){
 
     await ev("history.replaceState(null,\"\",location.pathname+\"#/goodwill\")");{const p=new Promise(r=>cdp.on("Page.loadEventFired",r));await cdp.send("Page.reload",{ignoreCache:true});await p;await delay(1500)}
     const back=await ev(`(()=>({route:state.route,donations:PN_GOODWILL.donations().length,rigs:PN_GOODWILL.rigs().length,text:document.querySelector('[data-gw-page]')?.textContent.slice(0,200)||''}))()`);
-    check("after a reload GOODWILL reopens with its data",back.route==="goodwill"&&back.donations===10&&back.rigs===3,JSON.stringify(back));
+    check("after a reload GOODWILL reopens with its data",back.route==="goodwill"&&back.donations===12&&back.rigs===4,JSON.stringify(back));
     const after=await ev("JSON.stringify({d:dashboardStats('RSD'),inv:Store.load().inventory,sales:Store.load().sales,t:Store.load().treasury})");
     check("commercial dashboard, stock, sales and treasury are unchanged",after===base);
     const backup=await ev(`(()=>{const raw=JSON.parse(JSON.stringify(Store.load()));return{n:inspectBackupFile(raw).GOODWILL_records,schema:raw.meta.schemaVersion}})()`);

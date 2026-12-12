@@ -11,6 +11,14 @@ const candidates=tracked.filter(f=>!f.includes("/")&&!dev.has(f));
 const missing=candidates.filter(f=>!loaded.has(f)&&!excluded.has(f));
 const staleExcluded=[...excluded].filter(f=>!tracked.includes(f));
 const loadedExcluded=[...excluded].filter(f=>loaded.has(f));
+/* Subresource integrity: every local vendor script's hash in index.html must match the file, or browsers block it
+   (a wrong supabase hash silently switches cloud sync off in production). */
+const crypto=require("crypto");
+for(const m of index.matchAll(/<script[^>]*src="(vendor\/[^"?]+)"[^>]*integrity="sha256-([^"]+)"/g)){
+  const file=path.join(__dirname,m[1]);
+  const got=fs.existsSync(file)?crypto.createHash("sha256").update(fs.readFileSync(file)).digest("base64"):"(missing file)";
+  if(got!==m[2]){console.error("MANIFEST INTEGRITY FAILED");console.error("Integrity hash for "+m[1]+" is sha256-"+m[2]+" but the file is sha256-"+got+". Browsers will block it.");process.exit(1)}
+}
 if(missing.length||staleExcluded.length||loadedExcluded.length){
   console.error("MANIFEST INTEGRITY FAILED");
   if(missing.length) console.error("Unclassified runtime JS:",missing.join(", "));

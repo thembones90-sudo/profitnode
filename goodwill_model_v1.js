@@ -113,7 +113,7 @@
       test:pick(g("test"),TESTS,"NOT_TESTED"),repair:pick(g("repair"),REPAIRS,"NONE"),
       method:pick(g("method"),METHODS,"UNKNOWN"),dispatchDate:dateOrEmpty(g("dispatchDate")),dispatchedDate:dateOrEmpty(g("dispatchedDate")),collectionDate:dateOrEmpty(g("collectionDate")),receivedDate:dateOrEmpty(g("receivedDate")),
       notes:str(g("notes"),2000),allocations:(Array.isArray(p.allocations)?p.allocations:Array.isArray(x.allocations)?x.allocations:[]).map(a=>({id:a.id||uid("gwa"),rigId:str(a.rigId,80),slot:SLOT[a.slot]?a.slot:"OTHER",qty:Math.max(1,Math.floor(Number(a.qty)||1)),at:a.at||now()})),
-      seedKey:p.seedKey||x.seedKey||undefined,splitFrom:p.splitFrom||x.splitFrom||undefined,createdAt:p.createdAt||now(),updatedAt:now()};
+      seedKey:p.seedKey||x.seedKey||undefined,splitFrom:p.splitFrom||x.splitFrom||undefined,preArrivalStatus:INCOMING.has(g("preArrivalStatus"))?g("preArrivalStatus"):undefined,createdAt:p.createdAt||now(),updatedAt:now()};
     if(ram&&out.ramSticks&&out.ramStickGb)out.ramTotalGb=Math.round(out.ramSticks*out.ramStickGb*100)/100;
     const u=units(out);
     if(u!=null&&out.receivedQty>u)out.receivedQty=u;
@@ -447,7 +447,7 @@
     const u=units(d),have=d.receivedQty||0,n=qty==null||qty===""?(u==null?1:u-have):Math.floor(Number(qty));
     if(!(n>0))return fail("Enter how many arrived.");
     if(u!=null&&have+n>u)return fail("Only "+(u-have)+" of "+u+" are still expected.");
-    return commit(L=>{const z=byId(L.goodwillDonations,id);z.receivedQty=have+n;z.receivedDate=dateOrEmpty(date)||today();if(u==null||z.receivedQty>=u)z.status="RECEIVED";else if(z.status==="POTENTIAL"||z.status==="DEFERRED")z.status="PLEDGED";z.updatedAt=now();return {ok:true,value:z}});
+    return commit(L=>{const z=byId(L.goodwillDonations,id);if(INCOMING.has(z.status))z.preArrivalStatus=z.status;z.receivedQty=have+n;z.receivedDate=dateOrEmpty(date)||today();if(u==null||z.receivedQty>=u)z.status="RECEIVED";else if(z.status==="POTENTIAL"||z.status==="DEFERRED")z.status="PLEDGED";z.updatedAt=now();return {ok:true,value:z}});
   }
   function split(id,qty){
     const d=donation(id);if(!d)return fail("Donation not found.");
@@ -514,6 +514,28 @@
     return res;
   }
 
+  /* Swap one assigned part for another in the same slot: release and assign in one save, all or nothing. */
+  function swapPart(donationId,allocationId,newDonationId,qty){
+    const d=donation(donationId),a=d&&(d.allocations||[]).find(x=>x.id===allocationId);if(!a)return fail("That assignment no longer exists.");
+    const r=rig(a.rigId);if(!r)return fail("Rig not found.");if(r.status==="DELIVERED")return fail(r.name+" is delivered. Its parts are final.");
+    const nd=donation(newDonationId);if(!nd)return fail("Pick the part to swap in.");if(nd.id===d.id)return fail("That is the same part.");
+    const n=Math.floor(Number(qty)||a.qty||1);
+    return commit(L=>{
+      const z=byId(L.goodwillDonations,donationId);z.allocations=z.allocations.filter(x=>x.id!==allocationId);z.updatedAt=now();
+      const nz=byId(L.goodwillDonations,newDonationId),why=allocCheck(nz,byId(L.goodwillRigs,r.id),a.slot,n);if(why)return fail(why+" Nothing was swapped.");
+      pushAlloc(L,nz.id,r.id,a.slot,n);return {ok:true,value:{from:label(z),to:label(nz)}};
+    });
+  }
+  /* Undo "arrived": back to on its way. Not for parts in a delivered rig, or in a rig that is assembled or later. */
+  const LATE=new Set(["ASSEMBLED","TESTING","READY_DELIVERY","DELIVERED"]);
+  function unreceive(id){
+    const d=donation(id);if(!d)return fail("Part not found.");
+    if(frozen(d))return fail("This part is in a delivered rig, so its record is kept.");
+    if(!(d.status==="RECEIVED"||(d.receivedQty||0)>0))return fail("It is not marked as arrived.");
+    const late=(d.allocations||[]).map(a=>rig(a.rigId)).find(r=>r&&LATE.has(r.status));
+    if(late)return fail(late.name+" is already "+RIG_STATUS_LABEL[late.status].toLowerCase()+". Move it back to Collecting components first.");
+    return commit(L=>{const z=byId(L.goodwillDonations,id);z.status=z.preArrivalStatus&&INCOMING.has(z.preArrivalStatus)?z.preArrivalStatus:"PLEDGED";z.receivedQty=0;z.receivedDate="";if(z.test==="PASSED"||z.test==="FAILED"||z.test==="PENDING")z.test="NOT_TESTED";z.updatedAt=now();return {ok:true,value:z}});
+  }
   function nextNumber(cid){return campaignRigs(cid).reduce((n,r)=>Math.max(n,r.number||0),0)+1}
   function createRig(input){
     const cid=input&&input.campaignId;if(!campaign(cid))return fail("Pick a campaign.");
@@ -696,7 +718,7 @@
     return {rows,first:rows[0]||null};
   }
   function receiveCore(L,id,date){const z=byId(L.goodwillDonations,id);if(!z)return "not found";if(z.status==="DECLINED")return "declined";const u=units(z),have=z.receivedQty||0,n=u==null?1:u-have;if(!(n>0))return "already here";
-    z.receivedQty=have+n;z.receivedDate=dateOrEmpty(date)||today();z.status="RECEIVED";z.updatedAt=now();return null}
+    if(INCOMING.has(z.status))z.preArrivalStatus=z.status;z.receivedQty=have+n;z.receivedDate=dateOrEmpty(date)||today();z.status="RECEIVED";z.updatedAt=now();return null}
   /* A whole drop-off at once: every listed donation arrives in full, in one save. */
   function receiveMany(ids,date){
     const list=(ids||[]).filter((v,i,a)=>v&&a.indexOf(v)===i);if(!list.length)return fail("Tick at least one part.");
@@ -730,6 +752,7 @@
       }else if(u==null||have+n>u)next.qty=have+n;
       const total=d.category==="RAM"?(next.ramSticks||u):(next.qty||u);
       next.status=total!=null&&have+n>=total?"RECEIVED":(d.status==="POTENTIAL"?"PLEDGED":d.status);
+      if(next.status==="RECEIVED"&&INCOMING.has(d.status))next.preArrivalStatus=d.status;
       if(x.manufacturer!==undefined)next.manufacturer=x.manufacturer;
       if(x.model!==undefined)next.model=x.model;
       if(x.condition!==undefined)next.condition=x.condition;
@@ -928,7 +951,7 @@
     roman,units,cap,allocated,free,received,allocatable,functional,blockReason,label,ramLabel,cpuInfo,boardInfo,ramType,psuWatts,gpuNeeds,donorName,
     campaigns,donors,donations,rigs,campaign,donor,donation,rig,campaignRigs,campaignDonations,activeCampaign,
     createCampaign,updateCampaign,removeCampaign,createDonor,updateDonor,removeDonor,createDonation,updateDonation,removeDonation,receive,split,
-    candidatesFor,allocate,release,reassign,fillPlan,applyFill,balancedPlan,applyBalanced,finishPlan,setRater,receiveMany,incomingByDonor,outstandingByDonor,receiveDropoff,findDuplicate,qtyStats,logistics,upcoming,UPDATE_KIND,previewUpdate,applyUpdate,setTest,chaseList,needsPost,thankYous,createRig,updateRig,removeRig,setCheck,setRigStatus,deliver,
+    candidatesFor,allocate,release,reassign,swapPart,unreceive,fillPlan,applyFill,balancedPlan,applyBalanced,finishPlan,setRater,receiveMany,incomingByDonor,outstandingByDonor,receiveDropoff,findDuplicate,qtyStats,logistics,upcoming,UPDATE_KIND,previewUpdate,applyUpdate,setTest,chaseList,needsPost,thankYous,createRig,updateRig,removeRig,setCheck,setRigStatus,deliver,
     rigModel,campaignModel,withCache,honour,delivered,publicSummary,previewSeed,applySeed,normalizeLedger,lastError:()=>lastError});
   root.PN_GOODWILL=api;if(typeof window!=="undefined"&&window!==root)window.PN_GOODWILL=api;
 })();

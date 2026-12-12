@@ -368,6 +368,25 @@ const results=vm.runInContext(`(()=>{
   G.updateRig(ir.id,{igpu:"NO"});
   check("an explicit graphics override remains respected",G.balancedPlan(ic.id).moves.some(x=>x.slot==="GPU"));
   check("balanced builds leave commercial finance unchanged",same());
+
+  /* ---- per-part controls: undo test, swap, not arrived ---- */
+  const c5=val(G.createCampaign({name:"Fictional Swap 2035"})),p5=val(G.createDonor({name:"Swap Donor"}));
+  const sm=x=>val(G.createDonation(Object.assign({campaignId:c5.id,donorId:p5.id,method:"OWNED",qty:1},x)));
+  const cpuA=sm({category:"CPU",model:"Core i5-6500",status:"RECEIVED"}),cpuB=sm({category:"CPU",model:"Core i5-6600",status:"ARRANGED"}),psuX=sm({category:"PSU",model:"Swap PSU",status:"RECEIVED"});
+  const rs=val(G.createRig({campaignId:c5.id}));G.allocate(cpuA.id,rs.id,"CPU",1);
+  check("a part marked as working can be set back to not tested",ok(G.setTest(cpuA.id,"PASSED"))&&ok(G.setTest(cpuA.id,"NOT_TESTED"))&&G.donation(cpuA.id).test==="NOT_TESTED");
+  const allocA=G.donation(cpuA.id).allocations[0].id;
+  const badSwap=G.swapPart(cpuA.id,allocA,psuX.id);
+  check("a swap to a part that does not fit the slot is refused and changes nothing",!badSwap.ok&&G.donation(cpuA.id).allocations.length===1&&!(G.donation(psuX.id).allocations||[]).length,badSwap.reason);
+  const sw=G.swapPart(cpuA.id,allocA,cpuB.id);
+  check("swap releases the old part and assigns the new one in one save",ok(sw)&&!(G.donation(cpuA.id).allocations||[]).length&&G.donation(cpuB.id).allocations.length===1&&G.donation(cpuB.id).allocations[0].slot==="CPU");
+  check("arrival then not-arrived restores the earlier status (Arranged) and clears the test",ok(G.receive(cpuB.id))&&G.donation(cpuB.id).status==="RECEIVED"&&ok(G.setTest(cpuB.id,"PASSED"))&&ok(G.unreceive(cpuB.id))&&G.donation(cpuB.id).status==="ARRANGED"&&G.donation(cpuB.id).test==="NOT_TESTED"&&!G.donation(cpuB.id).receivedDate);
+  check("not-arrived is refused for a part that is not here",!ok(G.unreceive(cpuB.id)));
+  G.receive(cpuB.id);const Ls=Store.load();Ls.goodwillRigs.find(x=>x.id===rs.id).status="ASSEMBLED";
+  const ua=G.unreceive(cpuB.id);
+  check("not-arrived is refused once the rig is assembled",!ua.ok&&/Collecting components/.test(ua.reason)&&G.donation(cpuB.id).status==="RECEIVED",ua.reason);
+  Ls.goodwillRigs.find(x=>x.id===rs.id).status="COLLECTING";
+  check("the earlier status survives a later edit of the part",ok(G.updateDonation(cpuB.id,{specs:"tray"}))&&G.donation(cpuB.id).preArrivalStatus==="ARRANGED");
   return out;
 })()`,sandbox);
 let failed=0;results.forEach(([name,ok,info])=>{if(!ok){failed++;console.log("FAIL - "+name+(info?" :: "+info:""))}else console.log("PASS - "+name)});
