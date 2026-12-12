@@ -104,6 +104,16 @@ const results=vm.runInContext(`(()=>{
   const guitar=Q.create({title:"Practice guitar",category:"DAILY"});const gs=Q.addStep(guitar.id,"Minutes played",20);
   check("daily quest is flagged, dated today and starts without a streak",push.daily===true&&push.dailyDay===today&&push.streak===0&&push.subObjectives.length===5);
   check("daily quests are their own type, not side quests",push.category==="DAILY"&&Q.active("DAILY").length===2&&!Q.active("SIDE").some(q=>q.daily)&&ROUTES.find(r=>r.key==="quests").render().includes("Daily quests"));
+  check("existing pushup sets become a 50-rep tracker without losing checked work",push.repsUnit==="pushups"&&push.subObjectives.every(s=>s.reps&&s.target===10)&&Q.repsOf(push).target===50);
+  push.subObjectives.slice(0,3).forEach(st=>Q.toggleStep(push.id,st.id));
+  check("three checked sets count as 30 pushups today",Q.repsOf(push).done===30&&push.dailyCounts.some(x=>x.day===today&&x.count===30));
+  isolated("partial pushups",()=>Q.addReps(push.id,6));
+  const partialPage=ROUTES.find(r=>r.key==="quests").render();
+  check("a partial set counts 36 of 50 without completing the quest",Q.repsOf(push).done===36&&push.subObjectives[3].count===6&&!push.subObjectives[3].done&&push.status==="ACTIVE"&&partialPage.includes("Pushups today")&&partialPage.includes("All logged days")&&partialPage.includes("36 <small>/ 50"));
+  isolated("correct partial pushups",()=>Q.addReps(push.id,-2));
+  check("a correction subtracts reps and updates today's log",Q.repsOf(push).done===34&&push.dailyCounts.some(x=>x.day===today&&x.count===34));
+  isolated("clear synthetic partial pushups",()=>Q.addReps(push.id,-34));
+  check("clearing reps restores empty sets without a false completion",Q.repsOf(push).done===0&&push.subObjectives.every(s=>!s.done)&&!push.dailyCounts.some(x=>x.day===today));
   push.subObjectives.forEach(st=>Q.toggleStep(push.id,st.id));
   check("ticking every objective does not complete a daily by itself",push.status==="ACTIVE");
   isolated("daily complete",()=>Q.complete(push.id));
@@ -124,6 +134,10 @@ const results=vm.runInContext(`(()=>{
   push.dailyDay=shift(today,-3);push.lastDoneDay=shift(today,-3);push.status="COMPLETED";Store.persist();Q.rollDaily();
   check("a missed day breaks the streak",push.streak===0&&push.status==="ACTIVE");
   check("rollover is idempotent on the same day",Q.rollDaily()===false);
+  const partial=Q.create({title:"50 pushups",category:"DAILY"});[1,2,3,4,5].forEach(i=>Q.addStep(partial.id,"Set "+i+" — 10 pushups"));Q.rollDaily();
+  Q.addReps(partial.id,36);partial.dailyDay=shift(today,-1);partial.dailyCounts=[{day:partial.dailyDay,count:36}];Store.persist();Q.rollDaily();
+  check("unfinished pushups survive midnight in the all-days log",Q.repsOf(partial).done===0&&partial.status==="ACTIVE"&&partial.dailyCounts.some(x=>x.day===shift(today,-1)&&x.count===36)&&ROUTES.find(r=>r.key==="quests").render().includes("All logged days"));
+  check("pushup tracking leaves financial records unchanged",same());
   Q.update(guitar.id,{title:"Practice guitar",category:"SIDE",description:"",deadline:""});
   check("changing a daily to a side quest makes it a normal quest again",!guitar.daily&&!guitar.dailyDay&&guitar.category==="SIDE");
   const legacy=Q.create({title:"Old style daily",category:"SIDE"});legacy.daily=true;Store.persist();Q.rollDaily();
