@@ -183,6 +183,17 @@ async function main(){
     check("commercial dashboard, stock, sales and treasury are unchanged",after===base);
     const backup=await ev(`(()=>{const raw=JSON.parse(JSON.stringify(Store.load()));return{n:inspectBackupFile(raw).GOODWILL_records,schema:raw.meta.schemaVersion}})()`);
     check("the JSON backup carries GOODWILL and the schema is 7",backup.n>=10&&backup.schema===7,JSON.stringify(backup));
+    const shareHtml=await ev(`(()=>{const c=PN_GOODWILL.campaigns().find(x=>x.name==="Fictional Goodwill 2039")||PN_GOODWILL.campaigns()[0];return PN_GOODWILL_SHARE.html(PN_GOODWILL_SHARE.snapshot(c.id))})()`);
+    check("the group page holds no private notes or dates",shareHtml.startsWith("<!DOCTYPE html>")&&!/"notes"|conditionNote|dispatchDate|collectionDate|receivedDate/.test(shareHtml),shareHtml.slice(0,120));
+    {const p=new Promise(r=>cdp.on("Page.loadEventFired",r));await cdp.send("Page.navigate",{url:"data:text/html;base64,"+Buffer.from(shareHtml).toString("base64")});await p;await delay(400)}
+    const sh=await ev(`(()=>{const rows=()=>document.querySelectorAll("#tbl tbody tr").length;const out={total:rows()};document.querySelector('[data-st="here"]').click();out.here=rows();document.querySelector('[data-st="all"]').click();
+      const q=document.getElementById("q");q.value="zzzz-none";q.dispatchEvent(new Event("input",{bubbles:true}));out.none=document.querySelector("#tbl tbody td").textContent;q.value="";q.dispatchEvent(new Event("input",{bubbles:true}));
+      document.querySelector('[data-sort="from"]').click();out.firstFrom=document.querySelector("#tbl tbody tr td:nth-child(4)").textContent;document.querySelector('[data-sort="from"]').click();out.lastFirst=document.querySelector("#tbl tbody tr td:nth-child(4)").textContent;
+      document.getElementById("lang").click();out.sr=document.getElementById("h-all").textContent;document.getElementById("lang").click();out.en=document.getElementById("h-all").textContent;return out})()`);
+    check("the group page filters, searches, sorts and switches to Serbian",sh.total>0&&sh.here>0&&sh.here<=sh.total&&/Nothing matches/.test(sh.none)&&sh.firstFrom!==sh.lastFirst&&sh.sr==="Sve što smo skupili"&&sh.en==="Everything gathered",JSON.stringify(sh));
+    await size(390,844,false);await delay(250);
+    const shm=await ev(`({sw:document.documentElement.scrollWidth,w:innerWidth,off:[...document.querySelectorAll("body *")].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>innerWidth+1}).slice(0,5).map(e=>e.tagName+"."+e.className+"#"+e.id+" "+Math.round(e.getBoundingClientRect().right))})`);
+    check("the group page fits a 390 px phone",shm.off.length===0&&shm.sw<=shm.w+1,JSON.stringify(shm));shots.push(await shot("share-390"));await size(1920,1080);
     check("no console errors or warnings",errors.length===0,errors.join(" | "));
     console.log("Screenshots: "+shots.join(", "));
   }finally{
