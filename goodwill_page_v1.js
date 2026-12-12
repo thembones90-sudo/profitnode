@@ -803,7 +803,7 @@
 
     .content.pn-gw{padding-left:clamp(16px,2vw,40px)!important;padding-right:clamp(16px,2vw,40px)!important}
     .gw-assigned{flex-wrap:wrap;row-gap:6px}.gw-assigned .gw-part{flex:1 1 200px}
-    .gw-comp{grid-template-columns:minmax(150px,190px) 120px minmax(0,1fr) 140px}
+    @media (min-width:1281px){.gw-comp{grid-template-columns:minmax(150px,190px) 120px minmax(0,1fr) 140px}}
 `;document.head.appendChild(style);
 
   const style2=document.createElement("style");style2.id="pn-goodwill-style-v5";style2.textContent=`
