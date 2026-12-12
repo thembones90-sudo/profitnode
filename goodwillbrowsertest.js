@@ -183,6 +183,9 @@ async function main(){
     check("commercial dashboard, stock, sales and treasury are unchanged",after===base);
     const backup=await ev(`(()=>{const raw=JSON.parse(JSON.stringify(Store.load()));return{n:inspectBackupFile(raw).GOODWILL_records,schema:raw.meta.schemaVersion}})()`);
     check("the JSON backup carries GOODWILL and the schema is 7",backup.n>=10&&backup.schema===7,JSON.stringify(backup));
+    await ev(`(()=>{const c=PN_GOODWILL.campaigns().find(x=>x.name==="Fictional Goodwill 2039");PN_GOODWILL_UI.state.campaignId=c.id;document.querySelector('[data-gw-tab="rigs"]').click();document.querySelector('[data-gw-act="rig-image"]').click()})()`);await delay(900);
+    const img=await ev(`(()=>{const i=document.querySelector(".gw-rigimg img");const sheet=PN_GOODWILL_SHARE.rigSheet(PN_GOODWILL_UI.state.rigId||PN_GOODWILL.campaignRigs(PN_GOODWILL_UI.state.campaignId)[0].id);return {img:!!i&&i.complete&&i.naturalWidth,copy:!!document.querySelector('[data-gw-act="rig-image-copy"]'),save:!!document.querySelector('[data-gw-act="rig-image-save"]'),missing:sheet.groups.missing.length,here:sheet.groups.here.length,coming:sheet.groups.coming.length,req:sheet.req}})()`);
+    check("each rig makes a picture of what is here, on the way and missing",img.img===2160&&img.copy&&img.save&&img.missing+img.here+img.coming===img.req,JSON.stringify(img));
     const shareHtml=await ev(`(()=>{const c=PN_GOODWILL.campaigns().find(x=>x.name==="Fictional Goodwill 2039")||PN_GOODWILL.campaigns()[0];return PN_GOODWILL_SHARE.html(PN_GOODWILL_SHARE.snapshot(c.id))})()`);
     check("the group page holds no private notes or dates",shareHtml.startsWith("<!DOCTYPE html>")&&!/"notes"|conditionNote|dispatchDate|collectionDate|receivedDate/.test(shareHtml),shareHtml.slice(0,120));
     {const p=new Promise(r=>cdp.on("Page.loadEventFired",r));await cdp.send("Page.navigate",{url:"data:text/html;base64,"+Buffer.from(shareHtml).toString("base64")});await p;await delay(400)}
