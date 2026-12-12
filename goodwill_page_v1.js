@@ -397,7 +397,7 @@
   }
 
   /* The share and picture code (goodwill_share_v1.js) is loaded the first time it is needed, not with the app. */
-  const SHARE_SRC="goodwill_share_v1.js?v=goodwill-pics-art-20261212";let shareLoad=null;
+  const SHARE_SRC="goodwill_share_v1.js?v=goodwill-pics-bricolage-20261212";let shareLoad=null;
   function withShare(){
     if(globalThis.PN_GOODWILL_SHARE)return Promise.resolve(globalThis.PN_GOODWILL_SHARE);
     if(!shareLoad)shareLoad=new Promise((ok,fail)=>{const el=document.createElement("script");el.src=SHARE_SRC;el.onload=()=>globalThis.PN_GOODWILL_SHARE?ok(globalThis.PN_GOODWILL_SHARE):fail(new Error("share"));el.onerror=()=>{shareLoad=null;el.remove();fail(new Error("load"))};document.head.appendChild(el)});

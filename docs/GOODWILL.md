@@ -180,3 +180,8 @@ A CPU, GPU, motherboard, RAM, SSD, HDD, PSU or case with no rating shows why ins
 - **Not in catalogue**: a specific name the catalogue does not know.
 
 Click the pill to open **Name the exact model**: catalogue matches (mixed across makers), a live rating preview, and Save model (`G.updateDonation` with maker and model). The Donations tab has a **Needs exact model** chip that lists only these parts.
+
+## Overview and pictures
+
+- The Overview has one **This week** panel: Arriving, To test, To chase (7+ days), Not in a rig, Faulty. Empty groups collapse into one quiet line; each group shows 6 and links to the rest.
+- Shared pictures (`goodwill_share_v1.js`) and the downloadable share page use Bricolage Grotesque for headings, with Oswald as the fallback. `fontsReady` loads it before drawing. Bump `SHARE_SRC` in the page whenever the share file changes.

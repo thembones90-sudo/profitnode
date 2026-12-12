@@ -106,8 +106,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex San
 header{background:radial-gradient(120% 140% at 0 0,#2a1622 0,var(--bg) 60%);border-bottom:1px solid var(--line);padding:22px 0 26px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px}.kick{margin:0;color:var(--dim);font-size:14px}
 .lang{background:transparent;color:var(--soft);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font:inherit;font-size:14px;cursor:pointer;min-height:40px}
-h1{font:600 clamp(34px,5vw,54px)/1.05 Oswald,"Arial Narrow",sans-serif;margin:10px 0 6px;letter-spacing:.01em}
-h2{font:600 26px/1.1 Oswald,"Arial Narrow",sans-serif;margin:0 0 14px}h3{font:600 22px/1.1 Oswald,"Arial Narrow",sans-serif;margin:0}
+h1{font:700 clamp(34px,5vw,54px)/1.05 "Bricolage Grotesque",Oswald,"Arial Narrow",sans-serif;margin:10px 0 6px;letter-spacing:.01em}
+h2{font:700 26px/1.1 "Bricolage Grotesque",Oswald,"Arial Narrow",sans-serif;margin:0 0 14px}h3{font:700 22px/1.1 "Bricolage Grotesque",Oswald,"Arial Narrow",sans-serif;margin:0}
 .goal{margin:0 0 20px;color:var(--soft);font-size:17px}.goal b{color:var(--ink);font-size:20px}
 .rigs{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
 .rig{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:8px}.rig.done{border-color:rgba(62,207,126,.5)}
@@ -120,7 +120,7 @@ dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0}d
 section{padding:28px 0}section+section{border-top:1px solid var(--line)}
 .need{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px}
 .need li{display:flex;align-items:baseline;gap:10px;padding:10px 16px;border-radius:12px;background:rgba(255,93,108,.08);border:1px solid rgba(255,93,108,.35)}
-.need b{font:600 24px/1 Oswald,sans-serif;color:var(--acc)}.need small{font-size:13px}
+.need b{font:700 24px/1 "Bricolage Grotesque",Oswald,sans-serif;color:var(--acc)}.need small{font-size:13px}
 .dim{color:var(--dim)}
 #ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
 #ctl input,#ctl select{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:16px;min-height:44px}
@@ -151,7 +151,7 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     return '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
       +"<title>"+esc(snap.campaign.name)+"</title>"
       +'<meta name="claude:search" content="A charity drive tracker that lists donated computer parts, which computers they go into and what is still missing. Visitors search, filter and sort the list and see a thank-you wall. Dark page with progress bars per computer.">'
-      +'<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=Oswald:wght@600&display=swap">'
+      +'<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=IBM+Plex+Sans:wght@400;600&family=Oswald:wght@600&display=swap">'
       +"<style>"+CSS+"</style><script>"+labelCells+"</script></head><body>"
       +'<header id="hd"></header><section id="need"></section><section><div class="wrap"><h2 id="h-all">Everything gathered</h2><div id="ctl"></div><div id="tbl"></div></div></section><section id="thx"></section>'
       +'<footer><div class="wrap">GOODWILL</div></footer>'
@@ -188,9 +188,11 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     "Every part for the planned computers is covered.":"Imamo sve delove za planirane računare.","Delivered":"Predato"};
   const tr=(lang,t)=>lang==="sr"?(PIC[t]||SR_DICT[t]||t):t;
   const C={bg:"#100c16",card:"#181320",ink:"#f2eef6",soft:"#c9c1d4",dim:"#958ca3",miss:"#ff5d6c",pend:"#f2c94c",have:"#3ecf7e",here:"#2f9e63"};
-  const F1='"IBM Plex Sans",system-ui,sans-serif',F2='Oswald,"Arial Narrow",sans-serif',W=1080,PAD=56;
+  const F1='"IBM Plex Sans",system-ui,sans-serif',F2='"Bricolage Grotesque",Oswald,"Arial Narrow",sans-serif',W=1080,PAD=56;
   const dateTxt=lang=>new Date().toLocaleDateString(lang==="sr"?"sr-Latn-RS":"en-GB",{day:"numeric",month:"long",year:"numeric"});
-  async function fontsReady(){try{if(document.fonts)await Promise.all(["600 64px Oswald","400 26px \"IBM Plex Sans\"","600 26px \"IBM Plex Sans\""].map(x=>document.fonts.load(x).catch(()=>null)))}catch(_){}}
+  /* Headings use the page's display face (Bricolage Grotesque, loaded by the GOODWILL page); Oswald stays as the fallback. */
+  async function fontsReady(){try{if(document.fonts&&!document.getElementById("gw-font")){const l=document.createElement("link");l.id="gw-font";l.rel="stylesheet";l.href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap";document.head.appendChild(l);await new Promise(r=>{l.onload=l.onerror=r;setTimeout(r,3000)})}
+    if(document.fonts)await Promise.all(["700 64px \"Bricolage Grotesque\"","800 64px \"Bricolage Grotesque\"","600 64px Oswald","400 26px \"IBM Plex Sans\"","600 26px \"IBM Plex Sans\""].map(x=>document.fonts.load(x).catch(()=>null)))}catch(_){}}
   function kit(){
     const cv=document.createElement("canvas"),x=cv.getContext("2d");
     const wrap=(t,font,max,lines)=>{x.font=font;const words=String(t||"").split(" "),out=[];let cur="";for(const w of words){const n=cur?cur+" "+w:w;if(x.measureText(n).width>max&&cur){out.push(cur);cur=w}else cur=n}if(cur)out.push(cur);if(out.length>lines){out.length=lines;let l=out[lines-1];while(x.measureText(l+"…").width>max&&l.length)l=l.slice(0,-1);out[lines-1]=l+"…"}return out};
@@ -199,7 +201,7 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     const right=(t,X,Y,font,col)=>{x.font=font;x.fillStyle=col;x.fillText(t,X-x.measureText(t).width,Y)};
     const bar=(X,Y,w,h,d)=>{const seg=(v,col,from)=>{if(v<=0||!d.req)return;x.fillStyle=col;x.fillRect(X+from/d.req*w,Y,v/d.req*w,h)};x.fillStyle="rgba(255,93,108,0.30)";x.fillRect(X,Y,w,h);seg(d.tested,C.have,0);seg(d.here-d.tested,C.here,d.tested);seg(d.paper-d.here,C.pend,d.here)};
     const frame=(top,bottom)=>{x.strokeStyle="rgba(255,255,255,0.16)";x.lineWidth=2;x.strokeRect(PAD-1,top-1,W-PAD*2+2,bottom-top+2)};
-    const secHead=(Y,title,note,good)=>{x.fillStyle="rgba(255,255,255,0.06)";x.fillRect(PAD,Y,W-PAD*2,62);text(title.toUpperCase(),PAD+22,Y+46,"600 38px "+F2,C.ink);if(note)right(note,W-PAD-22,Y+41,"600 25px "+F1,good?C.have:C.soft)};
+    const secHead=(Y,title,note,good)=>{x.fillStyle="rgba(255,255,255,0.06)";x.fillRect(PAD,Y,W-PAD*2,62);text(title.toUpperCase(),PAD+22,Y+46,"700 38px "+F2,C.ink);if(note)right(note,W-PAD-22,Y+41,"600 25px "+F1,good?C.have:C.soft)};
     const blob=()=>new Promise(res=>cv.toBlob(b=>res(b),"image/png"));
     return {cv,x,wrap,start,text,right,bar,frame,secHead,blob};
   }
@@ -226,7 +228,7 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
       y+=14;rows.push({type:"box",top,bottom:y});y+=26});
     const H=y+64;k.start(H);
     let yy=PAD+26;text(d.campaign,PAD,yy,"400 24px "+F1,C.dim);
-    yy+=78;text(d.name,PAD,yy,"600 72px "+F2,C.ink);right(T(d.status),W-PAD,yy-8,"400 26px "+F1,C.soft);
+    yy+=78;text(d.name,PAD,yy,"700 72px "+F2,C.ink);right(T(d.status),W-PAD,yy-8,"400 26px "+F1,C.soft);
     yy+=30;k.bar(PAD,yy,W-PAD*2,16,d);
     yy+=58;let cx=PAD;
     [["Planned",d.paper+"/"+d.req],["Here",d.here+"/"+d.req],["Tested",d.tested+"/"+d.req]].forEach(([l,v])=>{cx+=text(T(l),cx,yy,"400 26px "+F1,C.dim)+12;cx+=text(v,cx,yy,"600 26px "+F1,C.ink)+44});
@@ -258,10 +260,10 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     let y=PAD+26+74+46+20;const top=y;blocks.forEach(b=>{b.y=y;y+=b.h+16});
     const H=y+70;k.start(H);
     let yy=PAD+26;text(T("All computers"),PAD,yy,"400 24px "+F1,C.dim);
-    yy+=74;const tw=wrap(c.name,"600 64px "+F2,W-PAD*2,1)[0];text(tw,PAD,yy,"600 64px "+F2,C.ink);
+    yy+=74;const tw=wrap(c.name,"700 64px "+F2,W-PAD*2,1)[0];text(tw,PAD,yy,"700 64px "+F2,C.ink);
     yy+=46;let cx=PAD;[[String(list.length),T(list.length===1?"computer":"computers")],[String(m.counts.delivered),T("delivered")]].concat(c.goalPrimary?[[String(c.goalPrimary),T("goal")]]:[]).forEach(([v,l])=>{cx+=text(v,cx,yy,"600 26px "+F1,C.ink)+8;cx+=text(l,cx,yy,"400 26px "+F1,C.dim)+36});
     for(const b of blocks){const d=b.d,Y=b.y;x.fillStyle=C.card;x.fillRect(PAD,Y,W-PAD*2,b.h);
-      text(d.name,PAD+24,Y+24+38,"600 40px "+F2,C.ink);right(T(d.status),W-PAD-24-b.AW,Y+24+34,"400 24px "+F1,b.delivered?C.have:C.soft);
+      text(d.name,PAD+24,Y+24+38,"700 40px "+F2,C.ink);right(T(d.status),W-PAD-24-b.AW,Y+24+34,"400 24px "+F1,b.delivered?C.have:C.soft);
       k.bar(PAD+24,Y+24+46+22-8,W-PAD*2-48-b.AW,14,d);if(b.AW&&d.id)await drawPc(x,d.id,W-PAD-b.AW-8,Y+20,b.AW-10);
       let sy=Y+24+46+22+14+30,sx=PAD+24;
       [["Here",d.here+"/"+d.req],["Tested",d.tested+"/"+d.req]].forEach(([l,v])=>{sx+=text(T(l),sx,sy,"400 23px "+F1,C.dim)+10;sx+=text(v,sx,sy,"600 23px "+F1,C.ink)+30});
@@ -287,7 +289,7 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
       y+=14;rows.push({type:"box",top,bottom:y});y+=26});
     const H=y+110;k.start(H);
     let yy=PAD+26;text(c.name,PAD,yy,"400 24px "+F1,C.dim);
-    yy+=80;text(T("Still needed"),PAD,yy,"600 76px "+F2,C.ink);
+    yy+=80;text(T("Still needed"),PAD,yy,"700 76px "+F2,C.ink);
     yy+=52;text(T("Used parts are perfectly fine."),PAD,yy,"400 26px "+F1,C.soft);
     rows.filter(r=>r.type==="box").forEach(r=>k.frame(r.top,r.bottom));
     rows.forEach(r=>{
@@ -297,7 +299,7 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
       const s=r.s;x.fillStyle=C.card;x.fillRect(PAD,r.y,W-PAD*2,r.h-8);x.fillStyle=C.miss;x.fillRect(PAD,r.y,6,r.h-8);
       text(slotName(lang,s.l),PAD+26,r.y+41,"600 28px "+F1,C.ink);
       r.sub.forEach((l,i)=>text(l,PAD+SLOTW+30,r.y+38+i*28,"400 22px "+F1,C.dim));
-      right(s.ram?s.gap+" GB":"× "+s.gap,W-PAD-24,r.y+43,"600 34px "+F2,C.miss);
+      right(s.ram?s.gap+" GB":"× "+s.gap,W-PAD-24,r.y+43,"700 34px "+F2,C.miss);
     });
     text(T("Can you help? Write in the group."),PAD,H-74,"600 28px "+F1,C.ink);
     text(dateTxt(lang)+" · GOODWILL",PAD,H-30,"400 22px "+F1,C.dim);
@@ -315,7 +317,7 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     const roles=h.roles.filter(r=>r!=="DONOR").map(r=>T(g.ROLE_LABEL[r]));
     await fontsReady();const k=kit(),{x,wrap,text,right}=k;
     const MAX=8,shown=gave.slice(0,gave.length>MAX+1?MAX:MAX+1),more=gave.length-shown.length;
-    const nameL=wrap(h.name,"600 60px "+F2,W-PAD*2,2),helped=h.helped.length?wrap(T("Helped bring")+": "+h.helped.map(p=>partName(lang,p.label)).join(", "),"400 24px "+F1,W-PAD*2,3):[];
+    const nameL=wrap(h.name,"700 60px "+F2,W-PAD*2,2),helped=h.helped.length?wrap(T("Helped bring")+": "+h.helped.map(p=>partName(lang,p.label)).join(", "),"400 24px "+F1,W-PAD*2,3):[];
     let y=PAD+246+14+nameL.length*70+44+(roles.length?44:0)+34;const listTop=y;
     if(shown.length)y+=60+shown.length*58+(more?40:0)+20;
     y+=helped.length*34+(helped.length?20:0);
@@ -323,8 +325,8 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     const rigIds=[...new Set([].concat(...h.gave.map(p=>{const d=byId.get(p.id);return d?(d.allocations||[]).map(a=>a.rigId):[]})))],pick=rigIds.map(id=>g.rig(id)).filter(Boolean).sort((a,b)=>(b.status==="DELIVERED")-(a.status==="DELIVERED"))[0];
     if(pick)await drawPc(x,pick.id,W-PAD-330,PAD+10,330);
     x.save();x.translate(PAD,PAD);x.scale(5,5);x.fillStyle=C.miss;x.fill(new Path2D("M12 20.3 4.6 13.2a4.7 4.7 0 0 1 0-6.7 4.6 4.6 0 0 1 6.6 0l.8.8.8-.8a4.6 4.6 0 0 1 6.6 0 4.7 4.7 0 0 1 0 6.7L12 20.3Z"));x.restore();
-    let yy=PAD+150+96;text(T("Thank you").toUpperCase(),PAD,yy,"600 104px "+F2,C.ink);
-    yy+=14;nameL.forEach(l=>{yy+=70;text(l,PAD,yy,"600 60px "+F2,C.miss)});
+    let yy=PAD+150+96;text(T("Thank you").toUpperCase(),PAD,yy,"700 104px "+F2,C.ink);
+    yy+=14;nameL.forEach(l=>{yy+=70;text(l,PAD,yy,"700 60px "+F2,C.miss)});
     yy+=44;text(T("for your help with")+" "+(c?c.name:""),PAD,yy,"400 28px "+F1,C.soft);
     if(roles.length){yy+=44;text(roles.join(" · "),PAD,yy,"600 24px "+F1,C.pend)}
     y=listTop;
