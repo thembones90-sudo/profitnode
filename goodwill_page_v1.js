@@ -107,8 +107,12 @@
     const list=G.campaigns().slice().sort((a,b)=>String(b.startedAt).localeCompare(String(a.startedAt)));
     return '<nav class="gw-tabs" aria-label="GOODWILL sections">'+TABS.map(([k,l])=>'<button type="button" class="gw-tab'+(ui.tab===k?" is-on":"")+'" data-gw-tab="'+k+'"'+(ui.tab===k?' aria-current="page"':"")+">"+l+"</button>").join("")
       +'<span class="gw-tabs-end">'+(list.length>1?'<label class="gw-campsel"><span>Campaign</span><select data-gw-campaign>'+list.map(x=>'<option value="'+attr(x.id)+'"'+(c&&x.id===c.id?" selected":"")+">"+esc(x.name)+(x.status==="COMPLETED"?" (completed)":"")+"</option>").join("")+"</select></label>":"")
-      +'<button type="button" class="gw-btn gw-quiet" data-gw-act="campaign-new">New campaign</button></span></nav>';
+      +textSizeControl()+'<button type="button" class="gw-btn gw-quiet" data-gw-act="campaign-new">New campaign</button></span></nav>';
   }
+  /* Text size: a per-device display preference (localStorage), never written to the ledger. Wide screens default to Large. */
+  const TEXT_SIZES=[["S","Normal"],["M","Large"],["L","Larger"]],TEXT_KEY="pn_gw_text_size";
+  function textSize(){let v=null;try{v=localStorage.getItem(TEXT_KEY)}catch(_){}if(TEXT_SIZES.some(x=>x[0]===v))return v;return typeof window!=="undefined"&&window.innerWidth>=2200?"M":"S"}
+  function textSizeControl(){const cur=textSize();return '<span class="gw-textsize" role="group" aria-label="Text size">'+TEXT_SIZES.map(([k,l],i)=>'<button type="button" class="gw-tsb ts-'+k+'" data-gw-act="text-size" data-gw-size="'+k+'" aria-pressed="'+(cur===k)+'" title="'+l+' text">A</button>').join("")+"</span>"}
   function campaignForm(c){
     const x=c||{name:"PROJECT GOODWILL "+(new Date().getFullYear()+1),startedAt:"",goalPrimary:3,goalStretch:5,status:"ACTIVE",notes:"",links:[]};
     const links=(x.links||[]).concat([{label:"",url:""},{label:"",url:""}]).slice(0,Math.max(2,(x.links||[]).length+1));
@@ -414,7 +418,7 @@
     if(!c)body=notice+emptyState();
     else body=tabs(c)+(ui.campaignNew?campaignForm(null):"")+notice+'<div class="gw-panel" data-gw-panel="'+ui.tab+'">'+(ui.tab==="donations"?donationsView(c):ui.tab==="rigs"?rigsView(c):ui.tab==="honour"?honourView(c):ui.tab==="delivered"?deliveredView(c):overview(c))+"</div>";
     return pageHeader('<span class="gw-title">'+heart+"GOODWILL</span>","Complete computers from donated parts, for children whose families cannot afford one. Kept apart from the shop's money and stock.","")
-      +'<main class="content pn-gw" data-gw-page><div class="gw-wrap">'+body+"</div></main>";
+      +'<main class="content pn-gw" data-gw-page data-gw-text="'+textSize()+'"><div class="gw-wrap">'+body+"</div></main>";
   }
 
   const route={key:"goodwill",label:"GOODWILL",render:renderGoodwill};
@@ -502,6 +506,7 @@
       case "import-cancel":ui.importPreview=null;ui.importRaw=null;refresh();return;
       case "import-apply":{const res=G.applySeed(ui.importRaw);if(done(res,"Imported. "+(res.donations?res.donations.create.length+" donations, "+res.rigs.create.length+" rigs added.":""))){ui.importPreview=null;ui.importRaw=null;ui.campaignId=res.campaignId||ui.campaignId}refresh();return}
       case "summary":ui.summary=!ui.summary;refresh();return;
+      case "text-size":{try{localStorage.setItem(TEXT_KEY,b.getAttribute("data-gw-size"))}catch(_){}refresh();return}
       case "post":ui.post=ui.post?null:"en";refresh();return;
       case "post-lang":ui.post=b.getAttribute("data-gw-lang");refresh();return;
       case "copy":{const el=document.querySelector(b.getAttribute("data-gw-copy"));if(el){el.select();try{navigator.clipboard.writeText(el.value).then(()=>{ui.ok="Copied.";refresh()},()=>{})}catch(_){}}return}
@@ -787,6 +792,18 @@
     .gw-qcats i{height:5px;border-radius:3px;background:rgba(255,255,255,.07);overflow:hidden}.gw-qcats i b{display:block;height:100%;background:var(--t);border-radius:3px}.gw-qcats em{font-style:normal;text-align:right;color:var(--gw-soft);font-variant-numeric:tabular-nums}
     .gw-quality .gw-warn{margin-top:12px}.gw-qnote{margin:12px 0 0}
     .gw-tile .gw-qual,.gw-rigcard .gw-qual{margin-top:-2px}
+
+    /* text size */
+    .pn-gw[data-gw-text="M"] .gw-wrap{zoom:1.16}.pn-gw[data-gw-text="L"] .gw-wrap{zoom:1.32}
+    .gw-textsize{display:inline-flex;align-items:flex-end;border:1px solid var(--gw-line2);border-radius:9px;overflow:hidden}
+    .gw-tsb{border:0;background:transparent;color:var(--gw-dim);cursor:pointer;padding:4px 9px;line-height:1;font-weight:600}.gw-tsb+.gw-tsb{border-left:1px solid var(--gw-line2)}
+    .gw-tsb.ts-S{font-size:12px}.gw-tsb.ts-M{font-size:15px}.gw-tsb.ts-L{font-size:18px}
+    .gw-tsb:hover{color:var(--gw-ink)}.gw-tsb[aria-pressed="true"]{background:rgba(255,138,160,.14);color:#ffd6de}
+    @media (max-width:900px){.pn-gw .gw-wrap{zoom:1!important}.gw-textsize{display:none}}
+
+    .content.pn-gw{padding-left:clamp(16px,2vw,40px)!important;padding-right:clamp(16px,2vw,40px)!important}
+    .gw-assigned{flex-wrap:wrap;row-gap:6px}.gw-assigned .gw-part{flex:1 1 200px}
+    .gw-comp{grid-template-columns:minmax(150px,190px) 120px minmax(0,1fr) 140px}
 `;document.head.appendChild(style);
 
   const style2=document.createElement("style");style2.id="pn-goodwill-style-v5";style2.textContent=`
