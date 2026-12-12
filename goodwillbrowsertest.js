@@ -77,7 +77,7 @@ async function main(){
       return{r1,newVisible,ramFields,rows:$$('[data-gw-donation]').length,donors:PN_GOODWILL.donors().map(d=>d.name),notice:$('.gw-notice')?.textContent||'',table:$('.gw-don')?.textContent||''}})()`);
     check("donations are added through the form, including a new person and an old GPU",don.r1===1&&don.newVisible&&don.donors.includes("Milos Primer")&&don.table.includes("GTX 660 Ti")&&don.table.includes("500W PSU")&&!don.notice,JSON.stringify(don).slice(0,400));
     check("choosing RAM switches the form to stick count and size",don.ramFields&&don.table.includes("2×4GB DDR4"),JSON.stringify(don).slice(0,300));
-    const filt=await ev(`(()=>{${H}click('[data-gw-fstatus="PLEDGED"]');const a=$$('[data-gw-donation]').length;click('[data-gw-fstatus="ALL"]');return{a,b:$$('[data-gw-donation]').length}})()`);
+    const filt=await ev(`(()=>{${H}{const m=$('[data-gw-fstatus-more]');m.value='PLEDGED';m.dispatchEvent(new Event('change',{bubbles:true}))}const a=$$('[data-gw-donation]').length;click('[data-gw-fstatus="ALL"]');return{a,b:$$('[data-gw-donation]').length}})()`);
     check("status filter chips narrow the donation list",filt.a===1&&filt.b===4,JSON.stringify(filt));
     const recv=await ev(`(()=>{${H}const row=$$('[data-gw-donation]').find(r=>r.textContent.includes('500W'));click(row.querySelector('[data-gw-act="receive"]'));submit(fill('[data-gw-form="receive"]',{qty:1}));const d=PN_GOODWILL.donations().find(x=>/500W/.test(x.model));return{status:d.status,rec:d.receivedQty}})()`);
     check("marking a pledged PSU as arrived through the inline form",recv.status==="RECEIVED"&&recv.rec===1,JSON.stringify(recv));

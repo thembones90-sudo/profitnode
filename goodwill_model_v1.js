@@ -574,7 +574,7 @@
       const own=ds.filter(d=>d.donorId===p.id),helped=ds.filter(d=>(d.helperIds||[]).includes(p.id));
       const inSnap=rigs().filter(r=>r.snapshot&&(!cid||r.campaignId===cid)&&r.snapshot.contributors.some(x=>x.id===p.id));
       const camps=[...new Set([...own,...helped].map(d=>d.campaignId).concat(inSnap.map(r=>r.campaignId)))].map(id=>campaign(id)).filter(Boolean).map(c=>c.name);
-      const roles=new Set(p.roles||[]);if(helped.length)roles.add("LOGISTICS");if(own.length)roles.add("DONOR");if(!own.length)roles.delete("DONOR");if(!roles.size)roles.add("VOLUNTEER");
+      const roles=new Set(p.roles||[]);if(helped.length)roles.add("LOGISTICS");if(own.length)roles.add("DONOR");if(!own.length)roles.delete("DONOR");if([...roles].some(r=>r!=="DONOR"&&r!=="VOLUNTEER"))roles.delete("VOLUNTEER");if(!roles.size)roles.add("VOLUNTEER");
       const member=!!cid&&(p.campaignIds||[]).includes(cid);
       if(member&&!camps.includes((campaign(cid)||{}).name))camps.push((campaign(cid)||{}).name);
       return {donor:p,name:donorName(p),anonymous:!!p.anonymous,member,credit:p.anonymous?"":p.credit||"",roles:ROLES.map(x=>x[0]).filter(r=>roles.has(r)),gave:own.map(d=>({id:d.id,category:d.category,label:label(d),ram:ramLabel(d),qty:units(d),status:d.status})),helped:helped.map(d=>({id:d.id,label:label(d)})),campaigns:camps,rigs:inSnap.map(r=>r.name)};
