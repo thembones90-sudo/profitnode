@@ -154,7 +154,7 @@ async function main(){
       PN_GOODWILL_UI.state.filter.q='120mm';click('[data-gw-tab="overview"]');click('[data-gw-tab="donations"]');out.searchOpen=!!$('[data-gw-donation="'+fan.id+'"]');
       PN_GOODWILL_UI.state.filter.q='';click('[data-gw-tab="overview"]');click('[data-gw-tab="donations"]');
       click('[data-gw-act="dept-collapse"]');out.allClosed=$$('.gw-catgroup').every(g=>g.classList.contains('is-closed'));click('[data-gw-act="dept-expand"]');out.allOpen=$$('.gw-catgroup.is-closed').length===0;
-      click('[data-gw-tab="overview"]');out.coming=$('.gw-coming')?.textContent||'';click('[data-gw-tab="donations"]');
+      click('[data-gw-tab="overview"]');out.coming=$('.gw-coming')?.textContent||'';out.week=[document.querySelectorAll('.gw-week').length,document.querySelectorAll('.gw-feeds,.gw-feed').length,document.querySelectorAll('.gw-week .gw-wk').length];click('[data-gw-tab="donations"]');
       click('[data-gw-act="dropoff"]');const sel=$('[data-gw-dropdonor]');sel.value=p.id;sel.dispatchEvent(new Event("change",{bubbles:true}));
       const f=$('[data-gw-form="dropoff"]');out.unticked=$$('[data-gw-drop-on]').every(x=>!x.checked);const row=f.querySelector('[data-gw-drop-item="'+fan.id+'"]');row.querySelector('[data-gw-drop-on]').click();row.querySelector('[name="qty"]').value="2";
       f.requestSubmit?f.requestSubmit():f.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
@@ -166,6 +166,7 @@ async function main(){
     check("a department collapses and the choice is remembered",v2.closed&&/FAN/.test(v2.saved)&&v2.stillClosed,JSON.stringify({c:v2.closed,s:v2.saved,k:v2.stillClosed}));
     check("search always shows matches inside collapsed departments",v2.searchOpen);
     check("Collapse all and Expand all work",v2.allClosed&&v2.allOpen);
+    check("Overview shows one This week panel instead of separate lists",v2.week&&v2.week[0]===1&&v2.week[1]===0&&v2.week[2]>=2,JSON.stringify(v2.week));
     check("Coming up groups planned arrivals by person and says planned",/Dana Primer/.test(v2.coming)&&/planned/i.test(v2.coming),v2.coming.slice(0,200));
     check("drop-off starts unticked and records a partial arrival waiting for a test",v2.unticked&&v2.fan.st==="PLEDGED"&&v2.fan.rec===2&&v2.fan.test==="PENDING"&&v2.pad==="PLEDGED"&&/2 of 3 here/.test(v2.partial),JSON.stringify(v2.fan)+" "+v2.pad+" "+v2.partial.slice(0,120));
     check("a gamepad is never a required rig part",v2.optional);
