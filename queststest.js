@@ -109,7 +109,7 @@ const results=vm.runInContext(`(()=>{
   check("three checked sets count as 30 pushups today",Q.repsOf(push).done===30&&push.dailyCounts.some(x=>x.day===today&&x.count===30));
   isolated("partial pushups",()=>Q.addReps(push.id,6));
   const partialPage=ROUTES.find(r=>r.key==="quests").render();
-  check("a partial set counts 36 of 50 without completing the quest",Q.repsOf(push).done===36&&push.subObjectives[3].count===6&&!push.subObjectives[3].done&&push.status==="ACTIVE"&&partialPage.includes("Pushups today")&&partialPage.includes("All logged days")&&partialPage.includes("36 <small>/ 50"));
+  check("a partial set counts 36 of 50 without completing the quest",Q.repsOf(push).done===36&&push.subObjectives[3].count===6&&!push.subObjectives[3].done&&push.status==="ACTIVE"&&partialPage.includes("Pushups today")&&partialPage.includes("Total pushups ever")&&partialPage.includes("36 <small>/ 50"));
   isolated("correct partial pushups",()=>Q.addReps(push.id,-2));
   check("a correction subtracts reps and updates today's log",Q.repsOf(push).done===34&&push.dailyCounts.some(x=>x.day===today&&x.count===34));
   isolated("clear synthetic partial pushups",()=>Q.addReps(push.id,-34));
@@ -136,7 +136,7 @@ const results=vm.runInContext(`(()=>{
   check("rollover is idempotent on the same day",Q.rollDaily()===false);
   const partial=Q.create({title:"50 pushups",category:"DAILY"});[1,2,3,4,5].forEach(i=>Q.addStep(partial.id,"Set "+i+" — 10 pushups"));Q.rollDaily();
   Q.addReps(partial.id,36);partial.dailyDay=shift(today,-1);partial.dailyCounts=[{day:partial.dailyDay,count:36}];Store.persist();Q.rollDaily();
-  check("unfinished pushups survive midnight in the all-days log",Q.repsOf(partial).done===0&&partial.status==="ACTIVE"&&partial.dailyCounts.some(x=>x.day===shift(today,-1)&&x.count===36)&&ROUTES.find(r=>r.key==="quests").render().includes("All logged days"));
+  check("unfinished pushups survive midnight in the all-days log",Q.repsOf(partial).done===0&&partial.status==="ACTIVE"&&partial.dailyCounts.some(x=>x.day===shift(today,-1)&&x.count===36)&&ROUTES.find(r=>r.key==="quests").render().includes("Total pushups ever"));
   partial.dailyHistory=[shift(today,-2)];Store.persist();
   check("completed older days retain their date without an invented 50",partial.dailyHistory.includes(shift(today,-2))&&!partial.dailyCounts.some(x=>x.day===shift(today,-2)));
   isolated("backfill a partial day",()=>Q.setPastReps(partial.id,shift(today,-2),23));
