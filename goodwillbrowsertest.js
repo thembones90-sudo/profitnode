@@ -182,6 +182,14 @@ async function main(){
       click('.gw-comp[data-gw-slot="CPU"] [data-gw-act="part-edit"]');click('.gw-comp[data-gw-slot="CPU"] .gw-partedit [data-gw-act="not-arrived"]');out.back=G.donation(b.id).status;
       click('.gw-comp[data-gw-slot="CPU"] .gw-partedit [data-gw-act="release"]');out.removed=!(G.donation(b.id).allocations||[]).length;return out})()`);
     check("each rig part can be re-tested, undone, swapped, marked arrived or back, and removed",pe.passed==="PASSED"&&pe.editor&&pe.undone==="NOT_TESTED"&&pe.stillOpen&&pe.opts===1&&pe.swapped&&pe.arrived==="RECEIVED"&&pe.back==="PLEDGED"&&pe.removed,JSON.stringify(pe));
+    const pol=await ev(`(()=>{${H}const G=PN_GOODWILL,v=r=>r.value;const c=v(G.createCampaign({name:"Fictional Polish 2043",goalPrimary:2,goalStretch:2}));PN_GOODWILL_UI.state.campaignId=c.id;click('[data-gw-tab="overview"]');
+      const out={};out.empty=$$('.gw-tile.is-empty[data-gw-act="rig-new"]').length;out.legend=($('.gw-hero .gw-legend')||{}).textContent||'';click('.gw-tile.is-empty[data-gw-act="rig-new"]');
+      out.tab=PN_GOODWILL_UI.state.tab;out.rigs=G.campaignRigs(c.id).length;const r=G.campaignRigs(c.id)[0];G.updateRig(r.id,{modes:Object.fromEntries(G.SLOTS.map(x=>[x.k,"OFF"]))});G.ASSEMBLY.forEach(([k])=>G.setCheck(r.id,"assembly",k,"PASS"));click('[data-gw-tab="overview"]');click('[data-gw-tab="rigs"]');
+      const f=$('[data-gw-form="rig-stage"]');f.querySelector('[name="status"]').value="ASSEMBLED";f.requestSubmit?f.requestSubmit():f.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+      out.stage=G.rig(r.id).status;out.party=!!$('.gw-pc.is-celebrate.gw-party-lit');out.lit=!!$('.gw-pccard .gw-pc.is-lit');out.mini=$$('.gw-rigcard .gw-pc.is-mini').length;
+      out.art=typeof PN_GOODWILL_ART==="object"&&/^<svg xmlns/.test(PN_GOODWILL_ART.pcSvg(r.id));
+      click('[data-gw-tab="delivered"]');out.dlEmpty=!!$('.gw-dl-empty .gw-pc.is-ghost');return out})()`);
+    check("empty goal tiles plan a rig and open it; the legend is have / on its way / missing; Assembled lights the screen once",pol.empty===2&&/Have it.*On its way.*Missing/.test(pol.legend)&&pol.tab==="rigs"&&pol.rigs===1&&pol.stage==="ASSEMBLED"&&pol.party&&pol.lit&&pol.mini===1&&pol.art&&pol.dlEmpty,JSON.stringify(pol));
     const shots=[];
     await ev(`(()=>{const sel=document.querySelector('[data-gw-campaign]');sel.value=PN_GOODWILL.campaigns().find(c=>c.name==="Fictional Goodwill 2039").id;sel.dispatchEvent(new Event("change",{bubbles:true}));document.querySelector('[data-gw-tab="overview"]').click()})()`);
     await size(2560,1300);shots.push(await shot("overview-2560"));
@@ -198,7 +206,7 @@ async function main(){
 
     await ev("history.replaceState(null,\"\",location.pathname+\"#/goodwill\")");{const p=new Promise(r=>cdp.on("Page.loadEventFired",r));await cdp.send("Page.reload",{ignoreCache:true});await p;await delay(1500)}
     const back=await ev(`(()=>({route:state.route,donations:PN_GOODWILL.donations().length,rigs:PN_GOODWILL.rigs().length,text:document.querySelector('[data-gw-page]')?.textContent.slice(0,200)||''}))()`);
-    check("after a reload GOODWILL reopens with its data",back.route==="goodwill"&&back.donations===12&&back.rigs===4,JSON.stringify(back));
+    check("after a reload GOODWILL reopens with its data",back.route==="goodwill"&&back.donations===12&&back.rigs===5,JSON.stringify(back));
     const after=await ev("JSON.stringify({d:dashboardStats('RSD'),inv:Store.load().inventory,sales:Store.load().sales,t:Store.load().treasury})");
     check("commercial dashboard, stock, sales and treasury are unchanged",after===base);
     const backup=await ev(`(()=>{const raw=JSON.parse(JSON.stringify(Store.load()));return{n:inspectBackupFile(raw).GOODWILL_records,schema:raw.meta.schemaVersion}})()`);

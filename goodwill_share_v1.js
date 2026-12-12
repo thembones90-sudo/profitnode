@@ -177,7 +177,7 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     peripherals.sort((x,y)=>PERIPHERAL_ORDER.indexOf(x.k)-PERIPHERAL_ORDER.indexOf(y.k));
     const strict=list=>{const req=list.filter(r=>!r.extra),opt=list.filter(r=>r.extra);return {rows:req,extras:opt,need:req.length,here:req.filter(r=>r.state==="here"||r.state==="tested").length}};
     const req=m.required.length,paper=m.required.filter(x=>x.satisfied).length,here=m.required.filter(x=>x.satisfied&&(x.stage==="received"||x.stage==="tested")).length,tested=m.required.filter(x=>x.satisfied&&x.stage==="tested").length;
-    return {campaign:c?c.name:"",name:r.name,status:g.RIG_STATUS_LABEL[r.status],req,paper,here,tested,count,sections:[["Computer",strict(computer)],["Peripherals",strict(peripherals)]].filter(x=>x[1].rows.length||x[1].extras.length),date:new Date().toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"})};
+    return {id:r.id,campaign:c?c.name:"",name:r.name,status:g.RIG_STATUS_LABEL[r.status],req,paper,here,tested,count,sections:[["Computer",strict(computer)],["Peripherals",strict(peripherals)]].filter(x=>x[1].rows.length||x[1].extras.length),date:new Date().toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"})};
   }
   /* Pictures for the group chat. Every picture is 1080 px wide (phone friendly), drawn at 2x for sharp text, English or Serbian. */
   const PIC={"Missing":"Nedostaje","On the way":"Na putu","Here":"Stiglo","✓ Tested":"✓ Testirano","Needed":"Potrebno","Computer":"Računar","Peripherals":"Periferija","Optional extras":"Dodatna oprema",
@@ -203,6 +203,13 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     const blob=()=>new Promise(res=>cv.toBlob(b=>res(b),"image/png"));
     return {cv,x,wrap,start,text,right,bar,frame,secHead,blob};
   }
+  /* The drawn computer from the GOODWILL page, painted onto the canvas. Returns the drawn height, or 0 if unavailable. */
+  async function drawPc(x,rigId,X,Y,w){
+    try{const art=root.PN_GOODWILL_ART;const svg=art&&art.pcSvg(rigId);if(!svg)return 0;
+      const img=new Image(),src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg.replace("<svg ",'<svg width="'+Math.round(w*2)+'" height="'+Math.round(w*2*122/200)+'" '));
+      await new Promise(res=>{img.onload=res;img.onerror=res;img.src=src});if(!img.naturalWidth)return 0;
+      const h=w*122/200;x.drawImage(img,X,Y,w,h);return h}catch(_){return 0}
+  }
   const slotName=(lang,l)=>tr(lang,l);
   const partName=(lang,p)=>p&&SR_DICT[p]?tr(lang,p):p;
 
@@ -212,7 +219,7 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     await fontsReady();const k=kit(),{x,wrap,text,right}=k;
     const TAG={missing:[T("Missing"),C.miss],coming:[T("On the way"),C.pend],here:[T("Here"),C.have],tested:[T("✓ Tested"),C.have]};
     const SLOTW=230,TAGW=170,TEXTW=W-PAD*2-SLOTW-TAGW-56;
-    const rows=[];let y=PAD+40+78+18+60+30+44;
+    const ART=root.PN_GOODWILL_ART?360:0;const rows=[];let y=PAD+40+78+18+60+30+44+ART;
     const addRow=it=>{const main=it.part?wrap(partName(lang,it.part),"600 27px "+F1,TEXTW,2):[it.state==="missing"?T("Needed"):"—"],sub=it.from?wrap(it.from,"400 22px "+F1,TEXTW,1):[];const h=Math.max(60,main.length*36+sub.length*30+22);rows.push({type:"r",y,h,it,main,sub});y+=h};
     d.sections.forEach(([title,sec],i)=>{if(i)y+=22;const top=y;rows.push({type:"h",y,t:title,sec});y+=78;
       sec.rows.forEach(addRow);if(sec.extras.length){rows.push({type:"s",y});y+=46;sec.extras.forEach(addRow)}
@@ -224,6 +231,7 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     yy+=58;let cx=PAD;
     [["Planned",d.paper+"/"+d.req],["Here",d.here+"/"+d.req],["Tested",d.tested+"/"+d.req]].forEach(([l,v])=>{cx+=text(T(l),cx,yy,"400 26px "+F1,C.dim)+12;cx+=text(v,cx,yy,"600 26px "+F1,C.ink)+44});
     yy+=44;cx=PAD;[["missing","missing"],["coming","on the way"],["here","here"]].forEach(([kk,l])=>{const col=TAG[kk][1];x.fillStyle=col;x.beginPath();x.arc(cx+8,yy-8,8,0,Math.PI*2);x.fill();cx+=24+text(d.count[kk]+" "+T(l),cx+24,yy,"600 24px "+F1,col)+36});
+    if(ART){x.fillStyle="rgba(255,255,255,0.03)";x.fillRect(PAD,yy+26,W-PAD*2,ART-28);await drawPc(x,rigId,(W-500)/2,yy+40,500)}
     rows.filter(r=>r.type==="box").forEach(r=>k.frame(r.top,r.bottom));
     rows.forEach(r=>{
       if(r.type==="box")return;
@@ -246,20 +254,20 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     const list=g.campaignRigs(cid).map(r=>rigSheet(r.id)).filter(Boolean),m=g.campaignModel(cid);
     await fontsReady();const k=kit(),{x,wrap,text,right}=k;
     const blocks=list.map(d=>{const delivered=d.status===g.RIG_STATUS_LABEL.DELIVERED,miss=[].concat(...d.sections.map(([,sec])=>sec.rows.filter(r=>r.state==="missing").map(r=>slotName(lang,r.slot))));
-      const lines=delivered?[]:miss.length?wrap(T("Still missing")+": "+miss.join(", "),"600 24px "+F1,W-PAD*2-48,3):[T("Everything is here")];return {d,delivered,miss,lines,h:24+46+22+14+44+lines.length*32+20}});
+      const AW=root.PN_GOODWILL_ART?230:0;const lines=delivered?[]:miss.length?wrap(T("Still missing")+": "+miss.join(", "),"600 24px "+F1,W-PAD*2-48-AW,3):[T("Everything is here")];return {d,delivered,miss,lines,AW,h:Math.max(24+46+22+14+44+lines.length*32+20,AW?AW*122/200+40:0)}});
     let y=PAD+26+74+46+20;const top=y;blocks.forEach(b=>{b.y=y;y+=b.h+16});
     const H=y+70;k.start(H);
     let yy=PAD+26;text(T("All computers"),PAD,yy,"400 24px "+F1,C.dim);
     yy+=74;const tw=wrap(c.name,"600 64px "+F2,W-PAD*2,1)[0];text(tw,PAD,yy,"600 64px "+F2,C.ink);
     yy+=46;let cx=PAD;[[String(list.length),T(list.length===1?"computer":"computers")],[String(m.counts.delivered),T("delivered")]].concat(c.goalPrimary?[[String(c.goalPrimary),T("goal")]]:[]).forEach(([v,l])=>{cx+=text(v,cx,yy,"600 26px "+F1,C.ink)+8;cx+=text(l,cx,yy,"400 26px "+F1,C.dim)+36});
-    blocks.forEach(b=>{const d=b.d,Y=b.y;x.fillStyle=C.card;x.fillRect(PAD,Y,W-PAD*2,b.h);
-      text(d.name,PAD+24,Y+24+38,"600 40px "+F2,C.ink);right(T(d.status),W-PAD-24,Y+24+34,"400 24px "+F1,b.delivered?C.have:C.soft);
-      k.bar(PAD+24,Y+24+46+22-8,W-PAD*2-48,14,d);
+    for(const b of blocks){const d=b.d,Y=b.y;x.fillStyle=C.card;x.fillRect(PAD,Y,W-PAD*2,b.h);
+      text(d.name,PAD+24,Y+24+38,"600 40px "+F2,C.ink);right(T(d.status),W-PAD-24-b.AW,Y+24+34,"400 24px "+F1,b.delivered?C.have:C.soft);
+      k.bar(PAD+24,Y+24+46+22-8,W-PAD*2-48-b.AW,14,d);if(b.AW&&d.id)await drawPc(x,d.id,W-PAD-b.AW-8,Y+20,b.AW-10);
       let sy=Y+24+46+22+14+30,sx=PAD+24;
       [["Here",d.here+"/"+d.req],["Tested",d.tested+"/"+d.req]].forEach(([l,v])=>{sx+=text(T(l),sx,sy,"400 23px "+F1,C.dim)+10;sx+=text(v,sx,sy,"600 23px "+F1,C.ink)+30});
       if(!b.delivered)[["coming","on the way",C.pend],["missing","missing",C.miss]].forEach(([kk,l,col])=>{if(!d.count[kk])return;x.fillStyle=col;x.beginPath();x.arc(sx+7,sy-7,7,0,Math.PI*2);x.fill();sx+=20+text(d.count[kk]+" "+T(l),sx+20,sy,"600 23px "+F1,col)+28});
       b.lines.forEach((l,i)=>text(l,PAD+24,sy+40+i*32,"600 24px "+F1,b.miss.length?C.miss:C.have));
-    });
+    }
     void top;text(dateTxt(lang)+" · GOODWILL",PAD,H-30,"400 22px "+F1,C.dim);
     return k.blob();
   }
@@ -312,6 +320,8 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     if(shown.length)y+=60+shown.length*58+(more?40:0)+20;
     y+=helped.length*34+(helped.length?20:0);
     const H=Math.max(y+150,760);k.start(H);
+    const rigIds=[...new Set([].concat(...h.gave.map(p=>{const d=byId.get(p.id);return d?(d.allocations||[]).map(a=>a.rigId):[]})))],pick=rigIds.map(id=>g.rig(id)).filter(Boolean).sort((a,b)=>(b.status==="DELIVERED")-(a.status==="DELIVERED"))[0];
+    if(pick)await drawPc(x,pick.id,W-PAD-330,PAD+10,330);
     x.save();x.translate(PAD,PAD);x.scale(5,5);x.fillStyle=C.miss;x.fill(new Path2D("M12 20.3 4.6 13.2a4.7 4.7 0 0 1 0-6.7 4.6 4.6 0 0 1 6.6 0l.8.8.8-.8a4.6 4.6 0 0 1 6.6 0 4.7 4.7 0 0 1 0 6.7L12 20.3Z"));x.restore();
     let yy=PAD+150+96;text(T("Thank you").toUpperCase(),PAD,yy,"600 104px "+F2,C.ink);
     yy+=14;nameL.forEach(l=>{yy+=70;text(l,PAD,yy,"600 60px "+F2,C.miss)});
