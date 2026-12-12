@@ -137,6 +137,15 @@ const results=vm.runInContext(`(()=>{
   const partial=Q.create({title:"50 pushups",category:"DAILY"});[1,2,3,4,5].forEach(i=>Q.addStep(partial.id,"Set "+i+" — 10 pushups"));Q.rollDaily();
   Q.addReps(partial.id,36);partial.dailyDay=shift(today,-1);partial.dailyCounts=[{day:partial.dailyDay,count:36}];Store.persist();Q.rollDaily();
   check("unfinished pushups survive midnight in the all-days log",Q.repsOf(partial).done===0&&partial.status==="ACTIVE"&&partial.dailyCounts.some(x=>x.day===shift(today,-1)&&x.count===36)&&ROUTES.find(r=>r.key==="quests").render().includes("All logged days"));
+  partial.dailyHistory=[shift(today,-2)];Store.persist();
+  check("completed older days retain their date without an invented 50",partial.dailyHistory.includes(shift(today,-2))&&!partial.dailyCounts.some(x=>x.day===shift(today,-2)));
+  isolated("backfill a partial day",()=>Q.setPastReps(partial.id,shift(today,-2),23));
+  check("backfilled past reps add to the all-days total without changing today",partial.dailyCounts.some(x=>x.day===shift(today,-2)&&x.count===23)&&partial.dailyCounts.reduce((n,x)=>n+x.count,0)===59&&Q.repsOf(partial).done===0);
+  isolated("correct a past day",()=>Q.setPastReps(partial.id,shift(today,-2),17));
+  check("editing a past day replaces its count instead of double-counting",partial.dailyCounts.filter(x=>x.day===shift(today,-2)).length===1&&partial.dailyCounts.find(x=>x.day===shift(today,-2)).count===17);
+  check("historical entry rejects today, future dates, invalid dates and negative counts",Q.setPastReps(partial.id,today,20)===false&&Q.setPastReps(partial.id,shift(today,1),20)===false&&Q.setPastReps(partial.id,"2026-02-30",20)===false&&Q.setPastReps(partial.id,shift(today,-2),-1)===false);
+  isolated("clear a past day",()=>Q.setPastReps(partial.id,shift(today,-2),0));
+  check("clearing a past entry leaves the completed quest date but no invented reps",!partial.dailyCounts.some(x=>x.day===shift(today,-2))&&partial.dailyHistory.includes(shift(today,-2)));
   check("pushup tracking leaves financial records unchanged",same());
   Q.update(guitar.id,{title:"Practice guitar",category:"SIDE",description:"",deadline:""});
   check("changing a daily to a side quest makes it a normal quest again",!guitar.daily&&!guitar.dailyDay&&guitar.category==="SIDE");
