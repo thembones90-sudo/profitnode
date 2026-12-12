@@ -202,6 +202,16 @@ async function main(){
     await size(390,844,false);await delay(250);
     const shm=await ev(`({sw:document.documentElement.scrollWidth,w:innerWidth,off:[...document.querySelectorAll("body *")].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>innerWidth+1}).slice(0,5).map(e=>e.tagName+"."+e.className+"#"+e.id+" "+Math.round(e.getBoundingClientRect().right))})`);
     check("the group page fits a 390 px phone",shm.off.length===0&&shm.sw<=shm.w+1,JSON.stringify(shm));shots.push(await shot("share-390"));await size(1920,1080);
+    await nav(url+"#/goodwill");
+    const balanceUi=await ev(`(()=>{const G=PN_GOODWILL,v=x=>{if(!x.ok)throw Error(x.reason);return x.value};const c=v(G.createCampaign({name:'Fictional balance preview',goalPrimary:2,goalStretch:2})),d=v(G.createDonor({name:'Fictional donor'}));v(G.createRig({campaignId:c.id}));v(G.createRig({campaignId:c.id}));for(const model of ['Ryzen 5 1600','Ryzen 3 1200'])v(G.createDonation({campaignId:c.id,donorId:d.id,category:'CPU',model,status:'RECEIVED',method:'OWNED',qty:1}));PN_GOODWILL_UI.state.campaignId=c.id;document.querySelector('[data-gw-tab="rigs"]').click();const before=G.campaignDonations(c.id).map(x=>x.allocations.length).join(',');document.querySelector('[data-gw-act="balance-preview"]').click();const panel=document.querySelector('[data-gw-balance-preview]'),suggested=panel?.querySelectorAll('.gw-balance-rigs li').length||0;return {cid:c.id,before,preview:!!panel,suggested,afterPreview:G.campaignDonations(c.id).map(x=>x.allocations.length).join(',')}})()`);
+    check("suggested builds preview spans rigs and changes no assignments",balanceUi.preview&&balanceUi.suggested===2&&balanceUi.before===balanceUi.afterPreview,JSON.stringify(balanceUi));
+    shots.push(await shot("balanced-builds-1920"));await size(390,844,false);
+    const balanceMobile=await ev(`(()=>{const p=document.querySelector('.pn-gw'),off=[...p.querySelectorAll('*')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>innerWidth+2}).slice(0,3).map(e=>e.className);return {w:innerWidth,sw:document.documentElement.scrollWidth,off}})()`);
+    check("suggested builds fit a phone",balanceMobile.sw<=balanceMobile.w+1&&balanceMobile.off.length===0,JSON.stringify(balanceMobile));shots.push(await shot("balanced-builds-390"));await size(1920,1080);
+    const balanceApplied=await ev(`(()=>{document.querySelector('[data-gw-act="balance-apply"]').click();const d=PN_GOODWILL.campaignDonations(${JSON.stringify(balanceUi.cid)});return {assigned:d.map(x=>x.allocations.length),message:document.querySelector('.gw-okmsg')?.textContent||'',preview:!!document.querySelector('[data-gw-balance-preview]')}})()`);
+    check("applying suggested builds assigns once and closes the preview",balanceApplied.assigned.join(',')==='1,1'&&/2 suggested parts assigned/.test(balanceApplied.message)&&!balanceApplied.preview,JSON.stringify(balanceApplied));
+    const balanceFinance=await ev("JSON.stringify({d:dashboardStats('RSD'),inv:Store.load().inventory,sales:Store.load().sales,t:Store.load().treasury})");
+    check("suggested builds do not change commercial finances",balanceFinance===base);
     check("no console errors or warnings",errors.length===0,errors.join(" | "));
     console.log("Screenshots: "+shots.join(", "));
   }finally{

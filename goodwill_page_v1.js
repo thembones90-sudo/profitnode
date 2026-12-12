@@ -3,7 +3,7 @@
   if(typeof ROUTES==="undefined"||typeof Store==="undefined"||typeof document==="undefined"||!globalThis.PN_GOODWILL||globalThis.PN_GOODWILL_UI)return;
   const G=globalThis.PN_GOODWILL;
   const TABS=[["overview","Overview"],["donations","Donations"],["rigs","Rigs"],["honour","Hall of honour"],["delivered","Delivered"]];
-  const ui={tab:"overview",campaignId:null,notice:"",ok:"",form:null,editDonation:null,donationDraft:null,filter:{status:"OPEN",cat:"",q:""},receiveId:null,splitId:null,deleteId:null,rigId:null,rigEdit:false,rigDelete:false,donorForm:null,campaignEdit:false,campaignNew:false,importPreview:null,importRaw:null,summary:false,deliverOpen:false,updatePreview:null,updateRaw:null,dup:false,collapsed:new Set()};
+  const ui={tab:"overview",campaignId:null,notice:"",ok:"",form:null,editDonation:null,donationDraft:null,filter:{status:"OPEN",cat:"",q:""},receiveId:null,splitId:null,deleteId:null,rigId:null,rigEdit:false,rigDelete:false,balancePlan:null,donorForm:null,campaignEdit:false,campaignNew:false,importPreview:null,importRaw:null,summary:false,deliverOpen:false,updatePreview:null,updateRaw:null,dup:false,collapsed:new Set()};
   const COLLAPSE_KEY="pn-goodwill-collapsed-v1";
   try{const saved=JSON.parse(localStorage.getItem(COLLAPSE_KEY)||"[]");if(Array.isArray(saved))saved.forEach(k=>ui.collapsed.add(String(k)))}catch(_){}
   const saveCollapsed=()=>{try{localStorage.setItem(COLLAPSE_KEY,JSON.stringify([...ui.collapsed]))}catch(_){}};
@@ -384,7 +384,12 @@
     const sel=models.find(m=>m.rig.id===ui.rigId);
     const fp=G.finishPlan(c.id),first=fp.first;
     const banner=first&&fp.rows.length>1?'<div class="gw-firstbar"><span class="gw-firstbar-k">Finish first</span><b>'+esc(first.name)+'</b><span class="gw-dim">'+[first.missing.length?first.missing.length+" missing"+(first.fillCount?" ("+first.fillCount+" from stock)":""):"",first.pending.length?first.pending.length+" on the way":"",first.untested.length?first.untested.length+" to test":""].filter(Boolean).join(" · ")+"</span>"+(first.rigId!==ui.rigId?'<button type="button" class="gw-btn gw-quiet" data-gw-rig="'+attr(first.rigId)+'">Open</button>':"")+"</div>":"";
-    return banner+'<div class="gw-rigs"><nav class="gw-riglist" aria-label="Rigs">'+models.map(m=>rigCard(m,m===sel)).join("")+'<button type="button" class="gw-newrig" data-gw-act="rig-new"><span>+</span>New rig</button></nav>'+(sel?rigDetail(sel):'<section class="gw-card"><p class="gw-dim">Plan a rig to start assigning parts. Rigs are never added automatically, not even when the stretch goal changes.</p></section>')+"</div>";
+    const p=ui.balancePlan&&ui.balancePlan.campaignId===c.id?ui.balancePlan:null;
+    const preview=p?'<section class="gw-card gw-balance" data-gw-balance-preview><div class="gw-balance-head"><div><h3>Suggested builds</h3><p class="gw-dim">Free parts go to the weaker rig first, one part type at a time. Existing assignments stay put. Check every fit and unknown before applying.</p></div><div class="gw-actions">'+(p.moves.length?'<button type="button" class="gw-btn gw-main" data-gw-act="balance-apply">Assign '+p.moves.length+' suggested part'+(p.moves.length===1?'':'s')+'</button>':'')+'<button type="button" class="gw-btn gw-quiet" data-gw-act="balance-cancel">Close</button></div></div>'
+      +(p.moves.length?'<div class="gw-balance-rigs">'+p.rows.filter(row=>row.moves.length).map(row=>'<div><h4>'+esc(row.name)+'</h4><ul>'+row.moves.map(mv=>'<li><b>'+esc(mv.l)+'</b><span>'+esc(mv.label)+(mv.qty>1?' ×'+mv.qty:'')+'</span>'+stageChip(mv.stage)+'</li>').join('')+'</ul></div>').join('')+'</div>':'<p class="gw-dim">No free part fits a missing required slot.</p>')
+      +(p.skipped.length?'<p class="gw-dim">'+p.skipped.length+' required slot'+(p.skipped.length===1?'':'s')+' still need parts. Open each rig to see what is missing.</p>':'')+'</section>':'';
+    const toolbar=models.filter(m=>m.rig.status!=="DELIVERED").length>1?'<div class="gw-balance-toolbar"><button type="button" class="gw-btn gw-quiet" data-gw-act="balance-preview">Suggest balanced builds</button><span class="gw-dim">Preview only; no parts move until you approve.</span></div>':'';
+    return banner+toolbar+preview+'<div class="gw-rigs"><nav class="gw-riglist" aria-label="Rigs">'+models.map(m=>rigCard(m,m===sel)).join("")+'<button type="button" class="gw-newrig" data-gw-act="rig-new"><span>+</span>New rig</button></nav>'+(sel?rigDetail(sel):'<section class="gw-card"><p class="gw-dim">Plan a rig to start assigning parts. Rigs are never added automatically, not even when the stretch goal changes.</p></section>')+"</div>";
   }
 
   function donorForm(c){
@@ -539,6 +544,9 @@
       case "fill-open":ui.tab="rigs";ui.rigId=id;ui.fillRig=id;ui.form=null;refresh("[data-gw-fill-preview]");return;
       case "fill-cancel":ui.fillRig=null;refresh();return;
       case "fill-apply":{const plan=G.fillPlan(ui.fillRig);const res=G.applyFill(ui.fillRig,plan.moves);if(done(res,res.ok?res.value+" part"+(res.value>1?"s":"")+" assigned.":""))ui.fillRig=null;refresh();return}
+      case "balance-preview":ui.balancePlan={campaignId:ui.campaignId,...G.balancedPlan(ui.campaignId)};refresh('[data-gw-balance-preview]');return;
+      case "balance-cancel":ui.balancePlan=null;refresh();return;
+      case "balance-apply":{const p=ui.balancePlan;if(!p)return;const res=G.applyBalanced(p.campaignId,p.moves);if(done(res,res.ok?res.value+" suggested part"+(res.value===1?"":"s")+" assigned.":""))ui.balancePlan=null;refresh();return}
       case "next-slot":{ui.tab="rigs";ui.rigId=id;ui.fillRig=null;ui.form=null;refresh();const row=document.querySelector('.gw-rigdetail .gw-comp[data-gw-slot="'+b.getAttribute("data-gw-slot")+'"]');if(row){row.focus({preventScroll:true});row.scrollIntoView({block:"center"})}return}
       case "next-arrival":{const d=G.donation(id);if(!d)return;ui.tab="donations";ui.filter.status="ALL";ui.filter.cat="";ui.filter.q="";ui.dropoff={donorId:d.donorId,donationId:id};ui.form=null;refresh();const row=document.querySelector('[data-gw-drop-item="'+id+'"]');if(row)row.scrollIntoView({block:"center"});const qty=row&&row.querySelector('[name="qty"]');if(qty)qty.focus({preventScroll:true});return}
       case "test":{const res=G.setTest(id,b.getAttribute("data-gw-result"));done(res,b.getAttribute("data-gw-result")==="PASSED"?"Marked as tested OK.":"Marked as failed. It is blocked until it is repaired.");refresh();return}
@@ -787,6 +795,8 @@
     .gw-tb.is-pass:hover{background:rgba(62,207,126,.18);color:#a6ecc4}.gw-tb.is-fail:hover{background:rgba(255,93,108,.18);color:#ffb8bf}
     .gw-firstbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 16px;border-radius:12px;border:1px solid rgba(255,138,160,.3);background:rgba(255,138,160,.06)}
     .gw-firstbar-k{font:600 11px 'IBM Plex Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--gw-rose)}.gw-firstbar b{font:600 16px Oswald,sans-serif;letter-spacing:.05em}.gw-firstbar .gw-btn{margin-left:auto;padding:5px 12px}
+    .gw-balance-toolbar{display:flex;align-items:center;gap:12px;margin:12px 0}.gw-balance-head{display:flex;justify-content:space-between;align-items:start;gap:16px}.gw-balance-head h3{margin:0 0 5px}.gw-balance-head p{margin:0}.gw-balance-rigs{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:16px}.gw-balance-rigs>div{border:1px solid var(--gw-line);border-radius:10px;padding:12px}.gw-balance-rigs h4{margin:0 0 8px}.gw-balance-rigs ul{list-style:none;margin:0;padding:0}.gw-balance-rigs li{display:flex;flex-wrap:wrap;gap:6px 10px;padding:5px 0;border-top:1px solid var(--gw-line);font-size:13px}.gw-balance-rigs li span:nth-child(2){flex:1;min-width:130px}
+    @media (max-width:720px){.gw-balance-head{flex-direction:column}.gw-balance-toolbar{flex-wrap:wrap}.gw-balance-rigs{grid-template-columns:minmax(0,1fr)}}
     .gw-next{border-color:rgba(255,138,160,.3)}.gw-next-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px;align-items:flex-start}
     .gw-next-head h3{font:600 24px/1.1 Oswald,sans-serif;letter-spacing:.05em;margin:6px 0 4px}.gw-next-head p{margin:0}.gw-next-head .gw-actions{margin-top:0}
     .gw-next-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:14px}

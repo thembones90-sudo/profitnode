@@ -81,6 +81,7 @@ All four sync with the private cloud ledger like every other collection (record-
   - It skips parts that don't fit: CPU socket against the board, a board unsupported for the CPU, DDR generation and mixed RAM types, and cooler vendor.
   - RAM is filled in whole sticks up to the rig's GB target.
   - Apply re-checks every move against the live data and saves all of them at once, or nothing.
+- **Suggested builds** (`balancedPlan` / `applyBalanced`): the Rigs page previews free required parts across all unfinished rigs. It starts with weaker rigs for each part type, respects existing assignments and fit checks, and does not reserve anything during preview. The owner reviews the suggestions before assigning them; a changed plan is rejected, and all accepted assignments save together. No rigs are created automatically.
 - **Finish first** (`finishPlan`): ranks the unfinished rigs by what still blocks them. A missing part that cannot come from stock weighs the most, then pending parts, then parts that can be filled from stock, then untested parts. It shows the first rig's blockers, and who to chase for each.
 - **Quick test** (`setTest`): Pass and Fail buttons on received, untested parts in the rig rows.
 - **Drop-off** (`receiveDropoff`): pick a person, see everything they still owe, tick what arrived and set the real quantity, maker/model, condition and note per line, then confirm once. Partial arrivals are fine; an unknown quantity becomes what arrived. Arrivals go to "testing pending" and are never marked as tested.

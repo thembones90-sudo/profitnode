@@ -603,15 +603,20 @@
   function stageOfDonation(d){return d.status==="RECEIVED"?(functional(d)?"tested":"received"):"pledged"}
   /* Plan, never write: for each required slot that is not satisfied, the best free part of the campaign that fits.
      Order CPU, board, RAM, cooler first, so later picks are checked against earlier ones. */
-  function fillPlan(rigId){
+  function fillPlan(rigId,options){
+    const opt=options||{},prior=opt.planned||[],reserved=opt.reserved||new Map();
     const r=rig(rigId);if(!r)return {ok:false,reason:"Rig not found.",moves:[],skipped:[]};
     if(r.status==="DELIVERED")return {ok:false,reason:r.name+" is delivered.",moves:[],skipped:[]};
     const m=rigModel(r),taken=new Map(),moves=[],skipped=[];
-    const one=k=>{const pm=moves.find(x=>x.slot===k);if(pm)return donation(pm.donationId);const x=m.allocs.find(y=>y.a.slot===k&&y.st.stage!=="blocked");return x?x.d:null};
-    const freeNow=d=>free(d)-(taken.get(d.id)||0);
+    const one=k=>{const pm=moves.concat(prior).find(x=>x.slot===k);if(pm)return donation(pm.donationId);const x=m.allocs.find(y=>y.a.slot===k&&y.st.stage!=="blocked");return x?x.d:null};
+    const freeNow=d=>free(d)-(reserved.get(d.id)||0)-(taken.get(d.id)||0);
     const order=["CPU","MOBO","RAM","COOLER"].concat(SLOTS.map(x=>x.k).filter(k=>!["CPU","MOBO","RAM","COOLER"].includes(k)));
     order.forEach(k=>{
-      const s=m.slots.find(x=>x.k===k);if(!s||s.mode!=="REQUIRED"||s.satisfied)return;
+      if(opt.onlySlot&&opt.onlySlot!==k)return;
+      const s=m.slots.find(x=>x.k===k);if(!s||s.satisfied||prior.some(x=>x.slot===k))return;
+      const proposedCpu=one("CPU"),proposedInfo=cpuInfo(proposedCpu);
+      const effectiveMode=k==="GPU"&&(!r.modes||!r.modes.GPU||r.modes.GPU==="AUTO")&&proposedInfo?modeOf(r,SLOT.GPU,{igpu:r.igpu==="YES"?true:r.igpu==="NO"?false:proposedInfo.igpu}):s.mode;
+      if(effectiveMode!=="REQUIRED")return;
       const cpu=one("CPU"),mobo=one("MOBO"),ci=cpuInfo(cpu),bi=boardInfo(mobo);
       const fits=d=>{
         if(k==="CPU"&&bi&&bi.socket){const c=cpuInfo(d);if(c&&c.socket&&c.socket!==bi.socket)return "socket "+c.socket+" does not fit the "+bi.socket+" board"}
@@ -634,6 +639,35 @@
       moves.push({slot:k,l:s.l,donationId:best.id,label:label(best),donor:donorName(donor(best.donorId)),stage:stageOfDonation(best),status:best.status,qty:1,rating:ratingOf(best)});
     });
     return {ok:true,rigId,rigName:r.name,moves,skipped};
+  }
+  /* Suggest across existing rigs, weakest first for each slot. A preview never reserves stock. */
+  function balancedPlan(cid){
+    const rs=campaignRigs(cid).filter(r=>r.status!=="DELIVERED"),reserved=new Map();
+    const rows=rs.map(r=>({rigId:r.id,name:r.name,moves:[],skipped:[]}));
+    const strength=row=>{const m=rigModel(rig(row.rigId));return m.allocs.filter(x=>x.st.stage!=="blocked").reduce((n,x)=>n+(ratingOf(x.d)||0),0)+row.moves.reduce((n,x)=>n+(ratingOf(donation(x.donationId))||0),0)};
+    const order=["CPU","MOBO","RAM","COOLER"].concat(SLOTS.map(x=>x.k).filter(k=>!["CPU","MOBO","RAM","COOLER"].includes(k)));
+    for(const slot of order){
+      for(const row of rows.slice().sort((a,b)=>strength(a)-strength(b)||a.name.localeCompare(b.name))){
+        const p=fillPlan(row.rigId,{onlySlot:slot,planned:row.moves,reserved});
+        for(const mv of p.moves){row.moves.push(mv);reserved.set(mv.donationId,(reserved.get(mv.donationId)||0)+mv.qty)}
+        row.skipped.push(...p.skipped);
+      }
+    }
+    return {ok:true,rows,moves:rows.flatMap(row=>row.moves.map(mv=>({...mv,rigId:row.rigId,rigName:row.name}))),skipped:rows.flatMap(row=>row.skipped.map(x=>({...x,rigName:row.name})))};
+  }
+  function applyBalanced(cid,moves){
+    if(!Array.isArray(moves)||!moves.length)return fail("Nothing to assign.");
+    const fresh=balancedPlan(cid).moves;
+    const same=(a,b)=>a.rigId===b.rigId&&a.slot===b.slot&&a.donationId===b.donationId&&a.qty===b.qty;
+    if(fresh.length!==moves.length||fresh.some((x,i)=>!same(x,moves[i])))return fail("The available parts changed. Review the new suggestion before assigning.");
+    return commit(L=>{
+      for(const mv of fresh){
+        const d=byId(L.goodwillDonations,mv.donationId),r=byId(L.goodwillRigs,mv.rigId);
+        if(!d||!r||allocCheck(d,r,mv.slot,mv.qty))return fail("The available parts changed. Nothing was assigned.");
+        pushAlloc(L,d.id,r.id,mv.slot,mv.qty);
+      }
+      return {ok:true,value:fresh.length};
+    });
   }
   /* Apply a plan as one save: every move is re-checked against the live data, and if any fails nothing is saved. */
   function applyFill(rigId,moves){
@@ -894,7 +928,7 @@
     roman,units,cap,allocated,free,received,allocatable,functional,blockReason,label,ramLabel,cpuInfo,boardInfo,ramType,psuWatts,gpuNeeds,donorName,
     campaigns,donors,donations,rigs,campaign,donor,donation,rig,campaignRigs,campaignDonations,activeCampaign,
     createCampaign,updateCampaign,removeCampaign,createDonor,updateDonor,removeDonor,createDonation,updateDonation,removeDonation,receive,split,
-    candidatesFor,allocate,release,reassign,fillPlan,applyFill,finishPlan,setRater,receiveMany,incomingByDonor,outstandingByDonor,receiveDropoff,findDuplicate,qtyStats,logistics,upcoming,UPDATE_KIND,previewUpdate,applyUpdate,setTest,chaseList,needsPost,thankYous,createRig,updateRig,removeRig,setCheck,setRigStatus,deliver,
+    candidatesFor,allocate,release,reassign,fillPlan,applyFill,balancedPlan,applyBalanced,finishPlan,setRater,receiveMany,incomingByDonor,outstandingByDonor,receiveDropoff,findDuplicate,qtyStats,logistics,upcoming,UPDATE_KIND,previewUpdate,applyUpdate,setTest,chaseList,needsPost,thankYous,createRig,updateRig,removeRig,setCheck,setRigStatus,deliver,
     rigModel,campaignModel,withCache,honour,delivered,publicSummary,previewSeed,applySeed,normalizeLedger,lastError:()=>lastError});
   root.PN_GOODWILL=api;if(typeof window!=="undefined"&&window!==root)window.PN_GOODWILL=api;
 })();
