@@ -251,6 +251,25 @@ async function main(){
     check("applying suggested builds assigns once and closes the preview",balanceApplied.assigned.join(',')==='1,1'&&/2 suggested parts assigned/.test(balanceApplied.message)&&!balanceApplied.preview,JSON.stringify(balanceApplied));
     const balanceFinance=await ev("JSON.stringify({d:dashboardStats('RSD'),inv:Store.load().inventory,sales:Store.load().sales,t:Store.load().treasury})");
     check("suggested builds do not change commercial finances",balanceFinance===base);
+    const nameIt=await ev(`(async()=>{const G=PN_GOODWILL,v=x=>{if(!x.ok)throw Error(x.reason);return x.value};const c=v(G.createCampaign({name:'Fictional name-it drive',goalPrimary:1,goalStretch:1}));const dn=v(G.createDonor({name:'Fictional Namer'}));
+      const mk=(cat,m,model)=>v(G.createDonation({campaignId:c.id,donorId:dn.id,category:cat,manufacturer:m,model,status:'PLEDGED',method:'OWNED',qty:1}));
+      const vague=mk('PSU','','500W PSU (model unknown)'),many=mk('MOBO','','H110 motherboard'),odd=mk('CASE','','Fictional Zork case'),good=mk('CPU','Intel','Core i5-6500'),mon=mk('MONITOR','','20-inch monitor');
+      PN_GOODWILL_UI.state.campaignId=c.id;PN_GOODWILL_UI.state.tab='donations';PN_GOODWILL_UI.state.filter={status:'ALL',cat:'',q:''};render();
+      const pill=id=>{const r=[...document.querySelectorAll('.gw-tierpill')].find(b=>b.getAttribute('data-gw-id')===id);return r?r.textContent.trim():null};
+      const out={vague:pill(vague.id),many:pill(many.id),odd:pill(odd.id),monPill:pill(mon.id)};
+      const chip=document.querySelector('[data-gw-act="filter-unnamed"]');out.chip=chip&&chip.textContent.replace(/ +/g,' ').trim();chip.click();
+      out.filtered=document.querySelectorAll('.gw-donrow,[data-gw-donation]').length;
+      document.querySelector('[data-gw-act="name-it"][data-gw-id="'+many.id+'"]').click();
+      out.sug=[...document.querySelectorAll('[data-gw-act="name-pick"]')].map(b=>b.textContent).slice(0,4);
+      const inp=document.querySelector('[data-gw-nameit-input]');inp.value='ASUS H110M-K';inp.dispatchEvent(new Event('input',{bubbles:true}));
+      out.preview=document.querySelector('[data-gw-nameit-preview]').textContent.trim();
+      document.querySelector('[data-gw-form="name-it"] button[type=submit]').click();await new Promise(r=>setTimeout(r,50));
+      const d=G.donation(many.id);out.saved=[d.manufacturer,d.model];out.closed=!document.querySelector('[data-gw-nameit-input]');out.chipAfter=(document.querySelector('[data-gw-act="filter-unnamed"]')||{}).textContent;
+      PN_GOODWILL_UI.state.filter.unnamed=false;render();return out})()`);
+    check("unrated parts say why: Model?, Which one?, Not in catalogue",nameIt.vague==="Model?"&&nameIt.many==="Which one?"&&nameIt.odd==="Not in catalogue"&&nameIt.monPill===null,JSON.stringify(nameIt));
+    check("Needs exact model chip counts the unrated parts",/Needs exact model 3/.test(nameIt.chip||""),JSON.stringify(nameIt));
+    check("Name it offers catalogue matches from more than one maker",nameIt.sug.length>=3&&new Set(nameIt.sug.map(x=>x.split(' ')[0])).size>1,JSON.stringify(nameIt.sug));
+    check("Name it previews the rating and saves maker and model",/COMMON/.test(nameIt.preview)&&nameIt.saved.join('|')==='ASUS|H110M-K'&&nameIt.closed&&/ 2/.test(nameIt.chipAfter||""),JSON.stringify(nameIt));
     check("no console errors or warnings",errors.length===0,errors.join(" | "));
     console.log("Screenshots: "+shots.join(", "));
   }finally{

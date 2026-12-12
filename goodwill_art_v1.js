@@ -114,7 +114,28 @@
   }
   if(G.setRater)G.setRater(d=>{const r=rateDonation(d);return r&&r.score});
   const PART_STATE={tested:"Tested",received:"Here, not tested",pledged:"Pledged, not here yet",blocked:"Blocked",missing:"Missing"};
-  globalThis.PN_GOODWILL_ART=Object.freeze({ICO,EXTRA_ICONS,rateDonation,tierPill,rigBadge,pcArt,ghostPc,LEGEND,pcCard,qualityCard,PART_STATE,
+  /* Why a rateable part has no rating, and a clickable pill that opens "Name it". */
+  const SEARCH_SLOT={CPU:"CPU",GPU:"GPU",MOBO:"MOBO",SSD:"STORAGE",HDD:"STORAGE"};
+  const GENERIC=/^(?:\d+(?:[.,]\d+)?(?:gb|tb|w|mm|in|inch|-inch|")?|hdd|ssd|psu|power|supply|case|cooler|fan|fans|motherboard|board|mobo|stock|sata|nvme|m\.2|ddr\d|kit|graphics|card|gpu|cpu|ram|memory|unknown|model|and|capacity|pending|\?|[x×]\d+|\d+[x×]\d+gb)$/i;
+  const cleanName=d=>[d.manufacturer,d.model].filter(Boolean).join(" ").replace(/\([^)]*\)/g," ").replace(/\s+/g," ").trim();
+  function suggestFor(d,q,limit){const slot=SEARCH_SLOT[d&&d.category];if(!slot||typeof catalogSearch!=="function")return [];
+    const text=String(q==null?cleanName(d):q).split(" ").filter(w=>!GENERIC.test(w)||/^[a-z]\d{2,}/i.test(w)).join(" ");
+    let rows;try{rows=catalogSearch(slot,text,200)||[]}catch(_){return []}
+    /* Mix makers so one brand's long list does not hide the others. */
+    const by=new Map();rows.forEach(e=>{const k=String(e.brand||"").toLowerCase();if(!by.has(k))by.set(k,[]);by.get(k).push(e)});
+    const out=[],lists=[...by.values()],n=limit||12;for(let i=0;out.length<n&&lists.some(l=>l.length>i);i++)lists.forEach(l=>{if(l[i]&&out.length<n)out.push(l[i])});
+    return out.map(e=>[e.brand,e.model].filter(Boolean).join(" ")).filter(Boolean)}
+  function unratedReason(d){
+    const words=cleanName(d).split(" ").filter(Boolean);
+    if(!words.length||/unknown|pending|\?/i.test(d.manufacturer+" "+d.model)||words.every(w=>GENERIC.test(w)))return {k:"model",l:"Model?",t:"The exact model is not known yet. Read it off the sticker and add it to get a rating."};
+    if(suggestFor(d,null,3).length>1)return {k:"which",l:"Which one?",t:"Several catalogue models match this name. Pick the exact one to get a rating."};
+    return {k:"none",l:"Not in catalogue",t:"This model is not in the catalogue, so it cannot be rated. Check the spelling, or leave it."};
+  }
+  function tierPillFor(d){
+    const rt=rateDonation(d);if(!rt)return "";if(rt.score!=null)return tierPill(rt);
+    const why=unratedReason(d);return '<button type="button" class="gw-tierpill is-none is-'+why.k+'" data-gw-act="name-it" data-gw-id="'+attr(d.id)+'" title="'+attr(why.t)+'">'+esc(why.l)+"</button>";
+  }
+  globalThis.PN_GOODWILL_ART=Object.freeze({tierPillFor,unratedReason,suggestFor,cleanName,ICO,EXTRA_ICONS,rateDonation,tierPill,rigBadge,pcArt,ghostPc,LEGEND,pcCard,qualityCard,PART_STATE,
     setParty:v=>{party.value=v||null},
     /* The drawing as a standalone SVG, for the shared pictures (canvas). */
     pcSvg:rigId=>{const r=G.rig(rigId);if(!r)return "";const saved=party.value;party.value=null;try{return pcArt(G.rigModel(r)).replace(/<title>[^<]*<\/title>/g,"")}finally{party.value=saved}}});

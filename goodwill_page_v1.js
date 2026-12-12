@@ -14,7 +14,7 @@
   const stageChip=s=>s?'<span class="gw-chip gw-'+STAGE[s][1]+'">'+STAGE[s][0]+"</span>":"";
   /* Ratings, icons and the drawn computer live in goodwill_art_v1.js. */
   const A=globalThis.PN_GOODWILL_ART;
-  const {ICO,rateDonation,tierPill,rigBadge,pcArt,ghostPc,LEGEND,pcCard,qualityCard,PART_STATE}=A;
+  const {tierPillFor,unratedReason,suggestFor,ICO,rateDonation,tierPill,rigBadge,pcArt,ghostPc,LEGEND,pcCard,qualityCard,PART_STATE}=A;
   const partState=s=>s.satisfied?(s.stage||"received"):"missing";
   const dots=m=>'<span class="gw-dots" role="img" aria-label="'+attr(m.required.filter(s=>s.satisfied).length+" of "+m.required.length+" required parts assigned")+'">'+m.required.map(s=>'<i class="d-'+partState(s)+'" title="'+attr(s.l+": "+PART_STATE[partState(s)])+'"></i>').join("")+"</span>";
   const stageIndex=st=>Math.max(0,G.RIG_STATUSES.findIndex(x=>x[0]===st));
@@ -26,7 +26,7 @@
   const BROKEN=d=>d.condition==="FAULTY"?"Faulty":d.repair==="BEYOND"?"Beyond repair":d.test==="FAILED"?"Failed its test":(d.test==="REPAIR"||d.repair==="NEEDED"||d.repair==="IN_REPAIR")?"Needs repair":"";
   const specUnknown=d=>(!d.model&&!d.manufacturer)||/unknown|pending|\?/i.test((d.manufacturer||"")+" "+(d.model||""));
   /* Usability at a glance: hardware with a fault or waiting for repair stays visible but is never usable cover. */
-  const flags=d=>{const out=[],b=BROKEN(d);if(b)out.push(["bad",b]);else if(d.condition==="PARTIAL")out.push(["warn","Works with a fault"]);if(specUnknown(d))out.push(["dim","Model to confirm"]);return out.map(([t,l])=>'<span class="gw-flag f-'+t+'">'+esc(l)+"</span>").join("")};
+  const flags=d=>{const out=[],b=BROKEN(d);if(b)out.push(["bad",b]);else if(d.condition==="PARTIAL")out.push(["warn","Works with a fault"]);if(specUnknown(d)&&!rateDonation(d))out.push(["dim","Model to confirm"]);return out.map(([t,l])=>'<span class="gw-flag f-'+t+'">'+esc(l)+"</span>").join("")};
   const dayDiff=iso=>{const a=new Date(iso+"T12:00:00"),b=new Date();b.setHours(12,0,0,0);return Math.round((a-b)/864e5)};
   const relDay=iso=>{if(!iso)return "";const n=dayDiff(iso);return n===0?"today":n===1?"tomorrow":n===-1?"yesterday":n>1?"in "+n+" days":-n+" days ago"};
   const logLine=d=>{const L=G.logistics(d);if(!L)return "";if(L.done)return d.receivedDate?'<span class="gw-log">on '+esc(fmtDate(d.receivedDate))+"</span>":"";
@@ -185,7 +185,8 @@
   }
   function donationsView(c){
     const f=ui.filter,all=G.campaignDonations(c.id),q=f.q.trim().toLowerCase(),searching=!!q||!!f.cat;
-    const list=all.filter(d=>(f.status==="ALL"||(f.status==="OPEN"?OPEN.has(d.status):d.status===f.status))&&(!f.cat||d.category===f.cat)&&(!q||(G.label(d)+" "+d.specs+" "+d.notes+" "+G.donorName(G.donor(d.donorId))).toLowerCase().includes(q)))
+    const needsName=d=>{const r=rateDonation(d);return !!r&&r.score==null&&d.status!=="DECLINED"},unnamed=all.filter(needsName).length;
+    const list=all.filter(d=>(!f.unnamed||needsName(d))&&(f.status==="ALL"||(f.status==="OPEN"?OPEN.has(d.status):d.status===f.status))&&(!f.cat||d.category===f.cat)&&(!q||(G.label(d)+" "+d.specs+" "+d.notes+" "+G.donorName(G.donor(d.donorId))).toLowerCase().includes(q)))
       .sort((a,b)=>G.CATEGORIES.findIndex(x=>x[0]===a.category)-G.CATEGORIES.findIndex(x=>x[0]===b.category)||G.label(a).localeCompare(G.label(b)));
     const stN=k=>k==="ALL"?all.length:k==="OPEN"?all.filter(d=>OPEN.has(d.status)).length:all.filter(d=>d.status===k).length;
     const MAIN=["OPEN","ALL","POTENTIAL","RECEIVED"],stL=k=>k==="OPEN"?"Confirmed":k==="ALL"?"All":G.STATUS_LABEL[k]==="Potential"?"Possible":G.STATUS_LABEL[k];
@@ -194,7 +195,7 @@
       +'<select class="gw-fmore'+(rest.includes(f.status)?" is-on":"")+'" data-gw-fstatus-more aria-label="More statuses"><option value="">More…</option>'+rest.map(k=>'<option value="'+k+'"'+(f.status===k?" selected":"")+">"+esc(G.STATUS_LABEL[k])+" ("+stN(k)+")</option>").join("")+"</select>";
     const rigName=id=>{const r=G.rig(id);return r?r.name:"?"};
     const catCount=k=>all.filter(d=>d.category===k&&(f.status==="ALL"||(f.status==="OPEN"?OPEN.has(d.status):d.status===f.status))).length;
-    const catChips='<div class="gw-catchips" role="group" aria-label="Part type"><button type="button" class="gw-fchip'+(!f.cat?" is-on":"")+'" data-gw-fcatchip="">All parts</button>'+G.CATEGORIES.filter(([k])=>all.some(d=>d.category===k)).map(([k,l])=>'<button type="button" class="gw-fchip'+(f.cat===k?" is-on":"")+'" data-gw-fcatchip="'+k+'">'+ICO(k,14)+esc(l)+" <span>"+catCount(k)+"</span></button>").join("")+"</div>";
+    const catChips='<div class="gw-catchips" role="group" aria-label="Part type"><button type="button" class="gw-fchip'+(!f.cat?" is-on":"")+'" data-gw-fcatchip="">All parts</button>'+(unnamed||f.unnamed?'<button type="button" class="gw-fchip gw-unnamed'+(f.unnamed?" is-on":"")+'" data-gw-act="filter-unnamed" aria-pressed="'+!!f.unnamed+'" title="Parts with no rating because the exact model is missing or not in the catalogue">Needs exact model <span>'+unnamed+"</span></button>":"")+G.CATEGORIES.filter(([k])=>all.some(d=>d.category===k)).map(([k,l])=>'<button type="button" class="gw-fchip'+(f.cat===k?" is-on":"")+'" data-gw-fcatchip="'+k+'">'+ICO(k,14)+esc(l)+" <span>"+catCount(k)+"</span></button>").join("")+"</div>";
     const rowOf=d=>{
       const dn=G.donor(d.donorId),helpers=(d.helperIds||[]).map(h=>G.donorName(G.donor(h))),u=G.units(d),rec=G.received(d);
       const assigned=(d.allocations||[]).map(a=>esc(rigName(a.rigId))+(a.qty>1?" ×"+a.qty:"")).join(", ");
@@ -204,7 +205,7 @@
         :ui.splitId===d.id?'<form class="gw-inline" data-gw-form="split" data-gw-id="'+attr(d.id)+'"><label>Split off how many<input type="number" min="1" name="qty" value="1"></label><span class="gw-dim">Use this when units of one donation differ, e.g. one fan failed its test.</span><button type="submit" class="gw-btn gw-main">Split</button><button type="button" class="gw-btn gw-quiet" data-gw-act="inline-cancel">Cancel</button></form>'
         :ui.deleteId===d.id?'<div class="gw-inline"><span>Delete this donation record?</span><button type="button" class="gw-btn gw-danger" data-gw-act="donation-delete-confirm" data-gw-id="'+attr(d.id)+'">Delete</button><button type="button" class="gw-btn gw-quiet" data-gw-act="inline-cancel">Cancel</button></div>':"";
       const cond=d.conditionNote||(!["UNKNOWN","PARTIAL","FAULTY"].includes(d.condition)?G.CONDITION_LABEL[d.condition]:"");
-      return '<tr data-gw-donation="'+attr(d.id)+'"><td>'+partName(d)+" "+tierPill(rateDonation(d))+(d.specs?'<div class="gw-dim">'+esc(d.specs)+"</div>":"")+(flags(d)?'<div class="gw-flags">'+flags(d)+"</div>":"")+(cond?'<div class="gw-dim">'+esc(cond)+"</div>":"")+"</td>"
+      return '<tr data-gw-donation="'+attr(d.id)+'"><td>'+partName(d)+" "+tierPillFor(d)+(d.specs?'<div class="gw-dim">'+esc(d.specs)+"</div>":"")+(flags(d)?'<div class="gw-flags">'+flags(d)+"</div>":"")+(cond?'<div class="gw-dim">'+esc(cond)+"</div>":"")+"</td>"
         +"<td>"+esc(qty)+partial+"</td>"
         +"<td>"+esc(G.donorName(dn))+(helpers.length?'<div class="gw-dim">with '+esc(helpers.join(", "))+"</div>":"")+"</td>"
         +'<td><span class="gw-chip gw-'+statusTone[d.status]+'">'+esc(G.STATUS_LABEL[d.status])+"</span>"+logLine(d)+"</td>"
@@ -280,7 +281,7 @@
           +'<div class="gw-pe-row"><span class="gw-pe-k">Swap for</span>'+(swaps.length?'<span class="gw-assign"><select data-gw-swap="'+attr(x.a.id)+'" aria-label="Swap '+attr(G.label(x.d))+' for">'+swaps.map(c=>'<option value="'+attr(c.d.id)+'">'+esc(G.label(c.d))+(ramTxt(c.d)?" "+esc(ramTxt(c.d)):"")+" · "+esc(G.donorName(G.donor(c.d.donorId)))+" · "+esc(G.STATUS_LABEL[c.d.status])+(c.d.status==="RECEIVED"?" · "+esc(G.TEST_LABEL[c.d.test]):"")+(()=>{const q=rateDonation(c.d);return q&&q.score!=null?" · "+(q.tier||"")+" "+q.score:""})()+"</option>").join("")+"</select>"
             +(s.multi||s.k==="RAM"?'<input type="number" min="1" value="'+x.a.qty+'" data-gw-swapqty="'+attr(x.a.id)+'" aria-label="How many">':"")+'<button type="button" class="gw-btn gw-quiet" data-gw-act="swap" data-gw-id="'+attr(x.d.id)+'" data-gw-alloc="'+attr(x.a.id)+'">Swap</button></span>':'<span class="gw-dim">No other free '+esc(/^[A-Z0-9 ]+$/.test(s.l)?s.l:s.l.toLowerCase())+" in this campaign.</span>")+"</div>"
           +'<div class="gw-pe-row gw-pe-end"><button type="button" class="gw-btn gw-danger" data-gw-act="release" data-gw-id="'+attr(x.d.id)+'" data-gw-alloc="'+attr(x.a.id)+'">Remove from rig</button><span class="gw-dim">The part goes back to the free pool.</span><button type="button" class="gw-link" data-gw-act="part-edit" data-gw-alloc="'+attr(x.a.id)+'">Done</button></div></div>':"";
-        return '<div class="gw-assigned t-'+tone+(editing?" is-editing":"")+'"><i class="gw-pip" aria-hidden="true"></i>'+tierPill(rateDonation(x.d))+'<span class="gw-part"><b>'+esc(G.label(x.d))+(ramTxt(x.d)?' <small>'+esc(ramTxt(x.d))+"</small>":"")+(x.a.qty>1?" ×"+x.a.qty+(x.d.category==="RAM"?" sticks":""):"")+'</b><span class="gw-part-meta">'+esc(G.donorName(dn))+" · "+esc(G.STATUS_LABEL[x.d.status])+(here?" · "+esc(G.TEST_LABEL[x.d.test]):"")+(x.d.condition==="PARTIAL"?" · partly working":"")+"</span></span>"
+        return '<div class="gw-assigned t-'+tone+(editing?" is-editing":"")+'"><i class="gw-pip" aria-hidden="true"></i>'+tierPillFor(x.d)+'<span class="gw-part"><b>'+esc(G.label(x.d))+(ramTxt(x.d)?' <small>'+esc(ramTxt(x.d))+"</small>":"")+(x.a.qty>1?" ×"+x.a.qty+(x.d.category==="RAM"?" sticks":""):"")+'</b><span class="gw-part-meta">'+esc(G.donorName(dn))+" · "+esc(G.STATUS_LABEL[x.d.status])+(here?" · "+esc(G.TEST_LABEL[x.d.test]):"")+(x.d.condition==="PARTIAL"?" · partly working":"")+"</span></span>"
           +'<span class="gw-quick">'+quick+"</span>"+editor+"</div>";
       }).join("");
       const pick=can&&cands.length?'<span class="gw-assign"><select data-gw-pick="'+s.k+'" aria-label="Assign a '+attr(s.l.toLowerCase())+'">'+cands.map(x=>'<option value="'+attr(x.d.id)+'">'+esc(G.label(x.d))+(ramTxt(x.d)?" "+esc(ramTxt(x.d)):"")+" · "+esc(G.donorName(G.donor(x.d.donorId)))+" · "+esc(G.STATUS_LABEL[x.d.status])+(x.known?(x.free>1?" · "+x.free+" free":""):" · quantity unknown")+(()=>{const q=rateDonation(x.d);return q&&q.score!=null?" · "+(q.tier||"")+" "+q.score:""})()+"</option>").join("")+"</select>"+(s.multi||s.k==="RAM"?'<input type="number" min="1" value="'+(s.k==="RAM"?2:1)+'" data-gw-pickqty="'+s.k+'" aria-label="How many">':"")+'<button type="button" class="gw-btn gw-quiet" data-gw-act="assign" data-gw-slot="'+s.k+'">Assign</button></span>':"";
@@ -319,7 +320,7 @@
       +'<p class="gw-dim">Graphics: '+esc(m.igpu.value===true?"integrated":m.igpu.value===false?"card needed":"card needed unless confirmed")+"</p></div>";
     const fill=ui.fillRig===r.id?(()=>{const plan=G.fillPlan(r.id);const tone={tested:"have",received:"have",pledged:"pending"};
       return '<section class="gw-card gw-fill" data-gw-fill-preview><h3>Fill '+esc(r.name)+' from free stock</h3><p class="gw-dim">Best part first: tested, then here, then on its way. Parts that do not fit what is already in the rig are skipped. Nothing is saved until you press Assign.</p>'
-        +(plan.moves.length?'<ul class="gw-fill-list">'+plan.moves.map(mv=>'<li class="t-'+tone[mv.stage]+'"><span class="gw-comp-ico">'+ICO(mv.slot,16)+'</span><b>'+esc(mv.l)+'</b><span class="gw-fill-arrow">←</span><span class="gw-part"><b>'+esc(mv.label)+(mv.qty>1?" ×"+mv.qty:"")+'</b><span class="gw-part-meta">'+esc(mv.donor)+" · "+esc(G.STATUS_LABEL[mv.status])+(mv.stage==="tested"?" · tested":"")+"</span></span>"+tierPill(rateDonation(G.donation(mv.donationId)))+"</li>").join("")+"</ul>":'<p class="gw-none">No free part in this campaign fits the missing slots.</p>')
+        +(plan.moves.length?'<ul class="gw-fill-list">'+plan.moves.map(mv=>'<li class="t-'+tone[mv.stage]+'"><span class="gw-comp-ico">'+ICO(mv.slot,16)+'</span><b>'+esc(mv.l)+'</b><span class="gw-fill-arrow">←</span><span class="gw-part"><b>'+esc(mv.label)+(mv.qty>1?" ×"+mv.qty:"")+'</b><span class="gw-part-meta">'+esc(mv.donor)+" · "+esc(G.STATUS_LABEL[mv.status])+(mv.stage==="tested"?" · tested":"")+"</span></span>"+tierPillFor(G.donation(mv.donationId))+"</li>").join("")+"</ul>":'<p class="gw-none">No free part in this campaign fits the missing slots.</p>')
         +(plan.skipped.length?'<ul class="gw-fill-skip">'+plan.skipped.map(x=>"<li><b>"+esc(x.l)+"</b> "+esc(x.reason)+"</li>").join("")+"</ul>":"")
         +'<div class="gw-actions">'+(plan.moves.length?'<button type="button" class="gw-btn gw-main" data-gw-act="fill-apply">Assign '+plan.moves.length+" part"+(plan.moves.length>1?"s":"")+"</button>":"")+'<button type="button" class="gw-btn gw-quiet" data-gw-act="fill-cancel">Cancel</button></div></section>'})():"";
     return '<section class="gw-rigdetail" data-gw-rig-detail="'+attr(r.id)+'">'+head+fill+edit+(r.notes?'<p class="gw-notes">'+esc(r.notes)+"</p>":"")
@@ -423,12 +424,28 @@
       +(im.msg?'<p class="gw-dim" role="status">'+esc(im.msg)+"</p>":"")+"</div></div></div>";
   }
   function renderGoodwill(){A.setParty(ui.celebrate);return G.withCache?G.withCache(renderGoodwillRaw):renderGoodwillRaw()}
+  /* "Name it": give an unrated part its exact model, with catalogue suggestions and a live rating preview. */
+  function nameItPanel(){
+    const d=ui.nameIt&&G.donation(ui.nameIt);if(!d)return "";
+    const cur=[d.manufacturer,d.model].filter(Boolean).join(" "),why=unratedReason(d),sug=suggestFor(d,null,30);
+    return '<form class="gw-card gw-form gw-nameit" data-gw-form="name-it" data-gw-id="'+attr(d.id)+'"><h3>Name the exact model</h3>'
+      +'<p class="gw-dim">'+esc(G.CAT_LABEL[d.category])+" from "+esc(G.donorName(G.donor(d.donorId)).replace(/\.$/,""))+". "+esc(why.t)+"</p>"
+      +'<div class="gw-nameit-row"><label>Maker and model<input name="name" required maxlength="120" value="'+attr(cur)+'" list="gw-nameit-dl" data-gw-nameit-input autocomplete="off"></label><span class="gw-nameit-preview" data-gw-nameit-preview>'+tierPillFor(d).replace(/data-gw-act="name-it"/,"disabled")+"</span></div>"
+      +(sug.length?'<datalist id="gw-nameit-dl">'+sug.map(x=>'<option value="'+attr(x)+'">').join("")+"</datalist>"
+        +'<div class="gw-nameit-sug"><span class="gw-dim">Catalogue matches</span>'+sug.slice(0,10).map(x=>'<button type="button" class="gw-fchip" data-gw-act="name-pick" data-gw-name="'+attr(x)+'">'+esc(x)+"</button>").join("")+"</div>":"")
+      +'<div class="gw-actions"><button type="submit" class="gw-btn gw-main">Save model</button><button type="button" class="gw-btn gw-quiet" data-gw-act="name-cancel">Cancel</button></div></form>';
+  }
+  /* Split "Maker Model" into the two fields: keep the existing maker when the text starts with it. */
+  function splitName(d,text){const t=String(text||"").replace(/\s+/g," ").trim(),m=String(d.manufacturer||"").trim();
+    if(m&&t.toLowerCase().startsWith(m.toLowerCase()+" "))return {manufacturer:m,model:t.slice(m.length+1)};
+    const first=t.split(" ")[0]||"",KNOWN=/^(intel|amd|nvidia|asus|asrock|msi|gigabyte|biostar|evga|zotac|sapphire|powercolor|xfx|palit|gainward|pny|inno3d|kingston|samsung|crucial|wd|western|seagate|toshiba|sandisk|adata|corsair|seasonic|be|cooler|thermaltake|deepcool|arctic|noctua|fractal|nzxt|lian|phanteks|chieftec|fsp|antec|hp|dell|lenovo|lg|aoc|benq|philips|logitech|razer|steelseries|hyperx|patriot|g\.skill|teamgroup)$/i;
+    return KNOWN.test(first)&&t.includes(" ")?{manufacturer:first,model:t.slice(first.length+1)}:{manufacturer:"",model:t}}
   function renderGoodwillRaw(){
     const c=current();
     const notice=(ui.notice?'<div class="gw-notice" role="alert">'+esc(ui.notice)+"</div>":"")+(ui.ok?'<div class="gw-okmsg" role="status">'+esc(ui.ok)+"</div>":"");
     let body;
     if(!c)body=notice+emptyState();
-    else body=tabs(c)+(ui.campaignNew?campaignForm(null):"")+notice+'<div class="gw-panel" data-gw-panel="'+ui.tab+'">'+(ui.tab==="donations"?donationsView(c):ui.tab==="rigs"?rigsView(c):ui.tab==="honour"?honourView(c):ui.tab==="delivered"?deliveredView(c):overview(c))+"</div>";
+    else body=tabs(c)+(ui.campaignNew?campaignForm(null):"")+notice+nameItPanel()+'<div class="gw-panel" data-gw-panel="'+ui.tab+'">'+(ui.tab==="donations"?donationsView(c):ui.tab==="rigs"?rigsView(c):ui.tab==="honour"?honourView(c):ui.tab==="delivered"?deliveredView(c):overview(c))+"</div>";
     return pageHeader('<span class="gw-title">'+heart+"GOODWILL</span>","Complete computers from donated parts, for children whose families cannot afford one. Kept apart from the shop's money and stock.","")
       +'<main class="content pn-gw" data-gw-page data-gw-text="'+textSize()+'"><div class="gw-wrap">'+body+(c?imageWindow():"")+"</div></main>";
   }
@@ -538,6 +555,10 @@
       case "import-cancel":ui.importPreview=null;ui.importRaw=null;refresh();return;
       case "import-apply":{const res=G.applySeed(ui.importRaw);if(done(res,"Imported. "+(res.donations?res.donations.create.length+" donations, "+res.rigs.create.length+" rigs added.":""))){ui.importPreview=null;ui.importRaw=null;ui.campaignId=res.campaignId||ui.campaignId}refresh();return}
       case "summary":ui.summary=!ui.summary;refresh();return;
+      case "name-it":ui.nameIt=id;refresh('[data-gw-nameit-input]');try{window.scrollTo({top:0,behavior:"smooth"})}catch(_){}return;
+      case "filter-unnamed":ui.filter.unnamed=!ui.filter.unnamed;refresh();return;
+      case "name-cancel":ui.nameIt=null;refresh();return;
+      case "name-pick":{const inp=document.querySelector("[data-gw-nameit-input]");if(inp){inp.value=b.getAttribute("data-gw-name");inp.dispatchEvent(new Event("input",{bubbles:true}));inp.focus()}return}
       case "part-edit":{const al=b.getAttribute("data-gw-alloc");ui.editAlloc=ui.editAlloc===al?null:al;refresh();return}
       case "arrived":{const res=G.receive(id);done(res,"Marked as arrived.");refresh();return}
       case "not-arrived":{const res=G.unreceive(id);done(res,"Back to on its way.");refresh();return}
@@ -598,7 +619,8 @@
     if(t.matches("[data-gw-mode]")){const r=G.rig(ui.rigId);if(!r)return;const modes=Object.assign({},r.modes);modes[t.getAttribute("data-gw-mode")]=t.value;done(G.updateRig(r.id,{modes}));refresh();return}
     if(t.name==="donorId"&&t.closest('[data-gw-form="donation"]'))t.closest("form").classList.toggle("is-newdonor",t.value==="__new");
   });
-  document.addEventListener("input",ev=>{const t=ev.target;if(!inPage(t)||!t.matches("[data-gw-fq]"))return;ui.filter.q=t.value;if(typeof renderDebounced==="function")renderDebounced("[data-gw-fq]",180);else refresh("[data-gw-fq]")});
+  document.addEventListener("input",ev=>{const t=ev.target;if(inPage(t)&&t.matches("[data-gw-nameit-input]")){const d=G.donation(ui.nameIt),out=document.querySelector("[data-gw-nameit-preview]");if(d&&out){const x=Object.assign({},d,splitName(d,t.value));out.innerHTML=tierPillFor(x).replace(/data-gw-act="name-it"/,"disabled")}return}
+    if(!inPage(t)||!t.matches("[data-gw-fq]"))return;ui.filter.q=t.value;if(typeof renderDebounced==="function")renderDebounced("[data-gw-fq]",180);else refresh("[data-gw-fq]")});
   document.addEventListener("submit",ev=>{
     const form=ev.target;if(!inPage(form)||!form.matches("[data-gw-form]"))return;ev.preventDefault();
     const kind=form.getAttribute("data-gw-form"),id=form.getAttribute("data-gw-id"),v=formValues(form),c=current();
@@ -617,6 +639,7 @@
       if(done(res,ui.editDonation?"Saved.":"Donation added.")){ui.form=null;ui.editDonation=null;ui.donationDraft=null;ui.dup=false}else{ui.donationDraft=Object.assign({},v,{donorId,helperIds:input.helperIds});if(res&&res.code==="DUPLICATE")ui.dup=true}
       refresh();return;
     }
+    if(kind==="name-it"){const d=G.donation(id);if(!d)return;const res=G.updateDonation(id,splitName(d,v.name));if(done(res,res.ok?"Model saved: "+G.label(G.donation(id))+".":""))ui.nameIt=null;refresh();return}
     if(kind==="dropoff"){
       const items=Array.from(form.querySelectorAll("[data-gw-drop-item]")).filter(el=>el.querySelector("[data-gw-drop-on]").checked).map(el=>{const val=n=>{const x=el.querySelector('[name="'+n+'"]');return x?x.value:undefined};
         return {id:el.getAttribute("data-gw-drop-item"),qty:val("qty"),ramStickGb:val("ramStickGb"),manufacturer:val("manufacturer"),model:val("model"),condition:val("condition"),conditionNote:val("conditionNote"),awaitTest:el.querySelector('[name="awaitTest"]').checked}});

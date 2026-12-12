@@ -571,6 +571,15 @@
   .gw-dl-specs th,.gw-dl-specs td{border:0;padding:1px 2px;width:auto}
   .gw-dl-specs th{font-size:12px}
 }
+.pn-gw button.gw-tierpill{cursor:pointer;font:700 10.5px/1.6 'IBM Plex Mono',monospace;letter-spacing:.06em}
+.pn-gw button.gw-tierpill.is-none:hover{color:var(--gw-ink);border-color:var(--gw-rose)}
+.pn-gw .gw-tierpill.is-model,.pn-gw .gw-tierpill.is-which{--t:#c9a2ff}
+.pn-gw .gw-tierpill[disabled]{cursor:default}
+.gw-nameit{border-color:rgba(255,138,160,.35)}
+.gw-nameit-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px}.gw-nameit-row label{display:grid;gap:5px;flex:0 1 640px;font-size:12px;color:var(--gw-dim)}.gw-nameit-row input{font-size:16px;padding:10px 12px}
+.gw-nameit-preview{padding-bottom:8px}.gw-nameit-preview .gw-tierpill{font-size:12px;padding:3px 10px}
+.gw-nameit-sug{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px}.gw-nameit-sug .gw-dim{margin-right:4px}
+.pn-gw .gw-fchip.gw-unnamed{border-color:rgba(201,162,255,.45);color:#dcc6ff}.pn-gw .gw-fchip.gw-unnamed.is-on{background:rgba(201,162,255,.14)}
 `;
   document.head.appendChild(style);
 })();

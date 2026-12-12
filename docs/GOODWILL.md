@@ -171,3 +171,12 @@ Real update files hold names and stay on the owner's A: drive, never in this rep
   It was merged from five stacked layers with zero computed-style change. Note: `.pn-gw button{font:inherit}` beats `.gw-btn{font-weight:600}`, so buttons render at normal weight; that is the current look, kept on purpose.
 - `goodwill_page_v1.js`: state, the five tabs, handlers.
 - `goodwill_share_v1.js`: group page and pictures, loaded on demand. Bump its `SHARE_SRC` version in the page file when you edit it.
+
+## Naming unrated parts
+
+A CPU, GPU, motherboard, RAM, SSD, HDD, PSU or case with no rating shows why instead of a grey "Unrated":
+- **Model?**: the name is vague ("500W PSU (model unknown)").
+- **Which one?**: several catalogue models match ("H110 motherboard").
+- **Not in catalogue**: a specific name the catalogue does not know.
+
+Click the pill to open **Name the exact model**: catalogue matches (mixed across makers), a live rating preview, and Save model (`G.updateDonation` with maker and model). The Donations tab has a **Needs exact model** chip that lists only these parts.
