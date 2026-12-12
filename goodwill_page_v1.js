@@ -198,7 +198,7 @@
       +"</div>"+(fp.rows.length>1?'<p class="gw-dim gw-next-rest">Then: '+fp.rows.slice(1).map(x=>esc(x.name)+" ("+x.missing.length+" missing, "+x.pending.length+" on the way)").join(" · ")+"</p>":"")+"</section>":"";
     const chase=G.chaseList(c.id,7).map(g=>'<li><span><b>'+esc(g.name)+"</b> "+esc(g.items.map(i=>i.label).join(", "))+'</span><span class="gw-dim">'+Math.max(...g.items.map(i=>i.days))+" days</span></li>");
     const post=ui.post?'<div class="gw-post"><div class="gw-seg" role="group" aria-label="Language"><button type="button" class="gw-segb'+(ui.post==="en"?' gw-s-na" aria-pressed="true':'" aria-pressed="false')+'" data-gw-act="post-lang" data-gw-lang="en">English</button><button type="button" class="gw-segb'+(ui.post==="sr"?' gw-s-na" aria-pressed="true':'" aria-pressed="false')+'" data-gw-act="post-lang" data-gw-lang="sr">Srpski</button></div><textarea class="gw-summary" readonly rows="12" data-gw-post>'+esc(G.needsPost(c.id,ui.post))+'</textarea><div class="gw-actions"><button type="button" class="gw-btn gw-quiet" data-gw-act="copy" data-gw-copy="[data-gw-post]">Copy</button><span class="gw-dim">Only part types and counts. No names.</span></div></div>':"";
-    const share=ui.share?'<div class="gw-share" data-gw-share><p>One page for your friends: every part, who gave it, which computer it goes into and what is still missing. They can search, filter and sort it, in English or Serbian. Anonymous donors stay anonymous; private notes, chase lists and dates are never in it.</p><div class="gw-actions"><button type="button" class="gw-btn gw-main" data-gw-act="share-download">Download the page</button><button type="button" class="gw-btn gw-quiet" data-gw-act="share-preview">Preview</button><button type="button" class="gw-btn gw-quiet" data-gw-act="share-close">Close</button></div><p class="gw-dim">Send the file in the group chat; it opens on any phone or computer. Press Download again whenever you want to send an updated copy.</p></div>':"";
+    const share=ui.share?'<div class="gw-share" data-gw-share><p>One page for your friends: every part, who gave it, which computer it goes into and what is still missing. They can search, filter and sort it, in English or Serbian. Anonymous donors stay anonymous; private notes, chase lists and dates are never in it.</p><div class="gw-actions"><button type="button" class="gw-btn gw-main" data-gw-act="share-download">Download the page</button><button type="button" class="gw-btn gw-quiet" data-gw-act="share-preview">Preview</button><button type="button" class="gw-btn gw-quiet" data-gw-act="share-close">Close</button></div><p>Or send a picture instead:</p><div class="gw-actions"><button type="button" class="gw-btn gw-quiet" data-gw-act="camp-image">Picture of all computers</button><button type="button" class="gw-btn gw-quiet" data-gw-act="needs-image">Picture of what we still need</button></div><p class="gw-dim">Send the file in the group chat; it opens on any phone or computer. Press Download again whenever you want to send an updated copy.</p></div>':"";
     const tools='<section class="gw-card gw-tools"><h3>Campaign</h3>'+links+share+'<div class="gw-actions"><button type="button" class="gw-btn gw-main" data-gw-act="share-open">Share with the group</button><button type="button" class="gw-btn gw-quiet" data-gw-act="campaign-edit">Edit campaign</button><label class="gw-btn gw-quiet gw-file">Import a campaign or update file<input type="file" accept=".json,application/json" data-gw-import hidden></label><button type="button" class="gw-btn gw-quiet" data-gw-act="summary">'+(ui.summary?"Hide":"Show")+' public summary</button><button type="button" class="gw-btn gw-quiet" data-gw-act="post">'+(ui.post?"Hide":"Write")+' "still needed" post</button></div>'+post
       +(ui.summary?'<p class="gw-dim">Names of anonymous donors, private notes and recipients are never in this text. Photos appear only with consent.</p><textarea class="gw-summary" readonly rows="12" data-gw-summary>'+esc(G.publicSummary(c.id))+'</textarea><div class="gw-actions"><button type="button" class="gw-btn gw-quiet" data-gw-act="copy-summary">Copy</button></div>':"")+"</section>";
     return (ui.campaignEdit?campaignForm(c):"")+importPanel()+updatePanel()+hero+nextUp+coming
@@ -346,7 +346,7 @@
     const stageOpts=G.RIG_STATUSES.filter(([k])=>k!=="DELIVERED").map(([k,l])=>'<option value="'+k+'"'+(k===r.status?" selected":"")+">"+l+"</option>").join("");
     const edit=ui.rigEdit?'<form class="gw-form gw-sub" data-gw-form="rig-edit" data-gw-id="'+attr(r.id)+'"><div class="gw-grid"><label>Name<input name="name" maxlength="80" value="'+attr(r.name)+'"></label><label>Integrated graphics<select name="igpu">'+opt([["AUTO","Work it out from the CPU"],["YES","Works, no card needed"],["NO","None, a card is needed"]],r.igpu)+'</select></label><label>RAM target (GB)<input type="number" min="1" name="ramTargetGb" value="'+attr(r.ramTargetGb)+'"></label><label class="gw-wide">Notes<textarea name="notes" rows="3" maxlength="3000">'+esc(r.notes)+'</textarea></label><label class="gw-wide">Private note (never exported or shown in the public summary)<textarea name="privateNote" rows="2" maxlength="2000">'+esc(r.privateNote)+'</textarea></label></div><div class="gw-actions"><button type="submit" class="gw-btn gw-main">Save</button><button type="button" class="gw-btn gw-quiet" data-gw-act="rig-edit-cancel">Cancel</button></div></form>':"";
     const ready=m.partsTested&&m.testsDone,head='<div class="gw-righead"><div><span class="gw-kicker">'+esc(G.campaign(r.campaignId)?G.campaign(r.campaignId).name:"")+"</span><h2>"+esc(r.name)+"</h2></div>"+'<form class="gw-stage" data-gw-form="rig-stage" data-gw-id="'+attr(r.id)+'"><label>Stage<select name="status">'+stageOpts+'</select></label><button type="submit" class="gw-btn gw-quiet">Set</button></form>'+'<button type="button" class="gw-btn gw-quiet" data-gw-act="rig-image" data-gw-id="'+attr(r.id)+'">Image for the group</button>'+(m.missing.length?'<button type="button" class="gw-btn gw-main gw-fillbtn" data-gw-act="fill-preview">Fill this rig</button>':"")+"</div>"+stepper(r.status)
-      +(ui.rigImg&&ui.rigImg.rigId===r.id?'<div class="gw-rigimg" data-gw-rigimg><img src="'+attr(ui.rigImg.url)+'" alt="'+attr(r.name+": parts here, on the way and missing")+'"><div class="gw-rigimg-side"><p>A picture of '+esc(r.name)+': what is here, what is on its way and what is still missing. Paste it straight into the group chat.</p><div class="gw-actions"><button type="button" class="gw-btn gw-main" data-gw-act="rig-image-copy">Copy image</button><button type="button" class="gw-btn gw-quiet" data-gw-act="rig-image-save">Download PNG</button><button type="button" class="gw-btn gw-quiet" data-gw-act="rig-image-close">Close</button></div>'+(ui.rigImg.msg?'<p class="gw-dim" role="status">'+esc(ui.rigImg.msg)+"</p>":"")+"</div></div>":"");
+;
     const photos='<section class="gw-sub"><h3>Photos</h3>'+(r.photos.length?'<ul class="gw-list">'+r.photos.map(ph=>'<li><a href="'+attr(ph.url)+'" target="_blank" rel="noopener noreferrer">'+esc(ph.label||"Photo")+'</a><span class="gw-dim">'+(ph.consent?"Consent for public sharing":"Private")+'</span><button type="button" class="gw-link gw-link-bad" data-gw-act="photo-remove" data-gw-photo="'+attr(ph.id)+'">Remove</button></li>').join("")+"</ul>":"")
       +'<form class="gw-inline" data-gw-form="photo" data-gw-id="'+attr(r.id)+'"><input name="label" maxlength="120" placeholder="Label" aria-label="Photo label"><input name="url" maxlength="500" placeholder="https:// link to the photo" aria-label="Photo link"><label class="gw-tick"><input type="checkbox" name="consent"> Consent for public sharing</label><button type="submit" class="gw-btn gw-quiet">Add photo</button></form></section>';
     const deliver='<section class="gw-sub gw-deliver"><h3>Delivery</h3>'+(ready&&m.canDeliver?'<form class="gw-inline" data-gw-form="deliver" data-gw-id="'+attr(r.id)+'"><label>Delivered on<input type="date" name="date" value="'+attr(new Date().toISOString().slice(0,10))+'"></label><button type="submit" class="gw-btn gw-main">Deliver and archive</button><span class="gw-dim">The final parts and donors are frozen in the Delivered archive.</span></form>'
@@ -407,7 +407,7 @@
       +(h.credit?'<p class="gw-credit">'+esc(h.credit)+"</p>":"")
       +(()=>{if(!h.gave.length)return "";const li=g=>"<li>"+esc(G.CAT_LABEL[g.category])+": "+esc(g.label)+(ramTag(g.label,g.ram)?" "+esc(ramTag(g.label,g.ram)):"")+(g.qty>1&&g.category!=="RAM"?" ×"+g.qty:"")+(g.status==="POTENTIAL"?' <span class="gw-dim">(possible)</span>':"")+"</li>",N=4;
         return '<ul class="gw-mini">'+h.gave.slice(0,h.gave.length>N+1?N:N+1).map(li).join("")+"</ul>"+(h.gave.length>N+1?'<details class="gw-more-parts"><summary>+'+(h.gave.length-N)+" more</summary><ul class=\"gw-mini\">"+h.gave.slice(N).map(li).join("")+"</ul></details>":"")})()
-      +(h.helped.length?'<p class="gw-dim">Helped bring: '+esc(h.helped.map(x=>x.label).join(", "))+"</p>":"")+(h.rigs.length?'<p class="gw-dim">In delivered '+esc(h.rigs.join(", "))+"</p>":"")+(h.campaigns.length>1?'<p class="gw-dim">'+esc(h.campaigns.join(" · "))+"</p>":"")+"</article>";
+      +(h.helped.length?'<p class="gw-dim">Helped bring: '+esc(h.helped.map(x=>x.label).join(", "))+"</p>":"")+(h.rigs.length?'<p class="gw-dim">In delivered '+esc(h.rigs.join(", "))+"</p>":"")+(h.campaigns.length>1?'<p class="gw-dim">'+esc(h.campaigns.join(" · "))+"</p>":"")+(h.gave.some(g=>g.status!=="POTENTIAL"&&g.status!=="DEFERRED")||h.helped.length?'<button type="button" class="gw-link gw-cardlink" data-gw-act="donor-card" data-gw-id="'+attr(h.donor.id)+'">Thank-you card</button>':"")+"</article>";
     return (ui.donorForm?donorForm(c):"")+'<div class="gw-bar"><button type="button" class="gw-btn gw-main" data-gw-act="donor-new">Add a person</button><p class="gw-dim">Everyone who gave a part, their time, a lift, postage or a hand with the build, in alphabetical order. A cable that completes a computer counts as much as a graphics card.</p></div>'
       +'<div class="gw-hall">'+(list.map(card).join("")||'<p class="gw-dim">Nobody yet.</p>')+"</div>"+(others.length?'<details class="gw-off"><summary>People not linked to a donation yet ('+others.length+')</summary><div class="gw-hall">'+others.map(card).join("")+"</div></details>":"");
   }
@@ -428,6 +428,39 @@
     return '<p class="gw-dim gw-lead">Each delivered computer keeps the parts and donors it left with. Later edits to donations never change these records. Recipients are not recorded here.</p>'+(list.map(r=>deliveredCard(r,false)).join("")||'<section class="gw-card"><p class="gw-dim">No computers delivered yet.</p></section>');
   }
 
+  /* The share and picture code (goodwill_share_v1.js) is loaded the first time it is needed, not with the app. */
+  const SHARE_SRC="goodwill_share_v1.js?v=goodwill-pics-20261212";let shareLoad=null;
+  function withShare(){
+    if(globalThis.PN_GOODWILL_SHARE)return Promise.resolve(globalThis.PN_GOODWILL_SHARE);
+    if(!shareLoad)shareLoad=new Promise((ok,fail)=>{const el=document.createElement("script");el.src=SHARE_SRC;el.onload=()=>globalThis.PN_GOODWILL_SHARE?ok(globalThis.PN_GOODWILL_SHARE):fail(new Error("share"));el.onerror=()=>{shareLoad=null;el.remove();fail(new Error("load"))};document.head.appendChild(el)});
+    return shareLoad;
+  }
+  const shareFailed=()=>{ui.notice="Could not load the sharing tools. Check the connection and try again.";ui.ok="";refresh()};
+  const IMG_LANG_KEY="pn-goodwill-imglang";
+  const imgLang=()=>{try{return localStorage.getItem(IMG_LANG_KEY)==="sr"?"sr":"en"}catch(_){return "en"}};
+  const IMG_KIND={
+    rig:{draw:(S,a,l)=>S.rigImage(a,l),name:(S,a,l)=>S.imageName(a,l),title:a=>{const r=G.rig(a);return r?r.name:"Rig"},about:"What is here, on its way and still missing: computer parts first, then peripherals."},
+    campaign:{draw:(S,a,l)=>S.campaignImage(a,l),name:(S,a,l)=>S.picName("all computers",l),title:()=>"All computers",about:"Every computer of the campaign with its progress and what it still misses."},
+    needs:{draw:(S,a,l)=>S.needsImage(a,l),name:(S,a,l)=>S.picName("still needed",l),title:()=>"Still needed",about:"Only the parts we still need from donors, computer parts and peripherals apart. Good for finding new donors."},
+    donor:{draw:(S,a,l)=>S.donorCard(a,ui.campaignId||(G.activeCampaign()||{}).id,l),name:(S,a,l)=>S.picName("thank you "+G.donorName(G.donor(a)),l),title:a=>"Thank you, "+G.donorName(G.donor(a)),about:"A thank-you card with what they gave and where it went. Send it to them or post it in the group."}
+  };
+  function openImage(kind,arg,lang){
+    lang=lang||imgLang();const prev=ui.img;if(prev&&prev.url)URL.revokeObjectURL(prev.url);
+    const job={kind,arg,lang,busy:true,url:"",blob:null,name:"",msg:""};ui.img=job;refresh();
+    withShare().then(S=>IMG_KIND[kind].draw(S,arg,lang).then(blob=>{if(ui.img!==job)return;if(!blob){ui.img=null;ui.notice="Nothing to draw for this picture yet.";refresh();return}
+      job.busy=false;job.blob=blob;job.url=URL.createObjectURL(blob);job.name=IMG_KIND[kind].name(S,arg,lang);refresh('[data-gw-act="rig-image-copy"]')}))
+      .catch(()=>{if(ui.img===job)ui.img=null;shareFailed()});
+  }
+  function closeImage(){if(ui.img&&ui.img.url)URL.revokeObjectURL(ui.img.url);ui.img=null;refresh()}
+  function imageWindow(){
+    const im=ui.img;if(!im)return "";const K=IMG_KIND[im.kind],title=K.title(im.arg);
+    const seg=l=>'<button type="button" class="gw-segb'+(im.lang===l?' gw-s-na" aria-pressed="true':'" aria-pressed="false')+'" data-gw-act="img-lang" data-gw-lang="'+l+'">'+(l==="sr"?"Srpski":"English")+"</button>";
+    return '<div class="gw-imgdlg" data-gw-imgdlg role="dialog" aria-modal="true" aria-label="'+attr(title)+'"><div class="gw-rigimg">'
+      +(im.url?'<img src="'+attr(im.url)+'" alt="'+attr(title+". "+K.about)+'">':'<p class="gw-dim gw-imgwait">Drawing the picture…</p>')
+      +'<div class="gw-rigimg-side"><h3>'+esc(title)+"</h3><p>"+esc(K.about)+' Paste it straight into the group chat.</p><div class="gw-seg" role="group" aria-label="Picture language">'+seg("en")+seg("sr")+"</div>"
+      +'<div class="gw-actions"><button type="button" class="gw-btn gw-main" data-gw-act="rig-image-copy"'+(im.url?"":" disabled")+'>Copy image</button><button type="button" class="gw-btn gw-quiet" data-gw-act="rig-image-save"'+(im.url?"":" disabled")+'>Download PNG</button><button type="button" class="gw-btn gw-quiet" data-gw-act="rig-image-close">Close</button></div>'
+      +(im.msg?'<p class="gw-dim" role="status">'+esc(im.msg)+"</p>":"")+"</div></div></div>";
+  }
   function renderGoodwill(){return G.withCache?G.withCache(renderGoodwillRaw):renderGoodwillRaw()}
   function renderGoodwillRaw(){
     const c=current();
@@ -436,7 +469,7 @@
     if(!c)body=notice+emptyState();
     else body=tabs(c)+(ui.campaignNew?campaignForm(null):"")+notice+'<div class="gw-panel" data-gw-panel="'+ui.tab+'">'+(ui.tab==="donations"?donationsView(c):ui.tab==="rigs"?rigsView(c):ui.tab==="honour"?honourView(c):ui.tab==="delivered"?deliveredView(c):overview(c))+"</div>";
     return pageHeader('<span class="gw-title">'+heart+"GOODWILL</span>","Complete computers from donated parts, for children whose families cannot afford one. Kept apart from the shop's money and stock.","")
-      +'<main class="content pn-gw" data-gw-page data-gw-text="'+textSize()+'"><div class="gw-wrap">'+body+"</div></main>";
+      +'<main class="content pn-gw" data-gw-page data-gw-text="'+textSize()+'"><div class="gw-wrap">'+body+(c?imageWindow():"")+"</div></main>";
   }
 
   const route={key:"goodwill",label:"GOODWILL",render:renderGoodwill};
@@ -498,8 +531,10 @@
     reader.readAsText(file);
   }
 
+  document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&ui.img&&document.querySelector("[data-gw-imgdlg]")){ev.preventDefault();closeImage()}});
   document.addEventListener("click",ev=>{
     const t=ev.target;if(!inPage(t))return;
+    if(t.matches&&t.matches("[data-gw-imgdlg]")){closeImage();return}
     const tab=t.closest("[data-gw-tab]");if(tab){ui.tab=tab.getAttribute("data-gw-tab");ui.notice="";ui.ok="";ui.form=null;refresh();return}
     const dt=t.closest("[data-gw-dept]");if(dt){if(dt.disabled)return;const k=dt.getAttribute("data-gw-dept");if(ui.collapsed.has(k))ui.collapsed.delete(k);else ui.collapsed.add(k);saveCollapsed();refresh('[data-gw-dept="'+k+'"]');return}
     const fc=t.closest("[data-gw-fcatchip]");if(fc){ui.filter.cat=fc.getAttribute("data-gw-fcatchip");refresh();return}
@@ -516,18 +551,23 @@
       case "campaign-edit":ui.campaignEdit=true;ui.campaignNew=false;refresh('[data-gw-form="campaign-edit"] [name="name"]');return;
       case "campaign-cancel":ui.campaignEdit=false;ui.campaignNew=false;ui.notice="";refresh();return;
       case "campaign-delete":if(c&&done(G.removeCampaign(c.id),"Campaign deleted.")){ui.campaignEdit=false;ui.campaignId=null}refresh();return;
-      case "rig-image":{const S=globalThis.PN_GOODWILL_SHARE;if(!S)return;if(ui.rigImg)URL.revokeObjectURL(ui.rigImg.url);
-        S.rigImage(id).then(blob=>{if(!blob)return;ui.rigImg={rigId:id,blob,url:URL.createObjectURL(blob),name:S.imageName(id),msg:""};refresh("[data-gw-rigimg]")});return}
-      case "rig-image-close":if(ui.rigImg)URL.revokeObjectURL(ui.rigImg.url);ui.rigImg=null;refresh();return;
-      case "rig-image-save":{if(!ui.rigImg)return;const a=document.createElement("a");a.href=ui.rigImg.url;a.download=ui.rigImg.name;document.body.appendChild(a);a.click();a.remove();ui.rigImg.msg="Saved as "+ui.rigImg.name+".";refresh();return}
-      case "rig-image-copy":{if(!ui.rigImg)return;const img=ui.rigImg;
+      case "rig-image":openImage("rig",id);return;
+      case "camp-image":if(c)openImage("campaign",c.id);return;
+      case "needs-image":if(c)openImage("needs",c.id);return;
+      case "donor-card":openImage("donor",id);return;
+      case "img-lang":{const l=b.getAttribute("data-gw-lang")==="sr"?"sr":"en";try{localStorage.setItem(IMG_LANG_KEY,l)}catch(_){}if(ui.img)openImage(ui.img.kind,ui.img.arg,l);return}
+      case "rig-image-close":closeImage();return;
+      case "rig-image-save":{if(!ui.img||!ui.img.url)return;const a=document.createElement("a");a.href=ui.img.url;a.download=ui.img.name;document.body.appendChild(a);a.click();a.remove();ui.img.msg="Saved as "+ui.img.name+".";refresh();return}
+      case "rig-image-copy":{if(!ui.img||!ui.img.blob)return;const img=ui.img;
         (navigator.clipboard&&globalThis.ClipboardItem?navigator.clipboard.write([new ClipboardItem({"image/png":img.blob})]):Promise.reject()).then(()=>{img.msg="Copied. Paste it into the chat with Ctrl+V."},()=>{img.msg="This browser cannot copy images. Use Download PNG instead."}).then(()=>refresh());return}
-      case "share-open":ui.share=true;refresh("[data-gw-share]");return;
+      case "share-open":ui.share=true;withShare().catch(()=>{});refresh("[data-gw-share]");return;
       case "share-close":ui.share=false;refresh();return;
-      case "share-download":case "share-preview":{const S=globalThis.PN_GOODWILL_SHARE,c=G.campaign(ui.campaignId)||G.activeCampaign();if(!S||!c)return;
+      case "share-download":case "share-preview":{const c=G.campaign(ui.campaignId)||G.activeCampaign();if(!c)return;
+        const win=act==="share-preview"?window.open("","_blank"):null;
+        withShare().then(S=>{
         const snap=S.snapshot(c.id),url=URL.createObjectURL(new Blob([S.html(snap)],{type:"text/html"}));
-        if(act==="share-preview")window.open(url,"_blank","noopener");else{const a=document.createElement("a");a.href=url;a.download=S.fileName(snap);document.body.appendChild(a);a.click();a.remove();ui.notice="";ui.ok="Page saved as "+S.fileName(snap)+". Send it in the group."}
-        setTimeout(()=>URL.revokeObjectURL(url),60000);refresh();return}
+        if(act==="share-preview"){if(win){win.opener=null;win.location.href=url}else window.open(url,"_blank","noopener")}else{const a=document.createElement("a");a.href=url;a.download=S.fileName(snap);document.body.appendChild(a);a.click();a.remove();ui.notice="";ui.ok="Page saved as "+S.fileName(snap)+". Send it in the group."}
+        setTimeout(()=>URL.revokeObjectURL(url),60000);refresh()}).catch(()=>{if(win)win.close();shareFailed()});return}
       case "update-cancel":ui.updatePreview=null;ui.updateRaw=null;refresh();return;
       case "update-apply":{const res=G.applyUpdate(ui.updateRaw);if(done(res,res.result?"Update applied: "+res.result.people+" new people, "+res.result.updatedPeople+" updated, "+res.result.donations+" new donations, "+res.result.changes+" records changed.":"Nothing new in this file.")){ui.updatePreview=null;ui.updateRaw=null}refresh();return}
       case "dept-expand":ui.collapsed.clear();saveCollapsed();refresh();return;
@@ -850,7 +890,12 @@
   const style3=document.createElement("style");style3.id="pn-goodwill-style-v6";style3.textContent=`
     .gw-rigimg{display:grid;grid-template-columns:minmax(0,520px) minmax(0,1fr);gap:18px;align-items:start;margin:12px 0 4px;padding:14px;border:1px solid rgba(255,93,108,.35);border-radius:12px;background:rgba(255,93,108,.04)}
     .gw-rigimg img{width:100%;height:auto;border-radius:10px;border:1px solid var(--gw-line);display:block}.gw-rigimg-side{display:grid;gap:12px}.gw-rigimg-side p{margin:0}
-    @media (max-width:720px){.gw-rigimg{grid-template-columns:minmax(0,1fr)}}
+    .gw-imgdlg{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:24px;background:rgba(8,6,12,.8);overflow:auto}
+    .gw-imgdlg .gw-rigimg{margin:0;width:min(1100px,100%);max-height:calc(100vh - 48px);overflow:auto;background:#100c16;border-color:var(--gw-line)}
+    .gw-imgdlg .gw-rigimg img{width:auto;max-width:100%;max-height:calc(100vh - 80px);justify-self:center}.gw-rigimg-side h3{margin:0}
+    .gw-imgwait{min-height:240px;display:grid;place-items:center;border:1px dashed var(--gw-line);border-radius:10px}
+    .gw-cardlink{justify-self:start;align-self:end;margin-top:auto;font-size:13px}.gw-rigimg-side .gw-seg{justify-self:start;width:auto}
+    @media (max-width:720px){.gw-rigimg{grid-template-columns:minmax(0,1fr)}.gw-imgdlg{padding:8px}}
     .gw-share{border:1px solid rgba(255,93,108,.35);background:rgba(255,93,108,.05);border-radius:12px;padding:14px 16px;margin:6px 0 12px;display:grid;gap:10px}.gw-share p{margin:0}
     .gw-fmore{width:auto!important;min-width:0!important;flex:0 0 auto!important;padding:5px 10px;border-radius:999px;font-size:13px;color:var(--gw-soft);background:transparent;border:1px solid var(--gw-line)}.gw-fmore.is-on{color:var(--gw-ink);border-color:rgba(255,93,108,.5)}
     .gw-more-parts summary{cursor:pointer;color:var(--gw-dim);font-size:12.5px;list-style:none}.gw-more-parts summary::-webkit-details-marker{display:none}.gw-more-parts[open] summary{margin-bottom:4px}

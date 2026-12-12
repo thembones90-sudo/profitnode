@@ -190,9 +190,25 @@ async function main(){
     check("commercial dashboard, stock, sales and treasury are unchanged",after===base);
     const backup=await ev(`(()=>{const raw=JSON.parse(JSON.stringify(Store.load()));return{n:inspectBackupFile(raw).GOODWILL_records,schema:raw.meta.schemaVersion}})()`);
     check("the JSON backup carries GOODWILL and the schema is 7",backup.n>=10&&backup.schema===7,JSON.stringify(backup));
+    check("the sharing and picture code is not loaded with the app",(await ev(`typeof PN_GOODWILL_SHARE`))==="undefined");
     await ev(`(()=>{const c=PN_GOODWILL.campaigns().find(x=>x.name==="Fictional Goodwill 2039");PN_GOODWILL_UI.state.campaignId=c.id;document.querySelector('[data-gw-tab="rigs"]').click();document.querySelector('[data-gw-act="rig-image"]').click()})()`);await delay(900);
     const img=await ev(`(()=>{const i=document.querySelector(".gw-rigimg img");const sheet=PN_GOODWILL_SHARE.rigSheet(PN_GOODWILL_UI.state.rigId||PN_GOODWILL.campaignRigs(PN_GOODWILL_UI.state.campaignId)[0].id);return {img:!!i&&i.complete&&i.naturalWidth,copy:!!document.querySelector('[data-gw-act="rig-image-copy"]'),save:!!document.querySelector('[data-gw-act="rig-image-save"]'),req:sheet.req,core:sheet.sections.map(s=>s[0]).join(),required:sheet.sections.reduce((n,s)=>n+s[1].rows.length,0),strict:sheet.sections.every(s=>s[1].rows.every(r=>!r.extra)&&s[1].extras.every(r=>r.extra))&&!(sheet.sections[0][1].rows.concat(sheet.sections[0][1].extras)).some(r=>/MONITOR|KEYBOARD|MOUSE|DISPLAY_CABLE|HEADPHONES/.test(r.k)),firstPeri:(sheet.sections[1]?sheet.sections[1][1].rows.concat(sheet.sections[1][1].extras):[]).map(r=>r.k).join(),firstCore:sheet.sections[0][1].rows[0].k}})()`);
     check("each rig makes a picture: computer parts first, then peripherals, every required part once",img.img===2160&&img.copy&&img.save&&img.required===img.req&&img.strict&&img.core==="Computer,Peripherals"&&img.firstCore==="CPU"&&!/CPU|MOBO|PSU|CASE/.test(img.firstPeri),JSON.stringify(img));
+    const pics=await ev(`(async()=>{const S=PN_GOODWILL_SHARE,c=PN_GOODWILL.campaigns().find(x=>x.name==="Fictional Goodwill 2039"),h=PN_GOODWILL.honour(c.id).find(p=>p.gave.length);
+      const dims=b=>new Promise(r=>{const u=URL.createObjectURL(b),i=new Image();i.onload=()=>{r(i.naturalWidth+"x"+i.naturalHeight);URL.revokeObjectURL(u)};i.onerror=()=>r("bad");i.src=u});
+      const list=await Promise.all([S.campaignImage(c.id,"en"),S.needsImage(c.id,"sr"),S.donorCard(h.donor.id,c.id,"sr"),S.rigImage(PN_GOODWILL.campaignRigs(c.id)[0].id,"sr")]);
+      return {types:list.map(b=>b&&b.type).join(),dims:await Promise.all(list.map(dims)),name:S.picName("Thank you Đorđe","sr")}})()`);
+    check("campaign, still-needed, thank-you and Serbian pictures are drawn",pics.types==="image/png,image/png,image/png,image/png"&&pics.dims.every(x=>x.startsWith("2160x"))&&pics.name.startsWith("goodwill-thank-you-djordje-sr-"),JSON.stringify(pics));
+    const flow=await ev(`(async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms)),q=s=>document.querySelector(s);
+      q('[data-gw-act="img-lang"][data-gw-lang="sr"]').click();await w(900);const sr={name:PN_GOODWILL_UI.state.img&&PN_GOODWILL_UI.state.img.name,img:!!q(".gw-imgdlg img")};
+      q('[data-gw-act="img-lang"][data-gw-lang="en"]').click();await w(700);
+      document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));await w(50);const closed=!q("[data-gw-imgdlg]");
+      q('[data-gw-tab="honour"]').click();const btn=q('[data-gw-act="donor-card"]');if(btn)btn.click();await w(900);const card=!!q(".gw-imgdlg img");
+      if(q("[data-gw-imgdlg]"))q("[data-gw-imgdlg]").click();await w(50);const backdrop=!q("[data-gw-imgdlg]");
+      q('[data-gw-tab="overview"]').click();q('[data-gw-act="share-open"]').click();const camp=!!q('[data-gw-act="camp-image"]')&&!!q('[data-gw-act="needs-image"]');
+      q('[data-gw-act="needs-image"]').click();await w(900);const needs=!!q(".gw-imgdlg img");q('[data-gw-act="rig-image-close"]').click();
+      return {sr,closed,btn:!!btn,card,backdrop,camp,needs,after:!q("[data-gw-imgdlg]")}})()`);
+    check("pictures switch to Serbian, open from the hall and the share panel, and close with Esc, the backdrop or Close",/-sr-\d{4}-\d\d-\d\d\.png$/.test(flow.sr.name||"")&&flow.sr.img&&flow.closed&&flow.btn&&flow.card&&flow.backdrop&&flow.camp&&flow.needs&&flow.after,JSON.stringify(flow));
     const shareHtml=await ev(`(()=>{const c=PN_GOODWILL.campaigns().find(x=>x.name==="Fictional Goodwill 2039")||PN_GOODWILL.campaigns()[0];return PN_GOODWILL_SHARE.html(PN_GOODWILL_SHARE.snapshot(c.id))})()`);
     check("the group page holds no private notes or dates",shareHtml.startsWith("<!DOCTYPE html>")&&!/"notes"|conditionNote|dispatchDate|collectionDate|receivedDate/.test(shareHtml),shareHtml.slice(0,120));
     {const p=new Promise(r=>cdp.on("Page.loadEventFired",r));await cdp.send("Page.navigate",{url:"data:text/html;base64,"+Buffer.from(shareHtml).toString("base64")});await p;await delay(400)}

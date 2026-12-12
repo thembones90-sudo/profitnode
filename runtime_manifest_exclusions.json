@@ -16,6 +16,7 @@
     "gpu_registry_test.js": "test-only GPU catalog verification",
     "gpu_runtime_v4_test.js": "test-only GPU runtime verification",
     "projectsaletest.js": "test-only project sales regression suite",
-    "hall_of_legends_test.js": "test-only achievement evaluation regression suite"
+    "hall_of_legends_test.js": "test-only achievement evaluation regression suite",
+    "goodwill_share_v1.js": "loaded on demand by goodwill_page_v1.js (SHARE_SRC) the first time the group page or a picture is made"
   }
 }

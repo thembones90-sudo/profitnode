@@ -11,6 +11,9 @@
   const squash=t=>String(t||"").toLowerCase().replace(/\s+/g,"").replace(/x/g,"×");
   const ramTag=(name,ram)=>{if(!ram)return "";const core=ram.split(" ")[0];return squash(name).includes(squash(core))?"":ram};
 
+  const SR_DICT={"Everything gathered":"Sve što smo skupili","Still needed":"Još nam treba","Computers":"Računari","Thank you":"Hvala","Search":"Pretraga","All":"Sve","Here":"Stiglo","On the way":"Na putu","Possible":"Moguće","Faulty":"Neispravno","Part":"Deo","Item":"Stvar","Qty":"Kom.","From":"Od","Status":"Status","Computer":"Računar","All parts":"Svi delovi","items":"stvari","shown":"prikazano","Nothing matches.":"Ništa ne odgovara.","tested":"testirano","works with a fault":"radi uz manu","Planned on paper":"Planirano","Physically here":"Fizički stiglo","Tested OK":"Testirano","Missing":"Nedostaje","Complete on paper":"Kompletno na papiru","Updated":"Ažurirano","Goal":"Cilj","computers":"računara","stretch":"proširenje","Delivered":"Predato","Sort":"Sortiraj","people":"ljudi","parts":"delova","with":"uz","Nothing missing right now.":"Trenutno ništa ne nedostaje.","here so far":"stiglo do sada","Anyone who can help with these, write in the group.":"Ako neko može da pomogne oko ovoga, javite se u grupi.",
+      "CPU":"Procesor","Motherboard":"Matična ploča","RAM":"RAM","GPU":"Grafička","PSU":"Napajanje","CPU cooler":"Hladnjak za procesor","SSD":"SSD","HDD":"HDD","Case":"Kućište","Case fan":"Ventilator","Monitor":"Monitor","Keyboard":"Tastatura","Mouse":"Miš","Headphones":"Slušalice","Mousepad":"Podloga za miš","Gamepad / controller":"Džojstik","Webcam":"Web kamera","Speakers":"Zvučnici","Other accessory":"Ostala oprema","SATA cable":"SATA kabl","Display cable":"Kabl za monitor","Power cable":"Strujni kabl","Other":"Ostalo","System drive":"Sistemski disk","Second drive":"Drugi disk","Graphics":"Grafička","Case fans":"Ventilatori","Power cables":"Strujni kablovi","SATA cables":"SATA kablovi","Assembly":"Sklapanje","Repairs":"Popravke","Transport":"Prevoz","Postage":"Poštarina","Found donors":"Pronašao donatore","Other help":"Druga pomoć","Other accessories":"Ostala oprema",
+      "Planned":"Planiran","Collecting components":"Skupljamo delove","Ready for assembly":"Spreman za sklapanje","Assembled":"Sklopljen","Testing":"Testira se","Ready for delivery":"Spreman za predaju"};
   function snapshot(cid){
     const g=G(),c=g.campaign(cid);if(!c)return null;
     const name=id=>g.donorName(g.donor(id));
@@ -41,9 +44,7 @@
   /* Runs inside the shared page. Everything it shows comes from the embedded data as text. */
   function pageScript(){
     const D=JSON.parse(document.getElementById("gw-data").textContent);
-    const SR={"Everything gathered":"Sve što smo skupili","Still needed":"Još nam treba","Computers":"Računari","Thank you":"Hvala","Search":"Pretraga","All":"Sve","Here":"Stiglo","On the way":"Na putu","Possible":"Moguće","Faulty":"Neispravno","Part":"Deo","Item":"Stvar","Qty":"Kom.","From":"Od","Status":"Status","Computer":"Računar","All parts":"Svi delovi","items":"stvari","shown":"prikazano","Nothing matches.":"Ništa ne odgovara.","tested":"testirano","works with a fault":"radi uz manu","Planned on paper":"Planirano","Physically here":"Fizički stiglo","Tested OK":"Testirano","Missing":"Nedostaje","Complete on paper":"Kompletno na papiru","Updated":"Ažurirano","Goal":"Cilj","computers":"računara","stretch":"proširenje","Delivered":"Predato","Sort":"Sortiraj","people":"ljudi","parts":"delova","with":"uz","Nothing missing right now.":"Trenutno ništa ne nedostaje.","here so far":"stiglo do sada","Anyone who can help with these, write in the group.":"Ako neko može da pomogne oko ovoga, javite se u grupi.",
-      "CPU":"Procesor","Motherboard":"Matična ploča","RAM":"RAM","GPU":"Grafička","PSU":"Napajanje","CPU cooler":"Hladnjak za procesor","SSD":"SSD","HDD":"HDD","Case":"Kućište","Case fan":"Ventilator","Monitor":"Monitor","Keyboard":"Tastatura","Mouse":"Miš","Headphones":"Slušalice","Mousepad":"Podloga za miš","Gamepad / controller":"Džojstik","Webcam":"Web kamera","Speakers":"Zvučnici","Other accessory":"Ostala oprema","SATA cable":"SATA kabl","Display cable":"Kabl za monitor","Power cable":"Strujni kabl","Other":"Ostalo","System drive":"Sistemski disk","Second drive":"Drugi disk","Graphics":"Grafička","Case fans":"Ventilatori","Power cables":"Strujni kablovi","SATA cables":"SATA kablovi","Assembly":"Sklapanje","Repairs":"Popravke","Transport":"Prevoz","Postage":"Poštarina","Found donors":"Pronašao donatore","Other help":"Druga pomoć","Other accessories":"Ostala oprema",
-      "Planned":"Planiran","Collecting components":"Skupljamo delove","Ready for assembly":"Spreman za sklapanje","Assembled":"Sklopljen","Testing":"Testira se","Ready for delivery":"Spreman za predaju"};
+    const SR=__SR__;
     let lang="en";try{lang=localStorage.getItem("gw-share-lang")||(/^sr|^hr|^bs/.test(navigator.language||"")?"sr":"en")}catch(_){}
     const T=s=>lang==="sr"&&SR[s]?SR[s]:s;
     const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -154,7 +155,7 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
       +"<style>"+CSS+"</style><script>"+labelCells+"</script></head><body>"
       +'<header id="hd"></header><section id="need"></section><section><div class="wrap"><h2 id="h-all">Everything gathered</h2><div id="ctl"></div><div id="tbl"></div></div></section><section id="thx"></section>'
       +'<footer><div class="wrap">GOODWILL</div></footer>'
-      +'<script type="application/json" id="gw-data">'+data+"</script><script>{("+pageScript.toString()+")()}</script></body></html>";
+      +'<script type="application/json" id="gw-data">'+data+"</script><script>{("+pageScript.toString().replace("__SR__",()=>JSON.stringify(SR_DICT))+")()}</script></body></html>";
   }
 
   /* The computer's own parts first, then peripherals. Each row says whether it is here, on its way or still missing. */
@@ -178,52 +179,160 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     const req=m.required.length,paper=m.required.filter(x=>x.satisfied).length,here=m.required.filter(x=>x.satisfied&&(x.stage==="received"||x.stage==="tested")).length,tested=m.required.filter(x=>x.satisfied&&x.stage==="tested").length;
     return {campaign:c?c.name:"",name:r.name,status:g.RIG_STATUS_LABEL[r.status],req,paper,here,tested,count,sections:[["Computer",strict(computer)],["Peripherals",strict(peripherals)]].filter(x=>x[1].rows.length||x[1].extras.length),date:new Date().toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"})};
   }
-  /* Draws the sheet on a canvas: 1080 px wide (phone friendly), at 2x for sharp text. Resolves to a PNG blob. */
-  async function rigImage(rigId){
-    const d=rigSheet(rigId);if(!d)return null;
-    const W=1080,PAD=56,SCALE=2,F1='"IBM Plex Sans",system-ui,sans-serif',F2='Oswald,"Arial Narrow",sans-serif';
-    try{if(document.fonts){await Promise.all(["600 64px Oswald","400 26px \"IBM Plex Sans\"","600 26px \"IBM Plex Sans\""].map(x=>document.fonts.load(x).catch(()=>null)))}}catch(_){}
-    const C={bg:"#100c16",card:"#181320",ink:"#f2eef6",soft:"#c9c1d4",dim:"#958ca3",miss:"#ff5d6c",pend:"#f2c94c",have:"#3ecf7e",here:"#2f9e63"};
-    const TAG={missing:["Missing",C.miss],coming:["On the way",C.pend],here:["Here",C.have],tested:["✓ Tested",C.have]};
+  /* Pictures for the group chat. Every picture is 1080 px wide (phone friendly), drawn at 2x for sharp text, English or Serbian. */
+  const PIC={"Missing":"Nedostaje","On the way":"Na putu","Here":"Stiglo","✓ Tested":"✓ Testirano","Needed":"Potrebno","Computer":"Računar","Peripherals":"Periferija","Optional extras":"Dodatna oprema",
+    "of":"od","here":"stiglo","missing":"nedostaje","on the way":"na putu","Planned":"Planirano","Tested":"Testirano","Still missing":"Još nedostaje","Still needed":"Još nam treba","Everything is here":"Sve je stiglo",
+    "Thank you":"Hvala","for your help with":"na pomoći za","Your contribution":"Tvoj doprinos","Helped bring":"Pomoć oko dostave","more":"još","goes into":"ide u",
+    "A computer for a child who needs one.":"Računar za dete kome je potreban.","All computers":"Svi računari","computers":"računara","computer":"računar","delivered":"predato","goal":"cilj",
+    "Used parts are perfectly fine.":"Polovni delovi su sasvim u redu.","Can you help? Write in the group.":"Možeš da pomogneš? Javi se u grupi.","Missing in":"Nedostaje u",
+    "Every part for the planned computers is covered.":"Imamo sve delove za planirane računare.","Delivered":"Predato"};
+  const tr=(lang,t)=>lang==="sr"?(PIC[t]||SR_DICT[t]||t):t;
+  const C={bg:"#100c16",card:"#181320",ink:"#f2eef6",soft:"#c9c1d4",dim:"#958ca3",miss:"#ff5d6c",pend:"#f2c94c",have:"#3ecf7e",here:"#2f9e63"};
+  const F1='"IBM Plex Sans",system-ui,sans-serif',F2='Oswald,"Arial Narrow",sans-serif',W=1080,PAD=56;
+  const dateTxt=lang=>new Date().toLocaleDateString(lang==="sr"?"sr-Latn-RS":"en-GB",{day:"numeric",month:"long",year:"numeric"});
+  async function fontsReady(){try{if(document.fonts)await Promise.all(["600 64px Oswald","400 26px \"IBM Plex Sans\"","600 26px \"IBM Plex Sans\""].map(x=>document.fonts.load(x).catch(()=>null)))}catch(_){}}
+  function kit(){
     const cv=document.createElement("canvas"),x=cv.getContext("2d");
     const wrap=(t,font,max,lines)=>{x.font=font;const words=String(t||"").split(" "),out=[];let cur="";for(const w of words){const n=cur?cur+" "+w:w;if(x.measureText(n).width>max&&cur){out.push(cur);cur=w}else cur=n}if(cur)out.push(cur);if(out.length>lines){out.length=lines;let l=out[lines-1];while(x.measureText(l+"…").width>max&&l.length)l=l.slice(0,-1);out[lines-1]=l+"…"}return out};
-    const SLOTW=230,TAGW=150,TEXTW=W-PAD*2-SLOTW-TAGW-56;
+    const start=H=>{cv.width=W*2;cv.height=H*2;x.scale(2,2);x.textBaseline="alphabetic";x.fillStyle=C.bg;x.fillRect(0,0,W,H);const gr=x.createRadialGradient(0,0,0,0,0,W*0.9);gr.addColorStop(0,"rgba(120,30,60,0.35)");gr.addColorStop(1,"rgba(16,12,22,0)");x.fillStyle=gr;x.fillRect(0,0,W,Math.min(H,900))};
+    const text=(t,X,Y,font,col)=>{x.font=font;x.fillStyle=col;x.fillText(t,X,Y);return x.measureText(t).width};
+    const right=(t,X,Y,font,col)=>{x.font=font;x.fillStyle=col;x.fillText(t,X-x.measureText(t).width,Y)};
+    const bar=(X,Y,w,h,d)=>{const seg=(v,col,from)=>{if(v<=0||!d.req)return;x.fillStyle=col;x.fillRect(X+from/d.req*w,Y,v/d.req*w,h)};x.fillStyle="rgba(255,93,108,0.30)";x.fillRect(X,Y,w,h);seg(d.tested,C.have,0);seg(d.here-d.tested,C.here,d.tested);seg(d.paper-d.here,C.pend,d.here)};
+    const frame=(top,bottom)=>{x.strokeStyle="rgba(255,255,255,0.16)";x.lineWidth=2;x.strokeRect(PAD-1,top-1,W-PAD*2+2,bottom-top+2)};
+    const secHead=(Y,title,note,good)=>{x.fillStyle="rgba(255,255,255,0.06)";x.fillRect(PAD,Y,W-PAD*2,62);text(title.toUpperCase(),PAD+22,Y+46,"600 38px "+F2,C.ink);if(note)right(note,W-PAD-22,Y+41,"600 25px "+F1,good?C.have:C.soft)};
+    const blob=()=>new Promise(res=>cv.toBlob(b=>res(b),"image/png"));
+    return {cv,x,wrap,start,text,right,bar,frame,secHead,blob};
+  }
+  const slotName=(lang,l)=>tr(lang,l);
+  const partName=(lang,p)=>p&&SR_DICT[p]?tr(lang,p):p;
+
+  /* One rig: Computer and Peripherals in separate frames, required parts first, optional extras under their own label. */
+  async function rigImage(rigId,lang){
+    const d=rigSheet(rigId);if(!d)return null;lang=lang==="sr"?"sr":"en";const T=t=>tr(lang,t);
+    await fontsReady();const k=kit(),{x,wrap,text,right}=k;
+    const TAG={missing:[T("Missing"),C.miss],coming:[T("On the way"),C.pend],here:[T("Here"),C.have],tested:[T("✓ Tested"),C.have]};
+    const SLOTW=230,TAGW=170,TEXTW=W-PAD*2-SLOTW-TAGW-56;
     const rows=[];let y=PAD+40+78+18+60+30+44;
-    const addRow=it=>{const main=it.part?wrap(it.part,"600 27px "+F1,TEXTW,2):[it.state==="missing"?"Needed":"—"],sub=it.from?wrap(it.from,"400 22px "+F1,TEXTW,1):[];const h=Math.max(60,main.length*36+sub.length*30+22);rows.push({type:"r",y,h,it,main,sub});y+=h};
+    const addRow=it=>{const main=it.part?wrap(partName(lang,it.part),"600 27px "+F1,TEXTW,2):[it.state==="missing"?T("Needed"):"—"],sub=it.from?wrap(it.from,"400 22px "+F1,TEXTW,1):[];const h=Math.max(60,main.length*36+sub.length*30+22);rows.push({type:"r",y,h,it,main,sub});y+=h};
     d.sections.forEach(([title,sec],i)=>{if(i)y+=22;const top=y;rows.push({type:"h",y,t:title,sec});y+=78;
       sec.rows.forEach(addRow);if(sec.extras.length){rows.push({type:"s",y});y+=46;sec.extras.forEach(addRow)}
       y+=14;rows.push({type:"box",top,bottom:y});y+=26});
-    const H=y+64;
-    cv.width=W*SCALE;cv.height=H*SCALE;x.scale(SCALE,SCALE);x.textBaseline="alphabetic";
-    x.fillStyle=C.bg;x.fillRect(0,0,W,H);
-    const gr=x.createRadialGradient(0,0,0,0,0,W*0.9);gr.addColorStop(0,"rgba(120,30,60,0.35)");gr.addColorStop(1,"rgba(16,12,22,0)");x.fillStyle=gr;x.fillRect(0,0,W,H*0.5);
-    let yy=PAD+26;x.fillStyle=C.dim;x.font="400 24px "+F1;x.fillText(d.campaign,PAD,yy);
-    yy+=78;x.fillStyle=C.ink;x.font="600 72px "+F2;x.fillText(d.name,PAD,yy);
-    x.font="400 26px "+F1;x.fillStyle=C.soft;x.fillText(d.status,W-PAD-x.measureText(d.status).width,yy-8);
-    yy+=30;const bw=W-PAD*2,seg=(v,col,from)=>{x.fillStyle=col;x.fillRect(PAD+from/d.req*bw,yy,v/d.req*bw,16)};
-    x.fillStyle="rgba(255,93,108,0.30)";x.fillRect(PAD,yy,bw,16);seg(d.tested,C.have,0);seg(d.here-d.tested,C.here,d.tested);seg(d.paper-d.here,C.pend,d.here);
+    const H=y+64;k.start(H);
+    let yy=PAD+26;text(d.campaign,PAD,yy,"400 24px "+F1,C.dim);
+    yy+=78;text(d.name,PAD,yy,"600 72px "+F2,C.ink);right(T(d.status),W-PAD,yy-8,"400 26px "+F1,C.soft);
+    yy+=30;k.bar(PAD,yy,W-PAD*2,16,d);
     yy+=58;let cx=PAD;
-    [["Planned",d.paper+"/"+d.req],["Here",d.here+"/"+d.req],["Tested",d.tested+"/"+d.req]].forEach(([l,v])=>{x.font="400 26px "+F1;x.fillStyle=C.dim;x.fillText(l,cx,yy);cx+=x.measureText(l).width+12;x.fillStyle=C.ink;x.font="600 26px "+F1;x.fillText(v,cx,yy);cx+=x.measureText(v).width+44});
-    yy+=44;cx=PAD;[["missing","missing"],["coming","on the way"],["here","here"]].forEach(([k,l])=>{const col=TAG[k][1];x.fillStyle=col;x.beginPath();x.arc(cx+8,yy-8,8,0,Math.PI*2);x.fill();x.font="600 24px "+F1;const t=d.count[k]+" "+l;x.fillText(t,cx+24,yy);cx+=24+x.measureText(t).width+36});
-    rows.filter(r=>r.type==="box").forEach(r=>{x.strokeStyle="rgba(255,255,255,0.16)";x.lineWidth=2;x.strokeRect(PAD-1,r.top-1,W-PAD*2+2,r.bottom-r.top+2)});
+    [["Planned",d.paper+"/"+d.req],["Here",d.here+"/"+d.req],["Tested",d.tested+"/"+d.req]].forEach(([l,v])=>{cx+=text(T(l),cx,yy,"400 26px "+F1,C.dim)+12;cx+=text(v,cx,yy,"600 26px "+F1,C.ink)+44});
+    yy+=44;cx=PAD;[["missing","missing"],["coming","on the way"],["here","here"]].forEach(([kk,l])=>{const col=TAG[kk][1];x.fillStyle=col;x.beginPath();x.arc(cx+8,yy-8,8,0,Math.PI*2);x.fill();cx+=24+text(d.count[kk]+" "+T(l),cx+24,yy,"600 24px "+F1,col)+36});
+    rows.filter(r=>r.type==="box").forEach(r=>k.frame(r.top,r.bottom));
     rows.forEach(r=>{
       if(r.type==="box")return;
-      if(r.type==="h"){x.fillStyle="rgba(255,255,255,0.06)";x.fillRect(PAD,r.y,W-PAD*2,62);x.fillStyle=C.ink;x.font="600 38px "+F2;x.fillText(r.t.toUpperCase(),PAD+22,r.y+46);
-        const sc=r.sec.here+" of "+r.sec.need+" here",done=r.sec.need&&r.sec.here===r.sec.need;x.font="600 25px "+F1;x.fillStyle=done?C.have:C.soft;x.fillText(sc,W-PAD-22-x.measureText(sc).width,r.y+41);return}
-      if(r.type==="s"){x.fillStyle=C.dim;x.font="600 21px "+F1;x.fillText("OPTIONAL EXTRAS",PAD+4,r.y+30);x.fillStyle="rgba(255,255,255,0.10)";x.fillRect(PAD+200,r.y+22,W-PAD*2-200,2);return}
+      if(r.type==="h"){const done=r.sec.need&&r.sec.here===r.sec.need;k.secHead(r.y,T(r.t),r.sec.need?r.sec.here+" "+T("of")+" "+r.sec.need+" "+T("here"):"",done);return}
+      if(r.type==="s"){const w=text(T("Optional extras").toUpperCase(),PAD+4,r.y+30,"600 21px "+F1,C.dim);x.fillStyle="rgba(255,255,255,0.10)";x.fillRect(PAD+w+20,r.y+22,W-PAD*2-w-20,2);return}
       const tag=TAG[r.it.state];
       x.fillStyle=C.card;x.fillRect(PAD,r.y,W-PAD*2,r.h-8);x.fillStyle=tag[1];x.fillRect(PAD,r.y,6,r.h-8);
-      x.fillStyle=C.soft;x.font="600 25px "+F1;const sl=wrap(r.it.slot,"600 25px "+F1,SLOTW-10,2);sl.forEach((l,i)=>x.fillText(l,PAD+26,r.y+39+i*30));
-      let ty=r.y+39;x.fillStyle=r.it.state==="missing"&&!r.it.part?C.miss:C.ink;x.font="600 27px "+F1;r.main.forEach(l=>{x.fillText(l,PAD+SLOTW+30,ty);ty+=36});
-      x.fillStyle=C.dim;x.font="400 22px "+F1;r.sub.forEach(l=>{x.fillText(l,PAD+SLOTW+30,ty-4);ty+=30});
-      x.fillStyle=tag[1];x.font="600 23px "+F1;x.fillText(tag[0],W-PAD-24-x.measureText(tag[0]).width,r.y+39);
+      wrap(slotName(lang,r.it.slot),"600 25px "+F1,SLOTW-10,2).forEach((l,i)=>text(l,PAD+26,r.y+39+i*30,"600 25px "+F1,C.soft));
+      let ty=r.y+39;r.main.forEach(l=>{text(l,PAD+SLOTW+30,ty,"600 27px "+F1,r.it.state==="missing"&&!r.it.part?C.miss:C.ink);ty+=36});
+      r.sub.forEach(l=>{text(l,PAD+SLOTW+30,ty-4,"400 22px "+F1,C.dim);ty+=30});
+      right(tag[0],W-PAD-24,r.y+39,"600 23px "+F1,tag[1]);
     });
-    x.fillStyle=C.dim;x.font="400 22px "+F1;x.fillText(d.date+" · GOODWILL",PAD,H-30);
-    return await new Promise(res=>cv.toBlob(b=>res(b),"image/png"));
+    text(dateTxt(lang)+" · GOODWILL",PAD,H-30,"400 22px "+F1,C.dim);
+    return k.blob();
   }
-  function imageName(rigId){const r=G().rig(rigId);return "goodwill-"+String(r?r.name:"rig").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+"-"+new Date().toISOString().slice(0,10)+".png"}
+
+  /* Every rig of a campaign on one picture: progress and what each one still misses. */
+  async function campaignImage(cid,lang){
+    const g=G(),c=g.campaign(cid);if(!c)return null;lang=lang==="sr"?"sr":"en";const T=t=>tr(lang,t);
+    const list=g.campaignRigs(cid).map(r=>rigSheet(r.id)).filter(Boolean),m=g.campaignModel(cid);
+    await fontsReady();const k=kit(),{x,wrap,text,right}=k;
+    const blocks=list.map(d=>{const delivered=d.status===g.RIG_STATUS_LABEL.DELIVERED,miss=[].concat(...d.sections.map(([,sec])=>sec.rows.filter(r=>r.state==="missing").map(r=>slotName(lang,r.slot))));
+      const lines=delivered?[]:miss.length?wrap(T("Still missing")+": "+miss.join(", "),"600 24px "+F1,W-PAD*2-48,3):[T("Everything is here")];return {d,delivered,miss,lines,h:24+46+22+14+44+lines.length*32+20}});
+    let y=PAD+26+74+46+20;const top=y;blocks.forEach(b=>{b.y=y;y+=b.h+16});
+    const H=y+70;k.start(H);
+    let yy=PAD+26;text(T("All computers"),PAD,yy,"400 24px "+F1,C.dim);
+    yy+=74;const tw=wrap(c.name,"600 64px "+F2,W-PAD*2,1)[0];text(tw,PAD,yy,"600 64px "+F2,C.ink);
+    yy+=46;let cx=PAD;[[String(list.length),T(list.length===1?"computer":"computers")],[String(m.counts.delivered),T("delivered")]].concat(c.goalPrimary?[[String(c.goalPrimary),T("goal")]]:[]).forEach(([v,l])=>{cx+=text(v,cx,yy,"600 26px "+F1,C.ink)+8;cx+=text(l,cx,yy,"400 26px "+F1,C.dim)+36});
+    blocks.forEach(b=>{const d=b.d,Y=b.y;x.fillStyle=C.card;x.fillRect(PAD,Y,W-PAD*2,b.h);
+      text(d.name,PAD+24,Y+24+38,"600 40px "+F2,C.ink);right(T(d.status),W-PAD-24,Y+24+34,"400 24px "+F1,b.delivered?C.have:C.soft);
+      k.bar(PAD+24,Y+24+46+22-8,W-PAD*2-48,14,d);
+      let sy=Y+24+46+22+14+30,sx=PAD+24;
+      [["Here",d.here+"/"+d.req],["Tested",d.tested+"/"+d.req]].forEach(([l,v])=>{sx+=text(T(l),sx,sy,"400 23px "+F1,C.dim)+10;sx+=text(v,sx,sy,"600 23px "+F1,C.ink)+30});
+      if(!b.delivered)[["coming","on the way",C.pend],["missing","missing",C.miss]].forEach(([kk,l,col])=>{if(!d.count[kk])return;x.fillStyle=col;x.beginPath();x.arc(sx+7,sy-7,7,0,Math.PI*2);x.fill();sx+=20+text(d.count[kk]+" "+T(l),sx+20,sy,"600 23px "+F1,col)+28});
+      b.lines.forEach((l,i)=>text(l,PAD+24,sy+40+i*32,"600 24px "+F1,b.miss.length?C.miss:C.have));
+    });
+    void top;text(dateTxt(lang)+" · GOODWILL",PAD,H-30,"400 22px "+F1,C.dim);
+    return k.blob();
+  }
+
+  /* What the whole campaign still needs from donors, Computer and Peripherals kept apart. */
+  async function needsImage(cid,lang){
+    const g=G(),c=g.campaign(cid);if(!c)return null;lang=lang==="sr"?"sr":"en";const T=t=>tr(lang,t);
+    const gaps=g.campaignModel(cid).shortages.filter(s=>s.gap>0),order=k=>g.SLOTS?g.SLOTS.findIndex(s=>s.k===k):0;
+    const secs=[["Computer",gaps.filter(s=>!PERIPHERAL.has(s.k))],["Peripherals",gaps.filter(s=>PERIPHERAL.has(s.k)).sort((a,b)=>PERIPHERAL_ORDER.indexOf(a.k)-PERIPHERAL_ORDER.indexOf(b.k))]].filter(x=>x[1].length);
+    secs.forEach(([,l])=>{if(l[0]&&!PERIPHERAL.has(l[0].k))l.sort((a,b)=>order(a.k)-order(b.k))});
+    await fontsReady();const k=kit(),{x,wrap,text,right}=k;
+    const SLOTW=300,TEXTW=W-PAD*2-SLOTW-200;
+    const rows=[];let y=PAD+26+80+52+30;
+    if(!secs.length){rows.push({type:"ok",y});y+=90}
+    secs.forEach(([title,list],i)=>{if(i)y+=22;const top=y;rows.push({type:"h",y,t:title});y+=78;
+      list.forEach(s=>{const sub=s.rigs&&s.rigs.length?wrap(T("Missing in")+": "+s.rigs.join(", "),"400 22px "+F1,TEXTW,2):[];const h=Math.max(66,40+sub.length*28+14);rows.push({type:"r",y,h,s,sub});y+=h});
+      y+=14;rows.push({type:"box",top,bottom:y});y+=26});
+    const H=y+110;k.start(H);
+    let yy=PAD+26;text(c.name,PAD,yy,"400 24px "+F1,C.dim);
+    yy+=80;text(T("Still needed"),PAD,yy,"600 76px "+F2,C.ink);
+    yy+=52;text(T("Used parts are perfectly fine."),PAD,yy,"400 26px "+F1,C.soft);
+    rows.filter(r=>r.type==="box").forEach(r=>k.frame(r.top,r.bottom));
+    rows.forEach(r=>{
+      if(r.type==="box")return;
+      if(r.type==="ok"){wrap(T("Every part for the planned computers is covered."),"600 32px "+F1,W-PAD*2,2).forEach((l,i)=>text(l,PAD,r.y+40+i*40,"600 32px "+F1,C.have));return}
+      if(r.type==="h"){k.secHead(r.y,T(r.t),"",false);return}
+      const s=r.s;x.fillStyle=C.card;x.fillRect(PAD,r.y,W-PAD*2,r.h-8);x.fillStyle=C.miss;x.fillRect(PAD,r.y,6,r.h-8);
+      text(slotName(lang,s.l),PAD+26,r.y+41,"600 28px "+F1,C.ink);
+      r.sub.forEach((l,i)=>text(l,PAD+SLOTW+30,r.y+38+i*28,"400 22px "+F1,C.dim));
+      right(s.ram?s.gap+" GB":"× "+s.gap,W-PAD-24,r.y+43,"600 34px "+F2,C.miss);
+    });
+    text(T("Can you help? Write in the group."),PAD,H-74,"600 28px "+F1,C.ink);
+    text(dateTxt(lang)+" · GOODWILL",PAD,H-30,"400 22px "+F1,C.dim);
+    return k.blob();
+  }
+
+  /* A thank-you card for one person: what they gave, where it went, how else they helped. */
+  async function donorCard(donorId,cid,lang){
+    const g=G(),c=g.campaign(cid);lang=lang==="sr"?"sr":"en";const T=t=>tr(lang,t);
+    const h=g.honour(cid).find(p=>p.donor.id===donorId);if(!h)return null;
+    const byId=new Map(g.campaignDonations(cid).map(d=>[d.id,d]));
+    const gave=h.gave.filter(p=>p.status!=="POTENTIAL"&&p.status!=="DEFERRED").map(p=>{const d=byId.get(p.id),rt=p.category==="RAM"?ramTag(p.label,p.ram):"";
+      const rigs=d?[...new Set((d.allocations||[]).map(a=>{const r=g.rig(a.rigId);return r?r.name:""}).filter(Boolean))]:[];
+      return {name:partName(lang,p.label)+(rt?" "+rt:"")+(p.qty>1&&p.category!=="RAM"?" ×"+p.qty:""),rigs}});
+    const roles=h.roles.filter(r=>r!=="DONOR").map(r=>T(g.ROLE_LABEL[r]));
+    await fontsReady();const k=kit(),{x,wrap,text,right}=k;
+    const MAX=8,shown=gave.slice(0,gave.length>MAX+1?MAX:MAX+1),more=gave.length-shown.length;
+    const nameL=wrap(h.name,"600 60px "+F2,W-PAD*2,2),helped=h.helped.length?wrap(T("Helped bring")+": "+h.helped.map(p=>partName(lang,p.label)).join(", "),"400 24px "+F1,W-PAD*2,3):[];
+    let y=PAD+246+14+nameL.length*70+44+(roles.length?44:0)+34;const listTop=y;
+    if(shown.length)y+=60+shown.length*58+(more?40:0)+20;
+    y+=helped.length*34+(helped.length?20:0);
+    const H=Math.max(y+150,760);k.start(H);
+    x.save();x.translate(PAD,PAD);x.scale(5,5);x.fillStyle=C.miss;x.fill(new Path2D("M12 20.3 4.6 13.2a4.7 4.7 0 0 1 0-6.7 4.6 4.6 0 0 1 6.6 0l.8.8.8-.8a4.6 4.6 0 0 1 6.6 0 4.7 4.7 0 0 1 0 6.7L12 20.3Z"));x.restore();
+    let yy=PAD+150+96;text(T("Thank you").toUpperCase(),PAD,yy,"600 104px "+F2,C.ink);
+    yy+=14;nameL.forEach(l=>{yy+=70;text(l,PAD,yy,"600 60px "+F2,C.miss)});
+    yy+=44;text(T("for your help with")+" "+(c?c.name:""),PAD,yy,"400 28px "+F1,C.soft);
+    if(roles.length){yy+=44;text(roles.join(" · "),PAD,yy,"600 24px "+F1,C.pend)}
+    y=listTop;
+    if(shown.length){text(T("Your contribution").toUpperCase(),PAD,y+40,"600 22px "+F1,C.dim);y+=60;
+      shown.forEach(p=>{x.fillStyle=C.card;x.fillRect(PAD,y,W-PAD*2,50);x.fillStyle=C.have;x.fillRect(PAD,y,6,50);
+        const rt=p.rigs.length?T("goes into")+" "+p.rigs.join(", "):"";x.font="400 22px "+F1;const rw=rt?x.measureText(rt).width+30:0;
+        text(wrap(p.name,"600 26px "+F1,W-PAD*2-48-rw,1)[0],PAD+26,y+34,"600 26px "+F1,C.ink);if(rt)right(rt,W-PAD-22,y+33,"400 22px "+F1,C.dim);y+=58});
+      if(more){text("+"+more+" "+T("more"),PAD+4,y+28,"600 22px "+F1,C.dim);y+=40}y+=20}
+    helped.forEach(l=>{y+=34;text(l,PAD,y,"400 24px "+F1,C.soft)});
+    text(T("A computer for a child who needs one."),PAD,H-74,"600 28px "+F1,C.ink);
+    text(dateTxt(lang)+" · GOODWILL",PAD,H-30,"400 22px "+F1,C.dim);
+    return k.blob();
+  }
+  const slug=t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"dj").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  function picName(label,lang){return "goodwill-"+slug(label)+(lang==="sr"?"-sr":"")+"-"+new Date().toISOString().slice(0,10)+".png"}
+  function imageName(rigId,lang){const r=G().rig(rigId);return picName(r?r.name:"rig",lang)}
 
   function fileName(snap){return "goodwill-"+String(snap.campaign.name).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+"-"+snap.updated+".html"}
 
-  root.PN_GOODWILL_SHARE=Object.freeze({snapshot,html,fileName,rigSheet,rigImage,imageName});
+  root.PN_GOODWILL_SHARE=Object.freeze({snapshot,html,fileName,rigSheet,rigImage,campaignImage,needsImage,donorCard,imageName,picName});
 })();
