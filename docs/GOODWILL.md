@@ -80,12 +80,18 @@ All four sync with the private cloud ledger like every other collection (record-
   - Apply re-checks every move against the live data and saves all of them at once, or nothing.
 - **Finish first** (`finishPlan`): ranks the unfinished rigs by what still blocks them. A missing part that cannot come from stock weighs the most, then pending parts, then parts that can be filled from stock, then untested parts. It shows the first rig's blockers, and who to chase for each.
 - **Quick test** (`setTest`): Pass and Fail buttons on received, untested parts in the rig rows.
-- **Drop-off** (`receiveMany`): marks every ticked part from one person as received in full, in one save.
+- **Drop-off** (`receiveDropoff`): pick a person, see everything they still owe, tick what arrived and set the real quantity, maker/model, condition and note per line, then confirm once. Partial arrivals are fine; an unknown quantity becomes what arrived. Arrivals go to "testing pending" and are never marked as tested.
+- **Duplicate guard** (`findDuplicate`): a new donation with the same person, part type, maker and model is refused until "this is a separate donation" is ticked.
 - **Chase list** (`chaseList`): pledges older than 7 days, grouped by person. It is private and never exported.
 - **Still-needed post** (`needsPost`, English or Serbian): part types and counts only, never names.
 - **Thank-you drafts** (`thankYous`, English or Serbian): one per named donor or helper of a delivered rig. Anonymous donors are skipped.
 - **Printable delivery card:** the parts, plus "Built with help from" the named donors (anonymous donors are only counted) and photos with consent. Nothing about the recipient.
-- **Donations tab:** grouped by part type, with part-type chips and here / on-the-way / in-a-rig counts.
+- **Donations tab:** collapsible departments by part type (remembered in `localStorage` `pn-goodwill-collapsed-v1`; search and part chips always show matches open). Headers come from `qtyStats`: records vs physical units, here, on the way, tested, assigned, free, possible, faulty. "+?" means at least that many (a quantity is unknown). RAM counts GB, sticks and unknown stick layouts.
+- **Logistics wording** (`logistics`, `upcoming`): Dispatch planned, Collection planned, Drop-off planned, Dispatched (in transit), In transit, Received. A planned date never means it happened; `dispatchedDate` records an actual dispatch. Coming up groups by day, then by person.
+- **Faulty and conditional hardware** stays listed with "Works with a fault", "Faulty", "Needs repair" or "Model to confirm" and never counts as usable cover.
+- **Optional extras:** gamepad, webcam, speakers and other accessories never count toward a rig's essential completion.
+- **Rig readiness:** planned on paper, physically here, tested OK and waiting for a test, plus Ready for assembly and Ready for delivery with reasons.
+- **Hall of honour:** roles cover donating, assembly, repairs, transport, postage, finding donors and other help. A person listed in a campaign (`campaignIds`) appears without donating a part, with a public credit line. No money and no rankings.
 - **Cache:** `withCache` keeps rig and campaign models for one render only, and any save clears it.
 - **Parts Vault:** GOODWILL never moves parts to or from the Parts Vault. The owner does that by hand.
 
@@ -103,7 +109,7 @@ All four sync with the private cloud ledger like every other collection (record-
 
 ## Campaign import
 
-The data comes in through an explicit file import (Overview → Import a campaign file). The import works like this:
+The data comes in through an explicit file import (Overview → Import a campaign or update file). The import works like this:
 
 - It shows a preview first and writes nothing until Import is pressed.
 - Every record carries a `seedKey`. Records already present are kept as they are (never overwritten), so importing the same file again adds nothing.
@@ -121,6 +127,24 @@ File format:
 ```
 
 The real PROJECT GOODWILL 2027 file holds donor names, so it lives outside this public repo (on the owner's A: drive). Never commit real donor data here. Tests use fictional names only.
+
+## Campaign updates
+
+Later news arrives as an update file (`kind` `PN_GOODWILL_CAMPAIGN_UPDATE`) through the same import button. It shows a preview and writes nothing until Apply.
+
+- New people and donations are added by `seedKey`; people are linked by seedKey, or by name when the existing person has none. Roles, membership and credit only merge.
+- A new donation is skipped as a possible duplicate when that person already has the same part type in the campaign (unless `allowSameCategory`).
+- `changes` edit existing records only while they still match `expect`; changes already applied are reported as done, anything edited since is listed as a conflict and left alone.
+- Applying the same file again changes nothing.
+
+```json
+{"kind":"PN_GOODWILL_CAMPAIGN_UPDATE","version":1,"campaign":"<campaign seedKey>","label":"...",
+ "donors":[{"seedKey":"...","name":"...","roles":["ASSEMBLY"],"member":true,"credit":"..."}],
+ "donations":[{"seedKey":"...","donor":"<donor seedKey>","category":"WEBCAM","status":"PLEDGED"}],
+ "changes":[{"donation":"<donation seedKey>","expect":{"status":"POTENTIAL"},"set":{"status":"PLEDGED"}}]}
+```
+
+Real update files hold names and stay on the owner's A: drive, never in this repo.
 
 ## Backup and restore
 

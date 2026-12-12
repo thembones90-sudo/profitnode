@@ -264,6 +264,83 @@ const results=vm.runInContext(`(()=>{
   G.setRater(()=>{throw new Error("broken rater")});
   check("a broken rater is ignored",!!G.fillPlan(qr.id).moves.find(x=>x.slot==="GPU"));
   G.setRater(null);
+  // ---------- V2: quantities, logistics, accessories, drop-off, hall, duplicates, updates ----------
+  const before2=JSON.stringify(G.donations().map(d=>[d.id,d.status,d.qty,d.receivedQty,d.model]));
+  const seed2={kind:"PN_GOODWILL_CAMPAIGN_SEED",version:1,campaign:{seedKey:"fict-v2",name:"Fictional V2 drive",startedAt:"2032-01-01",goalPrimary:1,goalStretch:2},
+    donors:[{seedKey:"vera",name:"Vera Izmišljena",roles:["DONOR"]},{seedKey:"zoran",name:"Zoran Primerić",roles:["DONOR"]}],
+    donations:[{seedKey:"v-mouse",donor:"vera",category:"MOUSE",model:"Possible mouse",qty:1,status:"POTENTIAL",method:"LOCAL_PICKUP"},
+      {seedKey:"v-kb",donor:"vera",category:"KEYBOARD",model:"Keyboard",qty:1,status:"PLEDGED",method:"LOCAL_PICKUP"},
+      {seedKey:"z-fan",donor:"zoran",category:"FAN",model:"120mm fan",qty:3,status:"PLEDGED",dispatchDate:"2099-05-01",method:"COURIER_DONOR"},
+      {seedKey:"z-gpu",donor:"zoran",category:"GPU",manufacturer:"XFX",model:"RX 580 8GB",qty:null,qtyNote:"several",status:"POTENTIAL",condition:"FAULTY",repair:"NEEDED"},
+      {seedKey:"z-ms",donor:"zoran",category:"MOUSE",manufacturer:"Redragon",model:"Fictional mouse",qty:1,status:"PLEDGED",condition:"PARTIAL",conditionNote:"Middle button dead"},
+      {seedKey:"z-ram",donor:"zoran",category:"RAM",model:"DDR4 kit",ramTotalGb:16,ramType:"DDR4",status:"PLEDGED"},
+      {seedKey:"z-cable",donor:"zoran",category:"DISPLAY_CABLE",model:"HDMI cables",qty:null,status:"PLEDGED",collectionDate:"2000-01-02",method:"LOCAL_PICKUP"}],rigs:[]};
+  check("V2 seed imports",ok(G.applySeed(JSON.stringify(seed2))));
+  const c9=G.campaigns().find(x=>x.seedKey==="fict-v2"),byK=k=>G.donations().find(d=>d.seedKey===k),vera=G.donors().find(x=>x.seedKey==="vera"),zoran=G.donors().find(x=>x.seedKey==="zoran");
+  check("existing records are untouched by a new campaign import",JSON.stringify(G.donations().filter(d=>d.campaignId!==c9.id).map(d=>[d.id,d.status,d.qty,d.receivedQty,d.model]))===before2);
+  const fanS=G.qtyStats([byK("z-fan")]);
+  check("qtyStats counts physical units, not records",fanS.records===1&&fanS.units===3&&fanS.pending===3&&fanS.received===0);
+  const gpuS=G.qtyStats([byK("z-gpu")]);
+  check("faulty hardware with unknown quantity is only faulty, flagged unknown, never usable",gpuS.faulty===1&&gpuS.unknown.faulty&&gpuS.units===0&&gpuS.possible===0&&gpuS.tested===0&&gpuS.free===0);
+  const msS=G.qtyStats([byK("z-ms")]);
+  check("a part that works with a fault is counted as partial",msS.partial===1&&msS.units===1);
+  const ramS=G.qtyStats([byK("z-ram")]);
+  check("RAM with unknown sticks counts GB, flags the layout unknown",ramS.ram&&ramS.units===16&&ramS.layoutUnknown===1&&ramS.sticks===0&&ramS.unknown.units);
+  const cabS=G.qtyStats([byK("z-cable")]);
+  check("an unknown quantity is never shown as confirmed",cabS.units===1&&cabS.unknown.units&&cabS.unknown.pending);
+  const Lf=G.logistics(byK("z-fan")),Lc=G.logistics(byK("z-cable")),Lm=G.logistics(byK("v-mouse"));
+  check("a future dispatch date reads as planned, never as sent",Lf.phase==="DISPATCH_PLANNED"&&Lf.label==="Dispatch planned"&&Lf.planned&&!Lf.overdue&&!Lf.done);
+  check("a passed collection date is overdue, still only planned",Lc.phase==="COLLECTION_PLANNED"&&Lc.overdue&&!Lc.done);
+  check("no date means no logistics claim",Lm===null);
+  const up=G.upcoming(c9.id);
+  check("upcoming puts overdue first, then dates, grouped by person",up.length===2&&up[0].overdue&&up[1].date==="2099-05-01"&&up[1].people[0].name==="Zoran Primerić");
+  // optional accessories
+  const pad=val(G.createDonation({campaignId:c9.id,donorId:vera.id,category:"GAMEPAD",manufacturer:"Fictional",model:"Pad",status:"RECEIVED",method:"OWNED"}));
+  const r9=val(G.createRig({campaignId:c9.id})),m9=G.rigModel(G.rig(r9.id));
+  check("accessory categories exist and are never required",["GAMEPAD","WEBCAM","SPEAKERS","ACCESSORY"].every(k=>G.CAT_LABEL[k])&&!m9.required.some(x=>["GAMEPAD","WEBCAM","SPEAKERS","ACCESSORY"].includes(x.k||x.slot||x.key)));
+  check("an accessory can be assigned to its optional slot",ok(G.allocate(pad.id,r9.id,"GAMEPAD",1)));
+  // duplicates
+  const dupTry=G.createDonation({campaignId:c9.id,donorId:vera.id,category:"KEYBOARD",model:"keyboard",status:"PLEDGED"});
+  check("duplicate donation is refused with a pointer",!ok(dupTry)&&dupTry.code==="DUPLICATE"&&dupTry.duplicateOf===byK("v-kb").id);
+  const dupOk=G.createDonation({campaignId:c9.id,donorId:vera.id,category:"KEYBOARD",model:"keyboard",status:"PLEDGED",allowDuplicate:true});
+  check("a confirmed separate donation is allowed",ok(dupOk)&&ok(G.removeDonation(val(dupOk).id)));
+  // drop-off
+  const out9=G.outstandingByDonor(c9.id).find(x=>x.donorId===zoran.id);
+  check("outstanding lists everything a person still owes",out9&&out9.items.length===5);
+  const bad=G.receiveDropoff(zoran.id,"2032-02-01",[{id:byK("z-fan").id,qty:2},{id:byK("v-kb").id,qty:1}]);
+  check("a drop-off with someone else's part saves nothing",!ok(bad)&&G.received(byK("z-fan"))===0);
+  check("drop-off records partial, unknown and RAM arrivals at once",ok(G.receiveDropoff(zoran.id,"2032-02-01",[{id:byK("z-fan").id,qty:2,condition:"WORKING"},{id:byK("z-cable").id,qty:2},{id:byK("z-ram").id,qty:2,ramStickGb:8},{id:byK("z-gpu").id,qty:2,model:"RX 580 8GB (BIOS)"}])));
+  const fan2=byK("z-fan"),cab2=byK("z-cable"),ram2=byK("z-ram"),gpu2=byK("z-gpu");
+  check("partial arrival stays pledged with 2 of 3 here",fan2.status==="PLEDGED"&&fan2.receivedQty===2&&G.qtyStats([fan2]).pending===1&&G.qtyStats([fan2]).received===2);
+  check("unknown quantity becomes what arrived",cab2.qty===2&&cab2.status==="RECEIVED");
+  check("RAM learns its stick layout",ram2.ramSticks===2&&ram2.ramStickGb===8&&ram2.status==="RECEIVED");
+  check("partial arrival of a possible offer becomes pledged, model corrected",gpu2.status!=="POTENTIAL"&&gpu2.model==="RX 580 8GB (BIOS)");
+  check("arrivals wait for a test and are never marked tested",[fan2,cab2,ram2].every(d=>d.test==="PENDING"));
+  // hall
+  const helper=val(G.createDonor({name:"Sava Volonter",roles:["ASSEMBLY"],campaignIds:[c9.id],credit:"Assembly and cable management"}));
+  const h9=G.honour(c9.id),hv=h9.find(x=>x.donor.id===helper.id);
+  check("a volunteer appears without donating a part, with credit and no donor role",hv&&hv.member&&hv.credit==="Assembly and cable management"&&hv.roles.includes("ASSEMBLY")&&!hv.roles.includes("DONOR")&&!hv.gave.length);
+  check("the hall has no money or ranking fields",h9.every(x=>!("value" in x)&&!("rank" in x)&&!("tier" in x)));
+  // updates
+  const upd={kind:G.UPDATE_KIND,version:1,campaign:"fict-v2",label:"Fictional news",
+    donors:[{seedKey:"tara",name:"Tara Nova",roles:["DONOR"]},{seedKey:"lav",name:"Lav Pomoćnik",roles:["ASSEMBLY"],member:true,credit:"OS installs"}],
+    donations:[{seedKey:"v-cam",donor:"vera",category:"WEBCAM",manufacturer:"Fictional",model:"Webcam (model unknown)",qty:1,status:"PLEDGED",method:"HAND_DELIVERY",dispatchDate:"2099-06-01"},
+      {seedKey:"t-kb",donor:"tara",category:"KEYBOARD",model:"Mechanical keyboard",status:"PLEDGED"},
+      {seedKey:"v-kb2",donor:"vera",category:"KEYBOARD",model:"Another keyboard",status:"PLEDGED"}],
+    changes:[{donation:"v-mouse",expect:{status:"POTENTIAL",model:"Possible mouse"},set:{manufacturer:"Fictional",model:"M90",status:"PLEDGED",method:"HAND_DELIVERY",dispatchDate:"2099-06-01"}},
+      {donation:"v-kb",expect:{method:"COURIER_DONOR"},set:{dispatchDate:"2099-06-01"}}]};
+  const snapUpd=JSON.stringify(Store.load().goodwillDonations);
+  const pv=G.previewUpdate(JSON.stringify(upd));
+  check("update preview writes nothing",JSON.stringify(Store.load().goodwillDonations)===snapUpd);
+  check("update preview lists people, donations, changes, duplicates and conflicts",pv.ok&&pv.donors.create.length===2&&pv.donations.create.length===2&&pv.donations.duplicates.length===1&&pv.changes.apply.length===1&&pv.changes.conflicts.length===1);
+  const nRec=G.donations().length,apU=G.applyUpdate(JSON.stringify(upd)),mouse2=byK("v-mouse");
+  check("update applies: existing mouse updated in place, no duplicate record",ok(apU)&&G.donations().length===nRec+2&&mouse2.model==="M90"&&mouse2.status==="PLEDGED"&&G.donations().filter(d=>d.campaignId===c9.id&&d.donorId===vera.id&&d.category==="MOUSE").length===1);
+  check("a conflicting change is left alone",!byK("v-kb").dispatchDate);
+  check("volunteer from an update is listed in the hall",G.honour(c9.id).some(x=>x.name==="Lav Pomoćnik"&&x.member&&x.credit==="OS installs"));
+  const again=G.applyUpdate(JSON.stringify(upd));
+  check("applying the same update again changes nothing",ok(again)&&again.applied===0&&G.donations().length===nRec+2);
+  check("an update for an unknown campaign is refused",!G.previewUpdate(JSON.stringify(Object.assign({},upd,{campaign:"nope"}))).ok);
+  check("V2 never touches commercial records",same());
   return out;
 })()`,sandbox);
 let failed=0;results.forEach(([name,ok,info])=>{if(!ok){failed++;console.log("FAIL - "+name+(info?" :: "+info:""))}else console.log("PASS - "+name)});
