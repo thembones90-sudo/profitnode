@@ -66,6 +66,40 @@
     if(rigRateCache.size>200)rigRateCache.clear();rigRateCache.set(sig,out);return out;
   }
   const rigBadge=m=>{const q=rateRig(m);return q&&q.score!=null?'<span class="gw-qual t-'+String(q.tier||"common").toLowerCase()+'" title="Build quality '+q.score+'/100">'+esc(q.tier||"")+" <b>"+q.score+"</b></span>":'<span class="gw-qual is-none" title="Build quality appears once the CPU, board and RAM can be rated">Unrated</span>'};
+  /* ---------- the drawn computer: one per rig, each part coloured by its state ---------- */
+  const PC_COL={have:"#5fd39a",pending:"#f2c94c",missing:"#ff5d6c",none:"#4b4259",off:"#2c2536"};
+  function pcState(m,k){const s=m.slots.find(x=>x.k===k);if(!s||s.mode==="OFF")return "off";
+    if(s.items.length){if(s.items.some(x=>x.st.stage==="blocked"))return "missing";if(s.mode==="REQUIRED"&&!s.satisfied)return "missing";return s.items.some(x=>x.st.stage==="pledged")?"pending":"have"}
+    return s.mode==="REQUIRED"?"missing":"none"}
+  function pcArt(m,cls){
+    const r=m.rig,st=k=>pcState(m,k),c=k=>PC_COL[st(k)],dash=k=>st(k)==="missing"?' stroke-dasharray="3 3" stroke-opacity=".6"':"",op=k=>st(k)==="off"?' opacity=".35"':"";
+    const fill=(k,x,y,w,h,rx)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+(rx||1.5)+'" fill="'+c(k)+'" fill-opacity="'+(st(k)==="missing"?".18":st(k)==="none"||st(k)==="off"?".25":".9")+'" stroke="'+c(k)+'"'+dash(k)+op(k)+'><title>'+esc((G.SLOT[k]||{}).l||k)+": "+esc(PART_STATE[st(k)==="have"?"received":st(k)==="pending"?"pledged":st(k)==="none"?"missing":st(k)]||"Not needed")+"</title></rect>";
+    const lit=["ASSEMBLED","TESTING","READY_DELIVERY"].includes(r.status),done=r.status==="DELIVERED",id="pc"+String(r.id).replace(/[^a-z0-9]/gi,"");
+    const screen=done?'url(#'+id+'d)':lit?'url(#'+id+'l)':"#0c0911";
+    return '<svg class="gw-pc'+(cls?" "+cls:"")+(lit?" is-lit":"")+(done?" is-done":"")+'" viewBox="0 0 200 122" role="img" aria-label="'+attr(r.name+": "+m.required.filter(s=>s.satisfied).length+" of "+m.required.length+" required parts assigned")+'">'
+      +'<defs><radialGradient id="'+id+'l" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#3b4f86"/><stop offset="1" stop-color="#141a2e"/></radialGradient><radialGradient id="'+id+'d" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#ff8aa0" stop-opacity=".55"/><stop offset="1" stop-color="#2a1420"/></radialGradient></defs>'
+      +'<rect x="6" y="8" width="108" height="72" rx="7" fill="#100c16" stroke="'+c("MONITOR")+'" stroke-width="1.6"'+dash("MONITOR")+op("MONITOR")+'><title>Monitor</title></rect>'
+      +'<rect class="gw-pc-screen" x="12" y="14" width="96" height="60" rx="3" fill="'+screen+'"/>'
+      +(done?'<path d="M60 56l-9.5-9.2a6 6 0 0 1 8.5-8.5l1 1 1-1a6 6 0 0 1 8.5 8.5z" fill="#ff8aa0" opacity=".95"/>':lit?'<rect x="20" y="24" width="38" height="4" rx="2" fill="#9fb4ff" opacity=".55"/><rect x="20" y="32" width="58" height="3" rx="1.5" fill="#9fb4ff" opacity=".3"/><rect x="20" y="39" width="48" height="3" rx="1.5" fill="#9fb4ff" opacity=".3"/>':"")
+      +'<path d="M52 80h16l3 8H49z" fill="#1b1524" stroke="#3a3148"/><rect x="40" y="88" width="40" height="3" rx="1.5" fill="#3a3148"/>'
+      +'<rect x="128" y="6" width="64" height="100" rx="7" fill="#100c16" stroke="'+c("CASE")+'" stroke-width="1.6"'+dash("CASE")+op("CASE")+'><title>Case</title></rect>'
+      +'<rect x="134" y="12" width="40" height="48" rx="2.5" fill="none" stroke="'+c("MOBO")+'" stroke-width="1.2"'+dash("MOBO")+op("MOBO")+'><title>Motherboard</title></rect>'
+      +fill("CPU",143,22,12,12,2)
+      +'<circle cx="149" cy="28" r="10" fill="none" stroke="'+c("COOLER")+'" stroke-width="1.2"'+dash("COOLER")+op("COOLER")+'><title>CPU cooler</title></circle>'
+      +fill("RAM",163,18,3.5,22,1)+'<rect x="168" y="18" width="3.5" height="22" rx="1" fill="'+c("RAM")+'" fill-opacity="'+(st("RAM")==="missing"?".18":".9")+'" stroke="'+c("RAM")+'"'+dash("RAM")+'/>'
+      +fill("GPU",136,64,44,8,2)
+      +fill("DRIVE",178,14,9,13,1.5)+fill("HDD",178,30,9,13,1.5)
+      +'<circle cx="182" cy="55" r="5.5" fill="none" stroke="'+c("FAN")+'" stroke-width="1.2"'+dash("FAN")+op("FAN")+'><title>Case fans</title></circle>'
+      +fill("PSU",134,88,52,12,2)
+      +'<rect x="10" y="98" width="98" height="14" rx="3.5" fill="#100c16" stroke="'+c("KEYBOARD")+'" stroke-width="1.4"'+dash("KEYBOARD")+op("KEYBOARD")+'><title>Keyboard</title></rect>'
+      +'<path d="M16 103h86M16 107h86" stroke="'+c("KEYBOARD")+'" stroke-opacity=".35" stroke-dasharray="3 2"'+op("KEYBOARD")+'/>'
+      +'<rect x="114" y="98" width="11" height="17" rx="5.5" fill="#100c16" stroke="'+c("MOUSE")+'" stroke-width="1.4"'+dash("MOUSE")+op("MOUSE")+'><title>Mouse</title></rect>'
+      +"</svg>";
+  }
+  function pcCard(m){
+    return '<section class="gw-card gw-pccard"><div class="gw-pcwrap">'+pcArt(m,"is-big")+'</div><div class="gw-legend" aria-hidden="true"><span><i class="d-received"></i>Have it</span><span><i class="d-pledged"></i>On its way</span><span><i class="d-missing"></i>Missing</span></div></section>';
+  }
+  (function loadDisplayFont(){if(typeof document==="undefined"||document.getElementById("gw-font"))return;const l=document.createElement("link");l.id="gw-font";l.rel="stylesheet";l.href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap";document.head.appendChild(l)})();
   function qualityCard(m){
     const q=rateRig(m),CAT=[["PERFORMANCE","Performance"],["BALANCE","Balance"],["COMPONENT_QUALITY","Part quality"],["RELIABILITY","Reliability"],["UPGRADE_PATH","Upgrade path"]];
     if(!q||q.score==null){const need=["CPU","MOBO","RAM"].filter(k=>{const x=m.allocs.find(y=>y.a.slot===k);return !x||!(rateDonation(x.d)||{}).score});
@@ -165,7 +199,7 @@
     const models=G.campaignRigs(c.id).map(G.rigModel),goalN=Math.max(1,Number(c.goalPrimary)||1),total=Math.max(goalN,Number(c.goalStretch)||0,models.length);
     const tile=(rm,i)=>{const r=rm.rig,F=rigFacts(rm),zone=i<goalN?"goal":"stretch";
       return '<button type="button" class="gw-tile is-'+zone+(r.status==="DELIVERED"?" is-delivered":"")+'" data-gw-rig="'+attr(r.id)+'" data-gw-goto="rigs"><span class="gw-tile-top"><b>'+esc(r.name)+'</b>'+(r.status==="DELIVERED"?heart:"")+'</span>'+rigBadge(rm)+'<span class="gw-tile-stage">'+esc(G.RIG_STATUS_LABEL[r.status])+"</span>"+track(r.status)
-        +(r.status==="DELIVERED"?'<span class="gw-tile-foot">Delivered '+esc(fmtDate(r.snapshot&&r.snapshot.deliveredAt||r.deliveredAt))+"</span>":dots(rm)+'<span class="gw-tile-foot">Paper '+F.paper+"/"+F.req+" · Here "+F.here+"/"+F.req+" · Tested "+F.tested+"/"+F.req+"</span>")+"</button>"};
+        +pcArt(rm)+(r.status==="DELIVERED"?'<span class="gw-tile-foot">Delivered '+esc(fmtDate(r.snapshot&&r.snapshot.deliveredAt||r.deliveredAt))+"</span>":'<span class="gw-tile-foot">Paper '+F.paper+"/"+F.req+" · Here "+F.here+"/"+F.req+" · Tested "+F.tested+"/"+F.req+"</span>")+"</button>"};
     const fleet=Array.from({length:total},(_,i)=>models[i]?tile(models[i],i):'<div class="gw-tile is-empty is-'+(i<goalN?"goal":"stretch")+'"><span class="gw-tile-top"><b>'+(i<goalN?"Goal":"Stretch")+" #"+(i+1)+'</b></span><span class="gw-tile-stage">Not planned yet</span></div>').join("");
     const goal='<div class="gw-goal"><span>Goal <b>'+c.goalPrimary+'</b> computers</span><span>Stretch <b>'+c.goalStretch+"</b></span>"+(k.planned<c.goalPrimary?'<span class="gw-dim">'+(c.goalPrimary-k.planned)+" more rig"+(c.goalPrimary-k.planned===1?"":"s")+" to plan for the goal</span>":"")+"</div>";
     const stats='<div class="gw-statrow">'+[["Planned",k.planned],["Assembled",k.assembled],["Tested",k.tested],["Delivered",k.delivered],["People",m.donorCount]].filter(([l,v])=>v||l==="Planned").map(([l,v])=>"<span"+(v?"":' class="is-zero"')+"><b>"+v+"</b>"+l+"</span>").join("")+"</div>";
@@ -388,7 +422,7 @@
     return '<section class="gw-rigdetail" data-gw-rig-detail="'+attr(r.id)+'">'+head+fill+edit+(r.notes?'<p class="gw-notes">'+esc(r.notes)+"</p>":"")
       +'<div class="gw-build"><div class="gw-card gw-comps"><div class="gw-comps-head"><h3>Components</h3><span class="gw-dim">'+tally.have+" of "+total+" required in hand</span></div>"+groups
       +(off.length?'<details class="gw-off"><summary>Not needed for this rig ('+off.length+')</summary>'+off.map(slotRow).join("")+"</details>":"")+"</div>"
-      +'<aside class="gw-side">'+qualityCard(m)+'<section class="gw-card"><h3>Readiness</h3>'+ring+'</section><section class="gw-card"><h3>Compatibility</h3>'+warn+'</section><section class="gw-card">'+deliver.replace('<section class="gw-sub gw-deliver">','<div class="gw-deliver">').replace(/<\/section>$/,"</div>")+"</section></aside></div>"
+      +'<aside class="gw-side">'+pcCard(m)+qualityCard(m)+'<section class="gw-card"><h3>Readiness</h3>'+ring+'</section><section class="gw-card"><h3>Compatibility</h3>'+warn+'</section><section class="gw-card">'+deliver.replace('<section class="gw-sub gw-deliver">','<div class="gw-deliver">').replace(/<\/section>$/,"</div>")+"</section></aside></div>"
       +'<div class="gw-cols2"><section class="gw-card"><h3>Assembly checklist</h3>'+checklist(m,"assembly")+'</section><section class="gw-card"><h3>Testing checklist</h3><p class="gw-dim">Mark tests that do not apply as N/A. Reliability matters more than scores.</p>'+checklist(m,"tests")+"</section></div>"
       +photos.replace('<section class="gw-sub">','<section class="gw-card">')+"</section>";
   }
@@ -915,6 +949,62 @@
     .gw-segb[disabled]{opacity:.4;cursor:default}
     .gw-segb[aria-pressed="true"].gw-s-pass{background:rgba(62,207,126,.18);color:#a6ecc4}.gw-segb[aria-pressed="true"].gw-s-fail{background:rgba(255,93,108,.18);color:#ffb8bf}
     @media (max-width:720px){.gw-partedit{margin-left:0}.gw-pe-k{width:100%}.gw-quick{margin-left:0}}
+    /* ===== premium layer ===== */
+    .pn-gw{--gw-night:#17121f;--gw-dusk:#211a2c;--gw-dusk2:#1b1525;--gw-ink:#f4ede3;--gw-soft:#cbc1d1;--gw-dim:#8e839b;--gw-line:rgba(244,237,227,.07);--gw-line2:rgba(244,237,227,.12);--gw-rose:#ff8aa0;--gw-have:#5fd39a;--gw-pend:#f2c94c;--gw-miss:#ff5d6c;
+      --gw-display:'Bricolage Grotesque','IBM Plex Sans',system-ui,sans-serif;--gw-card:var(--gw-dusk2);--gw-card2:var(--gw-dusk)}
+    .pn-gw .gw-card{background:linear-gradient(180deg,var(--gw-dusk),var(--gw-dusk2));border:1px solid var(--gw-line);box-shadow:inset 0 1px 0 rgba(255,255,255,.045),0 18px 40px -24px rgba(0,0,0,.6);border-radius:16px}
+    .pn-gw .gw-card h3{font:650 17px/1.25 var(--gw-display);font-variation-settings:"wdth" 92;letter-spacing:-.005em}
+    .pn-gw .gw-kicker,.pn-gw .gw-compgroup h4,.pn-gw .gw-firstbar-k{font:500 12.5px/1.4 'IBM Plex Sans',sans-serif;letter-spacing:.01em;text-transform:none;color:var(--gw-dim)}
+    .pn-gw .gw-compgroup h4{font-size:13px;color:var(--gw-soft);padding-top:18px}
+    /* tabs: quiet underline */
+    .pn-gw .gw-tabs{background:transparent;border:0;border-bottom:1px solid var(--gw-line2);border-radius:0;padding:0 0 0 2px;gap:6px}
+    .pn-gw .gw-tab{border-radius:0;padding:12px 6px 13px;margin-right:16px;font:500 15px 'IBM Plex Sans',sans-serif;color:var(--gw-dim);position:relative}
+    .pn-gw .gw-tab:hover{background:transparent;color:var(--gw-ink)}
+    .pn-gw .gw-tab.is-on{background:transparent;box-shadow:none;color:var(--gw-ink)}.pn-gw .gw-tab.is-on:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--gw-rose)}
+    /* hero */
+    .pn-gw .gw-hero{padding:30px 32px 26px;border-radius:22px;background:radial-gradient(70% 120% at 0% 0%,rgba(255,138,160,.13),transparent 60%),linear-gradient(180deg,#241c30,#19131f)}
+    .pn-gw .gw-hero h2,.pn-gw .gw-righead h2,.pn-gw .gw-delivered h2{font:700 clamp(34px,3vw,54px)/1 var(--gw-display);font-variation-settings:"wdth" 88,"opsz" 96;letter-spacing:-.02em;margin:8px 0 12px;text-transform:none}
+    .pn-gw .gw-goal{font-size:15px}.pn-gw .gw-goal b{font:700 22px var(--gw-display)}
+    .pn-gw .gw-statrow{background:rgba(0,0,0,.18);border-radius:14px}.pn-gw .gw-statrow b{font:700 28px/1 var(--gw-display);font-variant-numeric:tabular-nums}
+    .pn-gw .gw-fleet{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+    .pn-gw .gw-tile{padding:16px 16px 14px;border-radius:16px;background:rgba(10,7,14,.35);border:1px solid var(--gw-line2);min-height:0;gap:9px}
+    .pn-gw .gw-tile:hover{border-color:rgba(255,138,160,.45);transform:none;background:rgba(10,7,14,.5)}
+    .pn-gw .gw-tile.is-delivered{background:radial-gradient(80% 80% at 30% 20%,rgba(255,138,160,.14),rgba(10,7,14,.35));border-color:rgba(255,138,160,.4)}
+    .pn-gw .gw-tile-top b,.pn-gw .gw-rigname{font:700 20px/1.05 var(--gw-display);font-variation-settings:"wdth" 85;letter-spacing:.005em;text-transform:none}
+    .pn-gw .gw-tile.is-empty{display:grid;place-content:center;justify-items:center;text-align:center;min-height:220px;opacity:.6}
+    .pn-gw .gw-tile.is-empty .gw-tile-top b{font-size:16px;color:var(--gw-dim)}
+    .pn-gw .gw-pc{display:block;width:100%;height:auto;margin:2px 0 4px}
+    .pn-gw .gw-pc.is-lit .gw-pc-screen{filter:drop-shadow(0 0 8px rgba(120,150,255,.45))}
+    .pn-gw .gw-pc.is-done .gw-pc-screen{filter:drop-shadow(0 0 10px rgba(255,138,160,.55))}
+    .pn-gw .gw-pccard{padding:18px 18px 14px}.pn-gw .gw-pcwrap{padding:8px 10px 4px;border-radius:12px;background:radial-gradient(70% 80% at 50% 40%,rgba(255,255,255,.04),transparent 70%)}
+    .pn-gw .gw-pccard .gw-legend{justify-content:center;margin-top:10px}
+    .pn-gw .gw-legend i.d-received{background:var(--gw-have)}
+    /* rig switcher + head */
+    .pn-gw .gw-rigcard{border-radius:16px;background:linear-gradient(180deg,var(--gw-dusk),var(--gw-dusk2));padding:16px 18px}
+    .pn-gw .gw-rigcard.is-on{background:linear-gradient(180deg,#2a2034,#1d1626);border-color:rgba(255,138,160,.5);box-shadow:0 0 0 1px rgba(255,138,160,.18),0 16px 36px -18px rgba(255,138,160,.35)}
+    .pn-gw .gw-righead h2{font-size:clamp(40px,3.4vw,60px)}
+    .pn-gw .gw-steps li span{font-size:12.5px}.pn-gw .gw-steps li i{height:4px}
+    .pn-gw .gw-firstbar{border-radius:14px;background:linear-gradient(90deg,rgba(255,138,160,.1),rgba(255,138,160,.02));border-color:rgba(255,138,160,.25)}
+    .pn-gw .gw-firstbar b{font:700 17px var(--gw-display);font-variation-settings:"wdth" 88}
+    /* components: calmer state washes, crisper rows */
+    .pn-gw .gw-comps{padding:4px 0 6px}
+    .pn-gw .gw-comp{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 7%,transparent),transparent 34%);border-top-color:var(--gw-line)}
+    .pn-gw .gw-comp:before{width:3px;border-radius:0 3px 3px 0;top:10px;bottom:10px}
+    .pn-gw .gw-comp-ico{border-radius:10px;width:34px;height:34px}
+    .pn-gw .gw-comp-name b{font:600 15px 'IBM Plex Sans',sans-serif}
+    .pn-gw .gw-part b{font-weight:600}
+    .pn-gw .gw-chip{font-size:11.5px;padding:2px 10px}
+    .pn-gw .gw-btn{border-radius:10px}.pn-gw .gw-btn.gw-main{background:var(--gw-ink);border-color:var(--gw-ink);color:#1a1420}
+    /* quality + readiness */
+    .pn-gw .gw-qring b,.pn-gw .gw-ready-n b,.pn-gw .gw-short-n{font-family:var(--gw-display);font-variation-settings:"wdth" 90}
+    .pn-gw .gw-next-head h3{font:700 28px/1.05 var(--gw-display);font-variation-settings:"wdth" 88}
+    .pn-gw .gw-short li{border-radius:12px}
+    .pn-gw .gw-person{border-radius:16px;background:linear-gradient(180deg,var(--gw-dusk),var(--gw-dusk2))}.pn-gw .gw-person header b{font:650 17px var(--gw-display)}
+    .pn-gw .gw-cathead th{background:transparent}.pn-gw .gw-catname{font:650 16px var(--gw-display);font-variation-settings:"wdth" 92}
+    .pn-gw .gw-empty h2{font:700 36px var(--gw-display)}
+    @media (prefers-reduced-motion:reduce){.pn-gw .gw-tile,.pn-gw .gw-rigcard{transition:none}}
+    @media (max-width:720px){.pn-gw .gw-hero{padding:20px 18px}.pn-gw .gw-fleet{grid-template-columns:1fr 1fr}.pn-gw .gw-tab{margin-right:6px;font-size:14px}}
+    .pn-gw .gw-righead{justify-content:flex-start;gap:12px}.pn-gw .gw-righead>div:first-child{margin-right:auto}
 `;document.head.appendChild(style);
 
   const style3=document.createElement("style");style3.id="pn-goodwill-style-v6";style3.textContent=`
