@@ -66,7 +66,7 @@ All four sync with the private cloud ledger like every other collection (record-
 - **Readiness:** rig cards and fleet tiles separate parts assigned on paper, physically here and tested. Rig cards also state whether delivery is ready or blocked. Stage guards still decide what can advance.
 - **Arrivals:** Check arrival uses the full drop-off form so quantity, model and condition can be verified together. Parts still wait for a test after arrival. Less common row actions live under More, and checklist changes announce their result.
 - **Overview:** a fleet of goal and stretch tiles, one per computer. Each tile shows its stage track and one dot per required part. Below it are "Still needed" tiles, a parts pipeline with a bar per part, and lists that only show when they have something in them.
-- **Rigs:** these follow the BLOODWORKS assembly view. Rig cards sit across the top, followed by the stage stepper. The Components panel is grouped into Core components, Peripherals, and Cables and extras, with one row per slot. The Readiness, Compatibility and Delivery cards sit on the right.
+- **Rigs:** these follow the BLOODWORKS assembly view. Rig cards sit across the top, followed by the stage stepper. The Components panel is grouped into Computer (core parts, drives, fans and internal cables), then Peripherals (monitor, display cable, keyboard, mouse and other extras), then Other, with one row per slot. "Image for the group" draws the same order as a picture to paste into a chat. The Readiness, Compatibility and Delivery cards sit on the right.
 - **Colours** (one rule everywhere):
   - Green: we have it (received; "Tested ✓" once it passes).
   - Yellow: pending (pledged, arranged or in transit).
