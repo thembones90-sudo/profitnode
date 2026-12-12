@@ -340,6 +340,10 @@ const results=vm.runInContext(`(()=>{
   const again=G.applyUpdate(JSON.stringify(upd));
   check("applying the same update again changes nothing",ok(again)&&again.applied===0&&G.donations().length===nRec+2);
   check("an update for an unknown campaign is refused",!G.previewUpdate(JSON.stringify(Object.assign({},upd,{campaign:"nope"}))).ok);
+  const both=val(G.createDonor({name:"Iva Dvojna",roles:["ASSEMBLY","VOLUNTEER"],campaignIds:[c9.id]}));
+  check("Other help is dropped when a person has a specific role",(()=>{const h=G.honour(c9.id).find(x=>x.donor.id===both.id);return h&&h.roles.join()==="ASSEMBLY"})());
+  const solo=val(G.createDonor({name:"Uroš Samo",campaignIds:[c9.id],roles:[]}));
+  check("a listed person with no role still shows as Other help",G.honour(c9.id).find(x=>x.donor.id===solo.id).roles.join()==="VOLUNTEER");
   check("V2 never touches commercial records",same());
   return out;
 })()`,sandbox);
