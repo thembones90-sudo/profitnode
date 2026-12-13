@@ -42,7 +42,12 @@ const cases = J("radar_hwdna_cases.json").cases;
   t("Antec: grade is B at most (was A)", notAbove(r.grade, c.expect.gradeNotBetterThan), r.grade);
   t("Antec: the market discount compares asking with value only, no pickup credit", r.discountPct === Math.round((r.marketRsd - 2800) / r.marketRsd * 1000) / 10 && r.localRsd == null && r.saving === r.marketRsd - 2800, {d: r.discountPct, m: r.marketRsd, s: r.saving});
   t("Antec: local pickup is shown as the postage it saves, never added to the discount", r.pickupRsd === 700 && !r.postageRsd && r.acquisitionRsd === 2800);
-  t("Antec: legacy recognition lowers the value below the generic 750W rule", r.marketRsd < c.before.valueRsd * 0.6, r.marketRsd);
+  const generic750 = psu("Napajanje 750W 80+", c.price, {city: c.location, desc: "Ispravno."});
+  t("Antec: legacy recognition lowers the value below today's generic 750W rule", r.marketRsd < generic750.marketRsd, [r.marketRsd, generic750.marketRsd]);
+  t("Antec: the old report, recomputed: 59.4% came from the 700 RSD pickup credit; against the generic reference alone it was 45.8%",
+    Math.round((c.before.valueRsd - 2800 + c.before.localCreditRsd) / c.before.valueRsd * 1000) / 10 === c.before.reportedDiscountPct && Math.round((c.before.valueRsd - 2800) / c.before.valueRsd * 1000) / 10 === c.before.discountAgainstGenericPct);
+  t("Antec: the action is one a human would take (check, offer or skip), never buy at asking", c.expect.actionOneOf.indexOf(E.decide(r).action) >= 0, E.decide(r).action);
+  t("Antec: inspection is required before buying a legacy unit", E.decide(psu(c.title, "1.000 din", {city: c.location, desc: c.desc})).action === "CHECK" && E.decide(psu(c.title, "1.000 din", {city: c.location, desc: c.desc})).checks.indexOf("INSPECT_LEGACY") >= 0);
   t("Antec: the most to pay rests on the model's value, not the asking price", !r.offer || (r.offer.maxRsd <= c.expect.maxRsdAtMost && r.offer.maxRsd < 2800), r.offer);
   t("Antec: what is not known is said (build date, modular cables, seller's claim)", c.expect.missingInfoMentions.every(w => (r.missingInfo || []).some(m => m.indexOf(w) >= 0)), r.missingInfo);
   t("Antec: the seller's 'ispravno' stays a claim, never verified", r.conditionClass !== "WORKING_EVIDENCED" && r.assessment.risk !== "LOW", r.conditionClass);
@@ -54,8 +59,8 @@ const cases = J("radar_hwdna_cases.json").cases;
 
 /* ---------- 2. PSU identity, generations, aliases ---------- */
 {
-  const modern = psu("Corsair RM750x 750W Gold modularno napajanje", "5.000 din");
-  t("modern reputable 750W (RM750x): exact model, MEDIUM confidence, can grade above B", modern.confidence === "MEDIUM" && GR[modern.grade] < GR.B, {g: modern.grade, c: modern.confidence});
+  const modern = psu("Corsair RM750x CP-9020199 750W Gold modularno napajanje", "2.000 din", {city: "Novi Sad"});
+  t("modern reputable 750W (RM750x 2021 by part number): MEDIUM confidence, can grade above B", modern.confidence === "MEDIUM" && GR[modern.grade] < GR.B, {g: modern.grade, c: modern.confidence});
   const generic = psu("Napajanje 750W", "1.200 din");
   t("unknown generic 750W: LOW confidence and never above B, with the reason", generic.confidence === "LOW" && notAbove(generic.grade, "B") && capped(generic, /Generic value only/), {g: generic.grade, caps: generic.gradeCaps});
   t("unknown generic 750W: says the exact model is not identified", (generic.missingInfo || []).some(m => /not identified/.test(m)));
@@ -66,9 +71,9 @@ const cases = J("radar_hwdna_cases.json").cases;
   const hx = psu("Corsair HX1000 1000W napajanje", "3.000 din");
   t("alias: plain 'HX1000' is not assumed to be the 2008 unit", !dnaOf(hx));
   const ea = psu("Antec EarthWatts EA-750 napajanje", "2.000 din"), green = psu("Antec EarthWatts EA-750 Green napajanje", "2.000 din"), gold = psu("Antec EarthWatts Gold Pro 750W napajanje", "2.000 din");
-  t("same maker, family and wattage, three generations: three identities", dnaOf(ea).id === "antec-ea750" && dnaOf(green).id === "antec-ea750-green" && dnaOf(gold).id === "antec-ea750g-pro", [dnaOf(ea), dnaOf(green), dnaOf(gold)].map(x => x && x.id));
-  t("...and three different values, newest highest", ea.marketRsd < green.marketRsd && green.marketRsd < gold.marketRsd, [ea.marketRsd, green.marketRsd, gold.marketRsd]);
-  t("alias: 'EA-750G Pro' is the Gold Pro, not the legacy EA-750", dnaOf(psu("Antec EA-750G PRO napajanje", "3.000 din")).id === "antec-ea750g-pro");
+  t("same maker, family and wattage, three generations: three identities", dnaOf(ea).id === "antec-ea750" && dnaOf(green).id === "antec-ea750-green" && dnaOf(gold).id === "antec-eag-pro-750", [dnaOf(ea), dnaOf(green), dnaOf(gold)].map(x => x && x.id));
+  t("...valued by design age: both old EarthWatts (2008, 2011) below the 2017 Gold Pro", ea.marketRsd <= green.marketRsd && green.marketRsd < gold.marketRsd, [ea.marketRsd, green.marketRsd, gold.marketRsd]);
+  t("alias: 'EA-750G Pro' is the Gold Pro, not the legacy EA-750", dnaOf(psu("Antec EA-750G PRO napajanje", "3.000 din")).id === "antec-eag-pro-750");
   t("alias: another wattage of the family is not matched to the 750 W record", !dnaOf(psu("Antec EarthWatts EA-650 650W napajanje", "2.000 din")));
   t("unknown exact model ('Antec 750W'): generic value, LOW confidence", !dnaOf(psu("Antec 750W napajanje", "2.000 din")) && psu("Antec 750W napajanje", "2.000 din").confidence === "LOW");
 }
@@ -83,9 +88,9 @@ const cases = J("radar_hwdna_cases.json").cases;
   t("confirmed electrical danger (smoke, sparks): JUNK, no offer", smoke.grade === "JUNK" && smoke.flags.includes("PSU_UNSAFE") && !smoke.offer, {g: smoke.grade, f: smoke.flags});
   const dead = psu("Corsair RM750x 750W napajanje ne radi", "1.000 din", {desc: "Ne radi, za delove."});
   t("stated fault: JUNK", dead.grade === "JUNK");
-  const unknownCond = psu("Corsair RM750x 750W napajanje", "5.000 din", {desc: "Prodajem napajanje."});
+  const unknownCond = psu("Corsair RM750x CP-9020199 750W napajanje", "3.000 din", {desc: "Prodajem napajanje."});
   t("unknown condition is not a defect: graded on price, condition listed as not known", unknownCond.grade !== "JUNK" && (unknownCond.missingInfo || []).some(m => /Condition not stated|seller's claim/.test(m)), {g: unknownCond.grade, m: unknownCond.missingInfo});
-  const claimed = psu("Corsair RM750x 750W napajanje ispravno testirano", "5.000 din", {desc: "Potpuno ispravno, testirano, radi savrseno."});
+  const claimed = psu("Corsair RM750x CP-9020199 750W napajanje ispravno testirano", "3.000 din", {desc: "Potpuno ispravno, testirano, radi savrseno."});
   t("seller's 'tested, working' does not raise the valuation confidence", claimed.confidence === unknownCond.confidence);
 }
 
@@ -104,7 +109,7 @@ const cases = J("radar_hwdna_cases.json").cases;
 
 /* ---------- 5. confidence limits the grade; existing behaviour for well-known models ---------- */
 {
-  const huge = psu("Napajanje 1000W", "1.500 din");
+  const huge = psu("Napajanje 1200W 80+ Gold", "5.000 din", {city: "Novi Sad"});
   t("high apparent discount with LOW confidence: never S or GOD", huge.confidence === "LOW" && notAbove(huge.grade, "B") && GR[huge.priceGrade] < GR.B, {g: huge.grade, p: huge.priceGrade});
   const gpu = ad("RX 6600 8GB", "120 €", {section: "graficke-kartice"});
   t("a known GPU at a big discount still reaches S or GOD (exact model, reference value)", GR[gpu.grade] <= GR.S && gpu.confidence !== "LOW", {g: gpu.grade, c: gpu.confidence});
@@ -124,7 +129,7 @@ const cases = J("radar_hwdna_cases.json").cases;
   const r = psu("Antec EarthWatts EA-750 750W napajanje ispravno", "2.800 din", {city: "Novi Sad"});
   const est = E.correctionRecord(r, {valueRsd: 2500, grade: "B", maxRsd: 2000, reasons: "Legacy model, cables unconfirmed", evidence: "ESTIMATE"}, "2026-12-13T10:00:00Z");
   t("correction keeps the original assessment beside the corrected one", est.original.valueRsd === r.marketRsd && est.original.grade === r.grade && est.corrected.valueRsd === 2500 && est.corrected.grade === "B" && est.date === "2026-12-13");
-  t("an estimate is marked unverified; the engine version is recorded", est.verified === false && /radar-engine-v1\/hwdna-v1/.test(est.engine));
+  t("an estimate is marked unverified; the engine version is recorded", est.verified === false && /radar-engine-v1\/hwdna-v2/.test(est.engine));
   const sale = E.correctionRecord(r, {grade: "B", reasons: "Bought and resold", evidence: "SALE", purchaseRsd: 1800, resaleRsd: 2600}, "2026-12-20T10:00:00Z");
   t("a real purchase and resale give the realized profit and count as verified", sale.verified && sale.profitRsd === 800);
   const state = E.emptyHunt ? E.emptyHunt() : {corrections: {}};
@@ -134,6 +139,50 @@ const cases = J("radar_hwdna_cases.json").cases;
   const merged = E.mergeHunt({corrections: {a: Object.assign({}, est, {u: 1})}}, {corrections: {a: Object.assign({}, est, {u: 2, reasons: "newer"})}});
   t("corrections sync between devices, newest edit wins", merged.corrections.a.reasons === "newer");
   t("verified corrections come first as regression cases", E.correctionCases({corrections: {x: est, y: sale}})[0] === sale);
+}
+
+/* ---------- 7. GPT review (2026-12-13): identification doctrine and the seven real ads ---------- */
+{
+  const doc = J("radar_hwdna_cases.json");
+  doc.identityFixtures.forEach(f => {
+    const w = Number((f.title.match(/(\d{3,4}) ?w/i) || [])[1]) || (/rm750x|ea750|earthwatts/i.test(f.title) ? 750 : null);
+    const d = DNA.psuIdentify(f.title, "", w, 2026);
+    t("identity: " + f.title + " -> " + (f.identity || "generic"), f.identity === null ? d === null : d && d.identity === f.identity && (!f.id || d.id === f.id), d && {identity: d.identity, id: d.id});
+  });
+  const rmx = DNA.psuIdentify("Corsair RM750x 750W", "", 750, 2026);
+  t("ambiguous RM750x lists its candidates, is valued as the oldest, and asks for the label", rmx.candidateModels.length >= 3 && rmx.labelRequired && rmx.generation === "OLDER" && rmx.identityConfidence === "LOW");
+  const r = psu("Corsair RM750x 750W napajanje", "1.500 din"), dec = E.decide(r);
+  t("ambiguous PSU identity at a good price: CHECK with a label check, never MESSAGE", dec.action === "CHECK" && dec.checks.indexOf("CONFIRM_LABEL") >= 0, dec);
+  t("ambiguous identity is LOW identity and LOW valuation confidence, kept apart", r.identityConfidence === "LOW" && r.valuationConfidence === "LOW");
+  const exact = psu("Antec EA750G PRO 750W", "2.000 din");
+  t("a verified exact model has HIGH identity but only MEDIUM valuation (no real sales yet)", exact.identityConfidence === "HIGH" && exact.valuationConfidence === "MEDIUM", [exact.identityConfidence, exact.valuationConfidence]);
+  t("tokens that name a revision are kept: RM750x is not RM750e, MWE Gold V4 is not V2", !DNA.psuIdentify("Corsair RM750e 750W", "", 750, 2026) && DNA.psuIdentify("Cooler Master MWE Gold 750 V4", "", 750, 2026).id === "cm-mwe-gold-v4" && DNA.psuIdentify("Cooler Master MWE Gold 750 V2", "", 750, 2026).identity === "AMBIGUOUS");
+  t("a part number wins over the name", DNA.psuIdentify("Corsair RM750x 2024 CP-9020179", "", 750, 2026).id === "corsair-rm750x-2018");
+  t("design age is worked out at the time of the sweep, not stored", DNA.psuIdentify("Antec EA750G PRO", "", 750, 2020).generation === "CURRENT" && DNA.psuIdentify("Antec EA750G PRO", "", 750, 2026).generation === "OLDER" && DNA.psuIdentify("Antec EA750G PRO", "", 750, 2031).generation === "LEGACY");
+  const p650 = DNA.psuIdentify("Gigabyte P650B 650W", "", 650, 2026);
+  t("an unknown release year stays unknown, and a release year is never a build date", p650.releaseYear === null && p650.generation === "UNKNOWN" && p650.manufacturingYear === null && DNA.psuIdentify("Antec EA750G PRO", "", 750, 2026).manufacturingYear === null);
+  t("the P750GM failure reports stay on the P750GM: never carried to the P650B", !p650.documentedSafetyConcern && !!DNA.psuIdentify("Gigabyte P750GM", "", 750, 2026).documentedSafetyConcern);
+  t("questionable PSUs never go to GOODWILL (unconfirmed revision, ambiguous generation)", psu("Thermaltake Smart BX1 650W", "1.000 din").assessment.purpose.goodwill === "NO" && r.assessment.purpose.goodwill === "NO");
+  const g1 = psu("Napajanje 750W 80+ Gold", "1.500 din"), g2 = psu("Napajanje 750W 80+ Bronze", "1.500 din");
+  t("efficiency is not a quality rating: a generic Gold is still LOW confidence and B at most", g1.confidence === "LOW" && g1.identityConfidence === "LOW" && notAbove(g1.grade, "B") && g1.confidence === g2.confidence);
+  t("staged research leads are never matched (Seasonic S12II is valued generically)", !DNA.psuIdentify("Seasonic S12II 620W Bronze", "", 620, 2026));
+  t("every verified record names a source for each stated fact", DNA.PSU_MODELS.filter(m => m.status === "VERIFIED").every(m => ["efficiency", "modular", "atx"].every(k => m[k] == null || (m.sources[k] || "").length > 10) && m.releaseYear == null === !m.sources.releaseYear));
+  t("records carry the market fields empty: no estimate is promoted into a market reference", DNA.psuIdentify("Antec EA750G PRO", "", 750, 2026).marketReferenceRSD === null && DNA.psuIdentify("Antec EA750G PRO", "", 750, 2026).marketEvidenceCount === 0);
+
+  const real = doc.gptReview.ads.map(a => {
+    const x = ad(a.title, a.price, {city: a.city, section: a.section, desc: a.desc || "Ispravno."});
+    return {a, r: x, d: E.decide(x)};
+  });
+  real.forEach(({a, r, d}) => {
+    const maxH = a.human.maxRsd || (a.human.maxEur ? Math.round(a.human.maxEur * E.fx) : null);
+    /* the human maximum is an estimate: RADAR must not contradict it at the asking price, and its own ceiling must stay near it (within 15%) */
+    t("GPT review: " + a.title.slice(0, 40) + " - never buy at asking above the human maximum", !(/^(MESSAGE|OFFER)$/.test(d.action) && maxH && r.priceRsd > maxH * 1.15) && (!maxH || !r.offer || r.offer.maxRsd <= maxH * 1.15), {action: d.action, max: r.offer && r.offer.maxRsd, maxH});
+    if (a.human.action === "SKIP") t("GPT review: " + a.title.slice(0, 40) + " - SKIP", d.action === "SKIP", d.action);
+  });
+  const sn = real.find(x => /SN850/.test(x.a.title)).r;
+  t("overpriced is a bad deal, not bad hardware: the SN850 reads OVER, with the reason", sn.overpriced === true && /hardware is not the problem/.test(sn.verdict));
+  const ry = real.find(x => /Ryzen/.test(x.a.title));
+  t("GPT review: Ryzen 5 5500 at 80 EUR - OFFER", ry.d.action === "OFFER", ry.d.action);
 }
 
 const failed = out.filter(r => !r[1]);

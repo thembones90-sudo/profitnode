@@ -621,12 +621,18 @@
   function p2(label, body){ return "<p><b>" + esc2(label) + "</b> " + body + "</p>"; }
   /* How sure RADAR is (Hardware DNA): what it identified, how it valued it, what it does not know and what holds the grade down. */
   const CONF_WORD = {HIGH:"High", MEDIUM:"Medium", LOW:"Low", UNKNOWN:"Unknown"};
+  /* Too expensive is a bad deal, not bad hardware: such rows read OVER, broken or fake ones JUNK. */
+  function stampLabel(r){ return r.overpriced ? "OVER" : GRADE_LABEL[r.grade]; }
+  function stampNote(r){ return r.overpriced ? "Overpriced: the hardware is not the problem, the price is" : GRADE_NOTE[r.grade]; }
   function sureHtml(r){
     const v = r.valuation;
     if (!v && r.discountPct == null) return "";
     const dna = (r.components || []).map(c => c.dna).find(Boolean);
     const out = [];
-    if (dna) out.push(p2("Identified.", esc2(dna.model) + (dna.generation ? ", " + esc2({LEGACY:"legacy design", OLDER:"older generation", CURRENT:"current generation"}[dna.generation] || dna.generation) : "") + (dna.released ? " (" + esc2(dna.released) + ")" : "") + "."));
+    const ID_WORD = {HIGH: "sure", MEDIUM: "fairly sure", LOW: "not sure", UNKNOWN: "does not know"};
+    if (r.identityConfidence) out.push(p2("What it is.", "RADAR is " + esc2(ID_WORD[r.identityConfidence] || r.identityConfidence) + " which model this is" + (dna && dna.identity === "AMBIGUOUS" ? ": the title fits " + esc2(dna.candidateModels.map(x => x.model).join(", ")) + ". Valued as the oldest until the label says which." : dna && dna.labelRequired ? ": the revision only shows on the label." : ".")));
+    if (dna && dna.documentedSafetyConcern) out.push(p2("Known concern.", esc2(dna.documentedSafetyConcern)));
+    if (dna && dna.identity !== "AMBIGUOUS") out.push(p2("Identified.", esc2(dna.model) + (dna.generation ? ", " + esc2({LEGACY:"legacy design", OLDER:"older generation", CURRENT:"current generation"}[dna.generation] || dna.generation) : "") + (dna.released ? " (" + esc2(dna.released) + ")" : "") + "."));
     if (v) out.push(p2("Confidence " + (CONF_WORD[v.confidence] || v.confidence).toLowerCase() + ".", esc2(v.why || "") + (v.confidence === "LOW" ? ". A generic estimate never grades above B." : ".")));
     if (r.discountPct != null) out.push(p2("Market discount.", esc2(Math.abs(Math.round(r.discountPct)) + "% " + (r.discountPct >= 0 ? "under" : "over") + " the normal price") + (r.postageRsd ? ". Costs " + esc2(money(r.acquisitionRsd)) + " with postage." : r.pickupRsd ? ". Local pickup saves about " + esc2(money(r.pickupRsd)) + " postage; not added to the discount." : ".")));
     const caps = (r.gradeCaps || []).filter(c => c.max === r.grade && r.grade !== "JUNK");
@@ -728,7 +734,7 @@
   function sideHtml(){
     const r = UI.sel && visibleRows().find(x => String(rowKey(x)) === String(UI.sel));
     if (!r) return '<div class="rd-empty">Choose an ad to see it here.</div>';
-    return '<div class="rd-sidehead"><span class="rd-stamp g-' + r.grade + '" title="' + esc2(GRADE_NOTE[r.grade]) + '">' + esc2(GRADE_LABEL[r.grade]) + "</span><div><h2>" + esc2(r.hardwareName) + hwBadge(r) + "</h2>" + evidenceHtml(r) + "</div>" + kpLink(r) + "</div>" +
+    return '<div class="rd-sidehead"><span class="rd-stamp g-' + r.grade + '" title="' + esc2(stampNote(r)) + '">' + esc2(stampLabel(r)) + "</span><div><h2>" + esc2(r.hardwareName) + hwBadge(r) + "</h2>" + evidenceHtml(r) + "</div>" + kpLink(r) + "</div>" +
       '<p class="rd-quote" title="' + esc2(r.title) + '">' + esc2([r.location, r.age].filter(Boolean).join(" · ")) + (r.title && r.title !== r.hardwareName ? " · “" + esc2(r.title) + "”" : "") + "</p>" +
       dealHtml(r) + pickBar(r) + moreHtml(r);
   }
@@ -770,7 +776,7 @@
     const no = r.id ? '<button type="button" class="rd-star rd-no" data-rd-pick="NO" data-id="' + esc2(r.id) + '" title="Not for me: hide this ad for good" aria-label="Not for me">✕</button>' : "";
     drawn.push(String(key));
     return '<tr data-key="' + esc2(key) + '" class="rd-row' + (gone(r) ? " w-SKIP" : "") + (r.grade === "JUNK" ? " is-junk" : "") + (split() && String(UI.sel) === String(key) ? " is-sel" : "") + '">' +
-      '<td><span class="rd-stamp g-' + r.grade + '" title="' + esc2(GRADE_NOTE[r.grade] + ". " + evidenceText(ev) + other) + '">' + esc2(GRADE_LABEL[r.grade]) + "</span></td>" +
+      '<td><span class="rd-stamp g-' + r.grade + '" title="' + esc2(stampNote(r) + ". " + evidenceText(ev) + other) + '">' + esc2(stampLabel(r)) + "</span></td>" +
       '<td><div class="rd-line"><span class="rd-namewrap">' + nameEl + hwBadge(r) + "</span>" + (where ? '<span class="rd-where">' + where + "</span>" : "") + "</div></td>" +
       "<td>" + noteHtml(r) + "</td>" +
       '<td class="num rd-ask">' + priceTxt + "</td>" +

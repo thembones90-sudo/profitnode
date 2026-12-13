@@ -1,0 +1,21 @@
+{
+  "note": "Hardware DNA staging area. These are research leads from the owner's GPT review (2026-12-13) that could not be verified: the maker or review pages refused automated reading (403/404/429) or did not state the facts. RADAR never matches these. A family moves into radar_hwdna_v1.js only with a source per field. Until then its ads are valued generically (LOW confidence, grade B at most).",
+  "lastAttempt": "2026-12-13",
+  "families": [
+    {"family": "Corsair CX / CX-M", "lead": "green-label, grey-label and newer revisions; some revisions share retail part numbers and need internal RPS identifiers", "blocked": "linustechtips.com cheat sheet returned 403", "needs": ["label colour per revision", "RPS identifiers", "years", "platform per wattage"]},
+    {"family": "Corsair VS", "lead": "orange-label original versus refreshed generations", "blocked": "no readable VS page found", "needs": ["part numbers", "years", "how to tell apart"]},
+    {"family": "Corsair TX/TX-M, HX, RM, RMe", "lead": "exact SKU and generation", "blocked": "not researched yet", "needs": ["part numbers per generation"]},
+    {"family": "Corsair RM750x", "lead": "2018 CP-9020179, 2021 CP-9020199, 2024 CP-9020285", "blocked": "Tom's Hardware review bodies did not load; the 2018 review URL returned 404", "status": "used as PROVISIONAL candidates in radar_hwdna_v1.js (identity at most MEDIUM)", "needs": ["confirm each part number against Corsair or a review"]},
+    {"family": "Seasonic S12II / S12III, M12II / M12II EVO, Focus Plus / Focus GX (ATX 3.0 / 3.1)", "lead": "generation distinctions", "blocked": "seasonic.com and techpowerup.com returned 403", "needs": ["model codes", "years", "platform"]},
+    {"family": "Cooler Master MWE (V1, V2, V3; 230 V vs full range), B-series, G-series", "lead": "White/Bronze/Gold V1/V2", "blocked": "only V2 650 Bronze, V3 550 Bronze 230V and Gold V4 pages were readable (those are VERIFIED)", "needs": ["V1 model codes", "MWE Gold V2/V3 codes", "B and G series"]},
+    {"family": "be quiet! System Power 9/10, Pure Power 11/12 (CM, FM, M)", "lead": "numbered generations and modular suffixes", "blocked": "bequiet.com returned 429", "needs": ["years", "efficiency", "modularity per suffix"]},
+    {"family": "Thermaltake Smart, Smart BX1 (and DC-to-DC), BM2, Litepower", "lead": "revisions", "blocked": "thermaltake.com page not found", "status": "Smart BX1 is PROVISIONAL with revision required", "needs": ["part numbers per revision"]},
+    {"family": "Chieftec Proton, Force, A-series", "lead": "exact model codes", "blocked": "not researched yet", "needs": ["model codes", "years"]},
+    {"family": "FSP Hydro G Pro (older vs ATX 3.0)", "lead": "two generations", "blocked": "not researched yet", "needs": ["part numbers"]},
+    {"family": "XFX TS Bronze / Gold", "lead": "two lines", "blocked": "not researched yet", "needs": ["part numbers", "years"]},
+    {"family": "EVGA BR, BQ, GQ, G2, G3", "lead": "platform may vary by wattage", "blocked": "not researched yet", "needs": ["platform per wattage"]},
+    {"family": "Aerocool KCAS, KCAS PLUS, KCAS PLUS M, Aero Bronze", "lead": "revisions", "blocked": "not researched yet", "needs": ["model codes"]},
+    {"family": "Gigabyte P650B, P650G, P750GM, P850GM", "lead": "P750GM/P850GM 2021 failure reports; do not transfer to other models", "blocked": "gigabyte.com returned 403", "status": "P650B, P750GM, P850GM are PROVISIONAL; P750GM/P850GM need the serial checked", "needs": ["affected serial ranges", "P650B year and platform"]},
+    {"family": "Antec EarthWatts EA-750 and EA-750 Green", "lead": "2008-2009 and 2011", "blocked": "hardwaresecrets.com 404, techpowerup.com 403", "status": "PROVISIONAL (owner review and research lead)", "needs": ["a maker or review page for each"]}
+  ]
+}

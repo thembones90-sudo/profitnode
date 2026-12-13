@@ -43,7 +43,12 @@
     "Core i7-6700":40,"Core i7-7700":50,"Core i7-8700":85,"Core i7-8700K":95,"Core i7-9700":110,"Core i7-10700":150,"Core i9-9900K":150,"Core i7-12700":210
   };
   const MOBO_CHIPSET_EUR = {a320:25,a520:40,b350:30,b450:45,b550:75,x370:40,x470:60,x570:110,a620:70,b650:130,b840:90,b850:160,x670:210,x870:250,h61:12,h81:15,h110:22,b150:28,h170:35,z170:55,b250:35,z270:65,h310:28,b360:38,b365:40,h370:45,z370:60,z390:90,h410:35,b460:55,z490:100,h510:45,b560:70,z590:100,h610:55,b660:90,z690:120,b760:100,z790:170};
-  const PSU_EUR = [[300,10],[400,15],[450,18],[500,22],[550,28],[600,32],[650,38],[700,45],[750,55],[850,70],[1000,100],[1200,140]];
+  /* Used ATX power supply by wattage, 80 Plus Bronze class, in euros. Recalibrated 2026-12-13 from the owner's December 2026 KP power-supply
+     search (radar_real_ads.json): working, named 400-735 W units were asked at about 17-34 EUR (P650B 3.000 din, Raidmax 700/735 W 4.000 din,
+     MWE Gold 650 3.000 din), so the old table (650 W 38, 700 W 45, 750 W 55) sat well above the market. The value sits a little under the usual
+     ask, as for every market value here. Above 750 W there were too few asks: those steps keep the old proportions. */
+  const PSU_EUR = [[300,8],[400,13],[450,15],[500,17],[550,20],[600,23],[650,26],[700,29],[750,32],[850,40],[1000,55],[1200,75]];
+  let CUR_YEAR = new Date().getUTCFullYear();
 
 
   const KEYWORDS = {
@@ -1256,7 +1261,8 @@
   function psuComponent(p){
     const q=p.quality>=1.5?"platinum":p.quality>=1.2?"gold":p.quality>=1?"bronze":"";
     const group="psu:"+p.watts+(q?":"+q:p.basic?":basic":""),model=p.model&&p.model.watts===p.watts?p.model.name:null;
-    if(p.dna)return {cat:"PSU",name:p.dna.model+" PSU",watts:p.watts,quality:p.quality,score:null,tier:null,key:group+":"+p.dna.id,groupKey:group,basic:!!p.basic,rated:!!p.rated,noCables:!!p.noCables,dna:p.dna,pos:900};
+    /* a verified certification of the identified model counts when the ad leaves it out (value only, not a quality rating) */
+    if(p.dna){const dq={BRONZE:1.05,GOLD:1.35,PLATINUM:1.6,TITANIUM:1.6}[p.dna.efficiency]||0;return {cat:"PSU",name:p.dna.name+" PSU",watts:p.watts,quality:Math.max(p.quality||0,dq)||p.quality,score:null,tier:null,key:group+":"+(model?model.toLowerCase().replace(/[^a-z0-9]/g,""):p.dna.id),groupKey:group,basic:false,rated:!!p.rated,noCables:!!p.noCables,dna:p.dna,pos:900}}
     return {cat:"PSU",name:model?model+" "+(q?q+" ":"")+"PSU":p.watts+"W "+(q?q+" ":"")+"PSU",watts:p.watts,quality:p.quality,score:null,tier:null,key:group+(model?":"+model.toLowerCase().replace(/[^a-z0-9]/g,""):""),groupKey:model?group:null,basic:!!p.basic,rated:!!p.rated,noCables:!!p.noCables,pos:900};
   }
 
@@ -1357,7 +1363,7 @@
       for(const [w,e] of PSU_EUR)if(comp.watts>=w)base=e;
       /* an identified model is worth its generation's share of the wattage value (Hardware DNA), never more */
       const gen=comp.dna&&DNA?DNA.psuValueFactor(comp.dna):1;
-      return {eur:base*(comp.quality||0.8)*(comp.noCables?0.6:1)*gen,basis:"RULE",quality:comp.rated?0.65:0.5,dna:comp.dna?{model:comp.dna.model,generation:comp.dna.generation,factor:gen}:null};
+      return {eur:base*(comp.quality||0.8)*(comp.noCables?0.6:1)*gen,basis:"RULE",quality:comp.rated?0.65:0.5,dna:comp.dna?{model:comp.dna.model,generation:comp.dna.generation,identity:comp.dna.identity,factor:gen}:null};
     }
     if(comp.cat==="CASE")return {eur:20,basis:"RULE",quality:0.4};
     if(comp.cat==="COOLER")return {eur:15,basis:"RULE",quality:0.4};
@@ -1503,7 +1509,8 @@
     if(psu&&psu.excluded){out.category="PSU";out.excluded=psu.excluded;return out}
     if(psu&&psu.list){out.category="DEALER_LIST";out.dealer=psu.list;flags.push("DEALER_LIST");return out}
     if(psu&&psu.noCables)flags.push("NO_CABLES");
-    if(psu&&psuAd&&DNA){const rec=DNA.psuIdentify(rawTitle,rawDesc);if(rec&&rec.watts===psu.watts)psu.dna=rec}
+    /* the model lookup runs when the power supply is the whole ad, named "napajanje" or not */
+    if(psu&&DNA&&(psuAd||(!cpu&&!gpu&&!mobo&&!ram&&!sto))){const rec=DNA.psuIdentify(rawTitle,rawDesc,psu.watts,CUR_YEAR);if(rec)psu.dna=rec}
     /* a power supply that smokes, sparks or has swollen capacitors is unsafe in any rig: JUNK, never a deal */
     if(psu&&psuAd&&PSU_UNSAFE_RE.test(f1))flags.push("PSU_UNSAFE");
     if(psu&&psu.risky)flags.push("RISKY_PSU");
@@ -1733,6 +1740,7 @@
   }
 
   function analyze(parsedOrAds,opts){
+    {const t=timeMs((opts&&opts.now)||null);CUR_YEAR=isFinite(t)?new Date(t).getUTCFullYear():new Date().getUTCFullYear();}
     opts=opts||{};
     const ads=Array.isArray(parsedOrAds)?parsedOrAds:(parsedOrAds&&parsedOrAds.ads)||[];
     const cat=catalogOf(opts);
@@ -1795,7 +1803,7 @@
       base.condition=base.flags.indexOf("DEFECT")>=0?"DEFECT":base.flags.indexOf("UNTESTED")>=0?"UNTESTED":base.flags.indexOf("REPAIRED")>=0?"REPAIRED":base.claims.length?"CLAIMED_WORKING":"UNKNOWN";
       const hardwareName=comp.length?comp.map(c=>c.name).join(" + "):(ad.title||"Unknown hardware");
       base.hardwareName=hardwareName;
-      base.components=comp.map(c=>({dna:c.dna?{id:c.dna.id,model:c.dna.model,family:c.dna.family,generation:c.dna.generation,released:c.dna.released,modular:c.dna.modular,efficiency:c.dna.efficiency,concerns:c.dna.concerns,source:c.dna.source}:null,cat:c.cat,name:c.name,score:c.score,tier:c.tier,ambiguous:!!c.ambiguous,unidentified:!!c.unidentified,key:c.key||null,ddr:c.ddr||null,type:c.type||null,gb:c.gb||null,chipset:c.chipset||null,watts:c.watts||null,basic:!!c.basic,brand:c.entry&&c.entry.brand||null,model:c.entry&&c.entry.model||null,form:c.form||null,vrm:c.vrm!=null?c.vrm:null,modelKnown:!!c.modelKnown}));
+      base.components=comp.map(c=>({dna:c.dna?JSON.parse(JSON.stringify(c.dna)):null,cat:c.cat,name:c.name,score:c.score,tier:c.tier,ambiguous:!!c.ambiguous,unidentified:!!c.unidentified,key:c.key||null,ddr:c.ddr||null,type:c.type||null,gb:c.gb||null,chipset:c.chipset||null,watts:c.watts||null,basic:!!c.basic,brand:c.entry&&c.entry.brand||null,model:c.entry&&c.entry.model||null,form:c.form||null,vrm:c.vrm!=null?c.vrm:null,modelKnown:!!c.modelKnown}));
       let power=null,tier=null;
       const gp=comp.find(c=>c.cat==="GPU"&&c.entry),cp=comp.find(c=>c.cat==="CPU"&&c.entry),mb=comp.find(c=>c.cat==="MOBO"&&c.score!=null);
       if(idn.category==="FULL_PC"||idn.category==="BUNDLE"){
@@ -1989,7 +1997,8 @@
       const gateCap=g=>provisional?capTo(g,PROVISIONAL_MAX_GRADE):g;
       /* Grade ceilings, each with its reason (Hardware DNA brief 2026-12-13). The price sets the grade; these can only lower it. */
       const vconf=DNA?DNA.adConfidence(parts,parts.map(p=>p._c)):{level:"MEDIUM",why:"",parts:[]};
-      base.valuation={confidence:vconf.level,why:vconf.why,parts:vconf.parts.map(x=>({cat:x.cat,name:x.name,level:x.level,why:x.why}))};
+      {const lead=parts.slice().sort((a,b)=>(b.eur||0)-(a.eur||0))[0];base.identityConfidence=DNA?DNA.componentIdentity(lead&&lead._c):null;base.valuationConfidence=vconf.level;}
+      base.valuation={confidence:vconf.level,identity:base.identityConfidence,why:vconf.why,parts:vconf.parts.map(x=>({cat:x.cat,name:x.name,level:x.level,why:x.why}))};
       const caps=[];
       const capWhy=(max,why)=>caps.push({max,why});
       if(DNA&&DNA.CONF_CAP[vconf.level])capWhy(DNA.CONF_CAP[vconf.level],vconf.level==="LOW"?"Generic value only ("+vconf.why+"), so the grade can not go above B.":"Not enough to value it reliably, so the grade can not go above B.");
@@ -2011,6 +2020,8 @@
       const gradeAt=(priceRsd,mRsd,tierFor)=>gateCap(gradeRaw(priceRsd,mRsd,tierFor));
       const grade=gradeAt(base.priceRsd,base.marketRsd);
       base.grade=grade;
+      /* too expensive is a bad deal, not bad hardware: say so (GPT review 2026-12-13) */
+      if(grade==="JUNK")base.overpriced=true;
       if(provisional)base.listingGrade=gradeRaw(base.priceRsd,base.marketRsd);
       if(base.completeRsd&&base.completeRsd>base.marketRsd){const cg=gradeAt(base.priceRsd,base.completeRsd);if(cg!==grade)base.completeGrade=cg}
       /* asking is not the final opportunity (brief 14): suggestions only, never an accepted offer */
@@ -2058,8 +2069,11 @@
     (comp||[]).forEach(c=>{
       if(c.cat==="PSU"){
         if(c.dna){
-          out.push(c.dna.model+": build date and service history unknown");
-          if(c.dna.modular&&f.indexOf("NO_CABLES")<0)out.push("Whether every modular cable comes with it");
+          if(c.dna.identity==="AMBIGUOUS")out.push("Which generation it is: check the label (could be "+c.dna.candidateModels.map(x=>x.model).join(", ")+")");
+          else if(c.dna.labelRequired)out.push("Revision: check the model and serial number on the label");
+          out.push((c.dna.identity==="AMBIGUOUS"?"Its":c.dna.model+":")+" build date and service history unknown");
+          if(c.dna.modular&&c.dna.modular!=="NONE"&&f.indexOf("NO_CABLES")<0)out.push("Whether every modular cable comes with it");
+          if(c.dna.status==="PROVISIONAL")out.push("The model facts on file are provisional, not yet confirmed by the maker");
         }else out.push("Exact power-supply model not identified ("+(c.watts||"?")+" W generic)");
       }
       if(c.cat==="STORAGE")out.push("Drive health (SMART) not shown");
@@ -2088,8 +2102,9 @@
   function purposeOf(b,comp,risk){
     const psu=(comp||[]).find(c=>c.cat==="PSU"),conf=b.valuation&&b.valuation.confidence;
     const legacyPsu=!!(psu&&psu.dna&&psu.dna.generation==="LEGACY");
-    const safe=risk!=="CONFIRMED_FAULT"&&risk!=="ELEVATED"&&!legacyPsu&&!(psu&&conf==="LOW");
-    return {goodwill:safe?"OK":"NO",goodwillWhy:safe?"":legacyPsu?"A legacy power supply with unknown history is not reliable enough for a donated PC.":psu&&conf==="LOW"?"An unidentified power supply is not reliable enough for a donated PC.":"Too much risk for a donated PC.",vault:b.grade==="JUNK"?"NO":"OK"};
+    const unsure=!!(psu&&psu.dna&&(psu.dna.labelRequired||psu.dna.documentedSafetyConcern));
+    const safe=risk!=="CONFIRMED_FAULT"&&risk!=="ELEVATED"&&!legacyPsu&&!unsure&&!(psu&&conf==="LOW");
+    return {goodwill:safe?"OK":"NO",goodwillWhy:safe?"":legacyPsu?"A legacy power supply with unknown history is not reliable enough for a donated PC.":unsure?"A power supply whose exact revision is not confirmed is not reliable enough for a donated PC.":psu&&conf==="LOW"?"An unidentified power supply is not reliable enough for a donated PC.":"Too much risk for a donated PC.",vault:b.grade==="JUNK"?"NO":"OK"};
   }
   function evidenceLabels(r){
     const f=r.flags||[], c=r.components||[], parts=r.valueParts||[];
@@ -2126,6 +2141,7 @@
     let s="Asking "+fmtRsd(b.priceRsd)+" vs about "+fmtRsd(b.marketRsd)+" ("+dir+" market)"+(b.postageRsd?"; with estimated postage "+fmtRsd(b.postageRsd)+" it costs "+fmtRsd(b.acquisitionRsd):b.pickupRsd?"; local pickup, no postage":"");
     if(savingRsd>0)s+=", saves about "+fmtRsd(savingRsd);else s+=", about "+fmtRsd(-savingRsd)+" above value";
     s+=".";
+    if(b.overpriced)s+=" Overpriced: the hardware is not the problem, the price is.";
     if(b.flags.indexOf("DEFECT")>=0)s+=" Stated defect; valued as parts.";
     if(b.flags.indexOf("TOO_CHEAP")>=0)s+=" Suspiciously cheap, verify before trusting.";
     if(b.flags.indexOf("AMBIGUOUS_VARIANT")>=0&&b.altGrade&&b.altGrade!==b.grade)s+=" Variant unclear; if "+b.altName+" it grades "+b.altGrade+".";
@@ -2439,13 +2455,18 @@
     if((r.components||[]).length===1&&r.components[0].cat==="PSU"&&(flags.indexOf("UNTESTED")>=0||flags.indexOf("RISKY_PSU")>=0))return d("SKIP",{unsafe:flags.indexOf("RISKY_PSU")>=0?"MODEL":"UNTESTED"});
     const checks=CHECK_FLAGS.filter(f=>flags.indexOf(f)>=0);
     if(r.confidence==="LOW")checks.push("LOW_CONFIDENCE");
+    /* a power supply whose generation or revision is not confirmed, or a legacy one, is never bought unseen */
+    const lonePsu=(r.components||[]).length===1&&r.components[0].cat==="PSU"?r.components[0]:null;
+    if(lonePsu&&lonePsu.dna&&lonePsu.dna.labelRequired)checks.push("CONFIRM_LABEL");
+    if(lonePsu&&lonePsu.dna&&lonePsu.dna.generation==="LEGACY")checks.push("INSPECT_LEGACY");
+    const mustCheck=checks.indexOf("CONFIRM_LABEL")>=0||checks.indexOf("INSPECT_LEGACY")>=0;
     /* a no-name supply without 80 Plus is never recommended, however cheap */
     if((r.components||[]).length===1&&r.components[0].cat==="PSU"&&r.components[0].basic)return d("SKIP");
     /* the owner hunts good deals overall: no build and no list has to ask for the part */
     if(r.priceRsd<=goodPrice(r,settings))return d(checks.length?"CHECK":"MESSAGE",{checks});
     if(r.offer&&r.offer.maxRsd>0&&r.offer.maxRsd<r.priceRsd){
       const discount=1-r.offer.maxRsd/r.priceRsd;
-      if(discount<=OFFER_MAX_DISCOUNT)return flags.indexOf("PRICE_FIRM")>=0?d("SKIP",{firm:true}):d("OFFER",{checks,offerRsd:r.offer.maxRsd,discount});
+      if(discount<=OFFER_MAX_DISCOUNT)return flags.indexOf("PRICE_FIRM")>=0?d("SKIP",{firm:true}):d(mustCheck?"CHECK":"OFFER",{checks,offerRsd:r.offer.maxRsd,discount});
     }
     return d("SKIP");
   }

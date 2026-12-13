@@ -3,13 +3,12 @@
   "cases": [
     {
       "id": "hwdna-001-antec-ea750",
-      "adNumber": "198019383",
       "added": "2026-12-13",
       "title": "Antec EarthWatts EA-750 750W napajanje ispravno",
       "location": "Novi Sad",
       "price": "2.800 din",
       "desc": "Napajanje Antec EarthWatts EA-750, 750W, ispravno.",
-      "before": {"engine": "radar-engine-v1 (2026-12-11)", "valueRsd": 5170, "basis": "generic 750W rule", "localCreditRsd": 700, "reportedDiscountPct": 59, "grade": "A", "maxRsd": 2800},
+      "before": {"engine": "radar-engine-v1 (2026-12-11)", "valueRsd": 5170, "basis": "generic 750W rule", "localCreditRsd": 700, "reportedDiscountPct": 59.4, "discountAgainstGenericPct": 45.8, "grade": "A", "maxRsd": 2800},
       "human": {"evidence": "ESTIMATE", "grade": "B", "conditional": true, "fairValueRsd": 2500, "targetRsd": 1500, "maxRsd": 2000, "recommendation": "NEGOTIATE OR SKIP"},
       "expect": {
         "model": "Antec EarthWatts EA-750",
@@ -17,8 +16,33 @@
         "gradeNotBetterThan": "B",
         "discountIsAskingOnly": true,
         "maxRsdAtMost": 2200,
+        "actionOneOf": ["CHECK", "OFFER", "SKIP"],
         "missingInfoMentions": ["build date", "modular cable", "seller's claim"]
       }
     }
+  ],
+  "gptReview": {
+    "note": "Provisional acquisition thresholds from the owner's GPT review (2026-12-13) of seven real ads. ESTIMATE only. Checked as bounds: RADAR must never suggest buying at a price above the human maximum, and must never say MESSAGE (buy at asking) when the asking price is above it.",
+    "ads": [
+      {"title": "Raidmax Green Power 700w Napajanje 80+ Bronze", "price": "4.000 din", "city": "Jagodina", "section": "napajanja", "human": {"action": "CHECK", "targetRsd": 1500, "maxRsd": 2000}},
+      {"title": "Raidmax Thunder V2 735W 80+ Bronze (RX-735AP)", "price": "4.000 din", "city": "Leskovac", "section": "napajanja", "human": {"action": "CHECK", "targetRsd": 1500, "maxRsd": 2000}},
+      {"title": "Gigabyte P650B 650W – 80 PLUS Bronze", "price": "3.000 din", "city": "Beograd", "section": "napajanja", "human": {"action": "CHECK", "targetRsd": 2000, "maxRsd": 2500}},
+      {"title": "Ryzen 5 5500", "price": "80 €", "city": "Novi Sad", "section": "procesori", "desc": "Procesor radi savrseno ide komplet sa coolerom.", "human": {"action": "OFFER", "targetEur": [65, 70], "maxEur": 80}},
+      {"title": "512GB SSD NVMe 2280 2230 polovan ispravan", "price": "7.000 din", "city": "Novi Sad", "section": "ssd-diskovi", "human": {"action": "SKIP"}},
+      {"title": "SSD M.2 2280 NVMe 256 GB", "price": "3.300 din", "city": "Novi Sad", "section": "ssd-diskovi", "desc": "Kingston 256 GB SSD NVMe M.2 2280 (PCIe gen3 4)", "human": {"action": "SKIP"}},
+      {"title": "WD 1TB Black SN850 M.2 PCle M.2 2280 WDS100T1XOE-00AFYO", "price": "125 €", "city": "Novi Sad", "section": "ssd-diskovi", "desc": "Na prodaju M.2 SSD 99 100 health.", "human": {"action": "SKIP", "note": "Excellent hardware, terrible acquisition price: overpriced, not junk."}}
+    ]
+  },
+  "identityFixtures": [
+    {"title": "Corsair RM750x 750W", "identity": "AMBIGUOUS"},
+    {"title": "Corsair RM750x CP-9020179", "identity": "EXACT", "id": "corsair-rm750x-2018"},
+    {"title": "Corsair RM750x CP-9020199", "identity": "EXACT", "id": "corsair-rm750x-2021"},
+    {"title": "Corsair RM750x CP-9020285", "identity": "EXACT", "id": "corsair-rm750x-2024"},
+    {"title": "Antec EarthWatts 750W", "identity": "AMBIGUOUS"},
+    {"title": "Antec EA750G PRO", "identity": "EXACT", "id": "antec-eag-pro-750"},
+    {"title": "Gigabyte P650B 650W", "identity": "EXACT", "id": "gigabyte-p650b"},
+    {"title": "Gigabyte P750GM 750W", "identity": "REVISION_UNCERTAIN", "id": "gigabyte-p750gm"},
+    {"title": "Thermaltake Smart BX1 650W", "identity": "REVISION_UNCERTAIN", "id": "thermaltake-smart-bx1-650"},
+    {"title": "Napajanje 750W 80+", "identity": null}
   ]
 }
