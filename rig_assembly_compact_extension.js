@@ -80,13 +80,25 @@
     const currency = m.currency, mode = m.mode, budget = m.limit;
     const entry = budgetEntry(rig);
     const error = entry && entry.error ? entry.error : null;
-    const tone = "is-" + m.tone + (m.required && !m.valid ? " is-required" : "") + (error ? " is-invalid" : "");
-    const remaining = m.available;
-    const costOver = m.valid && m.available < -0.5;
+    /* Money still planned for categories with nothing bought yet (Budget allocation rows with no part).
+       Without it the card said "LEFT" while the allocation said "over budget" for the same rig. */
+    const AL = globalThis.PN_RIG_ALLOC;
+    let toBuy = [], am = null;
+    try { if (m.valid && AL && AL.model){ am = AL.model(rig); toBuy = am.rows.filter(r => !r.locked && r.allocated > 0.005 && r.actual + r.planned <= 0.005).map(r => ({label:r.label, amount:r.allocated})); } } catch (_) { toBuy = []; am = null; }
+    const toBuyTotal = toBuy.reduce((t, r) => t + r.amount, 0);
+    const unspent = m.available;
+    /* Budget left = budget - what the parts in the build cost - what is still planned for categories with nothing bought.
+       Budget allocation computes the same figure (forecastFree), so both panels always show the same number. */
+    const usesPlan = !!(am && am.hasPlan && am.baseAllocated > 0.005 && Number.isFinite(am.forecastFree));
+    const remaining = usesPlan ? am.forecastFree : m.available - toBuyTotal;
+    const toBuyText = toBuy.length ? toBuy.map(r => r.label + " " + budgetMoney(r.amount, currency)).join(", ") : "";
+    const costOver = m.valid && remaining < -0.5;
+    const toneKey = m.valid && remaining < -0.5 ? "over" : m.tone;
+    const tone = "is-" + toneKey + (m.required && !m.valid ? " is-required" : "") + (error ? " is-invalid" : "");
     const basisLabel = mode === "TOTAL_COST" ? "estimated build cost" : "new cash cost";
     const remainingText = !m.valid ? (m.required ? "BUDGET REQUIRED" : "SET LIMIT") : budgetMoney(Math.abs(remaining), currency) + (remaining < 0 ? " OVER" : " LEFT");
     const used = Math.round(m.usedPct);
-    const scale = Math.max(budget, m.committed) || 1;
+    const scale = Math.max(budget, m.committed + toBuyTotal) || 1;
     const ownedCounted = mode === "TOTAL_COST";
     const segOwned = m.valid && ownedCounted ? m.ownedBasis / scale * 100 : 0;
     const segPlanned = m.valid ? m.plannedCash / scale * 100 : 0;
@@ -94,7 +106,9 @@
     const inputValue = entry ? entry.raw : (m.valid ? budgetInputValue(budget, currency) : "");
     let foot;
     if (!m.valid) foot = m.required ? "Every new build needs a limit. Enter a budget above zero to unlock SAVE and ASSEMBLE." : "Legacy rig without a limit. Set a budget to track this build.";
+    else if (remaining < 0 && toBuy.length) foot = "Nothing is bought yet for " + toBuyText + ". Counting that, the plan is " + budgetMoney(-remaining, currency) + " over the budget. Lower that allocation or raise the budget.";
     else if (remaining < 0) foot = (mode === "TOTAL_COST" ? "Build cost" : "New cash cost") + " exceeds the budget by " + budgetMoney(-remaining, currency) + ". Saving still works — trim parts or raise the limit.";
+    else if (toBuy.length) foot = "Still to buy: " + toBuyText + ". " + budgetMoney(remaining, currency) + " is free after that.";
     else if (m.tone === "warn") foot = used + "% committed · near the limit, " + budgetMoney(remaining, currency) + " left.";
     else foot = basisLabel + " " + budgetMoney(m.committed, currency) + " of " + budgetMoney(budget, currency) + " budget.";
     if (m.valid && m.unpricedCount) foot += " · " + m.unpricedCount + " planned part" + (m.unpricedCount === 1 ? "" : "s") + " unpriced";
@@ -105,7 +119,7 @@
       return '<div class="pn-rig-budget-row is-' + p.kind.toLowerCase() + (counted ? "" : " is-excluded") + '" data-rig-budget-row="' + p.kind + '"><span class="k">' + escHtml(p.slot) + '</span><span class="n">' + escHtml(p.label) + (p.postage > 0 ? '<em class="pn-pg-sub">' + budgetMoney(p.price, currency) + ' + ' + budgetMoney(p.postage, currency) + ' postage</em>' : "") + '</span><span class="t">' + (p.kind === "OWNED" && !counted ? "OWNED · SUNK" : p.kind) + '</span><span class="a">' + (p.kind === "UNPRICED" ? "—" : budgetMoney(p.amount, currency)) + '</span><span class="p">' + (counted && m.valid && p.amount > 0 ? pctText(p.amount / budget * 100) : "—") + '</span></div>';
     }).join("") : '<p class="pn-rig-budget-hint">No parts in this build yet.</p>';
 
-    return '<section class="pn-rig-budget ' + tone + '" data-rig-budget-rail data-budget-mode="' + mode + '" data-budget-currency="' + currency + '" data-budget-tone="' + m.tone + '" aria-label="Build budget">'
+    return '<section class="pn-rig-budget ' + tone + '" data-rig-budget-rail data-budget-mode="' + mode + '" data-budget-currency="' + currency + '" data-budget-tone="' + toneKey + '" aria-label="Build budget">'
       + '<div class="pn-rig-budget-main"><label class="pn-rig-budget-k" for="pn-rig-budget-input">BUILD BUDGET' + (m.required ? ' <i class="pn-rig-budget-req">REQUIRED</i>' : "") + '</label>'
       + '<div class="pn-rig-budget-entry"><input id="pn-rig-budget-input" type="text" inputmode="decimal" autocomplete="off" aria-label="Build budget amount" aria-describedby="' + (error ? "pn-rig-budget-err " : "") + 'pn-rig-budget-foot"' + (m.required ? ' aria-required="true"' : "") + (error ? ' aria-invalid="true"' : "") + ' data-rig-budget-input value="' + escAttr(inputValue) + '" placeholder="' + (m.required ? "REQUIRED" : "SET BUDGET") + '"><select data-rig-budget-currency aria-label="Build budget currency"><option value="EUR"' + (currency === "EUR" ? " selected" : "") + '>EUR</option><option value="RSD"' + (currency === "RSD" ? " selected" : "") + '>RSD</option></select></div>'
       + (error ? '<p class="pn-rig-budget-err" id="pn-rig-budget-err" role="alert" data-rig-budget-error>' + escHtml(error) + '</p>' : "")
@@ -113,17 +127,20 @@
       + '<label class="pn-rig-budget-mode"><span>BUDGET MODE <em class="pn-rig-budget-chip" data-rig-budget-status>' + escHtml(m.status) + '</em></span><select data-rig-budget-mode aria-describedby="pn-rig-budget-mode-help"><option value="TOTAL_COST"' + (mode === "TOTAL_COST" ? " selected" : "") + '>TOTAL COST BASIS</option><option value="NEW_CASH"' + (mode === "NEW_CASH" ? " selected" : "") + '>NEW CASH SPEND</option></select><small id="pn-rig-budget-mode-help">' + escHtml(m.modeInfo.help) + '</small></label>'
       + stat("OWNED PARTS COST", budgetMoney(m.ownedBasis, currency), ownedCounted ? "counted · Vault parts" : "sunk · not new cash", "is-owned", ' data-rig-owned-basis="' + m.ownedBasis + '"')
       + stat("NEW COST + POSTAGE", budgetMoney(m.plannedCash, currency), m.unpricedCount ? m.unpricedCount + " unpriced" : "parts to buy and postage", "is-planned" + (m.unpricedCount ? " has-unpriced" : ""), ' data-rig-planned-cash="' + m.plannedCash + '"')
-      + stat(remaining < 0 ? "OVER BUDGET" : "BUDGET LEFT", remainingText, m.valid ? basisLabel + " " + budgetMoney(m.committed, currency) : "", "is-result", ' data-rig-available="' + (m.valid ? remaining : "") + '"')
-      + '<div class="pn-rig-budget-meter" role="img" aria-label="' + escAttr(m.valid ? basisLabel + ' ' + budgetMoney(m.committed, currency) + ' against budget ' + budgetMoney(budget, currency) + (costOver ? '; cost exceeds budget by ' + budgetMoney(-m.available, currency) : '') : 'No budget set') + '">'
-        + '<i class="seg-owned" style="width:' + segOwned.toFixed(2) + '%"></i><i class="seg-planned" style="width:' + segPlanned.toFixed(2) + '%"></i>'
+      + (toBuy.length ? stat("STILL TO BUY", budgetMoney(toBuyTotal, currency), toBuyText.length > 60 ? toBuy.length + " categories with no part yet" : toBuyText, "is-tobuy", ' data-rig-to-buy="' + toBuyTotal + '"') : "")
+      + stat(remaining < 0 ? "OVER BUDGET" : "BUDGET LEFT", remainingText, m.valid ? (toBuy.length ? "after what is still to buy" : basisLabel + " " + budgetMoney(m.committed, currency)) : "", "is-result", ' data-rig-available="' + (m.valid ? remaining : "") + '" data-rig-unspent="' + (m.valid ? unspent : "") + '"')
+      + '<div class="pn-rig-budget-meter" role="img" aria-label="' + escAttr(m.valid ? basisLabel + ' ' + budgetMoney(m.committed, currency) + ' against budget ' + budgetMoney(budget, currency) + (toBuyTotal > 0 ? '; still to buy ' + budgetMoney(toBuyTotal, currency) : '') + (costOver ? '; over budget by ' + budgetMoney(-remaining, currency) : '') : 'No budget set') + '">'
+        + '<i class="seg-owned" style="width:' + segOwned.toFixed(2) + '%"></i><i class="seg-planned" style="width:' + segPlanned.toFixed(2) + '%"></i>' + (m.valid && toBuyTotal > 0 ? '<i class="seg-tobuy" style="width:' + (toBuyTotal / scale * 100).toFixed(2) + '%"></i>' : '')
         + (m.valid && costOver ? '<b class="tick-limit" style="left:' + limitAt.toFixed(2) + '%" title="Budget limit"></b>' : "")
       + '</div>'
-      + '<div class="pn-rig-budget-legend" aria-hidden="true">' + (m.valid && ownedCounted && m.ownedBasis > 0 ? '<span class="is-owned">Owned cost ' + budgetMoney(m.ownedBasis, currency) + '</span>' : '') + (m.valid && m.plannedCash > 0 ? '<span class="is-planned">New cost ' + budgetMoney(m.plannedCash, currency) + '</span>' : '') + '</div>'
+      + '<div class="pn-rig-budget-legend" aria-hidden="true">' + (m.valid && ownedCounted && m.ownedBasis > 0 ? '<span class="is-owned">Owned cost ' + budgetMoney(m.ownedBasis, currency) + '</span>' : '') + (m.valid && m.plannedCash > 0 ? '<span class="is-planned">New cost ' + budgetMoney(m.plannedCash, currency) + '</span>' : '') + (m.valid && toBuyTotal > 0 ? '<span class="is-tobuy">Still to buy ' + budgetMoney(toBuyTotal, currency) + '</span>' : '') + '</div>'
       + '<div class="pn-rig-budget-foot" id="pn-rig-budget-foot" role="status" aria-live="polite">' + escHtml(foot) + '</div>'
       + '<details class="pn-rig-budget-more" data-rig-fold="budget-ledger"' + (foldState("budget-ledger", false) ? " open" : "") + '><summary><b>COST LEDGER</b><span>' + m.parts.length + ' part' + (m.parts.length === 1 ? "" : "s") + '</span></summary>'
         + '<div class="pn-rig-budget-rows">' + partRows + '</div></details>'
       + '</section>';
   }
+  // Budget allocation re-paints this card while an allocation is typed, so both panels change together.
+  globalThis.pnRigBudgetRailHtml = rig => rigBudgetRail(rig);
 
   function focusBudgetInput(){
     const el = document.querySelector("[data-rig-budget-input]");
@@ -277,8 +294,8 @@
     + C+" .pn-rig-budget-stat{min-width:0;padding-left:10px;border-left:2px solid color-mix(in srgb,var(--budget-tone) 36%,transparent)}"+C+" .pn-rig-budget-stat b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 17px/1.25 var(--stamp);letter-spacing:.03em;color:#fff}"+C+" .pn-rig-budget-stat small{display:block;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 9.5px var(--mono);letter-spacing:.04em;color:var(--text-muted)}"
     + C+" .pn-rig-budget-stat.is-owned{border-left-color:#c39bff}"+C+" .pn-rig-budget-stat.is-planned{border-left-color:#74c7ff}"+C+" .pn-rig-budget-stat.has-unpriced small{color:#f2c94c}"+C+" .pn-rig-budget-stat.is-result b{color:var(--budget-tone);text-shadow:0 0 14px color-mix(in srgb,var(--budget-tone) 45%,transparent)}"
     + C+" .pn-rig-budget-meter{grid-column:1/-1;position:relative;display:flex;height:8px;margin-top:2px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.06) 0 calc(5% - 2px),transparent calc(5% - 2px) 5%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}"
-    + C+" .pn-rig-budget-meter>i{display:block;flex:none;height:100%;transition:width .3s ease}"+C+" .pn-rig-budget-meter>.seg-owned{background:repeating-linear-gradient(135deg,#c39bff 0 4px,color-mix(in srgb,#c39bff 45%,transparent) 4px 7px)}"+C+" .pn-rig-budget-meter>.seg-planned{background:#57c8e7}"+C+" .pn-rig-budget-meter>.seg-aside{background:#f2c94c}"
-    + C+" .pn-rig-budget-legend{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px 14px;font:500 11px/1.3 var(--sans);color:var(--text-muted)}"+C+" .pn-rig-budget-legend:empty{display:none}"+C+" .pn-rig-budget-legend>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}"+C+" .pn-rig-budget-legend>span:before{content:'';width:8px;height:8px;border-radius:2px;background:#c39bff}"+C+" .pn-rig-budget-legend>.is-planned:before{background:#57c8e7}"+C+" .pn-rig-budget-legend>.is-aside:before{background:#f2c94c}"
+    + C+" .pn-rig-budget-meter>i{display:block;flex:none;height:100%;transition:width .3s ease}"+C+" .pn-rig-budget-meter>.seg-owned{background:repeating-linear-gradient(135deg,#c39bff 0 4px,color-mix(in srgb,#c39bff 45%,transparent) 4px 7px)}"+C+" .pn-rig-budget-meter>.seg-planned{background:#57c8e7}.pn-rig-budget-meter .seg-tobuy{height:100%;background:repeating-linear-gradient(135deg,rgba(255,196,86,.85) 0 5px,rgba(255,196,86,.25) 5px 9px)}.pn-rig-budget-stat.is-tobuy b{color:#ffc456}"+C+" .pn-rig-budget-meter>.seg-aside{background:#f2c94c}"
+    + C+" .pn-rig-budget-legend{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px 14px;font:500 11px/1.3 var(--sans);color:var(--text-muted)}"+C+" .pn-rig-budget-legend:empty{display:none}"+C+" .pn-rig-budget-legend>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}"+C+" .pn-rig-budget-legend>span:before{content:'';width:8px;height:8px;border-radius:2px;background:#c39bff}"+C+" .pn-rig-budget-legend>.is-planned:before{background:#57c8e7}.pn-rig-budget-legend>.is-tobuy:before{background:#ffc456}"+C+" .pn-rig-budget-legend>.is-aside:before{background:#f2c94c}"
     + C+" .pn-rig-budget-meter>b{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px}"+C+" .pn-rig-budget-meter>.tick-warn{background:#f2c94c;opacity:.75}"+C+" .pn-rig-budget-meter>.tick-limit{width:3px;background:#ff4a4a;box-shadow:0 0 8px #ff4a4a}"
     + C+" .pn-rig-budget-foot{grid-column:1/-1;margin-top:-2px;font:500 10.5px var(--mono);color:var(--text-muted);text-align:right}"+C+" .pn-rig-budget.is-over .pn-rig-budget-foot,"+C+" .pn-rig-budget.is-warn .pn-rig-budget-foot,"+C+" .pn-rig-budget.is-required .pn-rig-budget-foot{color:color-mix(in srgb,var(--budget-tone) 80%,#fff)}"
     + C+" .pn-rig-budget-more{grid-column:1/-1;min-width:0;border-top:1px dashed color-mix(in srgb,var(--budget-tone) 30%,transparent)}"+C+" .pn-rig-budget-more>summary{display:flex;align-items:center;gap:12px;padding:6px 0 0;cursor:pointer;list-style:none}"+C+" .pn-rig-budget-more>summary::-webkit-details-marker{display:none}"

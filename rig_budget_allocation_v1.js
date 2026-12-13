@@ -140,7 +140,9 @@
       const isPaid = by[k].parts > 0 && commit > EPS;
       const paid = isPaid ? commit : 0;
       const left = isPaid ? a - commit : null;
-      const basis = ownedOnly ? shipping : (isPaid ? commit : a) + shipping; // build cost/ROI, not the allocation sum
+      // build cost/ROI, not the allocation sum: bought rows at what they cost, rows with nothing bought at their allocation.
+      // A bought row within 1 RSD of its allocation counts the allocation, so EUR rounding never shows a 1-cent gap between panels.
+      const basis = ownedOnly ? shipping : (isPaid ? (Math.abs(a - commit) <= 1 ? a : commit) : a) + shipping;
       const s = ownedOnly ? {tone:"owned", text:"From your Vault · sunk cost, not new cash"} : statusFor(def, a, commit, x, def.label);
       const text = s.text.replace("%C%", show(commit, c)).replace("%A%", show(a, c)).replace("%O%", show(commit - a, c)).replace("%L%", show(Math.max(0, a - commit), c));
       allocated += a + shipping; baseAllocated += a; postage += shipping; actual += x; pending += p;
@@ -150,6 +152,8 @@
         usedPct:a > 0 ? commit / a * 100 : (commit > 0 ? 100 : 0)};
     });
     const unallocated = limit - allocated;
+    // Money left once everything is bought: the one figure the budget card and this planner both show.
+    const forecastFree = limit - rows.reduce((t, r) => t + (r.locked ? 0 : r.basis), 0);
     const paidTotal = rows.reduce((t, r) => t + r.paid, 0);
     const saved = rows.reduce((t, r) => t + (r.left > EPS ? r.left : 0), 0);
     const overspent = rows.reduce((t, r) => t + (r.left < -EPS ? -r.left : 0), 0);
@@ -177,7 +181,7 @@
     return {
       currency:c, mode:plan.mode, profile:plan.profile, hasPlan:plan.exists, budgetMode:bm.mode,
       limit, valid:limit > 0, allocated, baseAllocated, postage, unallocated, overAllocated:limit > 0 && allocated - limit > EPS,
-      paid:paidTotal, saved, overspent, free, overBudget:limit > 0 && free < -EPS,
+      paid:paidTotal, saved, overspent, free, forecastFree, overBudget:limit > 0 && free < -EPS,
       actual, pending, remaining:bm.available, usedPct:bm.usedPct, tone:bm.tone,
       rows, over, unused, intel
     };
@@ -238,7 +242,7 @@
     const scale = Math.max(m.limit, used, 1);
     const segs = m.rows.filter(r => r.allocated + r.postage > EPS).map(r =>
       '<i style="width:' + ((r.allocated + r.postage) / scale * 100).toFixed(3) + '%;background:' + r.color + '" title="' + escAttr(r.label + ": " + show(r.allocated, m.currency) + (r.postage ? " + " + show(r.postage, m.currency) + " postage" : "")) + '"></i>').join("");
-    const free = m.valid && m.free > EPS ? '<i class="pa-free" style="width:' + (m.free / scale * 100).toFixed(3) + '%" title="' + escAttr("Remaining budget: " + show(m.free, m.currency)) + '"></i>' : "";
+    const free = m.valid && m.free > EPS ? '<i class="pa-free" style="width:' + (m.free / scale * 100).toFixed(3) + '%" title="' + escAttr("Not allocated: " + show(m.free, m.currency)) + '"></i>' : "";
     const tick = m.valid && (m.overAllocated || m.overBudget) ? '<b class="pa-limit" style="left:' + (m.limit / scale * 100).toFixed(3) + '%" title="Budget limit"></b>' : "";
     return segs + free + tick;
   }
@@ -247,24 +251,24 @@
     const f = [];
     if (!m.valid) f.push(["warn", "Set a build budget above to see how much is left to allocate."]);
     else if (m.overAllocated) f.push(["over", "The plan exceeds the total budget by " + show(m.allocated - m.limit, m.currency) + ". Reduce an allocation or raise the budget — nothing is changed for you."]);
-    if (m.over.length) f.push(["warn", m.over.length + " categor" + (m.over.length === 1 ? "y needs" : "ies need") + " more allocation. " + (m.free > EPS ? show(m.free, m.currency) + " of the budget remains. " : "Adjust the amounts below. ") + "You can still edit and save this plan."]);
-    if (!f.length && m.valid && m.hasPlan && m.allocated > EPS && m.free > EPS) f.push(["info", show(m.free, m.currency) + " of the budget remains."]);
+    if (m.over.length) f.push(["warn", m.over.length + " categor" + (m.over.length === 1 ? "y needs" : "ies need") + " more allocation. " + (m.free > EPS ? show(m.free, m.currency) + " is not allocated yet. " : "Adjust the amounts below. ") + "You can still edit and save this plan."]);
+    if (!f.length && m.valid && m.hasPlan && m.allocated > EPS && m.free > EPS) f.push(["info", show(m.free, m.currency) + " of the budget is not allocated yet."]);
     return f.map(x => '<li class="is-' + x[0] + '">' + escHtml(x[1]) + "</li>").join("");
   }
 
   function summaryText(m){
     if (!m.valid) return "Set a build budget to start planning";
     if (m.allocated <= EPS) return "Nothing allocated yet · " + show(m.limit, m.currency) + " to place";
-    return show(m.allocated, m.currency) + " of " + show(m.limit, m.currency) + " allocated incl. postage" + (m.overAllocated ? " · over by " + show(m.allocated - m.limit, m.currency) : m.free > EPS ? " · " + show(m.free, m.currency) + " remaining" : "");
+    return show(m.allocated, m.currency) + " of " + show(m.limit, m.currency) + " allocated incl. postage" + (m.overAllocated ? " · over by " + show(m.allocated - m.limit, m.currency) : m.free > EPS ? " · " + show(m.free, m.currency) + " unallocated" : "");
   }
 
   function statsHtml(m){
     const c = m.currency;
-    const un = !m.valid ? "—" : m.free < -EPS ? "−" + show(-m.free, c) : show(Math.max(0, m.free), c);
+    const ff = m.forecastFree, un = !m.valid ? "—" : ff < -EPS ? "−" + show(-ff, c) : show(Math.max(0, ff), c);
     return '<div class="pa-stats">'
       + statLine("Total build budget", m.valid ? show(m.limit, c) : "Not set", "", "", "s:limit")
       + statLine("Allocated incl. postage", show(m.allocated, c), (m.valid && m.limit > 0 ? pct(m.allocated / m.limit * 100) + " of budget" : "") + (m.postage ? " · " + show(m.postage, c) + " postage" : ""), "", "s:alloc")
-      + statLine(m.free < -EPS ? "Over budget" : "Remaining budget", un, "Budget minus all row allocations and enabled postage", m.free < -EPS ? "is-over" : m.valid ? "is-free" : "", "s:free")
+      + statLine(ff < -EPS ? "Over budget" : "Budget left", un, (() => { const nb = m.rows.filter(r => !r.locked && r.allocated > EPS && r.actual + r.planned <= EPS); return nb.length ? "Parts at cost + " + nb.map(r => r.label + " " + show(r.allocated, c)).join(", ") + " still to buy" : "Budget minus what the parts cost"; })(), ff < -EPS ? "is-over" : m.valid ? "is-free" : "", "s:free")
       + "</div>";
   }
 
@@ -283,7 +287,7 @@
     const saved = rig && rig.id && Store.get("rigs", rig.id);
     const newCost = rigDerived(rig);
     if (!saved) {
-      const bits = ['<span>Budget left <b>' + show(m.free, m.currency) + '</b></span>', '<span>Build cost <b>' + show(newCost.totalCost, m.currency) + '</b></span>'];
+      const bits = ['<span>Budget left <b>' + show(m.forecastFree, m.currency) + '</b></span>', '<span>Build cost <b>' + show(newCost.totalCost, m.currency) + '</b></span>'];
       if (Number(rig.expectedSalePrice) > 0) bits.push('<span>Expected profit <b>' + (newCost.profit < 0 ? '−' : '') + show(Math.abs(newCost.profit), m.currency) + '</b></span>');
       const perf = Number(newCost.hardware && newCost.hardware.performance);
       if (newCost.hardware && newCost.hardware.complete && Number.isFinite(perf)) bits.push('<span>Estimated performance <b>' + Math.round(perf) + '/100</b></span>');
@@ -295,7 +299,7 @@
       if (Math.abs(a - b) > EPS) changes.push('<span>' + name + ' <b>' + (b > a ? '+' : '−') + show(Math.abs(b - a), m.currency) + '</b></span>');
     };
     delta('Allocated', before.allocated, m.allocated);
-    delta('Budget left', before.free, m.free);
+    delta('Budget left', before.forecastFree, m.forecastFree);
     delta('Build cost', oldCost.totalCost, newCost.totalCost);
     if (Number(saved.expectedSalePrice) > 0 && Number(rig.expectedSalePrice) > 0) delta('Expected profit', oldCost.profit, newCost.profit);
     const oldPerf = Number(oldCost.hardware && oldCost.hardware.performance), newPerf = Number(newCost.hardware && newCost.hardware.performance);
@@ -472,6 +476,21 @@
     if (!rig) return;
     patchFrom(panelHtml(rig), "[data-rig-alloc]");
     patchFrom(chipHtml(rig), "[data-rig-alloc-chip]");
+    // Keep the BUILD BUDGET card in step (it reads the same Budget left), without touching its input while it has focus.
+    const card = document.querySelector("[data-rig-budget-rail]");
+    if (card && typeof globalThis.pnRigBudgetRailHtml === "function" && !card.contains(document.activeElement)){
+      try {
+        const h = document.createElement("div"); h.innerHTML = globalThis.pnRigBudgetRailHtml(rig);
+        const fresh = h.firstElementChild, meter = card.querySelector(".pn-rig-budget-meter");
+        if (fresh && meter){
+          // Only the figures change; the input, its conversion line and the ledger fold stay as they are.
+          card.className = fresh.className; card.setAttribute("data-budget-tone", fresh.getAttribute("data-budget-tone") || "");
+          card.querySelectorAll(".pn-rig-budget-stat").forEach(n => n.remove());
+          fresh.querySelectorAll(".pn-rig-budget-stat").forEach(n => meter.before(n.cloneNode(true)));
+          [".pn-rig-budget-meter", ".pn-rig-budget-legend", ".pn-rig-budget-foot"].forEach(sel => { const o = card.querySelector(sel), f = fresh.querySelector(sel); if (o && f) o.replaceWith(f.cloneNode(true)); });
+        }
+      } catch (_e) { /* the card refreshes on the next render */ }
+    }
   }
 
   // ---------- events ----------

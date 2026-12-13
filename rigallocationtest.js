@@ -310,7 +310,8 @@ const results = vm.runInContext(`(function(){
       const r2 = JSON.parse(JSON.stringify(r)); A.writePlan(r2, p => { p.alloc.MOBO = e2r(81); });
       state.rigDraft = r2; const route = ROUTES.find(x => x.key === "rigbuild"); const html = route ? String(route.render()) : "";
       const av = Number((html.match(/data-rig-available="([-0-9.]+)"/) || [])[1]), am = pnRigAllocationModel(r2);
-      t("budget card uses new cash cost even when allocation targets differ", Number.isFinite(av) && near(av, PN_BUDGET.rigModel(r2).available) && !near(av, am.free) && /BUDGET LEFT/.test(html) && /new cash cost/.test(html) && !/OVER ALLOCATED/.test(html));
+      // Owner's rule (2026-12-13): money planned for a category with nothing bought yet (MOBO €81 here) is spoken for.
+      t("budget card: new cash cost plus what is still to buy, the same figure as Budget allocation", Number.isFinite(av) && near(av, PN_BUDGET.rigModel(r2).available - e2r(81)) && near(av, am.forecastFree) && !near(av, am.free) && /STILL TO BUY/.test(html) && !/OVER ALLOCATED/.test(html));
     }
     r.budgetMode = "TOTAL_COST";
     const mt = pnRigAllocationModel(r);
@@ -336,6 +337,25 @@ const results = vm.runInContext(`(function(){
     r.budgetMode = "NEW_CASH";
     const cashHtml = String(ROUTES.find(x => x.key === "rigbuild").render());
     t("new-cash budget names its cost basis separately from total build cost", /new cash cost €300/.test(cashHtml) && /€20.00 LEFT/.test(cashHtml) && !/Allocation plan €200/.test(cashHtml));
+  }
+  // Owner's screenshot (2026-12-13): €320 budget, parts €249.28 + €10 postage bought, RAM €68.09 planned with nothing bought.
+  // The budget card said "€60.72 LEFT" while Budget allocation said "€7.36 over". Both must now show the same figure.
+  {
+    const r = newRigDraft("SCREENSHOT RIG"); r.budget = e2r(320); r.budgetCurrency = "EUR"; r.budgetMode = "TOTAL_COST";
+    const P = (label, eur) => ({kind:"PLANNED", label, cost:e2r(eur), currency:"RSD"});
+    r.slots.CPU = P("CPU", 21.28); r.slots.GPU = P("GPU", 90); r.slots.MOBO = P("Board", 20); r.slots.PSU = P("PSU", 34.04); r.slots.CASE = P("Case", 33.96); r.slots.STORAGE = P("SSD", 50);
+    A.writePlan(r, p => { const en = x => A.parseEntry ? (A.parseEntry(String(x), "EUR") || {}).rsd || e2r(x) : e2r(x); p.alloc.CPU = en(21.28); p.alloc.GPU = en(90); p.alloc.RAM = en(68.09); p.alloc.MOBO = en(20); p.alloc.PSU = en(34.04); p.alloc.CASE = en(33.96); p.alloc.STORAGE = en(50); });
+    PN_RIG_POSTAGE.toggleCat(r, "CPU"); PN_RIG_POSTAGE.toggleCat(r, "GPU");
+    state.rigDraft = r;
+    const html = String(ROUTES.find(x => x.key === "rigbuild").render()), m = A.model(r);
+    const card = Number((html.match(/data-rig-available="([-0-9.]+)"/) || [])[1]);
+    const eur = v => (Math.round(v / PN_FX.EUR_RSD * 100) / 100).toFixed(2);
+    t("screenshot rig: budget card and Budget allocation show the same over-budget figure", Number.isFinite(card) && near(card, m.forecastFree) && eur(-card) === eur(m.allocated - m.limit) && eur(-card) === "7.37", JSON.stringify({card:eur(card), alloc:eur(m.allocated - m.limit)}));
+    t("screenshot rig: the card says OVER and names RAM as still to buy", /OVER BUDGET/.test(html) && /€7.37 OVER/.test(html) && /STILL TO BUY/.test(html) && /RAM €68.09/.test(html) && !/€60.72 LEFT/.test(html));
+    t("screenshot rig: Budget allocation's own box says over by the same amount", (() => { const ph = String(A.panelHtml(r)); return ph.includes('Over budget</span><b data-live="s:free">−€7.37</b>') && ph.includes("RAM €68.09 still to buy"); })());
+    r.slots.RAM = P("RAM", 60);
+    const after = String(ROUTES.find(x => x.key === "rigbuild").render());
+    t("buying RAM for less than planned frees the difference (€0.72 left)", /€0.72 LEFT/.test(after) && !/STILL TO BUY/.test(after) && Math.abs(A.model(r).forecastFree - e2r(0.72)) < 2);
   }
   // Parts-out value and the suggested list price read the same figures as the rest of the rig.
   {

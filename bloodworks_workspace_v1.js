@@ -179,6 +179,8 @@
     ${S} .pn-rig-budget-legend>span:before{content:"";width:8px;height:8px;border-radius:2px;flex:none}
     ${S} .pn-rig-budget-legend>.is-owned:before{background:#b591ef}
     ${S} .pn-rig-budget-legend>.is-planned:before{background:#57c8e7}
+    ${S} .pn-rig-budget-legend>.is-tobuy:before{background:#ffc456}
+    ${S} .pn-rig-budget-stat.is-tobuy>b{color:#ffc456}
     ${S} .pn-rig-budget-meter>b{top:-3px!important;bottom:-3px!important;height:auto!important;width:1px!important;background:rgba(255,255,255,.35)!important;box-shadow:none!important}
     ${S} .pn-rig-budget-stat{order:3;display:grid!important;grid-template-columns:1fr auto;align-items:baseline;gap:1px 12px;padding:0!important;border:0!important;background:none!important;clip-path:none!important}
     ${S} .pn-rig-budget-stat>b{grid-column:2;grid-row:1;font:600 16px/1.2 var(--mono)!important;letter-spacing:0!important;color:var(--ws-text);text-align:right;font-variant-numeric:tabular-nums}
