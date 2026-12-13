@@ -310,7 +310,8 @@
     });
     return S;
   }
-  /* Where a donation is on its way to us. A planned date is only ever "planned": it never says that anything was sent or collected. */
+  /* Where a donation is on its way to us. A planned date is only ever "planned": it never says that anything was sent or collected.
+     People bring parts whenever they can: there are no deadlines, so a planned date that has gone by is simply dropped, never shown as late. */
   const PHASE_LABEL={COLLECTION_PLANNED:"Collection planned",DISPATCH_PLANNED:"Dispatch planned",DROPOFF_PLANNED:"Drop-off planned",DISPATCHED:"Dispatched",IN_TRANSIT:"In transit",RECEIVED:"Received",PARTIAL:"Partly received"};
   function logistics(d){
     if(!d||d.status==="DECLINED"||d.status==="DEFERRED")return null;
@@ -322,16 +323,17 @@
     if(d.collectionDate&&(d.method==="LOCAL_PICKUP"||!d.dispatchDate)){phase="COLLECTION_PLANNED";date=d.collectionDate}
     else if(d.dispatchDate){phase=d.method==="HAND_DELIVERY"?"DROPOFF_PLANNED":"DISPATCH_PLANNED";date=d.dispatchDate}
     if(!phase)return part?{phase:"PARTIAL",label:PHASE_LABEL.PARTIAL,date:"",partial:part}:null;
-    return {phase,label:PHASE_LABEL[phase],date,planned:true,overdue:date<t,partial:part};
+    if(date<t)date="";
+    return {phase,label:PHASE_LABEL[phase],date,planned:true,partial:part};
   }
-  /* Upcoming arrivals grouped by day, then by person. Planned dates that have passed come first, things in transit without a date last. */
+  /* Upcoming arrivals grouped by day, then by person: dated plans first, then things in transit, then plans with no date (they come when they can). */
   function upcoming(cid){
     const groups=new Map();
     campaignDonations(cid).forEach(d=>{const L=logistics(d);if(!L||L.done||!(L.planned||L.moving))return;
-      const key=L.planned?(L.overdue?"0-overdue":"1-"+L.date):(L.date?"1-"+L.date:"2-transit");
-      if(!groups.has(key))groups.set(key,{key,date:L.planned||L.date?L.date:"",overdue:!!L.overdue,transit:!L.planned&&!L.date,people:new Map()});
+      const key=L.date?"1-"+L.date:L.planned?"3-anytime":"2-transit";
+      if(!groups.has(key))groups.set(key,{key,date:L.date||"",anytime:!L.date&&!!L.planned,transit:!L.planned&&!L.date,people:new Map()});
       const g=groups.get(key),k=d.donorId||"";if(!g.people.has(k))g.people.set(k,{donorId:k,name:donorName(donor(k)),items:[]});g.people.get(k).items.push({d,L})});
-    return [...groups.values()].sort((a,b)=>a.key.localeCompare(b.key)).map(g=>({key:g.key,date:g.overdue?"":g.date,overdue:g.overdue,transit:g.transit,people:[...g.people.values()].sort((a,b)=>a.name.localeCompare(b.name))}));
+    return [...groups.values()].sort((a,b)=>a.key.localeCompare(b.key)).map(g=>({key:g.key,date:g.date,anytime:g.anytime,transit:g.transit,people:[...g.people.values()].sort((a,b)=>a.name.localeCompare(b.name))}));
   }
   function campaignRigs(cid){return rigs().filter(r=>r.campaignId===cid).sort((a,b)=>(a.number||99)-(b.number||99)||String(a.createdAt).localeCompare(String(b.createdAt)))}
   function campaignDonations(cid){return donations().filter(d=>d.campaignId===cid)}

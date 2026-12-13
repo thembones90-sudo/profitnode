@@ -84,11 +84,11 @@ All four sync with the private cloud ledger like every other collection (record-
   - RAM is filled in whole sticks up to the rig's GB target.
   - Apply re-checks every move against the live data and saves all of them at once, or nothing.
 - **Suggested builds** (`balancedPlan` / `applyBalanced`): the Rigs page previews free required parts across all unfinished rigs. It starts with weaker rigs for each part type, respects existing assignments and fit checks, and does not reserve anything during preview. The owner reviews the suggestions before assigning them; a changed plan is rejected, and all accepted assignments save together. No rigs are created automatically.
-- **Finish first** (`finishPlan`): ranks the unfinished rigs by what still blocks them. A missing part that cannot come from stock weighs the most, then pending parts, then parts that can be filled from stock, then untested parts. It shows the first rig's blockers, and who to chase for each.
+- **Finish first** (`finishPlan`): ranks the unfinished rigs by what still blocks them. A missing part that cannot come from stock weighs the most, then pending parts, then parts that can be filled from stock, then untested parts. It shows the first rig's blockers and who is bringing each part, with no day counters.
 - **Quick test** (`setTest`): Pass and Fail buttons on received, untested parts in the rig rows.
 - **Drop-off** (`receiveDropoff`): pick a person, see everything they still owe, tick what arrived and set the real quantity, maker/model, condition and note per line, then confirm once. Partial arrivals are fine; an unknown quantity becomes what arrived. Arrivals go to "testing pending" and are never marked as tested.
 - **Duplicate guard** (`findDuplicate`): a new donation with the same person, part type, maker and model is refused until "this is a separate donation" is ticked.
-- **Chase list** (`chaseList`): pledges older than 7 days, grouped by person. It is private and never exported.
+- **No deadlines:** people bring parts whenever they can. A planned date that has gone by is dropped (`logistics` returns no date) and those arrivals list as "When they can"; nothing is ever shown as late. `chaseList` stays in the model (pledges older than N days, private, never exported) but no screen shows it.
 - **Still-needed post** (`needsPost`, English or Serbian): part types and counts only, never names.
 - **Thank-you drafts** (`thankYous`, English or Serbian): one per named donor or helper of a delivered rig. Anonymous donors are skipped.
 - **Printable delivery card:** the parts, plus "Built with help from" the named donors (anonymous donors are only counted) and photos with consent. Nothing about the recipient.
@@ -183,5 +183,5 @@ Click the pill to open **Name the exact model**: catalogue matches (mixed across
 
 ## Overview and pictures
 
-- The Overview has one **This week** panel: Arriving, To test, To chase (7+ days), Not in a rig, Faulty. Empty groups collapse into one quiet line; each group shows 6 and links to the rest.
+- The Overview has one **This week** panel: Arriving, To test, Not in a rig, Faulty. There is no chase group: no deadlines. Empty groups collapse into one quiet line; each group shows 6 and links to the rest.
 - Shared pictures (`goodwill_share_v1.js`) and the downloadable share page use Bricolage Grotesque for headings, with Oswald as the fallback. `fontsReady` loads it before drawing. Bump `SHARE_SRC` in the page whenever the share file changes.

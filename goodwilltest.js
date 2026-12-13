@@ -289,11 +289,11 @@ const results=vm.runInContext(`(()=>{
   const cabS=G.qtyStats([byK("z-cable")]);
   check("an unknown quantity is never shown as confirmed",cabS.units===1&&cabS.unknown.units&&cabS.unknown.pending);
   const Lf=G.logistics(byK("z-fan")),Lc=G.logistics(byK("z-cable")),Lm=G.logistics(byK("v-mouse"));
-  check("a future dispatch date reads as planned, never as sent",Lf.phase==="DISPATCH_PLANNED"&&Lf.label==="Dispatch planned"&&Lf.planned&&!Lf.overdue&&!Lf.done);
-  check("a passed collection date is overdue, still only planned",Lc.phase==="COLLECTION_PLANNED"&&Lc.overdue&&!Lc.done);
+  check("a future dispatch date reads as planned, never as sent",Lf.phase==="DISPATCH_PLANNED"&&Lf.label==="Dispatch planned"&&Lf.planned&&Lf.date==="2099-05-01"&&!Lf.done);
+  check("a passed collection date is dropped, never late: still only planned",Lc.phase==="COLLECTION_PLANNED"&&Lc.date===""&&!("overdue" in Lc)&&!Lc.done);
   check("no date means no logistics claim",Lm===null);
   const up=G.upcoming(c9.id);
-  check("upcoming puts overdue first, then dates, grouped by person",up.length===2&&up[0].overdue&&up[1].date==="2099-05-01"&&up[1].people[0].name==="Zoran Primerić");
+  check("upcoming puts dates first and undated plans last as 'when they can', grouped by person",up.length===2&&up[0].date==="2099-05-01"&&up[0].people[0].name==="Zoran Primerić"&&up[1].anytime&&up[1].date===""&&!up.some(g=>"overdue" in g));
   // optional accessories
   const pad=val(G.createDonation({campaignId:c9.id,donorId:vera.id,category:"GAMEPAD",manufacturer:"Fictional",model:"Pad",status:"RECEIVED",method:"OWNED"}));
   const r9=val(G.createRig({campaignId:c9.id})),m9=G.rigModel(G.rig(r9.id));
