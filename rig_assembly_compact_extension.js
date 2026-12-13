@@ -96,7 +96,7 @@
     const toneKey = m.valid && remaining < -0.5 ? "over" : m.tone;
     const tone = "is-" + toneKey + (m.required && !m.valid ? " is-required" : "") + (error ? " is-invalid" : "");
     const basisLabel = mode === "TOTAL_COST" ? "estimated build cost" : "new cash cost";
-    const remainingText = !m.valid ? (m.required ? "BUDGET REQUIRED" : "SET LIMIT") : budgetMoney(Math.abs(remaining), currency) + (remaining < 0 ? " OVER" : " LEFT");
+    const remainingText = !m.valid ? (m.required ? "BUDGET REQUIRED" : "SET LIMIT") : budgetMoney(Math.abs(remaining), currency) + (costOver ? " OVER" : " LEFT");
     const used = Math.round(m.usedPct);
     const scale = Math.max(budget, m.committed + toBuyTotal) || 1;
     const ownedCounted = mode === "TOTAL_COST";
@@ -106,8 +106,8 @@
     const inputValue = entry ? entry.raw : (m.valid ? budgetInputValue(budget, currency) : "");
     let foot;
     if (!m.valid) foot = m.required ? "Every new build needs a limit. Enter a budget above zero to unlock SAVE and ASSEMBLE." : "Legacy rig without a limit. Set a budget to track this build.";
-    else if (remaining < 0 && toBuy.length) foot = "Nothing is bought yet for " + toBuyText + ". Counting that, the plan is " + budgetMoney(-remaining, currency) + " over the budget. Lower that allocation or raise the budget.";
-    else if (remaining < 0) foot = (mode === "TOTAL_COST" ? "Build cost" : "New cash cost") + " exceeds the budget by " + budgetMoney(-remaining, currency) + ". Saving still works — trim parts or raise the limit.";
+    else if (costOver && toBuy.length) foot = "Nothing is bought yet for " + toBuyText + ". Counting that, the plan is " + budgetMoney(-remaining, currency) + " over the budget. Lower that allocation or raise the budget.";
+    else if (costOver) foot = (mode === "TOTAL_COST" ? "Build cost" : "New cash cost") + " exceeds the budget by " + budgetMoney(-remaining, currency) + ". Saving still works — trim parts or raise the limit.";
     else if (toBuy.length) foot = "Still to buy: " + toBuyText + ". " + budgetMoney(remaining, currency) + " is free after that.";
     else if (m.tone === "warn") foot = used + "% committed · near the limit, " + budgetMoney(remaining, currency) + " left.";
     else foot = basisLabel + " " + budgetMoney(m.committed, currency) + " of " + budgetMoney(budget, currency) + " budget.";
@@ -128,7 +128,7 @@
       + stat("OWNED PARTS COST", budgetMoney(m.ownedBasis, currency), ownedCounted ? "counted · Vault parts" : "sunk · not new cash", "is-owned", ' data-rig-owned-basis="' + m.ownedBasis + '"')
       + stat("NEW COST + POSTAGE", budgetMoney(m.plannedCash, currency), m.unpricedCount ? m.unpricedCount + " unpriced" : "parts to buy and postage", "is-planned" + (m.unpricedCount ? " has-unpriced" : ""), ' data-rig-planned-cash="' + m.plannedCash + '"')
       + (toBuy.length ? stat("STILL TO BUY", budgetMoney(toBuyTotal, currency), toBuyText.length > 60 ? toBuy.length + " categories with no part yet" : toBuyText, "is-tobuy", ' data-rig-to-buy="' + toBuyTotal + '"') : "")
-      + stat(remaining < 0 ? "OVER BUDGET" : "BUDGET LEFT", remainingText, m.valid ? (toBuy.length ? "after what is still to buy" : basisLabel + " " + budgetMoney(m.committed, currency)) : "", "is-result", ' data-rig-available="' + (m.valid ? remaining : "") + '" data-rig-unspent="' + (m.valid ? unspent : "") + '"')
+      + stat(costOver ? "OVER BUDGET" : "BUDGET LEFT", remainingText, m.valid ? (toBuy.length ? "after what is still to buy" : basisLabel + " " + budgetMoney(m.committed, currency)) : "", "is-result", ' data-rig-available="' + (m.valid ? remaining : "") + '" data-rig-unspent="' + (m.valid ? unspent : "") + '"')
       + '<div class="pn-rig-budget-meter" role="img" aria-label="' + escAttr(m.valid ? basisLabel + ' ' + budgetMoney(m.committed, currency) + ' against budget ' + budgetMoney(budget, currency) + (toBuyTotal > 0 ? '; still to buy ' + budgetMoney(toBuyTotal, currency) : '') + (costOver ? '; over budget by ' + budgetMoney(-remaining, currency) : '') : 'No budget set') + '">'
         + '<i class="seg-owned" style="width:' + segOwned.toFixed(2) + '%"></i><i class="seg-planned" style="width:' + segPlanned.toFixed(2) + '%"></i>' + (m.valid && toBuyTotal > 0 ? '<i class="seg-tobuy" style="width:' + (toBuyTotal / scale * 100).toFixed(2) + '%"></i>' : '')
         + (m.valid && costOver ? '<b class="tick-limit" style="left:' + limitAt.toFixed(2) + '%" title="Budget limit"></b>' : "")
