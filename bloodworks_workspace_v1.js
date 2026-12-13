@@ -187,6 +187,8 @@
     ${S} .pn-rig-budget-stat>small{grid-column:1;grid-row:2;font:400 11px/1.3 ${SANS}!important;letter-spacing:0!important;color:#756c80!important;text-transform:none!important}
     ${S} .pn-rig-budget-stat:before,${S} .pn-rig-budget-stat:after{content:none!important;display:none!important}
     ${S} .pn-rig-budget-stat.is-result>b{color:var(--budget-tone,var(--ws-text))}
+    ${S} .pn-rig-budget-stat.is-result.is-plan-free>b{color:#5fe090!important}
+    ${S} .pn-rig-budget-stat.is-result.is-plan-over>b{color:#ff6b6b!important}
     ${S} .pn-rig-budget-mode{order:6;display:flex!important;flex-direction:column;gap:6px}
     ${S} .pn-rig-budget-mode>span{display:flex;align-items:center;justify-content:space-between;gap:8px}
     ${S} .pn-rig-budget-mode select{height:36px!important;font:400 13px ${SANS}!important;text-transform:none!important;letter-spacing:0!important}
