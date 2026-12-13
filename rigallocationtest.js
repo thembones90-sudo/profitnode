@@ -367,6 +367,16 @@ const results = vm.runInContext(`(function(){
     Actions.removeRig(copy.id);
     state.rigDraft = Store.get("rigs", id);
     t("assembling works, but a rig with no sale price cannot be marked sold", Actions.assembleRig(id).ok && /Expected Sale Price/.test(Actions.markRigSold(id).error || "") && !Store.all("sales").some(s => s.rigId === id));
+    {
+      const tr = Store.load().treasury; tr.balances = [{id:"c", sourceKey:"CASH_RSD", label:"Cash", amount:e2r(1000), currency:"RSD", include:true}]; Store.persist();
+      const rig = Store.get("rigs", id); rig.expectedSalePrice = e2r(400); Store.update("rigs", id, {expectedSalePrice:e2r(400)});
+      const cash = () => Store.load().treasury.balances.find(b => b.sourceKey === "CASH_RSD").amount, c0 = cash();
+      const sold = Actions.markRigSold(id), sale = Store.all("sales").find(s => s.rigId === id);
+      t("selling pays planned parts + postage from cash: +€400 sale − €60 = +€340, profit €140.72", sold.ok && near(cash() - c0, e2r(340)) && near(sale.directPartsCost, e2r(60)) && near(sale.buyerPrice - sale.originalInvestment, e2r(140.72)));
+      Actions.removeSale(sale.id);
+      t("deleting that sale takes back both the sale and the parts payment", near(cash(), c0));
+      Store.update("rigs", id, {status:"ASSEMBLED"});
+    }
     Actions.disassembleRig(id);
     const ssd = inv({category:"STORAGE", purchasePrice:e2r(40), estimatedMarketValue:e2r(50)});
     const d2 = newRigDraft("TWICE CHECK");

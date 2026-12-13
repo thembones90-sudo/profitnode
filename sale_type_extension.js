@@ -348,9 +348,20 @@ if (typeof FORM_SCHEMAS !== "undefined" && FORM_SCHEMAS.sale){
 if (Actions && Actions.markRigSold){
   const PNCoreMarkRigSoldLedger = Actions.markRigSold.bind(Actions);
 
+  /* Planned parts (bought outside the Parts Vault) and postage are part of the rig's build cost,
+     so the sale's profit already subtracts them. They are paid from cash when the rig is sold,
+     so WAR CHEST and realized profit agree. Vault parts were paid when they entered the Vault. */
+  function rigDirectCost(rig){
+    try {
+      const m = globalThis.PN_BUDGET && PN_BUDGET.rigModel(rig);
+      return m ? Math.max(0, Math.round((Number(m.plannedCash) || 0) * 100) / 100) : 0;
+    } catch (_e) { return 0; }
+  }
+
   Actions.markRigSold = function(rigId){
     const rigBefore = Store.get("rigs",rigId);
     const snapshot = rigBefore ? JSON.parse(JSON.stringify(rigBefore)) : null;
+    const direct = rigBefore ? rigDirectCost(rigBefore) : 0;
     const before = new Set(Store.all("sales").map(s=>s.id));
 
     const result = PNCoreMarkRigSoldLedger(rigId);
@@ -363,13 +374,27 @@ if (Actions && Actions.markRigSold){
           saleSource:"RIG BUILD",
           rigId:rigId,
           rigSnapshot:snapshot,
-          saleState:"COMPLETED"
+          saleState:"COMPLETED",
+          directPartsCost:direct
         });
+        if (direct > 0 && typeof applyTreasuryChange === "function"){
+          applyTreasuryChange(Store.load().treasury, "sale", created.id, "RIG_PARTS", direct, "RSD", "Rig parts and postage bought outside the Vault");
+          Store.persist();
+        }
       }
     }
 
     return result;
   };
+
+  /* Deleting a rig sale takes back its parts payment too. */
+  if (Actions.removeSale){
+    const PNCoreRemoveSaleRigParts = Actions.removeSale.bind(Actions);
+    Actions.removeSale = function(id){
+      if (typeof removeTreasuryFlow === "function" && removeTreasuryFlow(Store.load().treasury, "sale", id, "RIG_PARTS")) Store.persist();
+      return PNCoreRemoveSaleRigParts(id);
+    };
+  }
 }
 
 /* Preserve future project-sale history too. */

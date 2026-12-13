@@ -156,7 +156,7 @@ function pnTreasuryHistory(e){
   }).join("");
   return'<details class="panel pn-treasury-history"><summary><b>CHRONICLE OF THE HOARD</b><span>'+t.length+' reckoning'+(1===t.length?'':'s')+(null===delta?'':' · <em class="'+(delta<0?"neg":"pos")+'">'+(delta<0?'LOSS ':'GAIN ')+pnTreasuryMoney(delta)+'</em>')+'</span></summary><div class="panel-body">'+pnTreasuryTrend(t)+'<div class="pn-wc-chronicle-list">'+(entries||'<div class="pn-treasury-empty">No reckonings recorded yet.</div>')+'</div></div></details>'
 }
-function pnTreasuryFlowMeta(f){const m={SALE:"Component Sold",ACQUISITION:"Armory Acquisition",SHIPPING_IN:"Supply Line — Inbound",SHIPPING_OUT:"Supply Line — Outbound"};return m[f.kind]||f.kind}
+function pnTreasuryFlowMeta(f){const m={SALE:"Component Sold",ACQUISITION:"Armory Acquisition",SHIPPING_IN:"Supply Line — Inbound",SHIPPING_OUT:"Supply Line — Outbound",RIG_PARTS:"Rig parts + postage"};return m[f.kind]||f.kind}
 function pnTreasuryFlowGroup(f){if("SALE"===f.kind)return"SALES";if(["ACQUISITION","SHIPPING_IN","SHIPPING_OUT"].includes(f.kind))return"SPENDING";if((Number(f.signedDelta)||0)>0)return"INCOME";return"ADJUSTMENTS"}
 function pnTreasuryActivityRows(e){
   const filter=state.treasuryFlowFilter||"ALL",limit=state.treasuryLedgerExpanded?50:5;
