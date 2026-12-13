@@ -9195,7 +9195,7 @@ function renderRigEditor() {
         : "Choose CPU, GPU and motherboard",
     },
     {
-      label: "Total Paid",
+      label: "Estimated Build Cost",
       role: "is-primary",
       sub: t.postage > 0 ? formatMoney(t.partsCost) + " parts + " + formatMoney(t.postage) + " postage" : void 0,
       value:

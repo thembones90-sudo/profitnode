@@ -173,14 +173,13 @@
     ${S} .pn-rig-budget-meter>i{flex:none;display:block!important;height:100%!important;border-radius:0!important;box-shadow:none!important}
     ${S} .pn-rig-budget-meter>.seg-owned{background:repeating-linear-gradient(135deg,#b591ef 0 4px,#785b9f 4px 7px)!important;border-radius:4px 0 0 4px!important}
     ${S} .pn-rig-budget-meter>.seg-planned{background:#57c8e7!important}
-    ${S} .pn-rig-budget-meter>.seg-aside{background:#f2c94c!important;border-radius:0 4px 4px 0!important}
     ${S} .pn-rig-budget-legend{order:2;display:flex!important;flex-wrap:wrap;align-items:center;gap:5px 14px!important;margin-top:-8px!important;font:500 11px/1.3 ${SANS};color:var(--ws-mute)}
     ${S} .pn-rig-budget-legend:empty{display:none!important}
     ${S} .pn-rig-budget-legend>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
     ${S} .pn-rig-budget-legend>span:before{content:"";width:8px;height:8px;border-radius:2px;flex:none}
     ${S} .pn-rig-budget-legend>.is-owned:before{background:#b591ef}
     ${S} .pn-rig-budget-legend>.is-planned:before{background:#57c8e7}
-    ${S} .pn-rig-budget-legend>.is-aside:before{background:#f2c94c}
+    ${S} .pn-rig-budget-earmark{order:4;margin:0!important;color:var(--ws-mute)!important;font:400 12px/1.45 ${SANS}!important}
     ${S} .pn-rig-budget-meter>b{top:-3px!important;bottom:-3px!important;height:auto!important;width:1px!important;background:rgba(255,255,255,.35)!important;box-shadow:none!important}
     ${S} .pn-rig-budget-stat{order:3;display:grid!important;grid-template-columns:1fr auto;align-items:baseline;gap:1px 12px;padding:0!important;border:0!important;background:none!important;clip-path:none!important}
     ${S} .pn-rig-budget-stat>b{grid-column:2;grid-row:1;font:600 16px/1.2 var(--mono)!important;letter-spacing:0!important;color:var(--ws-text);text-align:right;font-variant-numeric:tabular-nums}
@@ -232,7 +231,7 @@
     ${S} .pn-rig-results-primary [data-bw-kpi="expected-sale-price"]{order:1}
     ${S} .pn-rig-results-primary .pn-bw-sale-prompt{order:2}
     ${S} .pn-rig-results-primary [data-bw-kpi="target-margin"]{order:3}
-    ${S} .pn-rig-results-primary [data-bw-kpi="total-paid"]{order:4}
+    ${S} .pn-rig-results-primary [data-bw-kpi="estimated-build-cost"]{order:4}
     ${S} .pn-rig-results-primary [data-bw-kpi="expected-profit"]{order:5}
     ${S} .pn-rig-results-primary [data-bw-kpi="roi"]{order:6}
     ${S} .pn-rig-results-primary [data-bw-kpi="margin"]{order:7}

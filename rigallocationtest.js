@@ -310,7 +310,7 @@ const results = vm.runInContext(`(function(){
       const r2 = JSON.parse(JSON.stringify(r)); A.writePlan(r2, p => { p.alloc.MOBO = e2r(81); });
       state.rigDraft = r2; const route = ROUTES.find(x => x.key === "rigbuild"); const html = route ? String(route.render()) : "";
       const av = Number((html.match(/data-rig-available="([-0-9.]+)"/) || [])[1]), am = pnRigAllocationModel(r2);
-      t("budget card unallocated amount equals planner remaining and names the extra set aside", Number.isFinite(av) && near(av, am.free) && /UNALLOCATED/.test(html) && /more is set aside in Budget allocation/.test(html) && /Motherboard/.test(html));
+      t("budget card separates allocated limits from new cash cost", Number.isFinite(av) && near(av, am.free) && /UNALLOCATED/.test(html) && /Allocation plan/.test(html) && /new cash cost/.test(html) && /Allocations are limits, not expenses/.test(html));
     }
     r.budgetMode = "TOTAL_COST";
     const mt = pnRigAllocationModel(r);
@@ -329,10 +329,13 @@ const results = vm.runInContext(`(function(){
     A.writePlan(r, p => { p.alloc.CPU = e2r(100); p.alloc.GPU = e2r(100); });
     state.rigDraft = r;
     const html = String(ROUTES.find(x => x.key === "rigbuild").render());
-    t("underallocated rig distinguishes €120 left to allocate from €80 actual cost over budget", near(A.model(r).free, e2r(120)) && near(PN_BUDGET.rigModel(r).available, -e2r(80)) && /UNALLOCATED/.test(html) && /Build cost exceeds the budget by €80/.test(html) && /less is allocated than the selected parts cost/.test(html) && !/came back from Budget allocation savings/.test(html));
+    t("underallocated rig distinguishes €120 left to allocate from €80 actual cost over budget", near(A.model(r).free, e2r(120)) && near(PN_BUDGET.rigModel(r).available, -e2r(80)) && /UNALLOCATED/.test(html) && /Build cost exceeds the budget by €80/.test(html) && /Allocation plan €200/.test(html) && /estimated build cost €400/.test(html));
     r.slots.GPU.cost = e2r(50);
     const nearHtml = String(ROUTES.find(x => x.key === "rigbuild").render());
-    t("near-limit part costs do not make unallocated money look like spendable cash", /UNALLOCATED/.test(nearHtml) && /Allocation is planning only; selected parts currently cost €300/.test(nearHtml) && !/near the limit, €120/.test(nearHtml));
+    t("near-limit part costs do not make unallocated money look like spendable cash", /UNALLOCATED/.test(nearHtml) && /Allocation is planning only; estimated build cost is €300/.test(nearHtml) && !/near the limit, €120/.test(nearHtml));
+    r.budgetMode = "NEW_CASH";
+    const cashHtml = String(ROUTES.find(x => x.key === "rigbuild").render());
+    t("new-cash budget names its cost basis separately from total build cost", /Allocation plan €200/.test(cashHtml) && /new cash cost €300/.test(cashHtml) && !/Allocation plan €200 · estimated build cost/.test(cashHtml));
   }
   // Full rig journey: entry, allocation, postage, saved draft, and the sale ledger agree.
   {

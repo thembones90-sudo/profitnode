@@ -150,7 +150,7 @@
     ${E} .pn-rig-results-primary .score-row-fill{background:#b9c3d0!important;opacity:.55}
     ${E} .pn-rig-results-primary>[data-bw-kpi=profitnode-rig-performance]{--k:#39c6f4}
     ${E} .pn-rig-results-primary>[data-bw-kpi=profitnode-rig-performance] .kpi-value{color:#39c6f4!important}
-    ${E} .pn-rig-results-primary>[data-bw-kpi=total-paid]{--k:#b9c3d0}
+    ${E} .pn-rig-results-primary>[data-bw-kpi=estimated-build-cost]{--k:#b9c3d0}
     ${E} .pn-rig-results-primary>.kpi:has(.pn-tier-poor){--k:#9D9D9D}${E} .pn-rig-results-primary>.kpi:has(.pn-tier-common){--k:#FFFFFF}${E} .pn-rig-results-primary>.kpi:has(.pn-tier-uncommon){--k:#1EFF00}${E} .pn-rig-results-primary>.kpi:has(.pn-tier-rare){--k:#0070DD}${E} .pn-rig-results-primary>.kpi:has(.pn-tier-epic){--k:#A335EE}${E} .pn-rig-results-primary>.kpi:has(.pn-tier-legendary){--k:#FF8000}${E} .pn-rig-results-primary>.kpi:has(.pn-tier-artifact){--k:#E6CC80}
     ${E} .pn-rig-results-primary>.kpi:has(.kpi-value.pos){--k:#3ee07a}
     ${E} .pn-rig-results-primary>.kpi:has(.kpi-value.pos) .kpi-value{color:#5fe090!important}
@@ -302,11 +302,11 @@
     const m = budgetModel(rig);
     if (!saleSet) {
       const hint = m && m.suggested != null
-        ? 'At ' + (Math.round(m.suggestedMarginPct * 10) / 10) + '% target margin, list at <b>' + rigMoney(m.suggested, m.currency) + '</b>'
+        ? 'At ' + (Math.round(m.suggestedMarginPct * 10) / 10) + '% target margin, list at <b>' + rigMoney(m.suggested, "EUR") + '</b>'
         : 'Unlocks profit · ROI · margin';
       html = html.replace(/(data-bw-kpi="expected-sale-price">[\s\S]*?<\/div><\/div>)/, '$1<button type="button" class="kpi pn-bw-sale-prompt" data-bw-focus-sale><span class="kpi-label">Set expected sale price</span><span class="kpi-value" data-bw-sale-hint>' + hint + '</span></button>');
     } else if (m && m.resale) {
-      html = html.replace(/(data-bw-kpi="expected-profit"><div class="kpi-label">[^<]*<\/div><div class="kpi-value[^"]*">[^<]*<\/div>)/, '$1<div class="kpi-sub" data-bw-cash-back>cash back ' + rigMoney(m.resale.cashRecovery, m.currency) + ' after new spend</div>');
+      html = html.replace(/(data-bw-kpi="expected-profit"><div class="kpi-label">[^<]*<\/div><div class="kpi-value[^"]*">[^<]*<\/div>)/, '$1<div class="kpi-sub" data-bw-profit-basis>sale target ' + rigMoney(m.resale.target, "EUR") + ' − build cost ' + rigMoney(m.resale.breakEven, "EUR") + '</div>');
     }
     return html;
   }
@@ -417,10 +417,10 @@
     const railEnd = html.indexOf("</section>", html.indexOf("data-rig-budget-rail"));
     if (railEnd < 0) return html;
     const pick = (re, i) => { const m = html.match(re); return m ? m[i || 1] : ""; };
-    const availLabel = pick(/<div class="pn-rig-budget-stat is-result"[^>]*><span>([^<]*)<\/span>/);
-    const availValue = pick(/<div class="pn-rig-budget-stat is-result"[^>]*><span>[^<]*<\/span><b>([^<]*)<\/b>/);
+    const availLabel = pick(/<div class="pn-rig-budget-stat is-result[^"]*"[^>]*><span>([^<]*)<\/span>/);
+    const availValue = pick(/<div class="pn-rig-budget-stat is-result[^"]*"[^>]*><span>[^<]*<\/span><b>([^<]*)<\/b>/);
     const tone = pick(/data-budget-tone="([a-z]+)"/);
-    const paid = pick(/data-bw-kpi="total-paid"><div class="kpi-label">[^<]*<\/div><div class="kpi-value">([^<]*)/);
+    const paid = pick(/data-bw-kpi="estimated-build-cost"><div class="kpi-label">[^<]*<\/div><div class="kpi-value">([^<]*)/);
     const score = pick(/<em class="pn-bw-score">([^<]*)<\/em>/);
     const tier = pick(/<em class="pn-tier-text (pn-tier-[a-z]+)">([^<]*)<\/em>/, 2);
     const tierCls = pick(/<em class="pn-tier-text (pn-tier-[a-z]+)">/);
@@ -433,7 +433,7 @@
     const dock = '<aside class="pn-bw-dock" data-bw-dock aria-label="Build summary" aria-hidden="true"><div style="--bw-dock-tone:' + toneColor + '">'
       + '<span class="pn-bw-dock-name">' + name + '</span><span class="pn-bw-dock-sep is-optional"></span>'
       + (availValue ? stat(availLabel || "AVAILABLE", availValue, "is-avail") : "")
-      + (paid ? stat("TOTAL PAID", paid, "is-optional") : "")
+      + (paid ? stat("BUILD COST", paid, "is-optional") : "")
       + (score ? stat("RATING", '<span class="pn-bw-score">' + score + '</span> <span class="pn-tier-text ' + tierCls + '">' + tier + '</span>', "is-optional") : "")
       + (verdict ? stat("BUILD CHECK", '<em class="pn-bw-verdict ' + verdictCls + '">' + verdict + '</em>') : "")
       + (save ? '<span class="pn-bw-dock-actions">' + save.replace(/^<button/, '<button tabindex="-1"') + '</span>' : "")
