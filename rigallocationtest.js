@@ -330,6 +330,8 @@ const results = vm.runInContext(`(function(){
     r.slots.GPU = {kind:"PLANNED", label:"GPU", cost:e2r(120), originalPrice:e2r(120), currency:"RSD"};
     A.writePlan(r, p => { p.alloc.CPU = A.parseEntry("100 EUR", "RSD").rsd; p.alloc.GPU = A.parseEntry("150 EUR", "RSD").rsd; });
     PN_RIG_POSTAGE.toggleCat(r, "CPU");
+    const firstPreview = A.panelHtml(r);
+    t("journey previews budget, cost and profit before the rig's first save", /Before first save/.test(firstPreview) && /Budget left/.test(firstPreview) && /Build cost/.test(firstPreview) && /Expected profit/.test(firstPreview));
     state.rigDraft = r;
     const id = saveRigDraft();
     t("journey saves an editable EUR-labelled rig with canonical RSD amounts", !!id && near(Store.get("rigs", id).budgetPlan.alloc.CPU, e2r(100)));

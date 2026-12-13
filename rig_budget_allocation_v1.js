@@ -281,8 +281,15 @@
 
   function editImpactHtml(rig, m){
     const saved = rig && rig.id && Store.get("rigs", rig.id);
-    if (!saved) return '';
-    const before = model(saved), oldCost = rigDerived(saved), newCost = rigDerived(rig);
+    const newCost = rigDerived(rig);
+    if (!saved) {
+      const bits = ['<span>Budget left <b>' + show(m.free, m.currency) + '</b></span>', '<span>Build cost <b>' + show(newCost.totalCost, m.currency) + '</b></span>'];
+      if (Number(rig.expectedSalePrice) > 0) bits.push('<span>Expected profit <b>' + (newCost.profit < 0 ? '−' : '') + show(Math.abs(newCost.profit), m.currency) + '</b></span>');
+      const perf = Number(newCost.hardware && newCost.hardware.performance);
+      if (newCost.hardware && newCost.hardware.complete && Number.isFinite(perf)) bits.push('<span>Estimated performance <b>' + Math.round(perf) + '/100</b></span>');
+      return '<div class="pa-edit-impact" data-live="impact"><b>Before first save</b>' + bits.join('') + '</div>';
+    }
+    const before = model(saved), oldCost = rigDerived(saved);
     const changes = [];
     const delta = (name, a, b) => {
       if (Math.abs(a - b) > EPS) changes.push('<span>' + name + ' <b>' + (b > a ? '+' : '−') + show(Math.abs(b - a), m.currency) + '</b></span>');
