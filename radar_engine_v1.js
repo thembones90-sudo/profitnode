@@ -12,6 +12,8 @@
 (function installRadarEngineV1(root){
   const VERSION = "radar-engine-v1";
   const FX_EUR_RSD = root.PN_FX ? root.PN_FX.EUR_RSD : require("./fx_rate_v1.js").EUR_RSD;
+  /* Hardware DNA: exact models, generations and how sure a value is (radar_hwdna_v1.js). */
+  const DNA = root.PN_HWDNA || (typeof require === "function" ? require("./radar_hwdna_v1.js") : null);
   const GRADES = ["GOD","S","A","B","UNRATED","JUNK"];
   const GRADE_RANK = {GOD:0,S:1,A:2,B:3,UNRATED:4,JUNK:5};
   const TIERS = ["POOR","COMMON","UNCOMMON","RARE","EPIC","LEGENDARY","ARTIFACT"];
@@ -636,7 +638,6 @@
   /* Owner rule (2026-12-10): an ad in Novi Sad is a better deal. There is no postage, and the owner picks it up and tests it in person.
      It is graded as if it cost 5% of its value less, and never less than the postage it saves. The money paid is unchanged. */
   const LOCAL_SHARE=0.05;
-  function localCredit(r){return r&&r.localRsd||0}
   /* Parts needed to finish a half build, at market (brief 07). */
   const COMPLETION_EUR={cooler:10,storage:12,psu:20,case:15};
   function esc(s){return String(s==null?"":s).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}
@@ -1251,9 +1252,11 @@
     const size=[120,250,500,1000,2000,4000,8000].find(x=>s.gb>=x*0.9&&s.gb<=x*1.1)||s.gb,score={HDD:8,SSD:30,NVME:55}[s.type],group="sto:"+s.type.toLowerCase()+":"+size;
     return {cat:"STORAGE",name:(exact?exact.name:s.type)+" "+(s.gb>=1000?(s.gb/1000)+"TB":s.gb+"GB"),type:s.type,gb:s.gb,score,tier:tierOf(score),key:group+(exact?":"+exact.id:""),groupKey:exact?group:null,pos};
   }
+  const PSU_UNSAFE_RE=/\b(?:dimi|dimio|zadimi\w*|iskri\w*|varnic\w*|smrdi na (?:izgor|paljen)\w*|naduven\w* kondenzator\w*|kondenzator\w* (?:su |je )?naduven\w*|puk(?:ao|la|nuo) kondenzator\w*|izgorel\w* osigurac\w*|udara struj\w*)\b/;
   function psuComponent(p){
     const q=p.quality>=1.5?"platinum":p.quality>=1.2?"gold":p.quality>=1?"bronze":"";
     const group="psu:"+p.watts+(q?":"+q:p.basic?":basic":""),model=p.model&&p.model.watts===p.watts?p.model.name:null;
+    if(p.dna)return {cat:"PSU",name:p.dna.model+" PSU",watts:p.watts,quality:p.quality,score:null,tier:null,key:group+":"+p.dna.id,groupKey:group,basic:!!p.basic,rated:!!p.rated,noCables:!!p.noCables,dna:p.dna,pos:900};
     return {cat:"PSU",name:model?model+" "+(q?q+" ":"")+"PSU":p.watts+"W "+(q?q+" ":"")+"PSU",watts:p.watts,quality:p.quality,score:null,tier:null,key:group+(model?":"+model.toLowerCase().replace(/[^a-z0-9]/g,""):""),groupKey:model?group:null,basic:!!p.basic,rated:!!p.rated,noCables:!!p.noCables,pos:900};
   }
 
@@ -1352,7 +1355,9 @@
     if(comp.cat==="PSU"&&comp.watts){
       let base=PSU_EUR[0][1];
       for(const [w,e] of PSU_EUR)if(comp.watts>=w)base=e;
-      return {eur:base*(comp.quality||0.8)*(comp.noCables?0.6:1),basis:"RULE",quality:comp.rated?0.65:0.5};
+      /* an identified model is worth its generation's share of the wattage value (Hardware DNA), never more */
+      const gen=comp.dna&&DNA?DNA.psuValueFactor(comp.dna):1;
+      return {eur:base*(comp.quality||0.8)*(comp.noCables?0.6:1)*gen,basis:"RULE",quality:comp.rated?0.65:0.5,dna:comp.dna?{model:comp.dna.model,generation:comp.dna.generation,factor:gen}:null};
     }
     if(comp.cat==="CASE")return {eur:20,basis:"RULE",quality:0.4};
     if(comp.cat==="COOLER")return {eur:15,basis:"RULE",quality:0.4};
@@ -1498,6 +1503,9 @@
     if(psu&&psu.excluded){out.category="PSU";out.excluded=psu.excluded;return out}
     if(psu&&psu.list){out.category="DEALER_LIST";out.dealer=psu.list;flags.push("DEALER_LIST");return out}
     if(psu&&psu.noCables)flags.push("NO_CABLES");
+    if(psu&&psuAd&&DNA){const rec=DNA.psuIdentify(rawTitle,rawDesc);if(rec&&rec.watts===psu.watts)psu.dna=rec}
+    /* a power supply that smokes, sparks or has swollen capacitors is unsafe in any rig: JUNK, never a deal */
+    if(psu&&psuAd&&PSU_UNSAFE_RE.test(f1))flags.push("PSU_UNSAFE");
     if(psu&&psu.risky)flags.push("RISKY_PSU");
     const comps=[];
 
@@ -1693,7 +1701,7 @@
   const OFFER_MIN_SHARE=0.5;   /* below half of the value an offer is not realistic, so none is suggested */
   function dealPct(settings){const n=Number(settings&&settings.dealPct);return settings&&settings.dealPct!=null&&n>=1&&n<=60?n:DEAL_PCT}
   /* The most to pay the seller so the part still counts as a good buy. */
-  function goodPrice(r,settings){return Math.min(r.marketRsd*(1-dealPct(settings)/100),r.marketRsd-eurToRsd(DEAL_MIN_EUR))-(r.postageRsd||0)+localCredit(r)}
+  function goodPrice(r,settings){return Math.min(r.marketRsd*(1-dealPct(settings)/100),r.marketRsd-eurToRsd(DEAL_MIN_EUR))-(r.postageRsd||0)}
   function gradeFor(ratio,savingEur,tierName,opts){
     let g;
     if(ratio<=0.60)g="GOD";else if(ratio<=0.75)g="S";else if(ratio<=0.90)g="A";else if(ratio<=1.12)g="B";else g="JUNK";
@@ -1762,7 +1770,7 @@
     rows.forEach(r=>{
       const {ad,price,idn,deep}=r;
       const city=cityOf(ad.location);
-      const base={id:ad.id||null,url:ad.url||"",title:ad.title||"",location:ad.location||"",age:ad.age||"",sponsored:!!ad.sponsored,priceRaw:ad.priceRaw||"",priceRsd:price&&price.rsd!=null?price.rsd:null,priceCurrency:price&&price.currency||null,flags:idn.flags.slice(),category:idn.category,duplicates:ad.duplicates||0,urlOnly:!!ad.urlOnly,city:city?city.name:"",localCity:city?city.local:null};
+      const base={id:ad.id||null,url:ad.url||"",title:ad.title||"",listingText:String(ad.desc||"").slice(0,600),location:ad.location||"",age:ad.age||"",sponsored:!!ad.sponsored,priceRaw:ad.priceRaw||"",priceRsd:price&&price.rsd!=null?price.rsd:null,priceCurrency:price&&price.currency||null,flags:idn.flags.slice(),category:idn.category,duplicates:ad.duplicates||0,urlOnly:!!ad.urlOnly,city:city?city.name:"",localCity:city?city.local:null};
       const provisional=!!(deep&&!deep.ok);
       if(deep){
         base.gradeStatus=deep.ok?"FINAL":"PROVISIONAL";base.deepStatus=deep.status;base.deepReason=deep.reason||"";
@@ -1787,7 +1795,7 @@
       base.condition=base.flags.indexOf("DEFECT")>=0?"DEFECT":base.flags.indexOf("UNTESTED")>=0?"UNTESTED":base.flags.indexOf("REPAIRED")>=0?"REPAIRED":base.claims.length?"CLAIMED_WORKING":"UNKNOWN";
       const hardwareName=comp.length?comp.map(c=>c.name).join(" + "):(ad.title||"Unknown hardware");
       base.hardwareName=hardwareName;
-      base.components=comp.map(c=>({cat:c.cat,name:c.name,score:c.score,tier:c.tier,ambiguous:!!c.ambiguous,unidentified:!!c.unidentified,key:c.key||null,ddr:c.ddr||null,type:c.type||null,gb:c.gb||null,chipset:c.chipset||null,watts:c.watts||null,basic:!!c.basic,brand:c.entry&&c.entry.brand||null,model:c.entry&&c.entry.model||null,form:c.form||null,vrm:c.vrm!=null?c.vrm:null,modelKnown:!!c.modelKnown}));
+      base.components=comp.map(c=>({dna:c.dna?{id:c.dna.id,model:c.dna.model,family:c.dna.family,generation:c.dna.generation,released:c.dna.released,modular:c.dna.modular,efficiency:c.dna.efficiency,concerns:c.dna.concerns,source:c.dna.source}:null,cat:c.cat,name:c.name,score:c.score,tier:c.tier,ambiguous:!!c.ambiguous,unidentified:!!c.unidentified,key:c.key||null,ddr:c.ddr||null,type:c.type||null,gb:c.gb||null,chipset:c.chipset||null,watts:c.watts||null,basic:!!c.basic,brand:c.entry&&c.entry.brand||null,model:c.entry&&c.entry.model||null,form:c.form||null,vrm:c.vrm!=null?c.vrm:null,modelKnown:!!c.modelKnown}));
       let power=null,tier=null;
       const gp=comp.find(c=>c.cat==="GPU"&&c.entry),cp=comp.find(c=>c.cat==="CPU"&&c.entry),mb=comp.find(c=>c.cat==="MOBO"&&c.score!=null);
       if(idn.category==="FULL_PC"||idn.category==="BUNDLE"){
@@ -1878,7 +1886,7 @@
          /* What the owner really paid moves a value both ways. One bargain alone never lowers it, and a typo cannot wreck it. */
          if(pd&&basis.indexOf("USER")<0&&pd.eur>eur*0.4&&pd.eur<eur*2.5&&(pd.eur>eur||pd.n>=2)){const w=pd.n>=3?0.5:pd.n===2?0.4:0.25;eur=Math.min(eur*1.15,eur*(1-w)+pd.eur*w);basis=basis+"+PAID"}}
         if(c.cat==="STORAGE")eur*=wear;
-        parts.push({cat:c.cat,name:c.name,eur,basis,key:c.key,groupKey:c.groupKey||undefined,ref:v.ref||null});
+        parts.push({cat:c.cat,name:c.name,eur,basis,key:c.key,groupKey:c.groupKey||undefined,ref:v.ref||null,_c:c});
         marketEur+=c.cat==="GPU"&&base.flags.indexOf("BLOWER")>=0?eur*BLOWER_SHARE:eur;quality=Math.min(quality,v.quality);basisSet[basis]=1;
       });
       /* a whole PC or half build: identified parts only get a resale value. Unknown parts add nothing until identified (brief 06, 17). */
@@ -1911,7 +1919,8 @@
       if(idn.qty>1&&base.flags.indexOf("PRICE_MISMATCH")>=0){idn.qty=0;base.flags.push("QTY_UNCLEAR")}
       if(idn.qty>1&&comp.length===1&&idn.category!=="FULL_PC"){marketEur*=idn.qty;base.qty=idn.qty;base.flags.push("MULTI_QTY")}
       base.marketRsd=valuedAll&&parts.length?round(eurToRsd(marketEur)):null;
-      if(city&&city.local&&base.marketRsd>0&&base.flags.indexOf("SHIP_ONLY")<0&&base.flags.indexOf("DEFECT")<0)base.localRsd=round(Math.max(POSTAGE_RSD[idn.category]||600,base.marketRsd*LOCAL_SHARE));
+      /* local pickup: the postage it saves (already left out of the acquisition cost) and an in-person test. Shown, never added to the discount. */
+      if(city&&city.local&&base.flags.indexOf("SHIP_ONLY")<0)base.pickupRsd=POSTAGE_RSD[idn.category]||600;
       if(base.completeRsd&&base.marketRsd){const k=base.marketRsd/Math.max(1,round(eurToRsd(parts.reduce((a,p)=>a+p.eur,0))));base.completeRsd=round(base.completeRsd*k)}
       base.valueBasis=Object.keys(basisSet).join(" ");
       base.valueParts=parts.map(p=>({cat:p.cat,name:p.name,rsd:round(eurToRsd(p.eur)),basis:p.basis,key:p.key,groupKey:p.groupKey,ref:p.ref}));
@@ -1933,6 +1942,11 @@
         base.verdict="Stated malfunction"+(cue?" (\""+cue+"\")":"")+"."+kpNote+" Not a working part: JUNK, no offer.";
         results.push(base);return;
       }
+      if(base.flags.indexOf("PSU_UNSAFE")>=0){
+        base.grade="JUNK";base.offer=null;base.score=-1;base.ratio=null;base.saving=null;
+        base.verdict="The ad describes smoke, sparks, swollen capacitors or shocks. An unsafe power supply: JUNK, never put it in a rig.";
+        results.push(base);return;
+      }
       if(cls==="CONTRADICTORY"){
         base.grade="UNRATED";base.ratio=null;base.saving=null;base.offer=null;base.score=-0.5;
         base.verdict="Condition contradicts itself: a working claim beside a stated fault or an admission it was not tested."+kpNote+" Ask the seller before grading.";
@@ -1952,8 +1966,13 @@
         results.push(base);return;
       }
       const askRatio=base.priceRsd/base.marketRsd;
-      const ratio=(base.priceRsd+(base.postageRsd||0)-localCredit(base))/base.marketRsd;
-      const savingRsd=base.marketRsd-base.priceRsd-(base.postageRsd||0)+localCredit(base);
+      /* Owner's rule (2026-12-13): the market discount compares the asking price with the value only. What it costs
+         to get it (asking + postage) is the acquisition cost. Local pickup saves the postage and lets you test it:
+         that is already in the acquisition cost and raises its place in the list, but it is never added a second time. */
+      base.discountPct=Math.round((base.marketRsd-base.priceRsd)/base.marketRsd*1000)/10;
+      base.acquisitionRsd=base.priceRsd+(base.postageRsd||0);
+      const ratio=base.acquisitionRsd/base.marketRsd;
+      const savingRsd=base.marketRsd-base.acquisitionRsd;
       const savingEur=savingRsd/FX_EUR_RSD;
       const implausible=askRatio<0.12&&base.marketRsd>=eurToRsd(25);
       const suspicious=askRatio<0.35;
@@ -1966,16 +1985,28 @@
       if(suspicious)base.flags.push("TOO_CHEAP");
       const riskCap=RISK_CAP_FLAGS.some(f=>base.flags.indexOf(f)>=0);
       const capTo=(g,max)=>GRADE_RANK[g]<GRADE_RANK[max]?max:g;
-      const condCap=g=>cls==="UNTESTED"?capTo(g,"B"):g;
       const oldOnly=belowAm4(comp);
       const gateCap=g=>provisional?capTo(g,PROVISIONAL_MAX_GRADE):g;
+      /* Grade ceilings, each with its reason (Hardware DNA brief 2026-12-13). The price sets the grade; these can only lower it. */
+      const vconf=DNA?DNA.adConfidence(parts,parts.map(p=>p._c)):{level:"MEDIUM",why:"",parts:[]};
+      base.valuation={confidence:vconf.level,why:vconf.why,parts:vconf.parts.map(x=>({cat:x.cat,name:x.name,level:x.level,why:x.why}))};
+      const caps=[];
+      const capWhy=(max,why)=>caps.push({max,why});
+      if(DNA&&DNA.CONF_CAP[vconf.level])capWhy(DNA.CONF_CAP[vconf.level],vconf.level==="LOW"?"Generic value only ("+vconf.why+"), so the grade can not go above B.":"Not enough to value it reliably, so the grade can not go above B.");
+      const psuC=comp.find(c=>c.cat==="PSU"&&c.dna);
+      if(psuC&&psuC.dna.generation==="LEGACY")capWhy("B","Legacy power supply ("+psuC.dna.model+", "+(psuC.dna.released||"old design")+") with unknown build date and service history.");
+      if(base.flags.indexOf("NO_CABLES")>=0)capWhy("B","Seller says cables are missing.");
+      if(base.flags.indexOf("DEFECT")>=0)capWhy("B","Stated defect.");
+      if(oldOnly)capWhy("B","Older than the AM4 / DDR4 era.");
+      if(cls==="UNTESTED")capWhy("B","Seller did not test it.");
+      if(quality<0.6)capWhy("A","Low-quality value evidence.");
+      base.gradeCaps=caps;
       const gradeRaw=(priceRsd,mRsd,tierFor)=>{
-        const allIn=priceRsd+(base.postageRsd||0)-localCredit(base),rt=allIn/mRsd;
+        const allIn=priceRsd+(base.postageRsd||0),rt=allIn/mRsd;
         let g=gradeFor(rt,(mRsd-allIn)/FX_EUR_RSD,tierFor||tier,{suspicious:priceRsd/mRsd<0.35||riskCap});
-        if(base.flags.indexOf("DEFECT")>=0&&GRADE_RANK[g]<GRADE_RANK.B)g="B";
-        if(quality<0.6&&GRADE_RANK[g]<GRADE_RANK.A)g="A";
-        if(oldOnly)g=capTo(g,"B");
-        return condCap(g);
+        base.priceGrade=base.priceGrade||g;
+        caps.forEach(c=>{g=capTo(g,c.max)});
+        return g;
       };
       const gradeAt=(priceRsd,mRsd,tierFor)=>gateCap(gradeRaw(priceRsd,mRsd,tierFor));
       const grade=gradeAt(base.priceRsd,base.marketRsd);
@@ -2007,8 +2038,13 @@
       if(base.flags.indexOf("PREFERRED")>=0)score*=1.08;
       if(base.flags.indexOf("PREMIUM_COOLER")>=0)score*=1.04;
       if(base.flags.indexOf("LOW_LIQUIDITY")>=0)score*=0.85;
+      /* local pickup: no postage risk and an in-person test put it a little higher among equal deals */
+      if(base.pickupRsd)score*=1.06;
       base.score=Math.round(score*100)/100;
-      base.confidence=confidenceOf(base,quality);
+      base.missingInfo=missingInfoOf(base,comp);
+      base.assessment=assessmentOf(base,comp);
+      /* one confidence: how sure the value is (Hardware DNA), ambiguity lowering it as before */
+      base.confidence=DNA?vconfAdjusted(vconf.level,base):confidenceOf(base,quality);
       base.verdict=verdictFor(base,savingRsd);
       results.push(base);
     });
@@ -2016,12 +2052,55 @@
     const summary=summarize(results,excluded,ads.length);
     return {results,excluded,summary};
   }
+  /* What RADAR does not know about this ad, said plainly. Unknown is not the same as bad. */
+  function missingInfoOf(b,comp){
+    const out=[],f=b.flags||[];
+    (comp||[]).forEach(c=>{
+      if(c.cat==="PSU"){
+        if(c.dna){
+          out.push(c.dna.model+": build date and service history unknown");
+          if(c.dna.modular&&f.indexOf("NO_CABLES")<0)out.push("Whether every modular cable comes with it");
+        }else out.push("Exact power-supply model not identified ("+(c.watts||"?")+" W generic)");
+      }
+      if(c.cat==="STORAGE")out.push("Drive health (SMART) not shown");
+      if(c.cat==="MOBO"&&!c.modelKnown)out.push("Exact board model");
+      if(c.unidentified)out.push("Exact model of the "+String(c.cat||"part").toLowerCase());
+    });
+    if(b.conditionClass==="WORKING_CLAIMED"||f.indexOf("CLAIM_ONLY")>=0)out.push("Working condition is the seller's claim, not verified");
+    if(b.conditionClass==="UNKNOWN")out.push("Condition not stated");
+    return uniq(out);
+  }
+  /* Six separate judgements behind the grade. The grade comes from the price and is then held down by gradeCaps. */
+  function assessmentOf(b,comp){
+    const f=b.flags||[],main=(comp||[]).slice().sort((x,y)=>(y.score||0)-(x.score||0))[0]||null;
+    const risk=b.conditionClass==="MALFUNCTION"||f.indexOf("PSU_UNSAFE")>=0?"CONFIRMED_FAULT":f.some(x=>RISK_CAP_FLAGS.indexOf(x)>=0)||b.conditionClass==="UNTESTED"||(b.gradeCaps||[]).some(c=>/Legacy/.test(c.why))?"ELEVATED":b.conditionClass==="WORKING_EVIDENCED"?"LOW":"UNVERIFIED";
+    return {
+      hardware:main&&main.tier?main.tier:main&&main.dna?main.dna.generation:null,
+      price:b.discountPct,
+      convenience:b.pickupRsd?"LOCAL_PICKUP":b.postageRsd?"POSTAGE":"UNKNOWN",
+      confidence:b.valuation?b.valuation.confidence:null,
+      risk,
+      resale:f.indexOf("LOW_LIQUIDITY")>=0?"SLOW":(b.valuation&&b.valuation.confidence==="LOW")?"UNCERTAIN":"NORMAL",
+      purpose:purposeOf(b,comp,risk)
+    };
+  }
+  /* Where it could go in BLOODWORKS. Information only: never a gate on the grade (owner, 2026-12-08: hunt deals overall). */
+  function purposeOf(b,comp,risk){
+    const psu=(comp||[]).find(c=>c.cat==="PSU"),conf=b.valuation&&b.valuation.confidence;
+    const legacyPsu=!!(psu&&psu.dna&&psu.dna.generation==="LEGACY");
+    const safe=risk!=="CONFIRMED_FAULT"&&risk!=="ELEVATED"&&!legacyPsu&&!(psu&&conf==="LOW");
+    return {goodwill:safe?"OK":"NO",goodwillWhy:safe?"":legacyPsu?"A legacy power supply with unknown history is not reliable enough for a donated PC.":psu&&conf==="LOW"?"An unidentified power supply is not reliable enough for a donated PC.":"Too much risk for a donated PC.",vault:b.grade==="JUNK"?"NO":"OK"};
+  }
   function evidenceLabels(r){
     const f=r.flags||[], c=r.components||[], parts=r.valueParts||[];
     const identification=!c.length?"Unknown":c.some(x=>x.ambiguous||x.unidentified||x.vramMismatch)||(f.some(x=>["AMBIGUOUS_VARIANT","MULTI_MODEL_TITLE","PARTIAL_VALUE"].includes(x)))?"Ambiguous or incomplete":"Identified from listing text";
     const condition=({MALFUNCTION:"Stated fault",CONTRADICTORY:"Contradictory claims",UNTESTED:"Untested",REPAIRED:"Repair disclosed",WORKING_EVIDENCED:"Seller reports test evidence",WORKING_CLAIMED:"Seller claim only"})[r.conditionClass]||"Unknown";
     const market=!parts.length?"No reference":parts.some(x=>x.basis.includes("USER"))?"Owner reference present":parts.some(x=>x.ref&&x.ref.age>150)?"Reference may be stale":parts.some(x=>x.ref&&["L","E"].includes(x.ref.evidence))?"Limited or extrapolated reference":parts.every(x=>x.ref)?"Dated reference":"Estimated from model or asking evidence";
     return {identification,condition,market};
+  }
+  function vconfAdjusted(level,base){
+    const f=base.flags||[],down={HIGH:"MEDIUM",MEDIUM:"LOW",LOW:"LOW",UNKNOWN:"UNKNOWN"};
+    return f.indexOf("AMBIGUOUS_VARIANT")>=0||f.indexOf("PARTIAL_VALUE")>=0||f.indexOf("MULTI_MODEL_TITLE")>=0?down[level]:level;
   }
   function confidenceOf(base,quality){
     let c=quality;
@@ -2042,9 +2121,9 @@
     return "Not enough known to value this. Needs a human look.";
   }
   function verdictFor(b,savingRsd){
-    const pct=Math.round(Math.abs(1-b.ratio)*100);
-    const dir=b.ratio<=1?pct+"% under":pct+"% over";
-    let s="Asking "+fmtRsd(b.priceRsd)+(b.postageRsd?" + estimated postage "+fmtRsd(b.postageRsd):"")+(b.localRsd?" (local pickup counts as "+fmtRsd(b.localRsd)+" less)":"")+" vs about "+fmtRsd(b.marketRsd)+" ("+dir+")";
+    const dp=b.discountPct!=null?b.discountPct:Math.round((1-b.priceRsd/b.marketRsd)*1000)/10,pct=Math.round(Math.abs(dp));
+    const dir=dp>=0?pct+"% under":pct+"% over";
+    let s="Asking "+fmtRsd(b.priceRsd)+" vs about "+fmtRsd(b.marketRsd)+" ("+dir+" market)"+(b.postageRsd?"; with estimated postage "+fmtRsd(b.postageRsd)+" it costs "+fmtRsd(b.acquisitionRsd):b.pickupRsd?"; local pickup, no postage":"");
     if(savingRsd>0)s+=", saves about "+fmtRsd(savingRsd);else s+=", about "+fmtRsd(-savingRsd)+" above value";
     s+=".";
     if(b.flags.indexOf("DEFECT")>=0)s+=" Stated defect; valued as parts.";
@@ -2075,6 +2154,7 @@
     if(b.flags.indexOf("LOW_LIQUIDITY")>=0)s+=" Can make a rig harder to sell: "+b.liquidity+".";
     if(b.flags.indexOf("INCOMPLETE_BUILD")>=0&&b.completion&&b.completion.missing.length)s+=" Not a finished build: missing "+b.completion.missing.join(", ")+".";
     if(b.flags.indexOf("NEGOTIABLE")>=0&&b.offer)s+=" Worth an offer near "+fmtRsd(b.offer.attractiveRsd)+" (grade "+b.offer.gradeAtAttractive+" there). The grade at asking stays "+b.grade+".";
+    if((b.gradeCaps||[]).some(c=>c.max===b.grade&&GRADE_RANK[b.priceGrade]<GRADE_RANK[c.max]))s+=" Grade held at "+b.grade+": "+b.gradeCaps.filter(c=>c.max===b.grade).map(c=>c.why).slice(0,2).join(" ");
     if(b.gradeStatus==="PROVISIONAL")s+=" Provisional: no verified deep scan ("+b.deepStatus+")"+(b.listingGrade&&b.listingGrade!==b.grade?", listing alone reads "+b.listingGrade:"")+".";
     return s;
   }
@@ -2104,7 +2184,7 @@
   /* ---------- hunting memory: saved searches, watchlist, what has been seen, remembered asking prices ---------- */
   const REFRESH_ID_GAP=2000000;   /* KP ids only grow; an ad this far below the newest id is an old ad that was refreshed */
   const SEEN_CAP=2500,MEMORY_SAMPLES=40,HISTORY_CAP=30,PICK_CAP=1500,FRESH_MS=12*36e5;
-  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},reviews:{},observations:{},expeditionAsks:{},realized:{},gone:{},lists:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
+  function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},reviews:{},corrections:{},observations:{},expeditionAsks:{},realized:{},gone:{},lists:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
   const ANNOTATE_SKIP=["NEW_ITEM","WORN_DRIVE","BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
@@ -2307,7 +2387,7 @@
   /* What buying this ad saves against the normal used price, postage included. */
   function savingOf(r){
     if(!r||r.marketRsd==null||r.priceRsd==null||!(r.marketRsd>0)||(r.flags||[]).includes("QTY_UNCLEAR")||(r.flags||[]).includes("CONDITION_CONFLICT")||r.conditionClass==="MALFUNCTION")return null;
-    return Math.round(r.marketRsd-r.priceRsd-(r.postageRsd||0)+localCredit(r));
+    return Math.round(r.marketRsd-r.priceRsd-(r.postageRsd||0));
   }
   /* The same sum at another price, such as an offer: positive is below the normal price, negative above it. */
   function outcomeAt(r,priceRsd){
@@ -2411,12 +2491,34 @@
     if(s.maxEur!=null&&s.maxEur!==""&&isFinite(Number(s.maxEur))&&r.priceRsd!=null&&r.priceRsd>Number(s.maxEur)*FX_EUR_RSD)return false;
     return true;
   }
+  /* ---------- human corrections (Hardware DNA brief, P1) ----------
+     The owner's correction of one assessment. Stored in the hunting state (state.corrections[adId]), merged like every
+     other record. It NEVER feeds a market value: an estimate is an opinion, and only a confirmed purchase or sale is
+     evidence. Confirmed records become regression cases (correctionCases); the code is changed from them by hand. */
+  const CORRECTION_EVIDENCE=["ESTIMATE","PURCHASE","SALE"];
+  function correctionRecord(r,input,nowIso){
+    input=input||{};
+    const num=v=>{const n=Number(v);return isFinite(n)&&n>0?Math.round(n):null};
+    const ev=CORRECTION_EVIDENCE.indexOf(input.evidence)>=0?input.evidence:"ESTIMATE";
+    const buy=num(input.purchaseRsd),sell=num(input.resaleRsd);
+    return {id:String(r&&r.id||""),title:String(r&&r.title||"").slice(0,160),text:String(r&&r.listingText||"").slice(0,600),
+      model:String(input.model||r&&r.hardwareName||"").slice(0,120),
+      original:{valueRsd:r&&r.marketRsd!=null?Math.round(r.marketRsd):null,grade:r&&r.grade||null,discountPct:r&&r.discountPct!=null?r.discountPct:null,confidence:r&&r.confidence||null,maxRsd:r&&r.offer?r.offer.maxRsd:null},
+      corrected:{valueRsd:num(input.valueRsd),grade:GRADES.indexOf(input.grade)>=0?input.grade:null,maxRsd:num(input.maxRsd)},
+      reasons:String(input.reasons||"").trim().slice(0,300),evidence:ev,verified:ev!=="ESTIMATE",
+      purchaseRsd:buy,resaleRsd:sell,profitRsd:buy!=null&&sell!=null?sell-buy:null,
+      date:String(nowIso||new Date().toISOString()).slice(0,10),engine:VERSION+"/"+(DNA?DNA.VERSION:"none"),u:Date.now()};
+  }
+  /* Corrections as regression cases: verified ones first. Removed ones are left out. */
+  function correctionCases(state){
+    return Object.values((state&&state.corrections)||{}).filter(c=>c&&!c.removed&&c.corrected).sort((a,b)=>(b.verified-a.verified)||String(b.date).localeCompare(String(a.date)));
+  }
   /* Merge two saved hunting states (this device and the cloud copy). Newest edit wins per record; deletions are tombstones. */
   function stable(v){if(v===null||typeof v!=="object")return JSON.stringify(v);if(Array.isArray(v))return "["+v.map(stable).join(",")+"]";return "{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+stable(v[k])).join(",")+"}"}
   function lww(a,b){if(!a)return b;if(!b)return a;const au=Number(a.u)||0,bu=Number(b.u)||0;if(bu!==au)return bu>au?b:a;const at=!!(a.removed||a.deleted||(Object.hasOwn(a,"v")&&a.v===null)),bt=!!(b.removed||b.deleted||(Object.hasOwn(b,"v")&&b.v===null));if(at!==bt)return bt?b:a;const as=stable(a),bs=stable(b);return bs>as?b:a}
   function mergeHunt(a,b){
     const x=a||emptyHunt(),y=b||emptyHunt(),o=emptyHunt();
-    ["hunts","watch","memory","prices","picks","reviews","observations","expeditionAsks","realized","gone","lists"].forEach(k=>{
+    ["hunts","watch","memory","prices","picks","reviews","observations","expeditionAsks","realized","gone","lists","corrections"].forEach(k=>{
       const keys={};Object.keys(x[k]||{}).forEach(i=>keys[i]=1);Object.keys(y[k]||{}).forEach(i=>keys[i]=1);
       Object.keys(keys).forEach(i=>{o[k][i]=lww((x[k]||{})[i],(y[k]||{})[i])});
     });
@@ -2480,7 +2582,7 @@
     }catch(_e){return null}
   }
 
-  const api={VERSION,QUALITY,qualityTier,GRADES,GRADE_RANK,GRADE_PROFIT_FLOOR_EUR,gradeFor,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,collectExpedition,memoryView,marketAudit,expeditionReport,pickKey,paidView,PICK_CAP,savingOf,outcomeAt,evidenceOf,evidenceLabels,conditionOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,searchDefinition,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,correctionRecord,correctionCases,CORRECTION_EVIDENCE,QUALITY,qualityTier,GRADES,GRADE_RANK,GRADE_PROFIT_FLOOR_EUR,gradeFor,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,collectExpedition,memoryView,marketAudit,expeditionReport,pickKey,paidView,PICK_CAP,savingOf,outcomeAt,evidenceOf,evidenceLabels,conditionOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,searchDefinition,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;

@@ -326,7 +326,7 @@ t("06 an excellent GPU does not rescue an overpriced configuration", (() => { co
 t("07 a half build lists what is missing and prices it at market", (() => { const x = oneP("Ryzen 5 5600 + ASUS B450 maticna ploca", "12.000 din", "Procesor i ploca bez kulera"); return x.category === "BUNDLE" && hasF(x, "INCOMPLETE_BUILD") && ["RAM", "PSU", "case", "cooler", "storage"].every(m => x.completion.missing.indexOf(m) >= 0) && x.completion.estRsd > 10000; })());
 t("07 spare parts cut the cash needed but not the cost", (() => { const x = oneP("Ryzen 5 5600 + ASUS B450 maticna ploca", "12.000 din"); const a = E.cashNeeded(x, {costRsd: 500}), b = E.cashNeeded(x, {costRsd: 500, haveStock: true}); return b.nowRsd < a.nowRsd && b.economicRsd === a.economicRsd && a.completionRsd > 0; })());
 t("07 profit with missing parts is a floor, never only the attractive figure", (() => { const x = oneP("Ryzen 5 3600 RX 580 8GB 16GB DDR4 racunar", "150 €", "SSD 480GB"); const pr = E.savingRange(x); return pr.uncertain && pr.highRsd >= pr.lowRsd && E.savingOf(x, {}) === pr.lowRsd; })());
-t("07 postage is part of the cost for ship-only ads and for ads outside Novi Sad", (() => { const a = oneP("RX 5700 XT 8GB", "110 €", "Opis", "Novi Sad"), b = oneP("RX 5700 XT 8GB", "110 €", "Opis", "Svilajnac"), c = oneP("RX 5700 XT 8GB", "110 €", "Samo slanje postom", "Novi Sad"); return !a.postageRsd && b.postageRsd > 0 && c.postageRsd > 0 && a.localRsd > 0 && !c.localRsd && E.savingOf(b, {}) === E.savingOf(a, {}) - b.postageRsd - a.localRsd; })());
+t("07 postage is part of the cost for ship-only ads and for ads outside Novi Sad", (() => { const a = oneP("RX 5700 XT 8GB", "110 €", "Opis", "Novi Sad"), b = oneP("RX 5700 XT 8GB", "110 €", "Opis", "Svilajnac"), c = oneP("RX 5700 XT 8GB", "110 €", "Samo slanje postom", "Novi Sad"); return !a.postageRsd && b.postageRsd > 0 && c.postageRsd > 0 && a.pickupRsd > 0 && !c.pickupRsd && E.savingOf(b, {}) === E.savingOf(a, {}) - b.postageRsd; })());
 /* 08 Serbian condition language, with negation */
 const flagsOf = (title, desc) => oneP(title, "100 €", desc).flags;
 t("08 'nije popravljana' is not a repair, 'popravljana' and 'reball' are", !flagsOf("RX 5700 XT 8GB", "Nije popravljana, radi").includes("REPAIRED") && flagsOf("RX 5700 XT 8GB", "Popravljana pre mesec dana").includes("REPAIRED") && flagsOf("RX 5700 XT 8GB", "Radjen reball").includes("REPAIRED"));
@@ -463,7 +463,7 @@ t("PRICE FORGE premium cooler uses approved premium reference", oneP("Sapphire N
   t("real: several wattages under one price is a list", hasF(ps("Pc Napajanja Gejming (400v 500v 600v 750v)"), "DEALER_LIST"));
   t("real: missing cables are flagged and lower the value, the wall cord is not", ["došlo bez kablova iz Nemačke", "Nema sve kablove.", "Nema kablova za grafiku", "fali samo kabl za graficku"].every(d => { const x = ps("Be quiet System Power 9 500W Bronze", "10 €", d); return hasF(x, "NO_CABLES") && x.marketRsd < ps("Be quiet System Power 9 500W Bronze", "10 €").marketRsd; }) && ["Ne fali kabl", "bez kabla za struju", "Svi kablovi su tu"].every(d => !hasF(ps("Be quiet System Power 9 500W Bronze", "10 €", d), "NO_CABLES")));
   t("real: an untested or known bad supply is never a deal", E.decide(ps("Be quiet Straith Power 11 Gold 850W", "21 €", "kvalitetno, neispitano")).unsafe === "UNTESTED" && E.decide(ps("Gigabyte P750GM 750W Gold", "25 €", "Ispravno")).unsafe === "MODEL");
-  t("real: a rated supply at a good price can be messaged, a no-name one is never recommended", E.decide(ps("Gigabyte P650B 650W – 80 PLUS Bronze", "26 €")).action === "MESSAGE" && !/^(MESSAGE|CHECK|OFFER)$/.test(E.decide(ps("MS napajanje 550w ispravno", "5 €")).action));
+  t("real: a rated supply at a good price is worth contacting (checked first: its value is generic), a no-name one is never recommended", /^(MESSAGE|CHECK)$/.test(E.decide(ps("Gigabyte P650B 650W – 80 PLUS Bronze", "26 €")).action) && !/^(MESSAGE|CHECK|OFFER)$/.test(E.decide(ps("MS napajanje 550w ispravno", "5 €")).action));
 }
 {
   /* the owner's decisions and what is new */
@@ -648,13 +648,15 @@ t("expanded evidence labels distinguish condition from market", (()=>{const r=on
   t("worn: RADAR never shows a label for a worn drive", !/WORN_DRIVE/.test(fs.readFileSync(path.join(__dirname, "bloodworks_radar_v1.js"), "utf8")) && !/WORN_DRIVE/.test(fs.readFileSync(path.join(__dirname, "radar_grab_ext", "verdict.js"), "utf8")));
 }
 {
-  /* owner rule 2026-12-10: Novi Sad is local pickup, no postage and tested in person, so the same ad is a better deal there */
+  /* owner rule 2026-12-10, corrected 2026-12-13 (Hardware DNA brief): Novi Sad is local pickup, no postage and tested in person.
+     The saved postage is real and makes the acquisition cheaper; the pickup is never added a second time to the market discount. */
   const at = (loc, title, price, desc) => oneP(title, price, desc || "Ispravna", loc);
   const ns = at("Novi Sad", "RX 6600 8GB", "175 €"), bg = at("Beograd", "RX 6600 8GB", "175 €"), none = at("Srbija", "RX 6600 8GB", "175 €");
-  t("local: the same ad grades better in Novi Sad than in Beograd", GR[ns.grade] < GR[bg.grade] && E.savingOf(ns) > E.savingOf(bg));
-  t("local: Novi Sad also beats an ad with no known city", E.savingOf(ns) > E.savingOf(none) && GR[ns.grade] <= GR[none.grade]);
-  t("local: the pickup counts as 5% of the value, never less than the postage it saves", Math.abs(ns.localRsd - ns.marketRsd * 0.05) <= 10 && at("Novi Sad", "Kingston 8GB DDR4 3200", "20 €").localRsd === 400);
-  t("local: a ship-only ad in Novi Sad gets no pickup bonus", !at("Novi Sad", "RX 6600 8GB", "175 €", "Samo slanje postom").localRsd);
+  t("local: the same ad is cheaper to get in Novi Sad than in Beograd by exactly the postage, and grades at least as well", E.savingOf(ns) - E.savingOf(bg) === bg.postageRsd && GR[ns.grade] <= GR[bg.grade]);
+  t("local: the market discount is the same wherever the ad is: pickup never inflates it", ns.discountPct === bg.discountPct && ns.discountPct === none.discountPct && ns.discountPct === Math.round((ns.marketRsd - ns.priceRsd) / ns.marketRsd * 1000) / 10);
+  t("local: among equal ads, Novi Sad ranks first (acquisition priority)", ns.score > none.score && GR[ns.grade] === GR[none.grade]);
+  t("local: the pickup advantage shown is the postage it saves, not a share of the value", ns.pickupRsd === bg.postageRsd && at("Novi Sad", "Kingston 8GB DDR4 3200", "20 €").pickupRsd === 400);
+  t("local: a ship-only ad in Novi Sad gets no pickup advantage", !at("Novi Sad", "RX 6600 8GB", "175 €", "Samo slanje postom").pickupRsd);
   t("local: the money paid is unchanged", E.cashNeeded(ns).nowRsd === ns.priceRsd);
 }
 const failed = out.filter(r => !r[1]);

@@ -27,14 +27,14 @@
     UNKNOWN_MODEL: "model not in catalog", UNIDENTIFIED: "not recognised", UNPRICED: "no price", TOO_CHEAP: "too cheap?", PRICE_IMPLAUSIBLE: "price not credible",
     VRAM_MISMATCH: "memory mismatch", MULTI_MODEL_TITLE: "several models", BOX_ONLY: "box only", PRICE_IN_TEXT: "price from text", VARIANT_APPROX: "close variant",
     PARTIAL_VALUE: "partly valued", RAM_UNKNOWN: "ram not stated", STORAGE_UNKNOWN: "storage not stated", FREE: "free",
-    MINING_EDITION: "mining card, no video output", PAY_FIRST: "pay first", SHIP_ONLY: "shipping only", NO_CABLES: "cables missing", RISKY_PSU: "known bad model", UNTESTED: "untested", REPAIRED: "repaired", COOLING_ISSUE: "cooling issue", MULTI_QTY: "several units", QTY_UNCLEAR: "verify lot price", COOLER_BUNDLE: "cooler included", RAM_GUESSED: "ram guessed", DEALER_LIST: "dealer list", CUT_DOWN: "cut-down variant", PER_UNIT: "price per unit",
+    MINING_EDITION: "mining card, no video output", PAY_FIRST: "pay first", SHIP_ONLY: "shipping only", NO_CABLES: "cables missing", RISKY_PSU: "known bad model", PSU_UNSAFE: "unsafe power supply", UNTESTED: "untested", REPAIRED: "repaired", COOLING_ISSUE: "cooling issue", MULTI_QTY: "several units", QTY_UNCLEAR: "verify lot price", COOLER_BUNDLE: "cooler included", RAM_GUESSED: "ram guessed", DEALER_LIST: "dealer list", CUT_DOWN: "cut-down variant", PER_UNIT: "price per unit",
     MINING_DENIED: "mining denied (claim)", POSSIBLY_SOLD: "maybe sold", STOCK_PHOTO: "stock photo?", EVIDENCE: "evidence shown", CLAIM_ONLY: "seller claim only", PRICE_FROM: "starting price?",
     PLACEHOLDER_PRICE: "placeholder price", PRICE_MISMATCH: "price differs in text", PRICE_PARTIAL: "price may be partial", CATEGORY_MISMATCH: "wrong category?", PREFERRED: "our platform",
     LOW_LIQUIDITY: "hard to sell in a rig", PREMIUM_COOLER: "premium cooler", BASIC_COOLER: "basic cooler", BLOWER: "blower cooler", NEGOTIABLE: "negotiate", INCOMPLETE_BUILD: "incomplete build", PARTS_UNSTATED: "parts not stated",
     BOARD_MODEL_UNKNOWN: "board model unknown", BOARD_MODEL_UNCLEAR: "board model unclear", MISSING_IO_SHIELD: "I/O shield missing", OEM_BOARD: "OEM board", LGA1700_DDR_VERIFY: "check DDR4/DDR5", DDR5_PLATFORM: "DDR5 platform", M2_SATA_ONLY: "M.2 SATA only", EXCLUDED_PART: "excluded part inside",
     DEEP_UNVERIFIED: "full text not read", PRICE_FIRM: "price is firm", PRICE_OPEN: "open to offers"
   };
-  const WARN_FLAGS = new Set(["BLOWER", "NO_CABLES", "MISSING_IO_SHIELD", "RISKY_PSU", "QTY_UNCLEAR", "DEFECT", "TOO_CHEAP", "PRICE_IMPLAUSIBLE", "VRAM_MISMATCH", "BOX_ONLY", "MINING_EDITION", "PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE", "POSSIBLY_SOLD", "STOCK_PHOTO", "PLACEHOLDER_PRICE", "PRICE_MISMATCH", "PRICE_PARTIAL", "PRICE_FROM", "CATEGORY_MISMATCH", "OEM_BOARD", "LOW_LIQUIDITY", "INCOMPLETE_BUILD", "MINING", "DEEP_UNVERIFIED", "AMBIGUOUS_VARIANT", "MULTI_MODEL_TITLE", "PRICE_FIRM"]);
+  const WARN_FLAGS = new Set(["BLOWER", "NO_CABLES", "PSU_UNSAFE", "MISSING_IO_SHIELD", "RISKY_PSU", "QTY_UNCLEAR", "DEFECT", "TOO_CHEAP", "PRICE_IMPLAUSIBLE", "VRAM_MISMATCH", "BOX_ONLY", "MINING_EDITION", "PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE", "POSSIBLY_SOLD", "STOCK_PHOTO", "PLACEHOLDER_PRICE", "PRICE_MISMATCH", "PRICE_PARTIAL", "PRICE_FROM", "CATEGORY_MISMATCH", "OEM_BOARD", "LOW_LIQUIDITY", "INCOMPLETE_BUILD", "MINING", "DEEP_UNVERIFIED", "AMBIGUOUS_VARIANT", "MULTI_MODEL_TITLE", "PRICE_FIRM"]);
   const BAD_FLAGS = new Set(["DEFECT", "RISKY_PSU", "MINING_EDITION", "PAY_FIRST"]);
   /* Already said by the action, the evidence tags or the table itself, or true of nearly every ad: kept in the details, not on the row. */
   const QUIET_FLAGS = new Set(["CLAIM_ONLY", "EVIDENCE", "NEGOTIABLE", "SWAP", "PRICE_IN_TEXT", "UNPRICED", "UNIDENTIFIED", "BASIC_COOLER", "RAM_UNKNOWN", "STORAGE_UNKNOWN", "PARTS_UNSTATED", "VARIANT_APPROX", "MINING_DENIED", "DEEP_UNVERIFIED"]);
@@ -83,7 +83,7 @@
   const LS_HUNT = "profitnode_radar_hunt_v1";
   let H = ls(LS_HUNT, null);
   H = H && H.v === 1 ? Object.assign(E.emptyHunt(), H) : E.emptyHunt();
-  ["hunts", "watch", "seen", "memory", "prices", "picks", "reviews", "observations", "expeditionAsks", "realized"].forEach(k => { if (!H[k] || typeof H[k] !== "object") H[k] = {}; });
+  ["hunts", "watch", "seen", "memory", "prices", "picks", "reviews", "observations", "expeditionAsks", "realized", "corrections"].forEach(k => { if (!H[k] || typeof H[k] !== "object") H[k] = {}; });
   if (!H.settings || !H.settings.v) H.settings = E.emptyHunt().settings;
   H.settings.v = Object.assign({hideJunk: true, maxEur: null, minGrade: "", dealPct: E.DEAL_PCT, haveStock: false}, H.settings.v);
   Object.keys(UI.prices).forEach(k => { if (!H.prices[k]) H.prices[k] = {v: UI.prices[k], u: 1}; });
@@ -260,6 +260,7 @@
     [data-bw-radar] .rd-auditentry{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px 0}
     [data-bw-radar] .rd-auditentry input,[data-bw-radar] .rd-auditentry select{max-width:180px;min-height:34px;padding:4px 8px;background:var(--rd-field);color:var(--rd-text);border:1px solid var(--rd-line2);border-radius:6px;color-scheme:dark}
     [data-bw-radar] .rd-auditentry [data-rd-sale-note]{max-width:220px}
+    [data-bw-radar] .rd-fix{margin-top:10px}[data-bw-radar] .rd-fix>summary{cursor:pointer;color:var(--rd-muted,#9b92a6)}[data-bw-radar] .rd-fix .rd-auditentry input{max-width:150px}[data-bw-radar] .rd-fix [data-rd-fix-reasons]{max-width:320px!important}
     [data-bw-radar] .rd-auditrecord{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--rd-line);font-size:13px}
     @media(max-width:900px){[data-bw-radar] .rd-auditrow{grid-template-columns:1fr 1fr}}
     [data-bw-radar] .rd-mini.is-on{border-color:var(--rd-ok)!important;color:var(--rd-ok)!important}
@@ -496,8 +497,9 @@
   function dealOf(r){
     const v = E.savingOf(r);
     if (v == null) return null;
-    const pct = Math.round(Math.abs(v) / r.marketRsd * 100);
-    return {share: v / r.marketRsd, pct, good: !gone(r) && r.priceRsd <= E.goodPrice(r, SET()), text: pct === 0 ? "normal price" : pct + "% " + (v > 0 ? "below" : "above")};
+    /* the words show the market discount (asking against the normal price); the sort uses what it costs to get it */
+    const pct = r.discountPct != null ? Math.abs(Math.round(r.discountPct)) : Math.round(Math.abs(v) / r.marketRsd * 100), below = r.discountPct != null ? r.discountPct > 0 : v > 0;
+    return {share: v / r.marketRsd, pct, good: !gone(r) && r.priceRsd <= E.goodPrice(r, SET()), text: pct === 0 ? "normal price" : pct + "% " + (below ? "below" : "above")};
   }
   function byDeal(a, b){
     const x = dealOf(a), y = dealOf(b);
@@ -535,7 +537,8 @@
     CUT_DOWN: "A cut-down variant (2048SP). Valued at 85% of a normal one.",
     PAY_FIRST: "The seller asks for payment first. Grade capped at A.", SHIP_ONLY: "Shipping only, no chance to check it in person. Grade capped at A.",
     UNTESTED: "The seller did not test it. Grade capped at A.", REPAIRED: "Repaired or reflowed, so it may fail again. Grade capped at A.",
-    NO_CABLES: "Some or all cables are missing, and cables from another model can destroy the rig. Valued lower.", RISKY_PSU: "Gigabyte P750GM and P850GM units were known to fail violently and were exchanged in 2021.",
+    NO_CABLES: "Some or all cables are missing, and cables from another model can destroy the rig. Valued lower, grade B at most.",
+    PSU_UNSAFE: "The ad describes smoke, sparks, swollen capacitors or shocks. Never put it in a rig.", RISKY_PSU: "Gigabyte P750GM and P850GM units were known to fail violently and were exchanged in 2021.",
     COOLING_ISSUE: "A cooling problem is mentioned. Grade capped at A.",
     COOLER_BUNDLE: "GPU and additional cooling equipment are offered together; excluded from standalone GPU market comparisons.",
     QTY_UNCLEAR: "Quantity or price scope is unclear. The single-item reference is not multiplied.",
@@ -616,6 +619,23 @@
     return (ref.kind === "SOLD" ? "your realized sale" : "your reference price") + (when ? ", " + when : "") + stale;
   }
   function p2(label, body){ return "<p><b>" + esc2(label) + "</b> " + body + "</p>"; }
+  /* How sure RADAR is (Hardware DNA): what it identified, how it valued it, what it does not know and what holds the grade down. */
+  const CONF_WORD = {HIGH:"High", MEDIUM:"Medium", LOW:"Low", UNKNOWN:"Unknown"};
+  function sureHtml(r){
+    const v = r.valuation;
+    if (!v && r.discountPct == null) return "";
+    const dna = (r.components || []).map(c => c.dna).find(Boolean);
+    const out = [];
+    if (dna) out.push(p2("Identified.", esc2(dna.model) + (dna.generation ? ", " + esc2({LEGACY:"legacy design", OLDER:"older generation", CURRENT:"current generation"}[dna.generation] || dna.generation) : "") + (dna.released ? " (" + esc2(dna.released) + ")" : "") + "."));
+    if (v) out.push(p2("Confidence " + (CONF_WORD[v.confidence] || v.confidence).toLowerCase() + ".", esc2(v.why || "") + (v.confidence === "LOW" ? ". A generic estimate never grades above B." : ".")));
+    if (r.discountPct != null) out.push(p2("Market discount.", esc2(Math.abs(Math.round(r.discountPct)) + "% " + (r.discountPct >= 0 ? "under" : "over") + " the normal price") + (r.postageRsd ? ". Costs " + esc2(money(r.acquisitionRsd)) + " with postage." : r.pickupRsd ? ". Local pickup saves about " + esc2(money(r.pickupRsd)) + " postage; not added to the discount." : ".")));
+    const caps = (r.gradeCaps || []).filter(c => c.max === r.grade && r.grade !== "JUNK");
+    if (caps.length) out.push(p2("Grade held at " + esc2(GRADE_LABEL[r.grade] || r.grade) + ".", esc2(caps.map(c => c.why).join(" "))));
+    if ((r.missingInfo || []).length) out.push(p2("Not known.", esc2(r.missingInfo.join("; ")) + "."));
+    const pu = r.assessment && r.assessment.purpose;
+    if (pu && pu.goodwill === "NO" && pu.goodwillWhy) out.push(p2("Not for GOODWILL.", esc2(pu.goodwillWhy)));
+    return out.length ? "<h4>How sure RADAR is</h4>" + out.join("") : "";
+  }
   function adFacts(r){
     const cfg = SET();
     const range = E.savingRange(r);
@@ -631,7 +651,7 @@
     const hist = r.id && H.watch[r.id] && H.watch[r.id].history && H.watch[r.id].history.length ? "<p><b>Price history.</b> " + H.watch[r.id].history.map(h => money(h[1]) + " (" + ago(h[0]) + ")").join(" → ") + "</p>" : "";
     const board = (r.components || []).filter(c => c.cat === "MOBO").map(c => c.modelKnown ? p2("Board.", esc2(c.name) + " is in the catalog" + (c.form ? " (" + esc2(c.form) + ")" : "") + (c.vrm != null ? ", power-delivery rating " + c.vrm : "") + ". Check the ad for RAM slots and NVMe.") : "").join("");
     const noOffer = r.noOffer ? p2("No offer worth making.", "It would take less than half of its value.") : "";
-    const where = r.city ? p2("Location.", esc2(r.city) + (r.localCity ? ", local pickup with no postage, tested in person, so it grades as a better deal." : ", so count on postage or a trip.")) : "";
+    const where = r.city ? p2("Location.", esc2(r.city) + (r.localCity ? ", local pickup: no postage and you test it in person." : ", so count on postage or a trip.")) : "";
     const tr = r.track || {};
     const also = (r.flags || []).filter(f => FLAG_LABEL[f] && !FLAG_WHY[f] && !QUIET_FLAGS.has(f)).map(f => FLAG_LABEL[f]);
     const track = (tr.refreshed ? "<p><b>Old ad, refreshed.</b> Its ad number is old, so it is not newly published.</p>" : "") + (tr.drop ? p2("Price drop.", "Was " + esc2(money(tr.drop.fromRsd)) + ".") : "") + (tr.rise ? p2("Price went up.", "Was " + esc2(money(tr.rise.fromRsd)) + ".") : "") + (also.length ? p2("Also noted.", esc2(also.join(", ")) + ".") : "");
@@ -640,6 +660,7 @@
     const unk = (r.unknownParts || []).length ? p2("Not stated.", esc2(r.unknownParts.join(", ")) + ". These add nothing to the value until the ad identifies them." + (r.completeRsd ? " If they do come with it the value would be about " + esc2(money(r.completeRsd)) + (r.completeGrade ? " (grade " + esc2(GRADE_LABEL[r.completeGrade]) + ")" : "") + ". That is not assumed." : "")) : "";
     const comp = r.completion && r.completion.missing && r.completion.missing.length ? p2("To finish a build.", "Missing " + esc2(r.completion.missing.join(", ")) + ": about " + esc2(money(r.completion.estRsd)) + " at market" + ((r.completion.unpriced || []).length ? " plus " + esc2(r.completion.unpriced.join(", ")) + " (not priced here)" : "") + ". " + (cash ? (cfg.haveStock ? "You said you hold spare parts, so the cash needed now is about " + esc2(money(cash.nowRsd)) + "; those parts are still worth " + esc2(money(cash.completionRsd)) + " at market, so the real cost is " + esc2(money(cash.economicRsd)) + "." : "Buying them takes the total outlay to about " + esc2(money(cash.economicRsd)) + ".") : "")) : "";
     const value = "<h4>Where the normal price comes from</h4><table data-rd-price-table>" + (parts || "<tr><td>Not valued</td><td>—</td></tr>") + "</table>" +
+      sureHtml(r) +
       (r.comparables ? '<p class="rd-src">Compared with ' + r.comparables + " similar ad" + (r.comparables === 1 ? "" : "s") + " in this sweep</p>" : "") + (range && range.highRsd !== range.lowRsd ? p2("Possible gap.", esc2(money(range.lowRsd)) + " to " + esc2(money(range.highRsd)) + ". The upper end depends on parts the ad has not identified; the grade uses the known parts only.") : "") + noOffer + unk;
     const tips = where + comp + board +
       ((r.preferred || []).length ? p2("On your hunting list.", esc2(r.preferred.join(", ")) + ".") : "") +
@@ -681,7 +702,22 @@
   function moreHtml(r){
     const f = adFacts(r), ev=E.evidenceLabels(r);
     const labels="<h4>Evidence</h4><p>Identification: "+esc2(ev.identification)+"</p><p>Condition: "+esc2(ev.condition)+"</p><p>Market: "+esc2(ev.market)+"</p>";
-    return '<details class="rd-facts" data-rd-facts' + (UI.factsOpen ? " open" : "") + '><summary>Details</summary><div class="rd-why"><div>' + labels + f.value + "</div>" + (f.buy ? '<div class="rd-buy">' + f.buy + "</div>" : "") + "<div>" + f.grade + "</div></div></details>";
+    return '<details class="rd-facts" data-rd-facts' + (UI.factsOpen ? " open" : "") + '><summary>Details</summary><div class="rd-why"><div>' + labels + f.value + "</div>" + (f.buy ? '<div class="rd-buy">' + f.buy + "</div>" : "") + "<div>" + f.grade + fixHtml(r) + "</div></div></details>";
+  }
+  /* The owner's correction of this assessment. Kept for review and regression tests; it never changes a market value. */
+  function fixHtml(r){
+    if (!r.id) return "";
+    const c = H.corrections[r.id] && !H.corrections[r.id].removed ? H.corrections[r.id] : null;
+    const sel = (name, opts, cur) => '<select data-rd-fix-' + name + ' aria-label="' + name + '">' + opts.map(o => '<option value="' + esc2(o[0]) + '"' + (o[0] === cur ? " selected" : "") + ">" + esc2(o[1]) + "</option>").join("") + "</select>";
+    const inp = (name, label, v) => '<input type="number" min="0" step="100" data-rd-fix-' + name + ' placeholder="' + esc2(label) + '" aria-label="' + esc2(label) + '" value="' + (v == null ? "" : esc2(String(v))) + '">';
+    const saved = c ? '<p class="rd-src">Your correction (' + esc2(c.date) + ", " + esc2(c.evidence === "ESTIMATE" ? "your estimate" : c.evidence === "PURCHASE" ? "real purchase" : "real sale") + "): " + esc2([c.corrected.valueRsd ? "value " + money(c.corrected.valueRsd) : "", c.corrected.grade ? "grade " + (GRADE_LABEL[c.corrected.grade] || c.corrected.grade) : "", c.corrected.maxRsd ? "most to pay " + money(c.corrected.maxRsd) : "", c.profitRsd != null ? "profit " + money(c.profitRsd) : ""].filter(Boolean).join(", ")) + '. <button type="button" class="rd-mini" data-rd-fix-remove="' + esc2(r.id) + '">Remove</button></p>' : "";
+    const cc = c ? c.corrected : {};
+    return '<details class="rd-fix" data-rd-fix="' + esc2(r.id) + '"' + (UI.fixOpen === r.id ? " open" : "") + '><summary>Correct this assessment</summary>' + saved + '<div class="rd-auditentry">' +
+      inp("value", "Value (din)", cc.valueRsd) + sel("grade", [["", "Grade"]].concat(["GOD","S","A","B","JUNK"].map(g => [g, GRADE_LABEL[g] || g])), cc.grade || "") + inp("max", "Most to pay (din)", cc.maxRsd) +
+      '<input type="text" maxlength="300" data-rd-fix-reasons placeholder="Why (e.g. legacy model, cables unknown)" aria-label="Reasons" value="' + esc2(c ? c.reasons : "") + '">' +
+      sel("evidence", [["ESTIMATE", "My estimate"], ["PURCHASE", "I bought it"], ["SALE", "I sold it"]], c ? c.evidence : "ESTIMATE") +
+      inp("buy", "Bought for (din)", c && c.purchaseRsd) + inp("sell", "Sold for (din)", c && c.resaleRsd) +
+      '<button type="button" class="rd-mini" data-rd-fix-save="' + esc2(r.id) + '">Save correction</button></div></details>';
   }
   function whyHtml(r){ return '<tr class="rd-detail"><td colspan="' + COLS + '">' + pickBar(r) + evidenceHtml(r) + dealHtml(r) + moreHtml(r) + "</td></tr>"; }
   /* Wide screens keep the chosen ad open beside the list, so nothing moves while going through the ads. */
@@ -1383,13 +1419,16 @@
     if ((r.claims || []).length) caveats.push("Working condition is the seller's claim");
     if ((r.flags || []).includes("BOARD_MODEL_UNKNOWN")) caveats.push("exact board model unconfirmed from text");
     if ((r.flags || []).includes("MISSING_IO_SHIELD")) caveats.push("seller reports no I/O shield; no cost deducted");
-    const pickup = !!r.localCity && !(r.flags || []).includes("SHIP_ONLY"), bonus = r.localRsd || 0;
+    const pickup = !!r.localCity && !(r.flags || []).includes("SHIP_ONLY");
     const cost = total == null ? "" : "Cost: " + money(r.priceRsd) + " asking" + (post ? " + " + money(post) + " estimated postage" : pickup ? " + no postage (local pickup)" : " + no postage estimate") + " = " + money(total);
     const reference = r.marketRsd == null ? "" : "Reference: " + money(r.marketRsd) + (parts.length ? " from " + parts.join(" + ") + (Math.abs(r.marketRsd - partSum) > 50 ? " (adjusted)" : "") : "");
-    const math = gap == null ? "" : "Gap: " + money(r.marketRsd) + " − " + money(total) + (bonus ? " + " + money(bonus) + " local pickup" : "") + " = " + money(gap) + " (" + d.pct + "% " + (gap >= 0 ? "below" : "above") + ")";
+    const math = gap == null ? "" : "Gap: " + money(r.marketRsd) + " − " + money(total) + " = " + money(gap) + (r.discountPct != null ? " (asking " + Math.abs(Math.round(r.discountPct)) + "% " + (r.discountPct >= 0 ? "below" : "above") + " market)" : "");
+    const v = r.valuation, capNow = (r.gradeCaps || []).filter(c => c.max === r.grade && r.grade !== "JUNK").map(c => c.why);
+    if (v && v.confidence !== "HIGH") caveats.push((CONF_WORD[v.confidence] || v.confidence) + " confidence value: " + (v.why || "").replace(/\.$/, ""));
+    if (capNow.length) caveats.push(capNow[0].replace(/\.$/, ""));
     return {grade: r.grade, tone: cond || gone(r) || (r.flags || []).includes("MISSING_IO_SHIELD") ? "CHECK" : d && d.good ? "MESSAGE" : "SKIP",
       head: r.grade === "UNRATED" ? "Not graded" : "Grade " + GRADE_LABEL[r.grade] + dealWords(d),
-      part: r.hardwareName, local: pickup ? "Local pickup in " + (r.city || "Novi Sad") + ": no postage, test it before you pay" + (bonus ? ". Graded " + money(bonus) + " better for it." : ".") : "", cost, reference, math,
+      part: r.hardwareName, local: pickup ? "Local pickup in " + (r.city || "Novi Sad") + ": no postage, test it before you pay." : "", cost, reference, math,
       evidence: "Read: listing title, seller description and KP condition. Photos not analyzed.", signals: signals ? "Seller words: " + signals : "",
       caveat: caveats.length ? caveats.join("; ") + "." : "",
       todo: decision.sold ? "Reserved or sold." : cond ? cond[1] + cond[2] : !d ? r.verdict || "" : o ? "Most to pay " + money(o.maxRsd) : ""};
@@ -1545,6 +1584,21 @@
       pricesFromHunt(); saveHunt(); UI.auditOpen = true; analyzeNow(); paintResults({keepControls:true,keepPanels:true});
       setStatus('Approved new reference for ' + row.name + ': ' + money(row.candidateRsd) + '.', 'is-ok', {pinKey:key, pinPrev:prior}); return;
     }
+    const fixSave = t.closest('[data-rd-fix-save]');
+    if (fixSave) {
+      const id = fixSave.getAttribute('data-rd-fix-save'), box = fixSave.closest('[data-rd-fix]'), r = UI.out && UI.out.results.find(x => x.id === id);
+      if (!r || !box) return;
+      const val = k => (box.querySelector('[data-rd-fix-' + k + ']') || {}).value || "";
+      const rec = E.correctionRecord(r, {valueRsd: val("value"), grade: val("grade"), maxRsd: val("max"), reasons: val("reasons"), evidence: val("evidence"), purchaseRsd: val("buy"), resaleRsd: val("sell")}, new Date().toISOString());
+      if (!rec.corrected.valueRsd && !rec.corrected.grade && !rec.corrected.maxRsd) { setStatus('Enter a corrected value, grade or most to pay.', 'is-warn'); return; }
+      if (!rec.reasons) { setStatus('Say why, so the correction can be reviewed later.', 'is-warn'); return; }
+      if (rec.evidence === 'SALE' && !rec.resaleRsd) { setStatus('Enter what it sold for.', 'is-warn'); return; }
+      if (rec.evidence === 'PURCHASE' && !rec.purchaseRsd) { setStatus('Enter what you paid.', 'is-warn'); return; }
+      H.corrections[id] = rec; UI.fixOpen = id; saveHunt(); paintResults({keepControls:true,keepPanels:true});
+      setStatus('Correction saved. It does not change any market value.', 'is-ok'); return;
+    }
+    const fixRemove = t.closest('[data-rd-fix-remove]');
+    if (fixRemove) { const rec = H.corrections[fixRemove.getAttribute('data-rd-fix-remove')]; if (rec) { rec.removed = true; rec.u = Date.now(); UI.fixOpen = fixRemove.getAttribute('data-rd-fix-remove'); saveHunt(); paintResults({keepControls:true,keepPanels:true}); setStatus('Correction removed.', 'is-ok'); } return; }
     if (t.closest('[data-rd-sale-add]')) {
       const box = t.closest('[data-rd-audit]'), key = box.querySelector('[data-rd-sale-key]').value, amount = Number(box.querySelector('[data-rd-sale-amount]').value), currency = box.querySelector('[data-rd-sale-currency]').value, date = box.querySelector('[data-rd-sale-date]').value, note = box.querySelector('[data-rd-sale-note]').value.trim();
       const row = UI.out && E.marketAudit(H, UI.out.results, new Date().toISOString()).find(x => x.key === key);

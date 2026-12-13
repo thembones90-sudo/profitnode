@@ -1,0 +1,24 @@
+{
+  "note": "Hardware DNA regression cases. Listing text is reconstructed from the owner's report of the ad (title, price, town); no seller data. Human assessments are ESTIMATE (an opinion), not verified sales: they are checked as bounds, never taught to the engine as market prices.",
+  "cases": [
+    {
+      "id": "hwdna-001-antec-ea750",
+      "adNumber": "198019383",
+      "added": "2026-12-13",
+      "title": "Antec EarthWatts EA-750 750W napajanje ispravno",
+      "location": "Novi Sad",
+      "price": "2.800 din",
+      "desc": "Napajanje Antec EarthWatts EA-750, 750W, ispravno.",
+      "before": {"engine": "radar-engine-v1 (2026-12-11)", "valueRsd": 5170, "basis": "generic 750W rule", "localCreditRsd": 700, "reportedDiscountPct": 59, "grade": "A", "maxRsd": 2800},
+      "human": {"evidence": "ESTIMATE", "grade": "B", "conditional": true, "fairValueRsd": 2500, "targetRsd": 1500, "maxRsd": 2000, "recommendation": "NEGOTIATE OR SKIP"},
+      "expect": {
+        "model": "Antec EarthWatts EA-750",
+        "generation": "LEGACY",
+        "gradeNotBetterThan": "B",
+        "discountIsAskingOnly": true,
+        "maxRsdAtMost": 2200,
+        "missingInfoMentions": ["build date", "modular cable", "seller's claim"]
+      }
+    }
+  ]
+}
