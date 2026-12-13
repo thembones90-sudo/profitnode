@@ -92,15 +92,18 @@
     } catch (_e) {}
     const remainingText = !m.valid ? (m.required ? "BUDGET REQUIRED" : "SET LIMIT") : budgetMoney(Math.abs(remaining), currency) + (remaining < 0 ? " OVER" : " LEFT");
     const used = Math.round(m.usedPct);
-    const scale = Math.max(budget, m.committed) || 1;
+    const setAside = earmark && earmark.amount > 0.5 ? earmark.amount : 0;
+    const shownCommitted = m.committed + setAside;
+    const scale = Math.max(budget, shownCommitted) || 1;
     const ownedCounted = mode === "TOTAL_COST";
     const segOwned = m.valid && ownedCounted ? m.ownedBasis / scale * 100 : 0;
     const segPlanned = m.valid ? m.plannedCash / scale * 100 : 0;
+    const segAside = m.valid ? setAside / scale * 100 : 0;
     const limitAt = m.valid ? budget / scale * 100 : 100;
     const inputValue = entry ? entry.raw : (m.valid ? budgetInputValue(budget, currency) : "");
     let foot;
     if (!m.valid) foot = m.required ? "Every new build needs a limit. Enter a budget above zero to unlock SAVE and ASSEMBLE." : "Legacy rig without a limit. Set a budget to track this build.";
-    else if (remaining < 0) foot = "Over budget by " + budgetMoney(-remaining, currency) + " (" + used + "% committed). Saving still works — trim parts or raise the limit.";
+    else if (remaining < 0) foot = "Over budget by " + budgetMoney(-remaining, currency) + (setAside ? " including allocations set aside." : ".") + " Saving still works — trim parts or raise the limit.";
     else if (m.tone === "warn") foot = used + "% committed · near the limit, " + budgetMoney(remaining, currency) + " left.";
     else foot = used + "% committed";
     if (m.valid && m.unpricedCount) foot += " · " + m.unpricedCount + " planned part" + (m.unpricedCount === 1 ? "" : "s") + " unpriced";
@@ -122,10 +125,11 @@
       + stat("PLANNED CASH", budgetMoney(m.plannedCash, currency), m.unpricedCount ? m.unpricedCount + " unpriced" : "still to buy", "is-planned" + (m.unpricedCount ? " has-unpriced" : ""), ' data-rig-planned-cash="' + m.plannedCash + '"')
       + stat(remaining < 0 ? "OVER BUDGET" : "AVAILABLE", remainingText, m.valid ? "committed " + budgetMoney(m.committed, currency) + (earmark ? (earmark.amount >= 0 ? " · " + budgetMoney(earmark.amount, currency) + " set aside" + (earmark.labels.length ? " for " + earmark.labels.join(", ") : "") : " · " + budgetMoney(-earmark.amount, currency) + " back from allocation") : "") : "", "is-result", ' data-rig-available="' + (m.valid ? remaining : "") + '"' + (earmark ? ' data-rig-earmarked="' + earmark.amount + '"' : ""))
       + earmarkNote
-      + '<div class="pn-rig-budget-meter" role="progressbar" aria-label="Budget committed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.min(100, Math.max(0, used)) + '" aria-valuetext="' + (m.valid ? used + "% of budget committed" : "No budget set") + '">'
-        + '<i class="seg-owned" style="width:' + segOwned.toFixed(2) + '%"></i><i class="seg-planned" style="width:' + segPlanned.toFixed(2) + '%"></i>'
-        + (m.valid ? '<b class="tick-warn" style="left:' + (limitAt * B.WARN_PCT / 100).toFixed(2) + '%" title="' + B.WARN_PCT + '% warning line"></b>' + (m.committed > budget ? '<b class="tick-limit" style="left:' + limitAt.toFixed(2) + '%" title="Budget limit"></b>' : "") : "")
+      + '<div class="pn-rig-budget-meter" role="img" aria-label="' + escAttr(m.valid ? 'Budget ' + budgetMoney(budget, currency) + ': ' + (ownedCounted ? budgetMoney(m.ownedBasis, currency) + ' owned, ' : '') + budgetMoney(m.plannedCash, currency) + ' planned' + (setAside ? ', ' + budgetMoney(setAside, currency) + ' additionally set aside' : '') + ', ' + budgetMoney(Math.abs(remaining), currency) + (remaining < 0 ? ' over budget' : ' left') : 'No budget set') + '">'
+        + '<i class="seg-owned" style="width:' + segOwned.toFixed(2) + '%"></i><i class="seg-planned" style="width:' + segPlanned.toFixed(2) + '%"></i><i class="seg-aside" style="width:' + segAside.toFixed(2) + '%"></i>'
+        + (m.valid && shownCommitted > budget ? '<b class="tick-limit" style="left:' + limitAt.toFixed(2) + '%" title="Budget limit"></b>' : "")
       + '</div>'
+      + '<div class="pn-rig-budget-legend" aria-hidden="true">' + (m.valid && ownedCounted && m.ownedBasis > 0 ? '<span class="is-owned">Owned ' + budgetMoney(m.ownedBasis, currency) + '</span>' : '') + (m.valid && m.plannedCash > 0 ? '<span class="is-planned">Planned ' + budgetMoney(m.plannedCash, currency) + '</span>' : '') + (m.valid && setAside ? '<span class="is-aside">Set aside ' + budgetMoney(setAside, currency) + '</span>' : '') + '</div>'
       + '<div class="pn-rig-budget-foot" id="pn-rig-budget-foot" role="status" aria-live="polite">' + escHtml(foot) + '</div>'
       + '<details class="pn-rig-budget-more" data-rig-fold="budget-ledger"' + (foldState("budget-ledger", false) ? " open" : "") + '><summary><b>COST LEDGER</b><span>' + m.parts.length + ' part' + (m.parts.length === 1 ? "" : "s") + '</span></summary>'
         + '<div class="pn-rig-budget-rows">' + partRows + '</div></details>'
@@ -284,7 +288,8 @@
     + C+" .pn-rig-budget-stat{min-width:0;padding-left:10px;border-left:2px solid color-mix(in srgb,var(--budget-tone) 36%,transparent)}"+C+" .pn-rig-budget-stat b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 17px/1.25 var(--stamp);letter-spacing:.03em;color:#fff}"+C+" .pn-rig-budget-stat small{display:block;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 9.5px var(--mono);letter-spacing:.04em;color:var(--text-muted)}"
     + C+" .pn-rig-budget-stat.is-owned{border-left-color:#c39bff}"+C+" .pn-rig-budget-stat.is-planned{border-left-color:#74c7ff}"+C+" .pn-rig-budget-stat.has-unpriced small{color:#f2c94c}"+C+" .pn-rig-budget-stat.is-result b{color:var(--budget-tone);text-shadow:0 0 14px color-mix(in srgb,var(--budget-tone) 45%,transparent)}"
     + C+" .pn-rig-budget-meter{grid-column:1/-1;position:relative;display:flex;height:8px;margin-top:2px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.06) 0 calc(5% - 2px),transparent calc(5% - 2px) 5%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}"
-    + C+" .pn-rig-budget-meter>i{display:block;height:100%;transition:width .3s ease}"+C+" .pn-rig-budget-meter>.seg-owned{background:repeating-linear-gradient(135deg,#c39bff 0 4px,color-mix(in srgb,#c39bff 45%,transparent) 4px 7px)}"+C+" .pn-rig-budget-meter>.seg-planned{background:var(--budget-tone);box-shadow:0 0 10px var(--budget-tone)}"
+    + C+" .pn-rig-budget-meter>i{display:block;flex:none;height:100%;transition:width .3s ease}"+C+" .pn-rig-budget-meter>.seg-owned{background:repeating-linear-gradient(135deg,#c39bff 0 4px,color-mix(in srgb,#c39bff 45%,transparent) 4px 7px)}"+C+" .pn-rig-budget-meter>.seg-planned{background:#57c8e7}"+C+" .pn-rig-budget-meter>.seg-aside{background:#f2c94c}"
+    + C+" .pn-rig-budget-legend{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px 14px;font:500 11px/1.3 var(--sans);color:var(--text-muted)}"+C+" .pn-rig-budget-legend:empty{display:none}"+C+" .pn-rig-budget-legend>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}"+C+" .pn-rig-budget-legend>span:before{content:'';width:8px;height:8px;border-radius:2px;background:#c39bff}"+C+" .pn-rig-budget-legend>.is-planned:before{background:#57c8e7}"+C+" .pn-rig-budget-legend>.is-aside:before{background:#f2c94c}"
     + C+" .pn-rig-budget-meter>b{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px}"+C+" .pn-rig-budget-meter>.tick-warn{background:#f2c94c;opacity:.75}"+C+" .pn-rig-budget-meter>.tick-limit{width:3px;background:#ff4a4a;box-shadow:0 0 8px #ff4a4a}"
     + C+" .pn-rig-budget-foot{grid-column:1/-1;margin-top:-2px;font:500 10.5px var(--mono);color:var(--text-muted);text-align:right}"+C+" .pn-rig-budget.is-over .pn-rig-budget-foot,"+C+" .pn-rig-budget.is-warn .pn-rig-budget-foot,"+C+" .pn-rig-budget.is-required .pn-rig-budget-foot{color:color-mix(in srgb,var(--budget-tone) 80%,#fff)}"
     + C+" .pn-rig-budget-more{grid-column:1/-1;min-width:0;border-top:1px dashed color-mix(in srgb,var(--budget-tone) 30%,transparent)}"+C+" .pn-rig-budget-more>summary{display:flex;align-items:center;gap:12px;padding:6px 0 0;cursor:pointer;list-style:none}"+C+" .pn-rig-budget-more>summary::-webkit-details-marker{display:none}"
