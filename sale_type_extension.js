@@ -387,12 +387,54 @@ if (Actions && Actions.markRigSold){
     return result;
   };
 
-  /* Deleting a rig sale takes back its parts payment too. */
+  /* Deleting a rig sale undoes the whole sale: the parts payment comes back,
+     and the rig and its Vault parts return to how they were before the sale.
+     Without this the rig stayed SOLD (hidden from BLOODWORKS) with no sale record. */
   if (Actions.removeSale){
     const PNCoreRemoveSaleRigParts = Actions.removeSale.bind(Actions);
     Actions.removeSale = function(id){
+      const sale = Store.get("sales", id);
       if (typeof removeTreasuryFlow === "function" && removeTreasuryFlow(Store.load().treasury, "sale", id, "RIG_PARTS")) Store.persist();
-      return PNCoreRemoveSaleRigParts(id);
+      const result = PNCoreRemoveSaleRigParts(id);
+      const rig = sale && sale.rigId ? Store.get("rigs", sale.rigId) : null;
+      if (rig && rig.status === "SOLD"){
+        RIG_SLOTS.forEach(k=>{
+          rigInventoryItemIds(rig.slots && rig.slots[k]).forEach(itemId=>{
+            const item = Store.get("inventory", itemId);
+            if (item && item.status === "SOLD" && item.assignedRigId === rig.id) Store.update("inventory", item.id, {status:"IN_RIG"});
+          });
+        });
+        const prior = sale.rigSnapshot && sale.rigSnapshot.status;
+        Store.update("rigs", rig.id, {
+          status: ["ASSEMBLED","TESTING","READY","LISTED"].includes(prior) ? prior : "ASSEMBLED",
+          salePrice: null,
+          saleDate: null
+        });
+        Timeline.log("RIG_STATUS", rig.family + " / " + rig.variantName + " SALE DELETED", "Back in BLOODWORKS", todayISO(), "rig", rig.id);
+      }
+      return result;
+    };
+  }
+
+  /* A rig sale moved back to PENDING has not happened yet: like its revenue,
+     its parts payment is in cash only while the sale is COMPLETED. */
+  if (Actions.updateSale){
+    const PNCoreUpdateSaleRigParts = Actions.updateSale.bind(Actions);
+    Actions.updateSale = function(id, data){
+      const result = PNCoreUpdateSaleRigParts(id, data);
+      const sale = Store.get("sales", id);
+      const direct = sale && sale.rigId ? Number(sale.directPartsCost) || 0 : 0;
+      if (direct > 0 && typeof findTreasuryFlow === "function"){
+        const t = Store.load().treasury, flow = findTreasuryFlow(t, "sale", id, "RIG_PARTS");
+        if (saleIsCompleted(sale) && !flow){
+          applyTreasuryChange(t, "sale", id, "RIG_PARTS", direct, "RSD", "Rig parts and postage bought outside the Vault");
+          Store.persist();
+        } else if (!saleIsCompleted(sale) && flow){
+          removeTreasuryFlow(t, "sale", id, "RIG_PARTS");
+          Store.persist();
+        }
+      }
+      return result;
     };
   }
 }

@@ -393,9 +393,15 @@ const results = vm.runInContext(`(function(){
       const cash = () => Store.load().treasury.balances.find(b => b.sourceKey === "CASH_RSD").amount, c0 = cash();
       const sold = Actions.markRigSold(id), sale = Store.all("sales").find(s => s.rigId === id);
       t("selling pays planned parts + postage from cash: +€400 sale − €60 = +€340, profit €140.72", sold.ok && near(cash() - c0, e2r(340)) && near(sale.directPartsCost, e2r(60)) && near(sale.buyerPrice - sale.originalInvestment, e2r(140.72)));
+      t("selling retires the Vault CPU", Store.get("inventory", cpu.id).status === "SOLD" && Store.get("rigs", id).status === "SOLD");
+      Actions.updateSale(sale.id, {saleState:"PENDING"});
+      t("moving the rig sale back to pending takes both the revenue and the parts payment out of cash", near(cash(), c0));
+      Actions.updateSale(sale.id, {saleState:"COMPLETED"});
+      t("completing it again puts both back: +€340", near(cash() - c0, e2r(340)));
       Actions.removeSale(sale.id);
       t("deleting that sale takes back both the sale and the parts payment", near(cash(), c0));
-      Store.update("rigs", id, {status:"ASSEMBLED"});
+      const back = Store.get("rigs", id), part = Store.get("inventory", cpu.id);
+      t("deleting the sale returns the rig to BLOODWORKS and its Vault CPU to the rig", back.status === "ASSEMBLED" && back.salePrice == null && part.status === "IN_RIG" && part.assignedRigId === id);
     }
     Actions.disassembleRig(id);
     const ssd = inv({category:"STORAGE", purchasePrice:e2r(40), estimatedMarketValue:e2r(50)});
