@@ -321,6 +321,33 @@ const results = vm.runInContext(`(function(){
     const bm = PN_BUDGET.rigModel(r);
     t("budget model break-even includes postage", near(bm.resale.breakEven, d.totalCost));
   }
+  // Full rig journey: entry, allocation, postage, saved draft, and the sale ledger agree.
+  {
+    const r = newRigDraft("JOURNEY CHECK");
+    r.status = "LISTED"; r.currency = "EUR"; r.budgetCurrency = "EUR"; r.budgetMode = "TOTAL_COST";
+    r.budget = e2r(320); r.expectedSalePrice = e2r(300);
+    r.slots.CPU = {kind:"PLANNED", label:"CPU", cost:e2r(80), originalPrice:e2r(80), currency:"RSD"};
+    r.slots.GPU = {kind:"PLANNED", label:"GPU", cost:e2r(120), originalPrice:e2r(120), currency:"RSD"};
+    A.writePlan(r, p => { p.alloc.CPU = A.parseEntry("100 EUR", "RSD").rsd; p.alloc.GPU = A.parseEntry("150 EUR", "RSD").rsd; });
+    PN_RIG_POSTAGE.toggleCat(r, "CPU");
+    state.rigDraft = r;
+    const id = saveRigDraft();
+    t("journey saves an editable EUR-labelled rig with canonical RSD amounts", !!id && near(Store.get("rigs", id).budgetPlan.alloc.CPU, e2r(100)));
+    A.writePlan(state.rigDraft, p => { p.alloc.CPU = A.parseEntry("110 EUR", "RSD").rsd; });
+    PN_RIG_POSTAGE.toggleCat(state.rigDraft, "GPU");
+    const m = A.model(state.rigDraft), d = rigDerived(state.rigDraft), html = A.panelHtml(state.rigDraft);
+    const sum = m.rows.filter(x => !x.locked).reduce((n, x) => n + x.allocated + x.postage, 0);
+    t("journey allocation and enabled postage reconcile to the budget remainder", near(sum, e2r(270)) && near(m.allocated, sum) && near(m.free, e2r(50)));
+    t("journey draft shows the exact edit effect and itemised postage", /Changes since saved/.test(html) && /Budget left/.test(html) && /CPU postage/.test(html) && /GPU postage/.test(html) && /€270/.test(html));
+    t("journey cost and expected profit include both postage markers once", near(d.partsCost, e2r(200)) && near(d.postage, e2r(10)) && near(d.totalCost, e2r(210)) && near(d.profit, e2r(90)));
+    saveRigDraft(); state.rigDraft = null;
+    const sold = Actions.markRigSold(id), sale = Store.all("sales").find(x => x.itemName && x.itemName.includes("JOURNEY CHECK"));
+    t("journey sale ledger preserves the same RSD sale and cost basis", sold && sold.ok && sale && sale.currency === "RSD" && near(sale.buyerPrice, e2r(300)) && near(sale.originalInvestment, e2r(210)));
+    const ledgerRoute = ROUTES.find(x => x.key === "sales");
+    state.route = "sales";
+    const ledgerHtml = ledgerRoute && String(ledgerRoute.render());
+    t("journey completed sale appears in the Ledger view", !!ledgerHtml && ledgerHtml.includes("JOURNEY CHECK"));
+  }
   return out;
 })()`, sandbox);
 

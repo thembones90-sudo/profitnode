@@ -268,6 +268,34 @@
       + "</div>";
   }
 
+  function reconciliationHtml(m){
+    const rows = m.rows.filter(r => !r.locked && (r.allocated > EPS || r.postage > EPS));
+    const pieces = rows.map(r => '<div><span>' + escHtml(r.label) + '</span><b>' + show(r.allocated, m.currency) + '</b></div>'
+      + (r.postage > EPS ? '<div class="pa-reconcile-post"><span>' + escHtml(r.label) + ' postage</span><b>' + show(r.postage, m.currency) + '</b></div>' : '')).join('');
+    const check = rows.reduce((n, r) => n + r.allocated + r.postage, 0);
+    return '<details class="pa-reconcile" data-live="reconcile"><summary>See how the allocated total adds up <b>' + show(m.allocated, m.currency) + '</b></summary>'
+      + '<div class="pa-reconcile-list">' + (pieces || '<p>No allocations yet.</p>')
+      + '<div class="pa-reconcile-total"><span>Total allocated</span><b>' + show(check, m.currency) + '</b></div>'
+      + (Math.abs(check - m.allocated) > EPS ? '<p role="alert">Allocation total does not match the rows.</p>' : '') + '</div></details>';
+  }
+
+  function editImpactHtml(rig, m){
+    const saved = rig && rig.id && Store.get("rigs", rig.id);
+    if (!saved) return '';
+    const before = model(saved), oldCost = rigDerived(saved), newCost = rigDerived(rig);
+    const changes = [];
+    const delta = (name, a, b) => {
+      if (Math.abs(a - b) > EPS) changes.push('<span>' + name + ' <b>' + (b > a ? '+' : '−') + show(Math.abs(b - a), m.currency) + '</b></span>');
+    };
+    delta('Allocated', before.allocated, m.allocated);
+    delta('Budget left', before.free, m.free);
+    delta('Build cost', oldCost.totalCost, newCost.totalCost);
+    if (Number(saved.expectedSalePrice) > 0 && Number(rig.expectedSalePrice) > 0) delta('Expected profit', oldCost.profit, newCost.profit);
+    const oldPerf = Number(oldCost.hardware && oldCost.hardware.performance), newPerf = Number(newCost.hardware && newCost.hardware.performance);
+    if (Number.isFinite(oldPerf) && Number.isFinite(newPerf) && oldPerf !== newPerf) changes.push('<span>Estimated performance <b>' + (newPerf > oldPerf ? '+' : '') + (newPerf - oldPerf).toFixed(0) + '</b></span>');
+    return changes.length ? '<div class="pa-edit-impact" data-live="impact"><b>Changes since saved</b>' + changes.join('') + '</div>' : '<div data-live="impact"></div>';
+  }
+
   function rowHtml(rig, m, r, plan){
     const c = m.currency, e = entryFor(rig, r.key), entryCurrency = plan.inputCurrency[r.key] || panelCur(rig);
     const val = e ? e.raw : inputValue(r.allocated, entryCurrency);
@@ -341,6 +369,8 @@
       + '<summary><b>Budget allocation</b><span data-live="sum">' + escHtml(summaryText(m)) + '</span><i aria-hidden="true"></i></summary>'
       + '<div class="pa-body">' + modeBar(rig, m, plan)
       + '<div data-live="stats">' + statsHtml(m) + '</div>'
+      + editImpactHtml(rig, m)
+      + reconciliationHtml(m)
       + '<div class="pa-bar" role="img" aria-label="' + escAttr("Budget distribution across categories") + '" data-live="bar">' + barHtml(m) + '</div>'
       + '<ul class="pa-flags" role="status" aria-live="polite" data-live="flags">' + (m.overAllocated ? '<li class="is-over">Allocations exceed the total budget by ' + show(m.allocated - m.limit, m.currency) + '.</li>' : '') + '</ul>'
       + '<div class="pa-rows"><div class="pa-head"><span>Category</span><span>Allocated</span><span>Paid</span><span>Left</span></div>'
@@ -415,7 +445,9 @@
     fresh.querySelectorAll("[data-live]").forEach(n => {
       const t = old.querySelector('[data-live="' + n.getAttribute("data-live") + '"]');
       if (!t) return;
+      const wasOpen = t.tagName === "DETAILS" && t.open;
       if (t.innerHTML !== n.innerHTML) t.innerHTML = n.innerHTML;
+      if (wasOpen) t.open = true;
       if (t.className !== n.className) t.className = n.className;
       const st = n.getAttribute("style") || "";
       if ((t.getAttribute("style") || "") !== st) t.setAttribute("style", st);
@@ -645,6 +677,16 @@
     .pa-confirm{display:inline-flex;align-items:center;flex-wrap:wrap;gap:8px;font:400 13px/1.3 ${SANS};color:var(--pa-dim)}
     .pa-help{margin:10px 0 0;font:400 13px/1.45 ${SANS};color:var(--pa-mute)}
     .pa-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:16px;border:1px solid var(--pa-line);border-radius:8px}
+    .pa-reconcile{margin:10px 0 0;border:1px solid var(--pa-line);border-radius:8px;background:rgba(255,255,255,.018);font:400 12px/1.4 ${SANS}}
+    .pa-reconcile>summary{cursor:pointer;padding:9px 13px;color:var(--pa-dim)}
+    .pa-reconcile>summary b{float:right;color:var(--pa-text);font-variant-numeric:tabular-nums}
+    .pa-reconcile-list{padding:3px 13px 10px;border-top:1px solid var(--pa-line)}
+    .pa-reconcile-list>div{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+    .pa-reconcile-list b{font-variant-numeric:tabular-nums}
+    .pa-reconcile-post{color:var(--pa-mute);padding-left:14px!important}
+    .pa-reconcile-total{margin-top:5px;border-top:1px solid var(--pa-line2);font-weight:700}
+    .pa-edit-impact:not(:empty){display:flex;flex-wrap:wrap;gap:5px 16px;margin-top:10px;padding:9px 12px;border:1px solid var(--pa-line);border-radius:8px;font:400 12px/1.4 ${SANS};color:var(--pa-dim)}
+    .pa-edit-impact b{color:var(--pa-text)}
     .pa-stat{min-width:0;padding:12px 14px;border-right:1px solid var(--pa-line)}
     .pa-stat:last-child{border-right:0}
     .pa-stat>span{display:block;font:400 12.5px/1.3 ${SANS};color:var(--pa-mute)}

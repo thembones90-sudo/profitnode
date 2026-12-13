@@ -133,15 +133,19 @@
     const m = upgradeModel(rig);
     if (m.state !== "ok") return {status: "Needs a rated CPU, GPU and motherboard", body: '<p class="bwi-note">Pick a rated CPU, GPU and motherboard to see the best next upgrade.</p>'};
     const b = m.base, rows = [];
+    const gap = Number(b.cpu.tierIndex) - Number(b.gpu.tierIndex);
+    const balance = Math.abs(gap) >= 2 ? (gap > 0 ? "GPU is " + gap + " tiers behind CPU" : "CPU is " + (-gap) + " tiers behind GPU")
+      : "CPU and GPU are within one hardware tier";
+    const balanceHtml = '<p class="bwi-balance"><b>Build balance</b> · ' + balance + (b.warnings && b.warnings.length ? ' · ' + esc(b.warnings[0]) : '') + '</p>';
     m.vault.slice(0, 2).forEach(c => {
       rows.push('<div class="bwi-up is-vault"><div class="bwi-up-main"><span class="bwi-up-k">' + NAME[c.k] + '</span><b>' + esc(c.name) + '</b><span class="bwi-tag is-vault">In your Parts Vault</span></div>' +
-        '<div class="bwi-up-facts"><span>+' + Math.round(c.gain) + ' performance</span>' + (c.tierUp > 0 ? '<span class="bwi-up-tier">' + tierWord(b.tierIndex) + ' → ' + tierWord(c.p.tierIndex) + '</span>' : "") + '<span>No new cash</span></div>' +
+        '<div class="bwi-up-facts"><span>Estimated +' + Math.round(c.gain) + ' rating</span>' + (c.tierUp > 0 ? '<span class="bwi-up-tier">' + tierWord(b.tierIndex) + ' → ' + tierWord(c.p.tierIndex) + '</span>' : "") + '<span>€0 new cash · owned cost stays in build cost</span><span>No new Build Check failure</span></div>' +
         '<div class="bwi-up-act"><button type="button" class="bwi-btn is-primary" data-rig-slot-quickfill="' + c.k + ":" + esc(c.item.id) + '">Use it</button></div></div>');
     });
     m.picks.forEach(c => {
       rows.push('<div class="bwi-up"><div class="bwi-up-main"><span class="bwi-up-k">' + NAME[c.k] + '</span><b>' + esc(label(c.e)) + '</b>' + (c.isJump ? '<span class="bwi-tag">Next tier</span>' : "") + '</div>' +
-        '<div class="bwi-up-facts"><span>+' + Math.round(c.gain) + ' performance</span>' + (c.tierUp > 0 ? '<span class="bwi-up-tier">' + tierWord(b.tierIndex) + ' → ' + tierWord(c.p.tierIndex) + '</span>' : "") +
-        '<span>~' + eurTxt(c.price.eur) + (c.resale ? ' · ~' + eurTxt(c.net) + ' net after selling yours' : "") + '</span></div>' +
+        '<div class="bwi-up-facts"><span>Estimated +' + Math.round(c.gain) + ' rating</span>' + (c.tierUp > 0 ? '<span class="bwi-up-tier">' + tierWord(b.tierIndex) + ' → ' + tierWord(c.p.tierIndex) + '</span>' : "") +
+        '<span>~' + eurTxt(c.price.eur) + ' asking estimate' + (c.resale ? ' · ~' + eurTxt(c.net) + ' net if yours sells at its estimate' : "") + '</span><span>No new Build Check failure</span></div>' +
         '<div class="bwi-up-act"><button type="button" class="bwi-btn" data-bwi-hunt="' + esc(c.k + "|" + c.e.model) + '" data-bwi-hunt-url="' + esc(huntUrl(c.e)) + '" data-bwi-hunt-name="' + esc(label(c.e)) + '">Hunt on RADAR</button></div></div>');
     });
     const first = m.vault[0] || m.picks[0];
@@ -149,8 +153,8 @@
       : first.src === "vault" ? "In vault: " + esc(first.name) + " · +" + Math.round(first.gain)
       : NAME[first.k] + " → " + esc(String(first.e.model).replace(/\s*\d+\s*GB\b/i, "")) + " · +" + Math.round(first.gain) + " · ~" + eurTxt(first.resale ? first.net : first.price.eur) + (first.resale ? " net" : "");
     const body = rows.length
-      ? rows.join("") + '<p class="bwi-note">Ranked by performance gained per euro. Prices are RADAR\'s Serbian asking-price estimates; net subtracts the estimate for the part you replace. ' + (m.excluded ? m.excluded + " stronger option" + (m.excluded > 1 ? "s were" : " was") + " left out because Build Check would flag a conflict (often the PSU)." : "Every option keeps Build Check clear.") + '</p>'
-      : '<p class="bwi-note">Nothing priced gives at least +5 performance without a Build Check conflict. This build is well balanced for its parts.</p>';
+      ? balanceHtml + rows.join("") + '<p class="bwi-note">Rating gains are estimates, not benchmarks. Ranked by estimated gain per euro. Prices are RADAR\'s Serbian asking-price estimates; net assumes your old part sells at its estimate. Check the actual model, price and PSU before buying. ' + (m.excluded ? m.excluded + " stronger option" + (m.excluded > 1 ? "s were" : " was") + " left out because Build Check would add a conflict (often the PSU)." : "Shown options add no Build Check failure.") + '</p>'
+      : balanceHtml + '<p class="bwi-note">Nothing priced gives at least +5 estimated rating without a new Build Check conflict.</p>';
     return {status, body};
   }
 
@@ -299,6 +303,24 @@
 
   /* ---------- build clock ---------- */
   const CORE = ["CPU", "GPU", "RAM", "MOBO", "PSU", "CASE", "COOLER", "STORAGE"];
+  function nextAction(rig){
+    const check = buildCheckModel(rig);
+    const failed = (check.findings || []).find(f => f.status === "FAIL");
+    if (failed) return {title:"Resolve build conflict", detail:failed.label + (failed.detail ? " · " + failed.detail : "")};
+    const required = [["CPU","CPU"],["MOBO","motherboard"],["RAM","memory"],["PSU","power supply"],["STORAGE","storage"]];
+    const missing = required.find(([k]) => !(rig.slots && rig.slots[k] && rig.slots[k].kind !== "EMPTY") && !(globalThis.PN_RIG_SCOPE && PN_RIG_SCOPE.isLocked(rig, k)));
+    if (missing) return {title:"Choose " + missing[1], detail:"This part is still missing from the rig."};
+    const unverified = (check.findings || []).find(f => f.status === "UNVERIFIED" || f.status === "WARN");
+    if (unverified) return {title:"Verify " + unverified.label.toLowerCase(), detail:unverified.detail || "Check this before assembly."};
+    const nextTest = BENCH.find(it => !done(benchOf(rig), it));
+    if (nextTest) return {title:"Test: " + nextTest.t, detail:"The bench checklist records this on the rig."};
+    if (!(Number(rig.expectedSalePrice) > 0)) return {title:"Set a sale target", detail:"Add an expected sale price to see the commercial result."};
+    return {title:"Ready to review", detail:"Parts, Build Check, tests and sale target are recorded."};
+  }
+  function nextActionHtml(rig){
+    const a = nextAction(rig);
+    return '<div class="bwi-next" aria-label="Next rig action"><span>Next action</span><b>' + esc(a.title) + '</b><small>' + esc(a.detail) + '</small></div>';
+  }
   function clockHtml(rig){
     if (!rig || rig.status === "SOLD") return "";
     const owned = [];
@@ -327,6 +349,7 @@
     const root = tpl.content.querySelector('.pn-rig-cmd.content[data-rig-view="editor"]');
     if (!root) return html;
     const panel = root.querySelector(".bw-ws-main>.panel") || root.querySelector(".bw-health");
+    if (panel && !root.querySelector(".bwi-next")) panel.insertAdjacentHTML("beforebegin", nextActionHtml(rig));
     if (panel && !root.querySelector(".bw-advice")) {
       let add = "";
       try { add += fold("upgrade", "Next upgrade", upgradeHtml(rig)); } catch (e) { if (typeof console !== "undefined") console.error("next upgrade skipped:", e); }
@@ -437,6 +460,8 @@
       ${S} .bwi-btn.is-primary:hover{background:rgba(94,255,192,.08)}
       ${S} .bwi-btn:focus-visible{outline:2px solid #ff5f79;outline-offset:2px}
       ${S} .bwi-up{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"main act" "facts act";gap:4px 16px;align-items:center;padding:10px 12px;border:1px solid rgba(255,255,255,.07);border-radius:8px;background:rgba(255,255,255,.02)}
+      ${S} .bwi-balance{margin:0 0 8px;padding:8px 10px;border:1px solid rgba(255,255,255,.09);border-radius:6px;font:400 12px/1.4 ${SANS};color:#bdb4c7}
+      ${S} .bwi-balance b{color:#f2c94c}
       ${S} .bwi-up.is-vault{border-color:rgba(94,255,192,.22);background:rgba(94,255,192,.035)}
       ${S} .bwi-up-main{grid-area:main;display:flex;align-items:baseline;gap:10px;min-width:0}
       ${S} .bwi-up-main b{font-weight:600;color:#f4f0f8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -481,6 +506,10 @@
       ${S} .bwi-hist-foot small{font:400 12px ${SANS};color:#8f8699}
       ${S} .bwi-hist.is-empty p{color:#8f8699}
       ${S} .bw-advice{margin-top:12px!important}
+      ${S} .bwi-next{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-bottom:12px;padding:10px 14px;border:1px solid rgba(242,201,76,.28);border-radius:8px;background:rgba(242,201,76,.045);font:400 12px/1.4 ${SANS}}
+      ${S} .bwi-next>span{color:#c0a95c;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+      ${S} .bwi-next>b{color:#f5e6b4;font-size:13px}
+      ${S} .bwi-next>small{color:#afa4b9;font-size:12px}
       ${S} .bw-advice>.pn-rig-fold:first-child{border-top:0!important}
       ${S} .bw-advice>.pn-rig-fold:first-child>summary{border-radius:var(--ws-r,8px) var(--ws-r,8px) 0 0}
       html body ${W} .pn-rig-fold>summary>span,html body ${W} .pn-rig-fold>summary>span *{text-transform:none!important;letter-spacing:0!important}
