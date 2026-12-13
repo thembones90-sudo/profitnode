@@ -154,7 +154,7 @@
       if (!copy.budgetRequired) Store.update("rigs", copy.id, {budgetRequired:true});
       return JSON.parse(JSON.stringify(Store.get("rigs", copy.id) || copy));
     }
-    return {id:null, family:src.family, variantName:(src.variantName || "MAIN") + " copy", status:"PLANNED", purpose:src.purpose, currency:src.currency, slots:JSON.parse(JSON.stringify(src.slots || {})), estimatedMarketValue:src.estimatedMarketValue, expectedSalePrice:src.expectedSalePrice, targetMarginPct:src.targetMarginPct == null ? null : src.targetMarginPct, salePrice:null, saleDate:null, notes:src.notes || "", budget:null, budgetMode:src.budgetMode || "NEW_CASH", budgetCurrency:B.rigCurrency(src), budgetRequired:true};
+    return {id:null, family:src.family, variantName:(src.variantName || "MAIN") + " copy", status:"PLANNED", purpose:src.purpose, currency:src.currency, slots:JSON.parse(JSON.stringify(src.slots || {})), estimatedMarketValue:src.estimatedMarketValue, expectedSalePrice:src.expectedSalePrice, targetMarginPct:src.targetMarginPct == null ? null : src.targetMarginPct, salePrice:null, saleDate:null, notes:src.notes || "", postagePaid:src.postagePaid ? JSON.parse(JSON.stringify(src.postagePaid)) : undefined, jobScope:src.jobScope ? JSON.parse(JSON.stringify(src.jobScope)) : undefined, budget:null, budgetMode:src.budgetMode || "NEW_CASH", budgetCurrency:B.rigCurrency(src), budgetRequired:true};
   };
 
   function foldBetween(html, startNeedle, endNeedle, key, title, status, open){

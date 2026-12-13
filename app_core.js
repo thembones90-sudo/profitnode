@@ -2450,6 +2450,9 @@ const Store = {
         salePrice: null,
         saleDate: null,
         notes: a.notes || "",
+        // same build, same cost: postage markers and client-owned parts come along
+        postagePaid: a.postagePaid ? JSON.parse(JSON.stringify(a.postagePaid)) : undefined,
+        jobScope: a.jobScope ? JSON.parse(JSON.stringify(a.jobScope)) : undefined,
       });
     },
     removeRig(e) {
@@ -2479,6 +2482,15 @@ const Store = {
       const a = RIG_SLOTS.filter(
         (e) => t.slots[e] && "INVENTORY" === t.slots[e].kind,
       );
+      const twice = rigRepeatedVaultSlots(t)[0];
+      if (twice)
+        return {
+          ok: !1,
+          error:
+            "The same Vault part is used twice (" +
+            (RIG_SLOT_LABELS[twice.slot] || twice.slot) +
+            "). Pick another part before assembling.",
+        };
       for (const r of a) {
         const slot = t.slots[r],
           ids = rigInventoryItemIds(slot);
@@ -2564,6 +2576,12 @@ const Store = {
           ok: !1,
           error:
             "Only an assembled, testing, ready, or listed rig can be marked sold.",
+        };
+      if (!(Number(t.expectedSalePrice) > 0))
+        return {
+          ok: !1,
+          error:
+            "Enter the price it sold for in Expected Sale Price first. A sale is recorded at that price.",
         };
       for (const k of RIG_SLOTS) {
         const slot = t.slots[k];
@@ -3135,10 +3153,25 @@ function rigMoneyTip(v) {
     "</span>"
   );
 }
+/* Slots that point at Vault items an earlier slot of the same rig already uses: [{slot, ids}]. */
+function rigRepeatedVaultSlots(rig) {
+  const seen = new Set(),
+    out = [];
+  RIG_SLOTS.forEach((k) => {
+    const ids = rigInventoryItemIds(rig && rig.slots && rig.slots[k]);
+    if (!ids.length) return;
+    const again = ids.filter((id) => seen.has(id));
+    again.length && out.push({ slot: k, ids: again, all: again.length === ids.length });
+    ids.forEach((id) => seen.add(id));
+  });
+  return out;
+}
 function rigDerived(e) {
   let a = 0,
     r = 0;
+  const repeated = new Set(rigRepeatedVaultSlots(e).filter((x) => x.all).map((x) => x.slot));
   RIG_SLOTS.forEach((n) => {
+    if (repeated.has(n)) return; // one physical part is counted once, exactly like PN_BUDGET.rigModel
     const s = rigSlotResolved(e.slots[n], "RSD", n);
     s && ((a += s.cost || 0), (r += s.originalPrice || 0));
   });

@@ -678,7 +678,9 @@ loadHardwareCatalog=async function(){
 
 const PNEnclosureCoreRigWarnings=rigWarnings;
 rigWarnings=function(rig){
-  return PNEnclosureCoreRigWarnings(rig);
+  // One physical Vault part can fill only one slot; it is counted once and the rig cannot be assembled.
+  const twice=typeof rigRepeatedVaultSlots==="function"?rigRepeatedVaultSlots(rig).map(x=>"The same Vault part is used twice ("+((typeof RIG_SLOT_LABELS!=="undefined"&&RIG_SLOT_LABELS[x.slot])||x.slot)+"). One physical part can fill only one slot — pick another part."):[];
+  return twice.concat(PNEnclosureCoreRigWarnings(rig));
 };
 
 function enclosureHelpText(slotKey,label){

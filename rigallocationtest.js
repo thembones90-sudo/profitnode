@@ -351,6 +351,32 @@ const results = vm.runInContext(`(function(){
     t("suggested list price covers postage: €259.28 / 0.7", near(d.totalCost, e2r(259.28)) && near(m.suggested, suggestedSalePrice(d.totalCost, 30)) && near(m.suggested, e2r(259.28 / 0.7)));
     t("€320 budget with €199.28 + €50 + €10 postage leaves €60.72, whatever the allocation plan", (A.writePlan(r, p => { p.alloc.CPU = e2r(199.28); p.alloc.GPU = e2r(60); p.alloc.RAM = e2r(68.09); }), near(PN_BUDGET.rigModel(r).available, e2r(60.72))));
   }
+  // Bloodworks lifecycle: duplicate, repeated Vault parts, selling without a price.
+  {
+    const cpu = inv({category:"CPU", purchasePrice:e2r(199.28), estimatedMarketValue:e2r(150)});
+    const r = newRigDraft("LIFECYCLE CHECK");
+    r.budget = e2r(320); r.budgetCurrency = "EUR"; r.budgetMode = "TOTAL_COST"; r.budgetRequired = true;
+    r.slots.CPU = {kind:"INVENTORY", inventoryItemId:cpu.id};
+    r.slots.GPU = {kind:"PLANNED", label:"GPU", cost:e2r(50), currency:"RSD"};
+    r.slots.PSU = {kind:"PLANNED", label:"Client PSU", cost:e2r(30), currency:"RSD"};
+    r.postagePaid = {GPU:{amount:e2r(10)}}; r.jobScope = {locked:{PSU:true}};
+    state.rigDraft = r; const id = saveRigDraft();
+    const copy = Actions.duplicateRig(id, null), stored = Store.get("rigs", copy.id);
+    state.rigDraft = stored;
+    t("a duplicated rig costs the same: postage and client-owned parts come along", near(rigDerived(stored).totalCost, e2r(259.28)) && !!stored.postagePaid && !!stored.jobScope);
+    Actions.removeRig(copy.id);
+    state.rigDraft = Store.get("rigs", id);
+    t("assembling works, but a rig with no sale price cannot be marked sold", Actions.assembleRig(id).ok && /Expected Sale Price/.test(Actions.markRigSold(id).error || "") && !Store.all("sales").some(s => s.rigId === id));
+    Actions.disassembleRig(id);
+    const ssd = inv({category:"STORAGE", purchasePrice:e2r(40), estimatedMarketValue:e2r(50)});
+    const d2 = newRigDraft("TWICE CHECK");
+    d2.budget = e2r(500); d2.budgetCurrency = "EUR"; d2.budgetMode = "TOTAL_COST"; d2.budgetRequired = true;
+    d2.slots.STORAGE = {kind:"INVENTORY", inventoryItemId:ssd.id}; d2.slots.STORAGE2 = {kind:"INVENTORY", inventoryItemId:ssd.id};
+    state.rigDraft = d2;
+    t("one Vault part in two slots is counted once everywhere and flagged", near(rigDerived(d2).totalCost, e2r(40)) && near(PN_BUDGET.rigModel(d2).committed, e2r(40)) && rigWarnings(d2).some(w => /same Vault part is used twice/.test(w)));
+    const id2 = saveRigDraft();
+    t("a rig using one Vault part twice cannot be assembled", /used twice/.test(Actions.assembleRig(id2).error || ""));
+  }
   // Full rig journey: entry, allocation, postage, saved draft, and the sale ledger agree.
   {
     const r = newRigDraft("JOURNEY CHECK");

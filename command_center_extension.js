@@ -139,8 +139,8 @@
           '<span>'+escHtml(rig.variantName||"MAIN")+' \xb7 '+STATUS_LABEL(rig.status)+'</span>'+
         '</div>'+
         '<div class="pn-rig-money">'+
-          '<b class="'+(d.profit>=0?"pos":"neg")+'">'+(typeof rigMoneyTip==="function"?rigMoneyTip(d.profit):money(d.profit,rig.currency))+'</b>'+
-          '<span>EXPECTED PROFIT</span>'+
+          (Number(rig.expectedSalePrice)>0?'<b class="'+(d.profit>=0?"pos":"neg")+'">'+(typeof rigMoneyTip==="function"?rigMoneyTip(d.profit):money(d.profit,rig.currency))+'</b>'+
+          '<span>EXPECTED PROFIT</span>':'<b>—</b><span>NO SALE PRICE YET</span>')+
         '</div>'+
       '</div>';
     }).join("");
