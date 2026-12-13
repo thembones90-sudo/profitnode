@@ -58,7 +58,8 @@
   const postageFor = (rig, key) => {
     const PG = globalThis.PN_RIG_POSTAGE;
     const st = PG && PG.catState ? PG.catState(rig, key) : null;
-    return st && st.on ? clean(st.amount) : 0;
+    // counted: postage this build adds on top of part costs. A Vault part's own postage is already in its cost.
+    return st && st.on ? clean(st.counted != null ? st.counted : st.amount) : 0;
   };
   const postageTotal = rig => CAT_KEYS.reduce((sum, key) => sum + postageFor(rig, key), 0);
 

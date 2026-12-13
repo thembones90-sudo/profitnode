@@ -255,9 +255,9 @@ const results = vm.runInContext(`(function(){
     const ownedBefore = A.model(d), paidBefore = ownedBefore.rows.find(r => r.key === "GPU").paid;
     PG.toggleCat(d,"GPU");
     const ownedOn = A.model(d);
-    t("postage on a Vault part is a build marker: €5 off the remaining budget, Paid and the Vault record untouched", near(ownedOn.free, ownedBefore.free - e2r(5)) && near(ownedOn.rows.find(r => r.key === "GPU").paid, paidBefore) && !Store.get("inventory", owned.id).postage);
+    t("postage on a Vault part is that part's one postage: saved on its Parts Vault record (no rig marker), inside its cost, the envelope on", Math.abs(PN_POSTAGE.costIn(Store.get("inventory", owned.id), "RSD") - e2r(5)) <= 1 && !(d.postagePaid && d.postagePaid.GPU) && PG.catState(d, "GPU").on && near(ownedOn.rows.find(r => r.key === "GPU").postage, 0));
     PG.toggleCat(d,"GPU");
-    t("turning it off gives the €5 back", near(A.model(d).free, ownedBefore.free));
+    t("turning it off clears the Vault postage", !PN_POSTAGE.costIn(Store.get("inventory", owned.id), "RSD") && !PG.catState(d, "GPU").on && near(A.model(d).free, ownedBefore.free));
   })();
   // postage is a per-build marker: every part type and an empty Vault slot toggle it, and the budget drops €5 per marker
   {
@@ -271,7 +271,8 @@ const results = vm.runInContext(`(function(){
     const on4 = PN_BUDGET.rigModel(r).available;
     const vp = Store.get("inventory", it.id).postage, vaultUntouched = !!vp && vp.amount === 0 && vp.shipmentId === "BUNDLE-T" && vp.shipmentTotal === 0;
     ["CPU","PSU","COOLER","STORAGE_EXTRA"].forEach(k => P.toggleCat(r, k));
-    t("four postage markers take exactly €20 off the build budget and give it back; the Vault record (even a bundle) is untouched", near(on4, before - e2r(20)) && near(PN_BUDGET.rigModel(r).available, before) && vaultUntouched && !r.slots.PSU.postage);
+    t("three markers take exactly €15 off and give it back; a Vault part in a shared shipment is not changed from the rig (Parts Vault keeps the shipment right)", near(on4, before - e2r(15)) && near(PN_BUDGET.rigModel(r).available, before) && vaultUntouched && !r.slots.PSU.postage && /shipment/.test((state.rigNotice || {}).text || ""));
+    state.rigNotice = null;
   }
   // a part with no price yet is not "paid": its category keeps the allocation and shows no Left
   {
@@ -283,8 +284,7 @@ const results = vm.runInContext(`(function(){
   }
   {
     const r = newRigDraft("ALLOCATION SUM"); r.budget = e2r(320); r.budgetCurrency = "EUR"; r.budgetMode = "NEW_CASH";
-    const cpu = inv({category:"CPU", purchasePrice:12000}), gpu = inv({category:"GPU", purchasePrice:15500});
-    r.slots.CPU = {kind:"INVENTORY", inventoryItemId:cpu.id}; r.slots.GPU = {kind:"INVENTORY", inventoryItemId:gpu.id};
+    r.slots.CPU = {kind:"PLANNED", label:"CPU", cost:12000, currency:"RSD"}; r.slots.GPU = {kind:"PLANNED", label:"GPU", cost:15500, currency:"RSD"};
     A.writePlan(r, p => Object.assign(p.alloc, {CPU:e2r(45), GPU:e2r(90), RAM:e2r(81), MOBO:e2r(32), PSU:e2r(30), CASE:e2r(33.96), STORAGE:e2r(45), STORAGE_EXTRA:e2r(1)}));
     PN_RIG_POSTAGE.toggleCat(r, "CPU"); PN_RIG_POSTAGE.toggleCat(r, "GPU");
     const m = A.model(r), rowSum = m.rows.filter(x => !x.locked).reduce((sum, x) => sum + x.allocated + x.postage, 0);
@@ -303,9 +303,10 @@ const results = vm.runInContext(`(function(){
     A.writePlan(r, p => { p.alloc.CPU = 12000; p.alloc.GPU = 15500; p.alloc.RAM = 10000; p.alloc.STORAGE = e2r(50); });
     PN_RIG_POSTAGE.toggleCat(r, "CPU"); PN_RIG_POSTAGE.toggleCat(r, "GPU");
     const m = pnRigAllocationModel(r), b = PN_BUDGET.rigModel(r), cpuRow = m.rows.find(x => x.key === "CPU"), st = m.rows.find(x => x.key === "STORAGE");
-    t("New cash: a Vault category counts allocation in the planner but only postage in build cost", cpuRow.ownedOnly && near(cpuRow.basis, e2r(5)) && near(cpuRow.allocated + cpuRow.postage, 12000 + e2r(5)) && cpuRow.tone === "owned");
+    const vpost = id => PN_POSTAGE.costIn(Store.get("inventory", id), "RSD");
+    t("New cash: a Vault category counts allocation in the planner; its own Vault postage is sunk with the part, not new cash", cpuRow.ownedOnly && near(cpuRow.basis, 0) && near(cpuRow.allocated + cpuRow.postage, 12000) && cpuRow.tone === "owned" && Math.abs(vpost(cpu.id) - e2r(5)) <= 1);
     t("New cash: a planned purchase counts allocation in the planner and price in build cost", !st.ownedOnly && near(st.basis, e2r(40)) && near(st.allocated, e2r(50)));
-    t("New cash: planner remaining is budget minus every row allocation and postage", near(m.allocated, 12000 + 15500 + 10000 + e2r(50) + e2r(10)) && near(m.free, m.limit - m.allocated) && !near(m.free, b.available));
+    t("New cash: planner remaining is budget minus every row allocation and postage", near(m.allocated, 12000 + 15500 + 10000 + e2r(50)) && near(m.free, m.limit - m.allocated) && !near(m.free, b.available));
     {
       const r2 = JSON.parse(JSON.stringify(r)); A.writePlan(r2, p => { p.alloc.MOBO = e2r(81); });
       state.rigDraft = r2; const route = ROUTES.find(x => x.key === "rigbuild"); const html = route ? String(route.render()) : "";
@@ -317,7 +318,7 @@ const results = vm.runInContext(`(function(){
     const mt = pnRigAllocationModel(r);
     t("Total cost: owned parts count against their allocation as before", !mt.rows.find(x => x.key === "CPU").ownedOnly && near(mt.rows.find(x => x.key === "RAM").actual, 10000));
     const d = rigDerived(r);
-    t("rigDerived counts every RAM stick and adds postage to the cost", near(d.partsCost, 12000 + 15500 + 10000 + e2r(40)) && near(d.postage, e2r(10)) && near(d.totalCost, d.partsCost + d.postage));
+    t("rigDerived counts every RAM stick and each Vault part's postage once, inside its cost", near(d.partsCost, 12000 + 15500 + 10000 + e2r(40) + vpost(cpu.id) + vpost(gpu.id)) && near(d.postage, 0) && near(d.totalCost, d.partsCost + d.postage));
     r.expectedSalePrice = e2r(600);
     const bm = PN_BUDGET.rigModel(r);
     t("budget model break-even includes postage", near(bm.resale.breakEven, d.totalCost));
@@ -412,6 +413,33 @@ const results = vm.runInContext(`(function(){
     t("one Vault part in two slots is counted once everywhere and flagged", near(rigDerived(d2).totalCost, e2r(40)) && near(PN_BUDGET.rigModel(d2).committed, e2r(40)) && rigWarnings(d2).some(w => /same Vault part is used twice/.test(w)));
     const id2 = saveRigDraft();
     t("a rig using one Vault part twice cannot be assembled", /used twice/.test(Actions.assembleRig(id2).error || ""));
+  }
+  // One postage per part: row envelope, Budget allocation envelope and Parts Vault stay in sync and count once.
+  {
+    const tr = Store.load().treasury; tr.balances = [{id:"c2", sourceKey:"CASH_RSD", label:"Cash", amount:e2r(1000), currency:"RSD", include:true}]; Store.persist();
+    const cash = () => Store.load().treasury.balances.find(b => b.sourceKey === "CASH_RSD").amount;
+    const gpu = inv({category:"GPU", purchasePrice:e2r(100), estimatedMarketValue:e2r(120)});
+    const r = newRigDraft("POSTAGE SYNC CHECK");
+    r.budget = e2r(500); r.budgetCurrency = "EUR"; r.budgetMode = "TOTAL_COST"; r.budgetRequired = true;
+    r.slots.GPU = {kind:"INVENTORY", inventoryItemId:gpu.id};
+    r.slots.PSU = {kind:"PLANNED", label:"PSU", cost:e2r(40), currency:"RSD"};
+    state.rigDraft = r;
+    const PG = PN_RIG_POSTAGE, c0 = cash(), d0 = rigDerived(r).totalCost;
+    PG.toggleCat(r, "GPU");
+    const vp = () => PN_POSTAGE.costIn(Store.get("inventory", gpu.id), "RSD");
+    t("Budget allocation envelope on a Vault part saves €5 on the Parts Vault record, not a second rig marker", Math.abs(vp() - e2r(5)) <= 1 && !(r.postagePaid && r.postagePaid.GPU) && PG.catState(r, "GPU").on);
+    t("that €5 counts once: build cost +€5, planner postage +€0 (it is inside the part's cost)", near(rigDerived(r).totalCost - d0, vp()) && near(PG.reserveTotal(r), 0) && near(pnRigAllocationModel(r).postage, 0));
+    t("confirmed Vault postage leaves cash once, now", near(c0 - cash(), vp()) && vp() > 0);
+    r.postagePaid = {GPU:{amount:e2r(5)}};
+    t("an older rig marker on that Vault part is ignored while the part has its own postage (no double count)", near(rigDerived(r).totalCost - d0, vp()) && near(PG.reserveTotal(r), 0));
+    PG.toggleCat(r, "GPU");
+    t("turning it off in Budget allocation clears the Vault postage and the old marker, and gives the cash back", near(vp(), 0) && !(r.postagePaid && r.postagePaid.GPU) && !PG.catState(r, "GPU").on && near(cash(), c0) && near(rigDerived(r).totalCost, d0));
+    PG.toggleCat(r, "PSU");
+    t("a part still to buy keeps the rig marker, counted once in cost and planner", near(PG.reserveTotal(r), e2r(5)) && near(pnRigAllocationModel(r).postage, e2r(5)) && near(rigDerived(r).totalCost - d0, e2r(5)));
+    r.slots.GPU = null; Store.update("inventory", gpu.id, {postage:null});
+    r.postagePaid.GPU = {amount:e2r(5)};
+    r.slots.GPU = {kind:"INVENTORY", inventoryItemId:gpu.id};
+    t("an older rig marker on a Vault part with no postage still counts, once", near(PG.reserveTotal(r), e2r(10)) && PG.catState(r, "GPU").on);
   }
   // Full rig journey: entry, allocation, postage, saved draft, and the sale ledger agree.
   {
