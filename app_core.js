@@ -3450,14 +3450,14 @@ function soleUnassignedMatch(category) {
   );
   return 1 === matches.length ? matches[0] : null;
 }
+/* What the parts would fetch sold one by one, in canonical RSD like every other rig amount:
+   every slot's market value (Vault and planned parts alike; client-owned parts count 0), the same
+   figure rigDerived reports as originalPartsValue. */
 function rigPartsOutValue(rig) {
-  const cur = rig.currency || "RSD";
   let total = 0;
   RIG_SLOTS.forEach((k) => {
-    rigInventoryItemIds(rig.slots[k]).forEach((id) => {
-      const item = Store.get("inventory", id);
-      item && (total += convert(item.estimatedMarketValue, item.currency, cur));
-    });
+    const s = rigSlotResolved(rig.slots[k], "RSD", k);
+    s && (total += Number(s.originalPrice) || 0);
   });
   return total;
 }

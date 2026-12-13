@@ -310,7 +310,7 @@ const results = vm.runInContext(`(function(){
       const r2 = JSON.parse(JSON.stringify(r)); A.writePlan(r2, p => { p.alloc.MOBO = e2r(81); });
       state.rigDraft = r2; const route = ROUTES.find(x => x.key === "rigbuild"); const html = route ? String(route.render()) : "";
       const av = Number((html.match(/data-rig-available="([-0-9.]+)"/) || [])[1]), am = pnRigAllocationModel(r2);
-      t("budget card separates allocated limits from new cash cost", Number.isFinite(av) && near(av, am.free) && /UNALLOCATED/.test(html) && /Allocation plan/.test(html) && /new cash cost/.test(html) && /Allocations are limits, not expenses/.test(html));
+      t("budget card uses new cash cost even when allocation targets differ", Number.isFinite(av) && near(av, PN_BUDGET.rigModel(r2).available) && !near(av, am.free) && /BUDGET LEFT/.test(html) && /new cash cost/.test(html) && !/OVER ALLOCATED/.test(html));
     }
     r.budgetMode = "TOTAL_COST";
     const mt = pnRigAllocationModel(r);
@@ -329,13 +329,27 @@ const results = vm.runInContext(`(function(){
     A.writePlan(r, p => { p.alloc.CPU = e2r(100); p.alloc.GPU = e2r(100); });
     state.rigDraft = r;
     const html = String(ROUTES.find(x => x.key === "rigbuild").render());
-    t("underallocated rig distinguishes €120 left to allocate from €80 actual cost over budget", near(A.model(r).free, e2r(120)) && near(PN_BUDGET.rigModel(r).available, -e2r(80)) && /UNALLOCATED/.test(html) && /Build cost exceeds the budget by €80/.test(html) && /Allocation plan €200/.test(html) && /estimated build cost €400/.test(html));
+    t("underallocated plan cannot hide €80 build cost over budget", near(A.model(r).free, e2r(120)) && near(PN_BUDGET.rigModel(r).available, -e2r(80)) && /OVER BUDGET/.test(html) && /Build cost exceeds the budget by €80/.test(html) && !/UNALLOCATED/.test(html));
     r.slots.GPU.cost = e2r(50);
     const nearHtml = String(ROUTES.find(x => x.key === "rigbuild").render());
-    t("near-limit part costs do not make unallocated money look like spendable cash", /UNALLOCATED/.test(nearHtml) && /Allocation is planning only; estimated build cost is €300/.test(nearHtml) && !/near the limit, €120/.test(nearHtml));
+    t("budget card shows €20 left from €320 minus €300 cost, not €120 unallocated", /BUDGET LEFT/.test(nearHtml) && /€20.00 LEFT/.test(nearHtml) && !/€120.00 LEFT/.test(nearHtml));
     r.budgetMode = "NEW_CASH";
     const cashHtml = String(ROUTES.find(x => x.key === "rigbuild").render());
-    t("new-cash budget names its cost basis separately from total build cost", /Allocation plan €200/.test(cashHtml) && /new cash cost €300/.test(cashHtml) && !/Allocation plan €200 · estimated build cost/.test(cashHtml));
+    t("new-cash budget names its cost basis separately from total build cost", /new cash cost €300/.test(cashHtml) && /€20.00 LEFT/.test(cashHtml) && !/Allocation plan €200/.test(cashHtml));
+  }
+  // Parts-out value and the suggested list price read the same figures as the rest of the rig.
+  {
+    const it = inv({category:"CPU", purchasePrice:e2r(199.28), estimatedMarketValue:e2r(150)});
+    const r = newRigDraft("PARTS OUT CHECK");
+    r.currency = "EUR"; r.budgetCurrency = "EUR"; r.budgetMode = "TOTAL_COST"; r.budget = e2r(320); r.targetMarginPct = 30;
+    r.slots.CPU = {kind:"INVENTORY", inventoryItemId:it.id};
+    r.slots.GPU = {kind:"PLANNED", label:"GPU", cost:e2r(50), currency:"RSD", originalPrice:e2r(70)};
+    r.postagePaid = {GPU:{amount:e2r(10)}};
+    state.rigDraft = r;
+    const d = rigDerived(r), m = PN_BUDGET.rigModel(r);
+    t("parts-out value counts Vault and planned parts in canonical RSD (EUR rig: €150 + €70)", near(rigPartsOutValue(r), e2r(220)) && near(rigPartsOutValue(r), d.originalPartsValue));
+    t("suggested list price covers postage: €259.28 / 0.7", near(d.totalCost, e2r(259.28)) && near(m.suggested, suggestedSalePrice(d.totalCost, 30)) && near(m.suggested, e2r(259.28 / 0.7)));
+    t("€320 budget with €199.28 + €50 + €10 postage leaves €60.72, whatever the allocation plan", (A.writePlan(r, p => { p.alloc.CPU = e2r(199.28); p.alloc.GPU = e2r(60); p.alloc.RAM = e2r(68.09); }), near(PN_BUDGET.rigModel(r).available, e2r(60.72))));
   }
   // Full rig journey: entry, allocation, postage, saved draft, and the sale ledger agree.
   {

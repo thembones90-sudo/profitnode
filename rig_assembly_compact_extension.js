@@ -81,16 +81,7 @@
     const entry = budgetEntry(rig);
     const error = entry && entry.error ? entry.error : null;
     const tone = "is-" + m.tone + (m.required && !m.valid ? " is-required" : "") + (error ? " is-invalid" : "");
-    let remaining = m.available, earmark = null, planActive = false, allocated = 0;
-    try {
-      const am = typeof pnRigAllocationModel === "function" && m.valid ? pnRigAllocationModel(rig) : null;
-      planActive = !!(am && am.hasPlan && am.valid);
-      if (planActive){ allocated = am.allocated; remaining = am.free; }
-      if (am && am.hasPlan && am.valid && Math.abs(am.free - m.available) > 0.5) {
-        const open = am.rows.filter(r => !r.locked && r.allocated > 0.5);
-        earmark = {amount:m.available - am.free, labels:open.map(r => r.label)};
-      }
-    } catch (_e) {}
+    const remaining = m.available;
     const costOver = m.valid && m.available < -0.5;
     const basisLabel = mode === "TOTAL_COST" ? "estimated build cost" : "new cash cost";
     const remainingText = !m.valid ? (m.required ? "BUDGET REQUIRED" : "SET LIMIT") : budgetMoney(Math.abs(remaining), currency) + (remaining < 0 ? " OVER" : " LEFT");
@@ -103,15 +94,12 @@
     const inputValue = entry ? entry.raw : (m.valid ? budgetInputValue(budget, currency) : "");
     let foot;
     if (!m.valid) foot = m.required ? "Every new build needs a limit. Enter a budget above zero to unlock SAVE and ASSEMBLE." : "Legacy rig without a limit. Set a budget to track this build.";
-    else if (remaining < 0) foot = (planActive ? "Allocations exceed the budget by " : "Over budget by ") + budgetMoney(-remaining, currency) + "." + (planActive && costOver ? " " + (mode === "TOTAL_COST" ? "Build cost" : "New cash cost") + " also exceeds it by " + budgetMoney(-m.available, currency) + "." : "") + " Saving still works — trim " + (planActive ? "allocations" : "parts") + " or raise the limit.";
-    else if (planActive && costOver) foot = (mode === "TOTAL_COST" ? "Build cost" : "New cash cost") + " exceeds the budget by " + budgetMoney(-m.available, currency) + "; allocations still leave " + budgetMoney(remaining, currency) + " unassigned.";
-    else if (planActive) foot = "Allocation is planning only; " + basisLabel + " is " + budgetMoney(m.committed, currency) + ".";
+    else if (remaining < 0) foot = (mode === "TOTAL_COST" ? "Build cost" : "New cash cost") + " exceeds the budget by " + budgetMoney(-remaining, currency) + ". Saving still works — trim parts or raise the limit.";
     else if (m.tone === "warn") foot = used + "% committed · near the limit, " + budgetMoney(remaining, currency) + " left.";
-    else foot = used + "% committed";
+    else foot = basisLabel + " " + budgetMoney(m.committed, currency) + " of " + budgetMoney(budget, currency) + " budget.";
     if (m.valid && m.unpricedCount) foot += " · " + m.unpricedCount + " planned part" + (m.unpricedCount === 1 ? "" : "s") + " unpriced";
 
     const stat = (label, value, sub, cls, attr) => '<div class="pn-rig-budget-stat' + (cls ? " " + cls : "") + '"' + (attr || "") + '><span>' + label + '</span><b>' + value + '</b>' + (sub ? '<small>' + sub + '</small>' : "") + '</div>';
-    const earmarkNote = planActive && m.valid ? '<div class="pn-rig-budget-earmark" data-rig-earmark-note>Allocation plan ' + budgetMoney(allocated, currency) + ' · ' + basisLabel + ' ' + budgetMoney(m.committed, currency) + '. Allocations are limits, not expenses.</div>' : "";
     const partRows = m.parts.length ? m.parts.map(p => {
       const counted = p.kind !== "OWNED" || ownedCounted;
       return '<div class="pn-rig-budget-row is-' + p.kind.toLowerCase() + (counted ? "" : " is-excluded") + '" data-rig-budget-row="' + p.kind + '"><span class="k">' + escHtml(p.slot) + '</span><span class="n">' + escHtml(p.label) + (p.postage > 0 ? '<em class="pn-pg-sub">' + budgetMoney(p.price, currency) + ' + ' + budgetMoney(p.postage, currency) + ' postage</em>' : "") + '</span><span class="t">' + (p.kind === "OWNED" && !counted ? "OWNED · SUNK" : p.kind) + '</span><span class="a">' + (p.kind === "UNPRICED" ? "—" : budgetMoney(p.amount, currency)) + '</span><span class="p">' + (counted && m.valid && p.amount > 0 ? pctText(p.amount / budget * 100) : "—") + '</span></div>';
@@ -125,8 +113,7 @@
       + '<label class="pn-rig-budget-mode"><span>BUDGET MODE <em class="pn-rig-budget-chip" data-rig-budget-status>' + escHtml(m.status) + '</em></span><select data-rig-budget-mode aria-describedby="pn-rig-budget-mode-help"><option value="TOTAL_COST"' + (mode === "TOTAL_COST" ? " selected" : "") + '>TOTAL COST BASIS</option><option value="NEW_CASH"' + (mode === "NEW_CASH" ? " selected" : "") + '>NEW CASH SPEND</option></select><small id="pn-rig-budget-mode-help">' + escHtml(m.modeInfo.help) + '</small></label>'
       + stat("OWNED PARTS COST", budgetMoney(m.ownedBasis, currency), ownedCounted ? "counted · Vault parts" : "sunk · not new cash", "is-owned", ' data-rig-owned-basis="' + m.ownedBasis + '"')
       + stat("NEW COST + POSTAGE", budgetMoney(m.plannedCash, currency), m.unpricedCount ? m.unpricedCount + " unpriced" : "parts to buy and postage", "is-planned" + (m.unpricedCount ? " has-unpriced" : ""), ' data-rig-planned-cash="' + m.plannedCash + '"')
-      + stat(planActive ? (remaining < 0 ? "OVER ALLOCATED" : "UNALLOCATED") : (remaining < 0 ? "OVER BUDGET" : "AVAILABLE"), remainingText, m.valid ? (planActive ? "allocated " + budgetMoney(allocated, currency) : basisLabel + " " + budgetMoney(m.committed, currency)) : "", "is-result" + (planActive ? (remaining < 0 ? " is-plan-over" : " is-plan-free") : ""), ' data-rig-available="' + (m.valid ? remaining : "") + '"' + (earmark ? ' data-rig-earmarked="' + earmark.amount + '"' : ""))
-      + earmarkNote
+      + stat(remaining < 0 ? "OVER BUDGET" : "BUDGET LEFT", remainingText, m.valid ? basisLabel + " " + budgetMoney(m.committed, currency) : "", "is-result", ' data-rig-available="' + (m.valid ? remaining : "") + '"')
       + '<div class="pn-rig-budget-meter" role="img" aria-label="' + escAttr(m.valid ? basisLabel + ' ' + budgetMoney(m.committed, currency) + ' against budget ' + budgetMoney(budget, currency) + (costOver ? '; cost exceeds budget by ' + budgetMoney(-m.available, currency) : '') : 'No budget set') + '">'
         + '<i class="seg-owned" style="width:' + segOwned.toFixed(2) + '%"></i><i class="seg-planned" style="width:' + segPlanned.toFixed(2) + '%"></i>'
         + (m.valid && costOver ? '<b class="tick-limit" style="left:' + limitAt.toFixed(2) + '%" title="Budget limit"></b>' : "")

@@ -145,6 +145,8 @@
       out.committed = num(m.committed) + rv;
       out.available = num(m.limit) - out.committed;
       out.variance = out.available;
+      // A suggested list price must cover the postage too, exactly like Target margin in the pricing panel.
+      if (m.suggested != null && Number(m.suggestedMarginPct) > 0 && typeof suggestedSalePrice === "function") out.suggested = suggestedSalePrice(num(m.totalBasis) + rv, Number(m.suggestedMarginPct));
       if (m.resale){
         const r = Object.assign({}, m.resale);
         r.breakEven = num(r.breakEven) + rv; r.profitBasis = num(r.target) - r.breakEven;
