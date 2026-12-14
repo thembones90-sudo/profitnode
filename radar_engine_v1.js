@@ -1262,7 +1262,8 @@
     const q=p.quality>=1.5?"platinum":p.quality>=1.2?"gold":p.quality>=1?"bronze":"";
     const group="psu:"+p.watts+(q?":"+q:p.basic?":basic":""),model=p.model&&p.model.watts===p.watts?p.model.name:null;
     /* a verified certification of the identified model counts when the ad leaves it out (value only, not a quality rating) */
-    if(p.dna){const dq={BRONZE:1.05,GOLD:1.35,PLATINUM:1.6,TITANIUM:1.6}[p.dna.efficiency]||0;return {cat:"PSU",name:p.dna.name+" PSU",watts:p.watts,quality:Math.max(p.quality||0,dq)||p.quality,score:null,tier:null,key:group+":"+(model?model.toLowerCase().replace(/[^a-z0-9]/g,""):p.dna.id),groupKey:group,basic:false,rated:!!p.rated,noCables:!!p.noCables,dna:p.dna,pos:900}}
+    /* the 80 PLUS level and the Cybenetics ETA level stay separate fields; either one, when stated by a source, sets the efficiency class */
+    if(p.dna){const EQ={WHITE:0.85,BRONZE:1.05,SILVER:1.2,GOLD:1.35,PLATINUM:1.6,DIAMOND:1.6,TITANIUM:1.6};const dq=Math.max(EQ[p.dna.efficiency]||0,EQ[p.dna.cybenetics]||0);return {cat:"PSU",name:p.dna.name+" PSU",watts:p.watts,quality:Math.max(p.quality||0,dq)||p.quality,score:null,tier:null,key:group+":"+(model?model.toLowerCase().replace(/[^a-z0-9]/g,""):p.dna.id),groupKey:group,basic:false,rated:!!p.rated,noCables:!!p.noCables,dna:p.dna,pos:900}}
     return {cat:"PSU",name:model?model+" "+(q?q+" ":"")+"PSU":p.watts+"W "+(q?q+" ":"")+"PSU",watts:p.watts,quality:p.quality,score:null,tier:null,key:group+(model?":"+model.toLowerCase().replace(/[^a-z0-9]/g,""):""),groupKey:model?group:null,basic:!!p.basic,rated:!!p.rated,noCables:!!p.noCables,pos:900};
   }
 

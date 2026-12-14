@@ -129,7 +129,7 @@ const cases = J("radar_hwdna_cases.json").cases;
   const r = psu("Antec EarthWatts EA-750 750W napajanje ispravno", "2.800 din", {city: "Novi Sad"});
   const est = E.correctionRecord(r, {valueRsd: 2500, grade: "B", maxRsd: 2000, reasons: "Legacy model, cables unconfirmed", evidence: "ESTIMATE"}, "2026-12-13T10:00:00Z");
   t("correction keeps the original assessment beside the corrected one", est.original.valueRsd === r.marketRsd && est.original.grade === r.grade && est.corrected.valueRsd === 2500 && est.corrected.grade === "B" && est.date === "2026-12-13");
-  t("an estimate is marked unverified; the engine version is recorded", est.verified === false && /radar-engine-v1\/hwdna-v2/.test(est.engine));
+  t("an estimate is marked unverified; the engine version is recorded", est.verified === false && /radar-engine-v1\/hwdna-v3/.test(est.engine));
   const sale = E.correctionRecord(r, {grade: "B", reasons: "Bought and resold", evidence: "SALE", purchaseRsd: 1800, resaleRsd: 2600}, "2026-12-20T10:00:00Z");
   t("a real purchase and resale give the realized profit and count as verified", sale.verified && sale.profitRsd === 800);
   const state = E.emptyHunt ? E.emptyHunt() : {corrections: {}};
@@ -183,6 +183,28 @@ const cases = J("radar_hwdna_cases.json").cases;
   t("overpriced is a bad deal, not bad hardware: the SN850 reads OVER, with the reason", sn.overpriced === true && /hardware is not the problem/.test(sn.verdict));
   const ry = real.find(x => /Ryzen/.test(x.a.title));
   t("GPT review: Ryzen 5 5500 at 80 EUR - OFFER", ry.d.action === "OFFER", ry.d.action);
+}
+
+/* 8. Second GPT batch (2026-12-14): only facts a readable page states; identity, platform and value kept apart */
+{
+  const id = (title, w) => DNA.psuIdentify(title, "", w, 2026);
+  const FACTS = ["releaseYear", "efficiency", "cybenetics", "modular", "oem", "atx", "certificationDate", "oemCandidates"];
+  const has = (m, k) => Array.isArray(m[k]) ? m[k].length > 0 : m[k] != null;
+  t("every fact on a VERIFIED record has its own readable source, never a research lead", DNA.PSU_MODELS.filter(m => m.status === "VERIFIED").every(m => FACTS.every(k => !has(m, k) || (/https?:|manual file/.test(m.sources[k] || "") && !/Research lead/.test(m.sources[k])))));
+  t("the four RM750x generations are told apart by part number or label code", id("Corsair RM750x CP-9020092", 750).id === "corsair-rm750x-2015" && id("RM750x RPS0123", 750).id === "corsair-rm750x-2021" && id("RM750x RPS0199", 750).id === "corsair-rm750x-2024" && id("Corsair RM750x 750W", 750).candidateModels.length === 5);
+  t("a part number in the ad needs no label check; a bare name still does", id("Corsair RM750x CP-9020199", 750).labelRequired === false && id("Corsair RM750x CP-9020199", 750).identityConfidence === "HIGH" && id("Corsair RM750x 2021", 750).labelRequired === true);
+  t("a regional suffix is ignored for matching but kept as written", id("Corsair VS650 CP-9020172-NA", 650).matchedPartNumber === "CP-9020172-NA" && id("Corsair VS650 CP-9020172-NA", 650).id === "corsair-vs650-cp9020172");
+  t("Cybenetics and 80 PLUS stay separate: the RM750x 2024 is Cybenetics Gold with no 80 PLUS level", id("RM750x CP-9020285", 750).cybenetics === "GOLD" && id("RM750x CP-9020285", 750).efficiency === null);
+  t("release years nobody stated stay unknown (RM750x 2021 and 2024)", id("RM750x CP-9020199", 750).releaseYear === null && id("RM750x CP-9020285", 750).releaseYear === null && id("RM750x CP-9020179", 750).releaseYear === 2018);
+  const cx = id("Corsair CX450 CP-9020120", 450);
+  t("one model, two factories: the CX450 lists both and picks neither without the label code", cx.oem === null && cx.oemCandidates.length === 2 && id("Corsair CX450 RPS0063", 450).oem === "Great Wall" && id("Corsair CX450 RPS0053", 450).oem === "CWT");
+  t("a bare CX650M stays ambiguous between its factories; a non-M CX is not offered CX-M records", id("Corsair CX650M 650W", 650).identity === "AMBIGUOUS" && id("Corsair CX650M 650W", 650).candidateModels.every(c => /CX-?650M|CX-M/.test(c.model) || c.status === "NOT_ON_FILE") && id("Corsair CX650 650W", 650).candidateModels.every(c => !/CX650M/.test(c.model)));
+  t("the P650B is identified with its factory; the GM exchange stays on the GM units", id("Gigabyte P650B", 650).oem === "MEIC (Xiamen Metrotec)" && id("Gigabyte P650B", 650).identityConfidence === "HIGH" && !id("Gigabyte P650B", 650).documentedSafetyConcern && /serial/.test(id("Gigabyte P750GM", 750).documentedSafetyConcern));
+  t("unconfirmed exchange serial ranges are never shown as fact", !/SN20/.test(JSON.stringify(DNA.PSU_MODELS)));
+  t("EA-750 Green is verified (2011, Bronze, Delta); the original EA-750 stays provisional", id("Antec EA-750 Green", 750).status === "VERIFIED" && id("Antec EA-750 Green", 750).oem === "Delta" && id("Antec EarthWatts EA-750", 750).status === "PROVISIONAL");
+  t("a variant token rules a record out: System Power 10 CM is not the BN328, RM750x SHIFT is not an RM750x", !id("be quiet System Power 10 CM 650W", 650) && !id("Corsair RM750x SHIFT", 750) && id("be quiet System Power 10 650W", 650).id === "bequiet-system-power-10-650");
+  const rm24 = psu("Corsair RM750x CP-9020285 napajanje", "5.000 din"), rmGen = psu("Napajanje 750W", "5.000 din");
+  t("a stated Cybenetics level sets the efficiency class like a stated 80 PLUS level", rm24.marketRsd > rmGen.marketRsd, {rm: rm24.marketRsd, gen: rmGen.marketRsd});
 }
 
 const failed = out.filter(r => !r[1]);
