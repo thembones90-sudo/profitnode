@@ -16,7 +16,7 @@
         "gradeNotBetterThan": "B",
         "discountIsAskingOnly": true,
         "maxRsdAtMost": 2200,
-        "actionOneOf": ["CHECK", "OFFER", "SKIP"],
+        "actionOneOf": ["CHECK", "OFFER", "LOWBALL", "SKIP"],
         "missingInfoMentions": ["build date", "modular cable", "seller's claim"]
       }
     }

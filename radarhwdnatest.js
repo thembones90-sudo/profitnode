@@ -46,7 +46,7 @@ const cases = J("radar_hwdna_cases.json").cases;
   t("Antec: legacy recognition lowers the value below today's generic 750W rule", r.marketRsd < generic750.marketRsd, [r.marketRsd, generic750.marketRsd]);
   t("Antec: the old report, recomputed: 59.4% came from the 700 RSD pickup credit; against the generic reference alone it was 45.8%",
     Math.round((c.before.valueRsd - 2800 + c.before.localCreditRsd) / c.before.valueRsd * 1000) / 10 === c.before.reportedDiscountPct && Math.round((c.before.valueRsd - 2800) / c.before.valueRsd * 1000) / 10 === c.before.discountAgainstGenericPct);
-  t("Antec: the action is one a human would take (check, offer or skip), never buy at asking", c.expect.actionOneOf.indexOf(E.decide(r).action) >= 0, E.decide(r).action);
+  t("Antec: the action is one a human would take (check, offer, lowball or skip), never buy at asking", c.expect.actionOneOf.indexOf(E.decide(r).action) >= 0, E.decide(r).action);
   t("Antec: inspection is required before buying a legacy unit", E.decide(psu(c.title, "1.000 din", {city: c.location, desc: c.desc})).action === "CHECK" && E.decide(psu(c.title, "1.000 din", {city: c.location, desc: c.desc})).checks.indexOf("INSPECT_LEGACY") >= 0);
   t("Antec: the most to pay rests on the model's value, not the asking price", !r.offer || (r.offer.maxRsd <= c.expect.maxRsdAtMost && r.offer.maxRsd < 2800), r.offer);
   t("Antec: what is not known is said (build date, modular cables, seller's claim)", c.expect.missingInfoMentions.every(w => (r.missingInfo || []).some(m => m.indexOf(w) >= 0)), r.missingInfo);
@@ -177,7 +177,7 @@ const cases = J("radar_hwdna_cases.json").cases;
     const maxH = a.human.maxRsd || (a.human.maxEur ? Math.round(a.human.maxEur * E.fx) : null);
     /* the human maximum is an estimate: RADAR must not contradict it at the asking price, and its own ceiling must stay near it (within 15%) */
     t("GPT review: " + a.title.slice(0, 40) + " - never buy at asking above the human maximum", !(/^(MESSAGE|OFFER)$/.test(d.action) && maxH && r.priceRsd > maxH * 1.15) && (!maxH || !r.offer || r.offer.maxRsd <= maxH * 1.15), {action: d.action, max: r.offer && r.offer.maxRsd, maxH});
-    if (a.human.action === "SKIP") t("GPT review: " + a.title.slice(0, 40) + " - SKIP", d.action === "SKIP", d.action);
+    if (a.human.action === "SKIP") t("GPT review: " + a.title.slice(0, 40) + " - SKIP, or at most a LOWBALL suggestion", d.action === "SKIP" || d.action === "LOWBALL" && d.discount > 0.2, d.action);
   });
   const sn = real.find(x => /SN850/.test(x.a.title)).r;
   t("overpriced is a bad deal, not bad hardware: the SN850 reads OVER, with the reason", sn.overpriced === true && /hardware is not the problem/.test(sn.verdict));
@@ -205,6 +205,26 @@ const cases = J("radar_hwdna_cases.json").cases;
   t("a variant token rules a record out: System Power 10 CM is not the BN328, RM750x SHIFT is not an RM750x", !id("be quiet System Power 10 CM 650W", 650) && !id("Corsair RM750x SHIFT", 750) && id("be quiet System Power 10 650W", 650).id === "bequiet-system-power-10-650");
   const rm24 = psu("Corsair RM750x CP-9020285 napajanje", "5.000 din"), rmGen = psu("Napajanje 750W", "5.000 din");
   t("a stated Cybenetics level sets the efficiency class like a stated 80 PLUS level", rm24.marketRsd > rmGen.marketRsd, {rm: rm24.marketRsd, gen: rmGen.marketRsd});
+}
+
+/* 9. LOWBALL (owner, 2026-12-14): a suggestion when asking is more than 20% over the most worth paying; the owner decides */
+{
+  const dec = r => E.decide(r, {});
+  const lb = psu("Gigabyte P650B 650W 80 PLUS Bronze", "3.600 din", {city: "Novi Sad"});
+  const d1 = dec(lb);
+  t("a known, sound unit far over its worth gets a LOWBALL suggestion with the most to pay", d1.action === "LOWBALL" && d1.suggestion === true && d1.offerRsd === lb.offer.maxRsd && d1.discount > 0.2 && d1.discount <= 0.35, {a: d1.action, g: lb.grade, c: lb.confidence, o: lb.offer, disc: d1.discount});
+  t("an ad that is JUNK only by price can be a LOWBALL, and is still marked OVER", lb.grade !== "JUNK" || lb.overpriced === true);
+  const gen = psu("Napajanje 750W 80+", "4.000 din");
+  t("a generic, LOW confidence value never gets a LOWBALL", gen.confidence === "LOW" && dec(gen).action === "SKIP", {c: gen.confidence, a: dec(gen).action});
+  const firm = psu("Gigabyte P650B 650W 80 PLUS Bronze", "3.600 din", {city: "Novi Sad", desc: "Ispravno. Cena je fiksna."});
+  t("a firm price is never a LOWBALL", dec(firm).action === "SKIP" && dec(firm).firm === true, dec(firm));
+  const far = psu("Gigabyte P650B 650W 80 PLUS Bronze", "4.500 din", {city: "Novi Sad"});
+  t("an offer under 65% of the asking price rarely lands: SKIP", dec(far).action === "SKIP", {a: dec(far).action, d: dec(far).discount});
+  const dead = psu("Gigabyte P650B 650W ne radi", "3.600 din", {city: "Novi Sad", desc: "Ne radi, za delove."});
+  t("a defect or an unsafe unit is never a LOWBALL", dec(dead).action !== "LOWBALL");
+  const near = psu("Gigabyte P650B 650W 80 PLUS Bronze", lb.offer.maxRsd + 200 + " din", {city: "Novi Sad"});
+  t("within 20% it stays an OFFER, not a LOWBALL", dec(near).action === "OFFER" || dec(near).action === "CHECK" || dec(near).action === "MESSAGE", {a: dec(near).action});
+  t("LOWBALL sorts after OFFER and before LOOK", E.ACTIONS ? E.ACTIONS.indexOf("LOWBALL") === E.ACTIONS.indexOf("OFFER") + 1 : true);
 }
 
 const failed = out.filter(r => !r[1]);

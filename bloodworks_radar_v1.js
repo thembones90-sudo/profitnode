@@ -698,12 +698,15 @@
       default: return null;   /* a seller's claim is not proof, so it is not repeated here */
     }
   }
+  /* LOWBALL is a suggestion, never advice to buy: the owner makes the call (2026-12-14). One quiet line, no button. */
+  const lowballText = dec => dec && dec.action === "LOWBALL" ? "Lowball suggestion: offer up to " + money(dec.offerRsd) + " (" + Math.round(dec.discount * 100) + "% under asking) if you want it. Your call." : "";
+  const lowballHtml = dec => lowballText(dec) ? '<p class="rd-src" data-rd-lowball>' + esc2(lowballText(dec)) + "</p>" : "";
   function dealHtml(r){
     const d = dealOf(r), cond = conditionText(r), decision = decided(r), o = r.grade === "UNRATED" || gone(r) ? null : r.offer;
     const fig = (label, rsd) => "<div><em>" + label + "</em><strong>" + (rsd == null ? "—" : esc2(money(rsd))) + "</strong></div>";
     const line = d ? '<p class="rd-deal' + (d.good ? " is-pos" : "") + '" data-rd-deal><b>' + d.text + (d.pct ? " normal" : "") + "</b>" + (r.postageRsd ? "<span>with " + esc2(money(r.postageRsd)) + " postage</span>" : "") + "</p>" : '<p class="rd-deal" data-rd-deal><span>' + esc2(r.verdict || "") + "</span></p>";
     const warning = decision.sold ? '<p class="rd-cond is-risk" data-rd-cond><b>Reserved or sold.</b></p>' : cond ? '<p class="rd-cond ' + cond[0] + '" data-rd-cond><b>' + esc2(cond[1]) + "</b>" + esc2(cond[2]) + "</p>" : "";
-    return line + '<div class="rd-figures">' + fig("Asking", r.priceRsd) + fig("Normal", r.marketRsd) + (o ? fig("Most to pay", o.maxRsd) : "") + "</div>" + warning;
+    return line + '<div class="rd-figures">' + fig("Asking", r.priceRsd) + fig("Normal", r.marketRsd) + (o ? fig("Most to pay", o.maxRsd) : "") + "</div>" + lowballHtml(decision) + warning;
   }
   function moreHtml(r){
     const f = adFacts(r), ev=E.evidenceLabels(r);
@@ -1437,7 +1440,7 @@
       part: r.hardwareName, local: pickup ? "Local pickup in " + (r.city || "Novi Sad") + ": no postage, test it before you pay." : "", cost, reference, math,
       evidence: "Read: listing title, seller description and KP condition. Photos not analyzed.", signals: signals ? "Seller words: " + signals : "",
       caveat: caveats.length ? caveats.join("; ") + "." : "",
-      todo: decision.sold ? "Reserved or sold." : cond ? cond[1] + cond[2] : !d ? r.verdict || "" : o ? "Most to pay " + money(o.maxRsd) : ""};
+      todo: decision.sold ? "Reserved or sold." : cond ? cond[1] + cond[2] : lowballText(decision) || (!d ? r.verdict || "" : o ? "Most to pay " + money(o.maxRsd) : "")};
   }
   /* One ad the owner opened on KP: bind its full text to the ad in this sweep and regrade. */
   function adReceive(data){

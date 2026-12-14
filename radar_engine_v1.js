@@ -2437,10 +2437,14 @@
   /* What to do about an ad. Never changes the grade; it reads the grade, the saving, the risks and the owner's builds together.
      MESSAGE: a good buy at asking and nothing to clear up first. CHECK: a good buy at asking, but something must be cleared up.
      OFFER: hardware the owner builds with, and a realistic discount makes it a good buy. OTHER: a good buy on hardware the owner does not build with.
+     LOWBALL: a suggestion only, the owner decides (owner, 2026-12-14). Asking is more than 20% above the most worth paying, but
+     the hardware is sound and its value is known well enough that a low offer is a real chance. Needs MEDIUM or HIGH valuation
+     confidence, a price that is not firm, no defect, no sold or unsafe sign, and an offer of at least 65% of the asking price (a lower one rarely lands on KP).
+     An ad that is JUNK only because of its price (overpriced) can be a LOWBALL; any other JUNK cannot.
      LOOK: RADAR cannot judge it. SKIP: the rest.
      r.fits (set by the page) lists open builds that still need this part. */
-  const ACTIONS=["MESSAGE","CHECK","OFFER","LOOK","SKIP"];
-  const OFFER_MAX_DISCOUNT=0.20;
+  const ACTIONS=["MESSAGE","CHECK","OFFER","LOWBALL","LOOK","SKIP"];
+  const OFFER_MAX_DISCOUNT=0.20,LOWBALL_MAX_DISCOUNT=0.35;
   const CHECK_FLAGS=["POSSIBLY_SOLD","NO_CABLES","MISSING_IO_SHIELD","UNTESTED","REPAIRED","COOLING_ISSUE","PAY_FIRST","TOO_CHEAP","PRICE_MISMATCH","PRICE_FROM","PRICE_PARTIAL","DEEP_UNVERIFIED","AMBIGUOUS_VARIANT","VRAM_MISMATCH","MULTI_MODEL_TITLE","MULTI_QTY","STOCK_PHOTO","CATEGORY_MISMATCH","PARTIAL_VALUE","MINING","SHIP_ONLY","OEM_BOARD","LGA1700_DDR_VERIFY","BOARD_MODEL_UNKNOWN","BOARD_MODEL_UNCLEAR","EXCLUDED_PART","RAM_GUESSED","BLOWER","LOW_LIQUIDITY"];
   /* The owner's main items: processors, graphics cards, power supplies, SSD and NVMe drives, and half configurations. The rest is secondary. */
   function mainItem(r){
@@ -2450,7 +2454,7 @@
     const flags=r.flags||[],saving=savingOf(r);
     const d=(action,o)=>Object.assign({action,savingRsd:saving,checks:[],offerRsd:null,discount:null},o||{});
     if(r.grade==="UNRATED")return d("LOOK");
-    if(r.grade==="JUNK"||saving==null)return d("SKIP");
+    if(saving==null||r.grade==="JUNK"&&!r.overpriced)return d("SKIP");
     if(flags.indexOf("SOLD_IN_TITLE")>=0)return d("SKIP",{sold:true});
     /* a bad power supply can take the rest of the rig with it */
     if((r.components||[]).length===1&&r.components[0].cat==="PSU"&&(flags.indexOf("UNTESTED")>=0||flags.indexOf("RISKY_PSU")>=0))return d("SKIP",{unsafe:flags.indexOf("RISKY_PSU")>=0?"MODEL":"UNTESTED"});
@@ -2464,10 +2468,13 @@
     /* a no-name supply without 80 Plus is never recommended, however cheap */
     if((r.components||[]).length===1&&r.components[0].cat==="PSU"&&r.components[0].basic)return d("SKIP");
     /* the owner hunts good deals overall: no build and no list has to ask for the part */
-    if(r.priceRsd<=goodPrice(r,settings))return d(checks.length?"CHECK":"MESSAGE",{checks});
+    if(r.grade!=="JUNK"&&r.priceRsd<=goodPrice(r,settings))return d(checks.length?"CHECK":"MESSAGE",{checks});
     if(r.offer&&r.offer.maxRsd>0&&r.offer.maxRsd<r.priceRsd){
       const discount=1-r.offer.maxRsd/r.priceRsd;
-      if(discount<=OFFER_MAX_DISCOUNT)return flags.indexOf("PRICE_FIRM")>=0?d("SKIP",{firm:true}):d(mustCheck?"CHECK":"OFFER",{checks,offerRsd:r.offer.maxRsd,discount});
+      if(flags.indexOf("PRICE_FIRM")>=0)return d("SKIP",{firm:true});
+      if(discount<=OFFER_MAX_DISCOUNT&&r.grade!=="JUNK")return d(mustCheck?"CHECK":"OFFER",{checks,offerRsd:r.offer.maxRsd,discount});
+      if(discount<=LOWBALL_MAX_DISCOUNT&&(r.confidence==="HIGH"||r.confidence==="MEDIUM")&&flags.indexOf("DEFECT")<0)
+        return d("LOWBALL",{checks,offerRsd:r.offer.maxRsd,discount,suggestion:true});
     }
     return d("SKIP");
   }
@@ -2476,7 +2483,7 @@
     if(i!==j)return i-j;
     if(x.action==="MESSAGE"||x.action==="CHECK"||x.action==="OFFER"){if(mainItem(a)!==mainItem(b))return mainItem(a)?-1:1}
     if(x.action==="MESSAGE"||x.action==="CHECK")return y.savingRsd-x.savingRsd;
-    if(x.action==="OFFER")return x.discount-y.discount;
+    if(x.action==="OFFER"||x.action==="LOWBALL")return x.discount-y.discount;
     return compareResults(a,b);
   }
   /* Cash out of pocket now versus the full economic cost. Spare parts in stock cut the cash needed, but they are not free (brief 07). */
