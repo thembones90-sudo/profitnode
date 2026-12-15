@@ -2,7 +2,9 @@
 (function installGoodwillPage(){
   if(typeof ROUTES==="undefined"||typeof Store==="undefined"||typeof document==="undefined"||!globalThis.PN_GOODWILL||globalThis.PN_GOODWILL_UI||!globalThis.PN_GOODWILL_ART)return;
   const G=globalThis.PN_GOODWILL;
-  const TABS=[["overview","Overview"],["donations","Donations"],["rigs","Rigs"],["honour","Hall of honour"],["delivered","Delivered"]];
+  const TABS=[["overview","Overview"],["donations","Donations"],["rigs","Rigs"],["candidates","Candidates"],["honour","Hall of honour"],["delivered","Delivered"]];
+  /* Candidates (recipients) live in goodwill_candidates_page_v1.js; private, never exported. */
+  const CU=()=>globalThis.PN_GOODWILL_CANDIDATES_UI;
   const ui={tab:"overview",campaignId:null,notice:"",ok:"",form:null,editDonation:null,donationDraft:null,filter:{status:"OPEN",cat:"",q:""},receiveId:null,splitId:null,deleteId:null,rigId:null,rigEdit:false,rigDelete:false,balancePlan:null,donorForm:null,campaignEdit:false,campaignNew:false,importPreview:null,importRaw:null,summary:false,deliverOpen:false,updatePreview:null,updateRaw:null,dup:false,collapsed:new Set()};
   const COLLAPSE_KEY="pn-goodwill-collapsed-v1";
   try{const saved=JSON.parse(localStorage.getItem(COLLAPSE_KEY)||"[]");if(Array.isArray(saved))saved.forEach(k=>ui.collapsed.add(String(k)))}catch(_){}
@@ -330,7 +332,7 @@
     return '<section class="gw-rigdetail" data-gw-rig-detail="'+attr(r.id)+'">'+head+fill+edit+(r.notes?'<p class="gw-notes">'+esc(r.notes)+"</p>":"")
       +'<div class="gw-build"><div class="gw-card gw-comps"><div class="gw-comps-head"><h3>Components</h3><span class="gw-dim">'+tally.have+" of "+total+" required in hand</span></div>"+groups
       +(off.length?'<details class="gw-off"><summary>Not needed for this rig ('+off.length+')</summary>'+off.map(slotRow).join("")+"</details>":"")+"</div>"
-      +'<aside class="gw-side">'+pcCard(m)+qualityCard(m)+'<section class="gw-card"><h3>Readiness</h3>'+ring+'</section><section class="gw-card"><h3>Compatibility</h3>'+warn+'</section><section class="gw-card">'+deliver.replace('<section class="gw-sub gw-deliver">','<div class="gw-deliver">').replace(/<\/section>$/,"</div>")+"</section></aside></div>"
+      +'<aside class="gw-side">'+pcCard(m)+(CU()?CU().rigRecipient(r.id):"")+qualityCard(m)+'<section class="gw-card"><h3>Readiness</h3>'+ring+'</section><section class="gw-card"><h3>Compatibility</h3>'+warn+'</section><section class="gw-card">'+deliver.replace('<section class="gw-sub gw-deliver">','<div class="gw-deliver">').replace(/<\/section>$/,"</div>")+"</section></aside></div>"
       +'<div class="gw-cols2"><section class="gw-card"><h3>Assembly checklist</h3>'+checklist(m,"assembly")+'</section><section class="gw-card"><h3>Testing checklist</h3><p class="gw-dim">Mark tests that do not apply as N/A. Reliability matters more than scores.</p>'+checklist(m,"tests")+"</section></div>"
       +photos.replace('<section class="gw-sub">','<section class="gw-card">')+"</section>";
   }
@@ -381,6 +383,7 @@
       +s.parts.map(p=>'<tr><th scope="row">'+esc(p.slotLabel)+"</th><td>"+esc([p.manufacturer,p.model].filter(Boolean).join(" ")||G.CAT_LABEL[p.category])+(p.ram?' <span class="gw-dim">'+esc(p.ram)+"</span>":"")+(p.qty>1?" ×"+p.qty:"")+'</td><td class="gw-dim">'+esc(p.donor.name)+(p.helpers.length?" with "+esc(p.helpers.map(h=>h.name).join(", ")):"")+"</td></tr>").join("")+"</tbody></table>"
 
       +(r.photos.length?'<ul class="gw-list">'+r.photos.map(ph=>'<li><a href="'+attr(ph.url)+'" target="_blank" rel="noopener noreferrer">'+esc(ph.label||"Photo")+'</a><span class="gw-dim">'+(ph.consent?"Consent for public sharing":"Private")+"</span></li>").join("")+"</ul>":"")
+      +(detail&&CU()?CU().rigRecipient(r.id).replace('<section class="gw-card gk-recipient">','<div class="gk-recipient gk-inline">').replace(/<\/section>$/,"</div>"):"")
       +'<div class="gw-actions"><button type="button" class="gw-btn gw-quiet" data-gw-act="print-card" data-gw-id="'+attr(r.id)+'">Print delivery card</button><button type="button" class="gw-btn gw-quiet" data-gw-act="thanks" data-gw-id="'+attr(r.id)+'">'+(ui.thanks===r.id?"Hide":"Write")+" thank-you messages</button></div>"
       +(ui.thanks===r.id?(()=>{const list=G.thankYous(r.id,ui.thanksLang||"en");return '<div class="gw-thanks"><div class="gw-seg" role="group" aria-label="Language"><button type="button" class="gw-segb'+((ui.thanksLang||"en")==="en"?' gw-s-na" aria-pressed="true':'" aria-pressed="false')+'" data-gw-act="thanks-lang" data-gw-lang="en">English</button><button type="button" class="gw-segb'+(ui.thanksLang==="sr"?' gw-s-na" aria-pressed="true':'" aria-pressed="false')+'" data-gw-act="thanks-lang" data-gw-lang="sr">Srpski</button></div>'
         +(list.length?list.map((t,i)=>'<div class="gw-thank"><b>'+esc(t.name)+'</b><textarea readonly rows="7" data-gw-thank="'+i+'">'+esc(t.text)+'</textarea><button type="button" class="gw-btn gw-quiet" data-gw-act="copy" data-gw-copy="[data-gw-thank=\''+i+'\']">Copy</button></div>').join(""):'<p class="gw-dim">Every contributor to this rig is anonymous, so there is no one to address.</p>')+"</div>"})():"")
@@ -390,7 +393,7 @@
   function deliveredView(c){
     const list=G.delivered(c.id);
     const goal=c.goalPrimary||0;
-    return '<div class="gw-dl-head"><h2>'+(list.length?list.length+" computer"+(list.length>1?"s":"")+" delivered":"No computers delivered yet")+"</h2>"+(goal?'<p class="gw-dim">'+(list.length>=goal?"Goal reached. ":"Goal: "+goal+". ")+"Each one keeps the parts and donors it left with. Recipients are not recorded here.</p>":"")+"</div>"
+    return '<div class="gw-dl-head"><h2>'+(list.length?list.length+" computer"+(list.length>1?"s":"")+" delivered":"No computers delivered yet")+"</h2>"+(goal?'<p class="gw-dim">'+(list.length>=goal?"Goal reached. ":"Goal: "+goal+". ")+"Each one keeps the parts and donors it left with. Recipients stay private in Candidates.</p>":"")+"</div>"
       +(list.length?'<div class="gw-dl-wall">'+list.map(r=>deliveredCard(r,false)).join("")+"</div>":'<section class="gw-card gw-dl-empty">'+ghostPc()+'<p class="gw-dim">When a rig is delivered it appears here with its lit screen, its parts and everyone who helped.</p></section>');
   }
 
@@ -449,7 +452,7 @@
     const notice=(ui.notice?'<div class="gw-notice" role="alert">'+esc(ui.notice)+"</div>":"")+(ui.ok?'<div class="gw-okmsg" role="status">'+esc(ui.ok)+"</div>":"");
     let body;
     if(!c)body=notice+emptyState();
-    else body=tabs(c)+(ui.campaignNew?campaignForm(null):"")+notice+nameItPanel()+'<div class="gw-panel" data-gw-panel="'+ui.tab+'">'+(ui.tab==="donations"?donationsView(c):ui.tab==="rigs"?rigsView(c):ui.tab==="honour"?honourView(c):ui.tab==="delivered"?deliveredView(c):overview(c))+"</div>";
+    else body=tabs(c)+(ui.campaignNew?campaignForm(null):"")+notice+nameItPanel()+'<div class="gw-panel" data-gw-panel="'+ui.tab+'">'+(ui.tab==="donations"?donationsView(c):ui.tab==="rigs"?rigsView(c):ui.tab==="honour"?honourView(c):ui.tab==="delivered"?deliveredView(c):ui.tab==="candidates"?(CU()?CU().view():""):overview(c))+"</div>";
     return pageHeader('<span class="gw-title">'+heart+"GOODWILL</span>","Complete computers from donated parts, for children whose families cannot afford one. Kept apart from the shop's money and stock.","")
       +'<main class="content pn-gw" data-gw-page data-gw-text="'+textSize()+'"><div class="gw-wrap">'+body+(c?imageWindow():"")+"</div></main>";
   }
@@ -472,7 +475,8 @@
       const live=this.load(),keep={};G.KEYS.forEach(k=>{keep[k]=Array.isArray(live&&live[k])?live[k]:[]});
       prevReplace(raw);
       const has=raw&&G.KEYS.some(k=>Array.isArray(raw[k]));
-      G.KEYS.forEach(k=>{this._data[k]=has?(Array.isArray(raw[k])?raw[k]:[]):keep[k]});
+      /* Candidates are kept when the backup predates them, so restoring an older backup never drops recipient records. */
+      G.KEYS.forEach(k=>{this._data[k]=Array.isArray(raw&&raw[k])?raw[k]:has&&k!=="goodwillCandidates"?[]:keep[k]});
       G.normalizeLedger(this._data);
       this.persist();
     };

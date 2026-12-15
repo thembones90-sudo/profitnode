@@ -2,7 +2,7 @@
 (function installGoodwillModel(){
   const root=globalThis;
   if(root.PN_GOODWILL)return;
-  const KEYS=["goodwillCampaigns","goodwillDonors","goodwillDonations","goodwillRigs"];
+  const KEYS=["goodwillCampaigns","goodwillDonors","goodwillDonations","goodwillRigs","goodwillCandidates"];
   const CATEGORIES=[["CPU","CPU"],["MOBO","Motherboard"],["RAM","RAM"],["GPU","GPU"],["PSU","PSU"],["COOLER","CPU cooler"],["SSD","SSD"],["HDD","HDD"],["CASE","Case"],["FAN","Case fan"],["MONITOR","Monitor"],["KEYBOARD","Keyboard"],["MOUSE","Mouse"],["HEADPHONES","Headphones"],["MOUSEPAD","Mousepad"],["GAMEPAD","Gamepad / controller"],["WEBCAM","Webcam"],["SPEAKERS","Speakers"],["ACCESSORY","Other accessory"],["SATA_CABLE","SATA cable"],["DISPLAY_CABLE","Display cable"],["POWER_CABLE","Power cable"],["OTHER","Other"]];
   const CAT_LABEL=Object.fromEntries(CATEGORIES);
   const STATUSES=[["POTENTIAL","Potential"],["PLEDGED","Pledged"],["ARRANGED","Arranged"],["IN_TRANSIT","In transit"],["RECEIVED","Received"],["DEFERRED","Deferred"],["DECLINED","Declined"]];
@@ -589,6 +589,8 @@
   function removeRig(id){
     const r=rig(id);if(!r)return fail("Rig not found.");
     if(r.status==="DELIVERED")return fail("Delivered rigs are kept permanently.");
+    const K=root.PN_GOODWILL_CANDIDATES,held=K&&K.forRig(id);
+    if(held)return fail(r.name+" is assigned to candidate "+held.code+". Release it in Candidates first.");
     return commit(L=>{L.goodwillDonations.forEach(d=>{const before=(d.allocations||[]).length;d.allocations=(d.allocations||[]).filter(a=>a.rigId!==id);if(d.allocations.length!==before)d.updatedAt=now()});L.goodwillRigs=L.goodwillRigs.filter(x=>x.id!==id);return {ok:true}});
   }
 

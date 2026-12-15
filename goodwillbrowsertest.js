@@ -61,7 +61,7 @@ async function main(){
     check("GOODWILL opens to an empty state with start and import",empty.route==="goodwill"&&empty.text.includes("No campaign yet")&&empty.text.includes("Import a campaign or update file"),JSON.stringify(empty).slice(0,200));
 
     const made=await ev(`(()=>{${H}click('[data-gw-act="campaign-new"]');submit(fill('[data-gw-form="campaign-new"]',{name:"Fictional Goodwill 2039",startedAt:"2039-12-11",goalPrimary:3,goalStretch:5}));return{tabs:$$('[data-gw-tab]').map(b=>b.textContent),hero:$('.gw-hero')?.textContent||'',campaigns:PN_GOODWILL.campaigns().length}})()`);
-    check("a campaign is created from the form and the five sections appear",made.campaigns===1&&made.tabs.join("|")==="Overview|Donations|Rigs|Hall of honour|Delivered"&&made.hero.includes("Fictional Goodwill 2039")&&/Goal\s*3/.test(made.hero),JSON.stringify(made));
+    check("a campaign is created from the form and the six sections appear",made.campaigns===1&&made.tabs.join("|")==="Overview|Donations|Rigs|Candidates|Hall of honour|Delivered"&&made.hero.includes("Fictional Goodwill 2039")&&/Goal\s*3/.test(made.hero),JSON.stringify(made));
 
     const person=await ev(`(()=>{${H}click('[data-gw-tab="honour"]');click('[data-gw-act="donor-new"]');submit(fill('[data-gw-form="donor"]',{name:"Jelena Izmišljena"}));return{cards:$$('.gw-person').length,names:$$('.gw-person b').map(b=>b.textContent),donors:PN_GOODWILL.donors().length}})()`);
     check("Hall of honour adds a person through its form",person.donors===1&&person.names.includes("Jelena Izmišljena"),JSON.stringify(person));

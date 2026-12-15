@@ -58,7 +58,20 @@ All four sync with the private cloud ledger like every other collection (record-
   - photos only where consent is ticked
   - the thank-you list
 
-  It never contains notes, private notes, recipients or anonymous donors' names. Recipients are not recorded at all; the rig's private note is never exported in the summary.
+  It never contains notes, private notes, candidates (recipients) or anonymous donors' names. The rig's private note is never exported in the summary.
+
+## Candidates (recipients)
+
+The Candidates tab (between Rigs and Hall of honour) keeps the people a finished computer could go to. Recipients may be minors, so everything here is private.
+
+- **Files:** `goodwill_candidates_model_v1.js` (pure model, global `PN_GOODWILL_CANDIDATES`) and `goodwill_candidates_page_v1.js` (the tab, global `PN_GOODWILL_CANDIDATES_UI`). Styles are the `gk-` rules in `goodwill_styles_v1.js`.
+- **Data:** ledger collection `goodwillCandidates`: `{id, code (GW-C001…), name, age|null, location, referrer, contact, nominatedAt, education, reason, family, equipment, needs, delivery: UNKNOWN|PICKUP|HAND_DELIVERY|COURIER|REFERRER, privateNotes, status, rigId, history[{id, at, kind: CREATED|EDITED|STATUS|RIG|NOTE|ANONYMIZED, text}], anonymizedAt, createdAt, updatedAt}`. Added without a schema bump: a ledger without it reads as `[]`. It syncs record by record like the other GOODWILL collections, shows in the sync review as "Goodwill candidates (private)" and is in the full JSON backup.
+- **Creating:** only the name is required. The code is one more than the highest code in the ledger. A new candidate is always NOMINATED with no rig.
+- **Statuses:** Nominated, Under review, Approved, Rig reserved, Ready for delivery, Delivered, Declined, Withdrawn. Only the owner changes them (with an optional journal note); nothing approves, declines or ranks anyone. Delivered needs the rig they received. Delivered, Declined and Withdrawn are listed under Archive; they stay editable and can be reopened.
+- **Rigs:** optional and assigned by hand from the candidate's profile; registering or approving never reserves one. A rig can be held by one candidate at a time (any status except Declined or Withdrawn, Delivered keeps it for good). Declining or withdrawing releases it. A delivered rig cannot be given to a new candidate, a delivered candidate's rig cannot be released, and a rig with a recipient cannot be deleted. The profile shows the rig's stage, required parts, tests and parts list (read only); the rig page shows a Recipient card with what the computer is for and what they already have. Candidate code never writes rigs, donations or anything financial.
+- **Journal:** each candidate keeps a dated journal (created, edits by field name only, status changes, rig assignments, notes). The tab also shows one activity journal for all candidates, newest first.
+- **Privacy:** candidates never appear in the public summary, the still-needed post, thank-you texts, the delivery card, the group page or any picture. Only aggregate counts (`stats()`) are safe to publish. **Anonymize** clears the name, age, place, referrer, contact, school, reason, family, equipment, private notes and journal notes, keeping the code, status and rig; **Delete permanently** removes the record (earlier backups still hold it). Restoring a backup made before candidates existed keeps the current candidates.
+- **Real data:** real candidates are entered in the app only. Never put a real candidate in this repo, a test or a seed file.
 
 ## Look
 

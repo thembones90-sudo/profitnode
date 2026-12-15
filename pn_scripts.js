@@ -1,7 +1,7 @@
 "use strict";
 window.__PN_SCRIPTS = [
   "fx_rate_v1.js?v=fx-rate-v1-20261201",
-  "app_core.js?v=bloodworks-audit-20261213",
+  "app_core.js?v=gw-candidates-20261215",
   "cpu_revaluation_extension.js?v=cpu-passmark-v5-hardening-20261004",
   "gpu_revaluation_extension.js?v=gpu-alias-policy-export-v1-20261202",
   "catalog_match_v1.js?v=catalog-match-psu-v1-20261203",
@@ -97,8 +97,8 @@ window.__PN_SCRIPTS = [
   "scroll_preserve_extension.js?v=scroll-preserve-v1-20261003",
   "audit_integrity_extension.js?v=audit-correctness-v1",
   "ledger_merge_v1.js?v=ledger-merge-v1-20261207",
-  "cloud_sync_extension.js?v=goodwill-sync-v1-20261211",
-  "sync_review_v1.js?v=goodwill-review-v1-20261211",
+  "cloud_sync_extension.js?v=gw-candidates-20261215",
+  "sync_review_v1.js?v=gw-candidates-20261215",
   "hall_of_legends_extension.js?v=hall-progression-v3-20261021",
   "hall_of_legends_visual_v2.js?v=hall-campaign-v3-20261021",
   "catalog_picker_visual_v1.js?v=catalog-picker-v4-20261129",
@@ -106,9 +106,11 @@ window.__PN_SCRIPTS = [
   "radar_engine_v1.js?v=radar-lowball-v55-20261214",
   "bloodworks_radar_v1.js?v=radar-lowball-v52-20261214",
   "builds_workspace_v1.js?v=builds-workspace-v1-20261207",
-  "goodwill_model_v1.js?v=goodwill-norace-20261213",
+  "goodwill_model_v1.js?v=gw-candidates-20261215",
+  "goodwill_candidates_model_v1.js?v=gw-candidates-20261215",
   "goodwill_art_v1.js?v=goodwill-week-v1-20261212",
-  "goodwill_styles_v1.js?v=goodwill-norace-20261213",
-  "goodwill_page_v1.js?v=goodwill-norace-20261213",
+  "goodwill_styles_v1.js?v=gw-candidates-20261215",
+  "goodwill_candidates_page_v1.js?v=gw-candidates-20261215",
+  "goodwill_page_v1.js?v=gw-candidates-20261215",
   "route_memory_v1.js?v=route-memory-v1-20261205"
 ];

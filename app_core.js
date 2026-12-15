@@ -1209,6 +1209,7 @@ function emptyLedger() {
     goodwillDonors: [],
     goodwillDonations: [],
     goodwillRigs: [],
+    goodwillCandidates: [],
     myRig: null,
     mail: [],
     treasury: {
