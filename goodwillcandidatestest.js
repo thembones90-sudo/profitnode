@@ -35,11 +35,24 @@ const results=vm.runInContext(`(()=>{
   check("the record is saved to the browser ledger",Array.from({length:localStorage.length},(_,i)=>localStorage.getItem(localStorage.key(i))).join("").includes("GW-C001")&&Store.load().goodwillCandidates.length===4);
 
   /* ---- editing ---- */
-  check("every field can be edited afterwards",ok(K.update(b.id,{age:12,location:"Treći grad",referrer:"Teacher",contact:"via the teacher",education:"Primary school",reason:"Fictional reason",family:"Fictional family",equipment:"None",needs:"Homework",delivery:"PICKUP",privateNotes:"note"}))&&K.candidate(b.id).age===12&&K.candidate(b.id).delivery==="PICKUP"&&K.candidate(b.id).family==="Fictional family");
+  check("every field can be edited afterwards",ok(K.update(b.id,{age:12,location:"Treći grad",referrer:"Teacher",contact:"via the teacher",education:"Primary school",situation:"Fictional family",has:["MONITOR","KEYBOARD"],equipment:"None",needs:"Homework",delivery:"PICKUP",privateNotes:"note"}))&&K.candidate(b.id).age===12&&K.candidate(b.id).delivery==="PICKUP"&&K.candidate(b.id).situation==="Fictional family"&&K.candidate(b.id).has.join()==="MONITOR,KEYBOARD"&&!("reason" in K.candidate(b.id))&&!("family" in K.candidate(b.id)));
   const lastB=K.candidate(b.id).history.slice(-1)[0];
-  check("the journal names the edited fields but never copies their values",lastB.kind==="EDITED"&&/location/.test(lastB.text)&&!/Treći grad|Fictional family/.test(lastB.text));
+  check("the journal names the edited fields but never copies their values",lastB.kind==="EDITED"&&/town or region/.test(lastB.text)&&!/Treći grad|Fictional family/.test(lastB.text));
   check("editing cannot change status, rig or code",ok(K.update(b.id,{status:"APPROVED",rigId:rA.id,code:"X"}))&&K.candidate(b.id).status==="NOMINATED"&&K.candidate(b.id).rigId===""&&K.candidate(b.id).code==="GW-C002");
   check("the name cannot be emptied",!ok(K.update(b.id,{name:""}))&&K.candidate(b.id).name==="Bojan Zamišljeni");
+
+  /* ---- one Situation field, older records upgraded ---- */
+  const legacy=val(K.create({name:"Stari Zapis"}));const Ll=Store.load(),lr=Ll.goodwillCandidates.find(x=>x.id===legacy.id);delete lr.situation;lr.reason="Fictional old reason";lr.family="Fictional old family";
+  check("an older record's reason and family read as one Situation",K.situationOf(K.candidate(legacy.id))==="Fictional old reason\\n\\nFictional old family");
+  check("saving an older record keeps both texts in Situation and drops the old fields",ok(K.update(legacy.id,{age:9}))&&K.candidate(legacy.id).situation==="Fictional old reason\\n\\nFictional old family"&&!("reason" in K.candidate(legacy.id))&&!/situation/.test(K.candidate(legacy.id).history.slice(-1)[0].text));
+  check("only known peripherals are kept",val(K.update(legacy.id,{has:["MOUSE","GPU","nonsense"]})).has.join()==="MOUSE");
+  ok(K.remove(legacy.id));
+
+  /* ---- checked story ---- */
+  check("a new candidate's story is not checked",K.candidate(c.id).checked===false);
+  check("marking as checked keeps how and when, and the journal does not copy how",ok(K.setChecked(c.id,{checked:"YES",how:"Fictional school call",date:"2040-02-01"}))&&K.candidate(c.id).checked&&K.candidate(c.id).checkedHow==="Fictional school call"&&K.candidate(c.id).checkedAt==="2040-02-01"&&K.candidate(c.id).history.slice(-1)[0].text==="Story checked.");
+  check("editing cannot set the checked mark",ok(K.update(c.id,{checked:false,checkedHow:"x"}))&&K.candidate(c.id).checked&&K.candidate(c.id).checkedHow==="Fictional school call");
+  check("checked never changes the status",K.candidate(c.id).status==="NOMINATED");
 
   /* ---- lifecycle: every status by hand ---- */
   const path=["UNDER_REVIEW","APPROVED","RIG_RESERVED","READY_DELIVERY"];
@@ -69,6 +82,16 @@ const results=vm.runInContext(`(()=>{
   Lx.goodwillRigs.find(r=>r.id===rB.id).status="PLANNED";
   check("delivered with a rig, then the rig is locked to them",ok(K.assignRig(c.id,rB.id))&&ok(K.setStatus(c.id,"DELIVERED"))&&!ok(K.releaseRig(c.id))&&!ok(K.assignRig(c.id,rA.id)));
   check("a delivered candidate keeps holding the rig",K.forRig(rB.id).id===c.id&&!ok(K.assignRig(d.id,rB.id)));
+
+  /* ---- peripherals they own ---- */
+  ok(K.update(a.id,{has:["KEYBOARD","MOUSE","SPEAKERS"]}));
+  const kb=val(G.createDonation({campaignId:camp.id,donorId:donorP.id,category:"KEYBOARD",model:"Fictional keyboard",status:"RECEIVED",method:"OWNED",qty:1}));G.allocate(kb.id,rA.id,"KEYBOARD",1);
+  const plan=K.peripheralPlan(K.candidate(a.id));
+  check("the plan offers empty slots and flags slots that already hold a part",plan&&plan.offer.map(x=>x.k).join()==="MOUSE,SPEAKERS"&&plan.busy.map(x=>x.k).join()==="KEYBOARD",JSON.stringify(plan));
+  check("nothing changes on the rig until the owner presses the button",(G.rig(rA.id).modes.MOUSE||"")!=="OFF");
+  check("pressing it marks only those slots Not needed and moves no part",ok(K.applyPeripherals(a.id))&&G.rig(rA.id).modes.MOUSE==="OFF"&&G.rig(rA.id).modes.SPEAKERS==="OFF"&&G.rig(rA.id).modes.KEYBOARD!=="OFF"&&G.donation(kb.id).allocations.length===1&&/not needed/.test(K.candidate(a.id).history.slice(-1)[0].text));
+  check("afterwards only the busy slot is mentioned",(()=>{const p=K.peripheralPlan(K.candidate(a.id));return p&&!p.offer.length&&p.busy.length===1&&!ok(K.applyPeripherals(a.id))})());
+  G.release(kb.id,G.donation(kb.id).allocations[0].id);ok(G.removeDonation(kb.id));
 
   /* ---- search, filters, archive, counters ---- */
   check("search finds by name, place and referrer",K.search("zvezdana").length===1&&K.search("fiktivgrad").length===1&&K.search("marko").length===1&&K.search("nobody here").length===0);
@@ -110,7 +133,7 @@ const results=vm.runInContext(`(()=>{
   ok(K.remove(x.id));
 
   /* ---- correction, anonymization, deletion ---- */
-  check("anonymizing removes the personal details and keeps code, status and rig",ok(K.anonymize(a.id))&&(()=>{const z=K.candidate(a.id);return z.name==="Anonymized GW-C001"&&!z.location&&!z.referrer&&!z.privateNotes&&!z.education&&z.age===null&&z.code==="GW-C001"&&z.rigId===rA.id&&!JSON.stringify(z).includes("Fictional phone call")&&!JSON.stringify(z).includes("Marko")})());
+  check("anonymizing removes the personal details and keeps code, status and rig",ok(K.anonymize(a.id))&&(()=>{const z=K.candidate(a.id);return z.name==="Anonymized GW-C001"&&!z.location&&!z.referrer&&!z.privateNotes&&!z.education&&z.age===null&&z.code==="GW-C001"&&z.rigId===rA.id&&!JSON.stringify(z).includes("Fictional phone call")&&!JSON.stringify(z).includes("Marko")&&!z.situation})());
   check("deleting removes the record and frees its rig",ok(K.remove(d.id))&&!K.candidate(d.id)&&K.list().length===3);
 
   /* ---- backup, restore, merge ---- */

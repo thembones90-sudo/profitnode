@@ -58,7 +58,7 @@ async function main(){
     await ev(`(()=>{const G=PN_GOODWILL,c=G.createCampaign({name:"Fictional Goodwill 2040",goalPrimary:3,goalStretch:5}).value,p=G.createDonor({name:"Petar Primerović"}).value;
       const cpu=G.createDonation({campaignId:c.id,donorId:p.id,category:"CPU",manufacturer:"Intel",model:"Core i5-6500",status:"RECEIVED",method:"OWNED",qty:1}).value;
       const r1=G.createRig({campaignId:c.id}).value;G.createRig({campaignId:c.id});G.allocate(cpu.id,r1.id,"CPU",1);return 1})()`);
-    const partsBefore=await ev("JSON.stringify([PN_GOODWILL.rigs(),PN_GOODWILL.donations()])");
+    const partsBefore=await ev("JSON.stringify(PN_GOODWILL.donations())");
     const tab=await ev(`(()=>{${H}click('.mainnav [data-route="goodwill"]');click('[data-gw-tab="candidates"]');return{tabs:$$('[data-gw-tab]').map(b=>b.dataset.gwTab),on:$('[data-gw-tab="candidates"]').getAttribute('aria-current'),text:$('[data-gw-panel]').textContent}})()`);
     check("Candidates tab sits between Rigs and Hall of honour and opens",tab.tabs.join()==="overview,donations,rigs,candidates,honour,delivered"&&tab.on==="page",JSON.stringify(tab.tabs));
     check("empty state explains nothing is approved or reserved automatically",/nobody is approved or given a computer until you decide/.test(tab.text));
@@ -73,6 +73,15 @@ async function main(){
     const assigned=await ev(`(()=>{${H}const sel=$('[data-gk-rigpick="${K1}"]');sel.value=PN_GOODWILL.rigs()[0].id;click('[data-gk-act="assign"][data-gk-id="${K1}"]');
       const card=$('[data-gk-card="${K1}"]');return{rig:card.querySelector('.gk-rig-head b')?.textContent,spec:card.querySelector('.gk-parts')?.textContent||'',tag:card.querySelector('.gk-rigtag').textContent,status:card.querySelector('.gk-head .gw-chip').textContent}})()`);
     check("a rig is assigned from the profile and its parts show there",assigned.rig==="GOODWILL I"&&/Core i5-6500/.test(assigned.spec)&&assigned.tag==="GOODWILL I"&&assigned.status==="Nominated",JSON.stringify(assigned));
+    const formLook=await ev(`(()=>{${H}click('[data-gk-act="edit"][data-gk-id="${K1}"]');const f=$('[data-gk-form="edit"]');return{labels:[...f.querySelectorAll('label')].map(l=>(l.querySelector('input[type=checkbox]')?l.textContent:l.childNodes[0].textContent).trim()),old:!!f.elements.namedItem('reason')||!!f.elements.namedItem('family')}})()`);
+    check("the form asks for Situation, Contact (referrer), Town or region and peripheral ticks, not reason and family",!formLook.old&&["Situation (what the referrer told us)","Contact (referrer)","Town or region","School and year","Keyboard","Mouse","Monitor"].every(l=>formLook.labels.includes(l)),JSON.stringify(formLook.labels));
+    const ticked=await ev(`(()=>{${H}const f=$('[data-gk-form="edit"]');f.querySelectorAll('[name="has"]').forEach(b=>{b.checked=b.value==="KEYBOARD"||b.value==="MOUSE"});f.elements.situation.value="Fictional situation text";submit(f);
+      const card=$('[data-gk-card="${K1}"]');return{has:PN_GOODWILL_CANDIDATES.candidate("${K1}").has.join(),hint:card.querySelector('.gk-hint')?.textContent||'',sit:card.querySelector('.gk-fields').textContent}})()`);
+    check("ticked peripherals are saved and the profile offers to mark those rig slots Not needed",ticked.has==="KEYBOARD,MOUSE"&&/keyboard, mouse/.test(ticked.hint)&&/Fictional situation text/.test(ticked.sit),JSON.stringify(ticked));
+    const periph=await ev(`(()=>{${H}const before=JSON.stringify(PN_GOODWILL.donations());click('[data-gk-act="periph"][data-gk-id="${K1}"]');const r=PN_GOODWILL.rigs()[0];return{modes:[r.modes.KEYBOARD,r.modes.MOUSE].join(),ok:$('.gw-okmsg')?.textContent||'',same:JSON.stringify(PN_GOODWILL.donations())===before,hint:!!$('[data-gk-card="${K1}"] .gk-hint')}})()`);
+    check("pressing Mark not needed sets only those slots and moves no part",periph.modes==="OFF,OFF"&&/No part was moved/.test(periph.ok)&&periph.same&&!periph.hint,JSON.stringify(periph));
+    const checkedUi=await ev(`(()=>{${H}const before=$('[data-gk-card="${K1}"] .gk-checkline').textContent;click('[data-gk-act="check-edit"][data-gk-id="${K1}"]');const f=$('[data-gk-form="checked"]');f.elements.checked.value="YES";f.elements.how.value="Fictional school call";submit(f);return{before,after:$('[data-gk-card="${K1}"] .gk-checkline').textContent,status:PN_GOODWILL_CANDIDATES.candidate("${K1}").status}})()`);
+    check("the story check is shown above the status and marked by hand",/not checked yet/.test(checkedUi.before)&&/Story checked/.test(checkedUi.after)&&/Fictional school call/.test(checkedUi.after)&&checkedUi.status==="NOMINATED",JSON.stringify(checkedUi));
     const dupe=await ev(`(()=>{${H}const opts=[...$('[data-gk-rigpick="${K2}"]').options].map(o=>o.textContent);return opts})()`);
     check("the other candidate is not offered the reserved rig",dupe.length===1&&/GOODWILL II/.test(dupe[0]),JSON.stringify(dupe));
     const flow=[];
@@ -108,7 +117,7 @@ async function main(){
     const sharePage=await ev(`(()=>{${H}click('[data-gw-tab="overview"]');click('[data-gw-act="share-open"]');return new Promise(r=>{const t=Date.now();(function w(){if(globalThis.PN_GOODWILL_SHARE){const S=PN_GOODWILL_SHARE,h=S.html(S.snapshot(PN_GOODWILL.activeCampaign().id));r(/Zvezdana|Fiktivgrad|Marko|GW-C00|Bojan/.test(h))}else if(Date.now()-t>8000)r("timeout");else setTimeout(w,100)})()})})()`);
     check("the group page carries no candidate details",sharePage===false,String(sharePage));
     check("BLOODWORKS money, stock, sales and rigs are unchanged",await money()===base);
-    check("GOODWILL rigs and donations were never changed by candidate work",await ev("JSON.stringify([PN_GOODWILL.rigs(),PN_GOODWILL.donations()])")===partsBefore);
+    check("GOODWILL donations were never changed by candidate work",await ev("JSON.stringify(PN_GOODWILL.donations())")===partsBefore);
     await size(390,844,true);
     const phone=await ev(`(()=>{${H}click('[data-gw-tab="candidates"]');PN_GOODWILL_CANDIDATES_UI.state.open.add(PN_GOODWILL_CANDIDATES.list()[0].id);render();return{over:document.documentElement.scrollWidth>innerWidth+1,w:document.documentElement.scrollWidth}})()`);
     await delay(300);shots.push(await shot("candidates-phone"));
