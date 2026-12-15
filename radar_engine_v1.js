@@ -1416,6 +1416,15 @@
     const out=identifyAd(ad,ctx),text=s=>n1(stripComparisons(String(s||"")));
     /* only for a card sold alone: a board or a whole PC may lack HDMI and still be fine */
     if(out.category==="GPU"&&!out.excluded&&out.flags&&out.flags.indexOf("MINING_EDITION")<0&&noVideoOut(text(ad.title)+". "+text(ad.desc)))out.flags.push("MINING_EDITION");
+    /* Seller titles can say only "8GB DDR4"; the full Serbian description must decide server RAM. */
+    const ramListing=out.category==="RAM"||(out.category==="DEALER_LIST"&&(ad.categoryHint||pathCategory(ad.url))==="RAM");
+    if(ramListing){
+      const clauses=fold(String(ad.title||"")+". "+String(ad.desc||"")).split(/[.!?;\n]+/);
+      if(clauses.some(s=>{
+        if(/\b(?:non[ -]?ecc|bez ecc|nije ecc|no ecc)\b/.test(s))return false;
+        return /\b(?:rdimm|lrdimm|ecc|registered)\b/.test(s)||/\bserversk\w*\b[^.]{0,40}\b(?:ram|memorij\w*|dimm)\b|\b(?:ram|memorij\w*|dimm)\b[^.]{0,40}\bserversk\w*\b|\bserver (?:ram|memory|dimm)\b/.test(s);
+      }))out.flags.push("SERVER_RAM");
+    }
     return out;
   }
   function identifyAd(ad,ctx){
@@ -1614,7 +1623,7 @@
     return tierOf(rr&&rr.overall);
   }
 
-  const COMP_SKIP=["NEW_ITEM","WORN_DRIVE","BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
+  const COMP_SKIP=["SERVER_RAM","NEW_ITEM","WORN_DRIVE","BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
   const RISK_CAP_FLAGS=["BLOWER","NO_CABLES","RISKY_PSU","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","MINING_EDITION","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","LOW_LIQUIDITY","CATEGORY_MISMATCH","PRICE_MISMATCH","PRICE_PARTIAL","OEM_BOARD"];
   /* Money amounts written in the description, to compare with the listed price (brief 09). */
   /* What the seller says about the price. "Hitno" is ignored on purpose: dealers put it on their whole stock. */
@@ -1789,6 +1798,10 @@
       base.conditionClass=idn.cond?idn.cond.cls:"UNKNOWN";base.kpCondition=idn.cond?idn.cond.kp||null:null;
       base.evidenceTrace=idn.cond?sellerSignals(ad,idn.cond,base.flags):[];
       base.concern=idn.cond?concernIn((ad.title||"")+". "+(ad.desc||""),idn.cond):null;
+      if(base.flags.includes("SERVER_RAM")){
+        Object.assign(base,{grade:"JUNK",hardwareName:ad.title||"ECC server RAM",marketRsd:null,ratio:null,saving:null,offer:null,score:-1,verdict:"ECC/registered server memory is not suitable for the desktop rigs we build."});
+        results.push(base);return;
+      }
       if(idn.excluded==="MINING_ONLY"||base.flags.includes("MINING_EDITION")){
         if(!base.flags.includes("MINING_EDITION"))base.flags.push("MINING_EDITION");
         Object.assign(base,{grade:"JUNK",hardwareName:ad.title||"Mining edition",marketRsd:null,ratio:null,saving:null,score:-1,verdict:"Mining card or no video outputs: it cannot drive a monitor by itself, so it is useless in a rig."});results.push(base);return;
@@ -2204,7 +2217,7 @@
   function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},reviews:{},corrections:{},observations:{},expeditionAsks:{},realized:{},gone:{},lists:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
-  const ANNOTATE_SKIP=["NEW_ITEM","WORN_DRIVE","BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
+  const ANNOTATE_SKIP=["SERVER_RAM","NEW_ITEM","WORN_DRIVE","BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
   /* Keeps the newest SEEN_CAP ads plus every watched one. Ties break by id so every device keeps the same set. */
   function pruneSeen(st){
     const ids=Object.keys(st.seen);
@@ -2219,7 +2232,7 @@
     ids.sort((a,b)=>(Number(st.picks[b].u)||0)-(Number(st.picks[a].u)||0)||(a<b?1:-1)).slice(PICK_CAP).forEach(i=>{delete st.picks[i]});
   }
   /* The part a purchase says something about: one sound part at one price, or nothing. */
-  const PICK_SKIP=["NEW_ITEM","WORN_DRIVE","BLOWER","DEFECT","UNTESTED","REPAIRED","NO_CABLES","MINING_EDITION","CUT_DOWN","COOLER_BUNDLE","MULTI_QTY","QTY_UNCLEAR","CONDITION_CONFLICT","DEALER_LIST","EXCLUDED_PART","PARTIAL_VALUE","AMBIGUOUS_VARIANT"];
+  const PICK_SKIP=["SERVER_RAM","NEW_ITEM","WORN_DRIVE","BLOWER","DEFECT","UNTESTED","REPAIRED","NO_CABLES","MINING_EDITION","CUT_DOWN","COOLER_BUNDLE","MULTI_QTY","QTY_UNCLEAR","CONDITION_CONFLICT","DEALER_LIST","EXCLUDED_PART","PARTIAL_VALUE","AMBIGUOUS_VARIANT"];
   function pickKey(r){
     if(!r||r.category==="FULL_PC"||r.category==="BUNDLE"||(r.valueParts||[]).length!==1||(r.flags||[]).some(f=>PICK_SKIP.indexOf(f)>=0))return null;
     return r.valueParts[0].key||null;

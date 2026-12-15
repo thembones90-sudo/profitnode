@@ -27,15 +27,15 @@
     UNKNOWN_MODEL: "model not in catalog", UNIDENTIFIED: "not recognised", UNPRICED: "no price", TOO_CHEAP: "too cheap?", PRICE_IMPLAUSIBLE: "price not credible",
     VRAM_MISMATCH: "memory mismatch", MULTI_MODEL_TITLE: "several models", BOX_ONLY: "box only", PRICE_IN_TEXT: "price from text", VARIANT_APPROX: "close variant",
     PARTIAL_VALUE: "partly valued", RAM_UNKNOWN: "ram not stated", STORAGE_UNKNOWN: "storage not stated", FREE: "free",
-    MINING_EDITION: "mining card, no video output", PAY_FIRST: "pay first", SHIP_ONLY: "shipping only", NO_CABLES: "cables missing", RISKY_PSU: "known bad model", PSU_UNSAFE: "unsafe power supply", UNTESTED: "untested", REPAIRED: "repaired", COOLING_ISSUE: "cooling issue", MULTI_QTY: "several units", QTY_UNCLEAR: "verify lot price", COOLER_BUNDLE: "cooler included", RAM_GUESSED: "ram guessed", DEALER_LIST: "dealer list", CUT_DOWN: "cut-down variant", PER_UNIT: "price per unit",
+  SERVER_RAM: "ECC server RAM", MINING_EDITION: "mining card, no video output", PAY_FIRST: "pay first", SHIP_ONLY: "shipping only", NO_CABLES: "cables missing", RISKY_PSU: "known bad model", PSU_UNSAFE: "unsafe power supply", UNTESTED: "untested", REPAIRED: "repaired", COOLING_ISSUE: "cooling issue", MULTI_QTY: "several units", QTY_UNCLEAR: "verify lot price", COOLER_BUNDLE: "cooler included", RAM_GUESSED: "ram guessed", DEALER_LIST: "dealer list", CUT_DOWN: "cut-down variant", PER_UNIT: "price per unit",
     MINING_DENIED: "mining denied (claim)", POSSIBLY_SOLD: "maybe sold", STOCK_PHOTO: "stock photo?", EVIDENCE: "evidence shown", CLAIM_ONLY: "seller claim only", PRICE_FROM: "starting price?",
     PLACEHOLDER_PRICE: "placeholder price", PRICE_MISMATCH: "price differs in text", PRICE_PARTIAL: "price may be partial", CATEGORY_MISMATCH: "wrong category?", PREFERRED: "our platform",
     LOW_LIQUIDITY: "hard to sell in a rig", PREMIUM_COOLER: "premium cooler", BASIC_COOLER: "basic cooler", BLOWER: "blower cooler", NEGOTIABLE: "negotiate", INCOMPLETE_BUILD: "incomplete build", PARTS_UNSTATED: "parts not stated",
     BOARD_MODEL_UNKNOWN: "board model unknown", BOARD_MODEL_UNCLEAR: "board model unclear", MISSING_IO_SHIELD: "I/O shield missing", OEM_BOARD: "OEM board", LGA1700_DDR_VERIFY: "check DDR4/DDR5", DDR5_PLATFORM: "DDR5 platform", M2_SATA_ONLY: "M.2 SATA only", EXCLUDED_PART: "excluded part inside",
     DEEP_UNVERIFIED: "full text not read", PRICE_FIRM: "price is firm", PRICE_OPEN: "open to offers"
   };
-  const WARN_FLAGS = new Set(["BLOWER", "NO_CABLES", "PSU_UNSAFE", "MISSING_IO_SHIELD", "RISKY_PSU", "QTY_UNCLEAR", "DEFECT", "TOO_CHEAP", "PRICE_IMPLAUSIBLE", "VRAM_MISMATCH", "BOX_ONLY", "MINING_EDITION", "PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE", "POSSIBLY_SOLD", "STOCK_PHOTO", "PLACEHOLDER_PRICE", "PRICE_MISMATCH", "PRICE_PARTIAL", "PRICE_FROM", "CATEGORY_MISMATCH", "OEM_BOARD", "LOW_LIQUIDITY", "INCOMPLETE_BUILD", "MINING", "DEEP_UNVERIFIED", "AMBIGUOUS_VARIANT", "MULTI_MODEL_TITLE", "PRICE_FIRM"]);
-  const BAD_FLAGS = new Set(["DEFECT", "RISKY_PSU", "MINING_EDITION", "PAY_FIRST"]);
+  const WARN_FLAGS = new Set(["SERVER_RAM","BLOWER", "NO_CABLES", "PSU_UNSAFE", "MISSING_IO_SHIELD", "RISKY_PSU", "QTY_UNCLEAR", "DEFECT", "TOO_CHEAP", "PRICE_IMPLAUSIBLE", "VRAM_MISMATCH", "BOX_ONLY", "MINING_EDITION", "PAY_FIRST", "SHIP_ONLY", "UNTESTED", "REPAIRED", "COOLING_ISSUE", "POSSIBLY_SOLD", "STOCK_PHOTO", "PLACEHOLDER_PRICE", "PRICE_MISMATCH", "PRICE_PARTIAL", "PRICE_FROM", "CATEGORY_MISMATCH", "OEM_BOARD", "LOW_LIQUIDITY", "INCOMPLETE_BUILD", "MINING", "DEEP_UNVERIFIED", "AMBIGUOUS_VARIANT", "MULTI_MODEL_TITLE", "PRICE_FIRM"]);
+  const BAD_FLAGS = new Set(["SERVER_RAM","DEFECT", "RISKY_PSU", "MINING_EDITION", "PAY_FIRST"]);
   /* Already said by the action, the evidence tags or the table itself, or true of nearly every ad: kept in the details, not on the row. */
   const QUIET_FLAGS = new Set(["CLAIM_ONLY", "EVIDENCE", "NEGOTIABLE", "SWAP", "PRICE_IN_TEXT", "UNPRICED", "UNIDENTIFIED", "BASIC_COOLER", "RAM_UNKNOWN", "STORAGE_UNKNOWN", "PARTS_UNSTATED", "VARIANT_APPROX", "MINING_DENIED", "DEEP_UNVERIFIED"]);
   const COLS = 8;
@@ -527,6 +527,7 @@
     return [base].concat(extra).join(", ");
   }
   const FLAG_WHY = {
+    SERVER_RAM: "The ad offers ECC/registered server memory. It is not suitable for the desktop rigs we build, so RADAR marks it JUNK regardless of asking price.",
     DEFECT: "The ad states a fault, so the value is cut to about a third (parts value) and the grade cannot beat B.",
     TOO_CHEAP: "Asking is under 35% of value. Real bargains exist, but this is also how scams and wrong listings look. Verify before trusting; grade capped at A.",
     PRICE_IMPLAUSIBLE: "Asking is under 12% of value. Treated as a box, accessory or typo.",
@@ -1419,6 +1420,9 @@
   function verdictOf(id){
     const r = UI.out && UI.out.results.find(x => String(x.id) === String(id));
     if (!r) return {tone: "SKIP", head: "Skip", todo: "RADAR does not grade this kind of ad", part: ""};
+    if ((r.flags || []).includes("SERVER_RAM")) return {grade: "JUNK", tone: "CHECK", head: "WARNING · JUNK", part: r.hardwareName,
+      evidence: "Read: listing title and full seller description. Photos not analyzed.", caveat: FLAG_WHY.SERVER_RAM,
+      todo: "Skip this server RAM for desktop builds."};
     const d = dealOf(r), cond = conditionText(r), decision = decided(r), o = gone(r) ? null : r.offer;
     const post = r.postageRsd || 0, total = r.priceRsd == null ? null : r.priceRsd + post;
     const gap = E.savingOf(r), parts = (r.valueParts || []).map(p => p.name + " " + money(p.rsd) + " (" + basisText(p.basis).split(",")[0] + ")");
