@@ -112,6 +112,6 @@ window.__PN_SCRIPTS = [
   "goodwill_art_v1.js?v=goodwill-week-v1-20261212",
   "goodwill_styles_v1.js?v=gw-candidates-v2-20261215",
   "goodwill_candidates_page_v1.js?v=gw-candidates-v2-20261215",
-  "goodwill_page_v1.js?v=gw-donations-fix-20261217",
+  "goodwill_page_v1.js?v=gw-by-person-20261217",
   "route_memory_v1.js?v=route-memory-v1-20261205"
 ];

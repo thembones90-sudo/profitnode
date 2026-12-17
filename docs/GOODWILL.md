@@ -60,6 +60,10 @@ All four sync with the private cloud ledger like every other collection (record-
 
   It never contains notes, private notes, candidates (recipients) or anonymous donors' names. The rig's private note is never exported in the summary.
 
+## Donations by person
+
+The Donations tab has a By part / By person switch (remembered on the device). By person shows one group per giver, A to Z: what they gave, how many of those parts are in a rig and which rigs, and on each row the part type, its rig and that rig's stage. Filters, search and collapse work the same in both views.
+
 ## Candidates (recipients)
 
 The Candidates tab (between Rigs and Hall of honour) keeps the people a finished computer could go to. Recipients may be minors, so everything here is private.

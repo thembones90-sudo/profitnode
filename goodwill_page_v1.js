@@ -8,6 +8,9 @@
   const ui={tab:"overview",campaignId:null,notice:"",ok:"",form:null,editDonation:null,donationDraft:null,filter:{status:"OPEN",cat:"",q:""},receiveId:null,splitId:null,deleteId:null,rigId:null,rigEdit:false,rigDelete:false,balancePlan:null,donorForm:null,campaignEdit:false,campaignNew:false,importPreview:null,importRaw:null,summary:false,deliverOpen:false,updatePreview:null,updateRaw:null,dup:false,collapsed:new Set()};
   const COLLAPSE_KEY="pn-goodwill-collapsed-v1";
   try{const saved=JSON.parse(localStorage.getItem(COLLAPSE_KEY)||"[]");if(Array.isArray(saved))saved.forEach(k=>ui.collapsed.add(String(k)))}catch(_){}
+  /* Donations can be grouped by part type or by the person who gave them; the choice is remembered on this device. */
+  const GROUP_KEY="pn-goodwill-groupby-v1";
+  try{ui.groupBy=localStorage.getItem(GROUP_KEY)==="person"?"person":"part"}catch(_){ui.groupBy="part"}
   const saveCollapsed=()=>{try{localStorage.setItem(COLLAPSE_KEY,JSON.stringify([...ui.collapsed]))}catch(_){}};
   const esc=v=>escHtml(String(v==null?"":v)),attr=v=>escAttr(String(v==null?"":v));
   const opt=(list,cur)=>list.map(([k,l])=>'<option value="'+attr(k)+'"'+(k===cur?" selected":"")+">"+esc(l)+"</option>").join("");
@@ -206,9 +209,10 @@
     const rigName=id=>{const r=G.rig(id);return r?r.name:"?"};
     const catCount=k=>all.filter(d=>d.category===k&&(f.status==="ALL"||(f.status==="OPEN"?OPEN.has(d.status):d.status===f.status))).length;
     const catChips='<div class="gw-catchips" role="group" aria-label="Part type"><button type="button" class="gw-fchip'+(!f.cat?" is-on":"")+'" data-gw-fcatchip="">All parts</button>'+(unnamed||f.unnamed?'<button type="button" class="gw-fchip gw-unnamed'+(f.unnamed?" is-on":"")+'" data-gw-act="filter-unnamed" aria-pressed="'+!!f.unnamed+'" title="Parts with no rating because the exact model is missing or not in the catalogue">Needs exact model <span>'+unnamed+"</span></button>":"")+G.CATEGORIES.filter(([k])=>all.some(d=>d.category===k)).map(([k,l])=>'<button type="button" class="gw-fchip'+(f.cat===k?" is-on":"")+'" data-gw-fcatchip="'+k+'">'+ICO(k,14)+esc(l)+" <span>"+catCount(k)+"</span></button>").join("")+"</div>";
+    const byPerson=ui.groupBy==="person";
     const rowOf=d=>{
       const dn=G.donor(d.donorId),helpers=(d.helperIds||[]).map(h=>G.donorName(G.donor(h))),u=G.units(d),rec=G.received(d);
-      const assigned=(d.allocations||[]).map(a=>esc(rigName(a.rigId))+(a.qty>1?" ×"+a.qty:"")).join(", ");
+      const assigned=(d.allocations||[]).map(a=>{const r=G.rig(a.rigId);return esc(rigName(a.rigId))+(a.qty>1?" ×"+a.qty:"")+(byPerson&&r?'<div class="gw-dim">'+esc(G.RIG_STATUS_LABEL[r.status]||"")+"</div>":"")}).join(byPerson?"":", ");
       const qty=d.category==="RAM"?(d.ramSticks?d.ramSticks+" stick"+(d.ramSticks>1?"s":"")+(d.ramStickGb?" × "+d.ramStickGb+"GB":""):"Sticks unknown"+(d.ramTotalGb?" · "+d.ramTotalGb+"GB":"")):u==null?"Unknown"+(d.qtyNote?" · "+d.qtyNote:""):String(u)+(d.qtyNote?" · "+d.qtyNote:"");
       const partial=d.status!=="RECEIVED"&&rec>0?'<div class="gw-dim">'+rec+(u?" of "+u:"")+" here</div>":"";
       const inline=ui.receiveId===d.id?'<form class="gw-inline" data-gw-form="receive" data-gw-id="'+attr(d.id)+'"><label>How many arrived<input type="number" min="1" name="qty" value="'+attr(u==null?1:Math.max(1,u-rec))+'"></label><label>On<input type="date" name="date" value="'+attr(localToday())+'"></label><button type="submit" class="gw-btn gw-main">Mark received</button><button type="button" class="gw-btn gw-quiet" data-gw-act="inline-cancel">Cancel</button></form>'
@@ -217,22 +221,31 @@
       const cond=d.conditionNote||(!["UNKNOWN","PARTIAL","FAULTY"].includes(d.condition)?G.CONDITION_LABEL[d.condition]:"");
       return '<tr data-gw-donation="'+attr(d.id)+'"><td>'+partName(d)+" "+tierPillFor(d)+(d.specs?'<div class="gw-dim">'+esc(d.specs)+"</div>":"")+(flags(d)?'<div class="gw-flags">'+flags(d)+"</div>":"")+(cond?'<div class="gw-dim">'+esc(cond)+"</div>":"")+"</td>"
         +"<td>"+esc(qty)+partial+"</td>"
-        +"<td>"+esc(G.donorName(dn))+(helpers.length?'<div class="gw-dim">with '+esc(helpers.join(", "))+"</div>":"")+"</td>"
+        +"<td>"+(byPerson?'<span class="gw-dim">'+esc(G.CAT_LABEL[d.category]||d.category)+"</span>":esc(G.donorName(dn)))+(helpers.length?'<div class="gw-dim">with '+esc(helpers.join(", "))+"</div>":"")+"</td>"
         +'<td><span class="gw-chip gw-'+statusTone[d.status]+'">'+esc(G.STATUS_LABEL[d.status])+"</span>"+logLine(d)+"</td>"
         +"<td>"+(rec===0&&d.test==="NOT_TESTED"?'<span class="gw-dim" title="Tested once it arrives">—</span>':'<span class="gw-chip gw-'+testTone[d.test]+'">'+esc(G.TEST_LABEL[d.test])+"</span>")+(d.repair!=="NONE"?'<div class="gw-dim">'+esc(G.REPAIR_LABEL[d.repair])+"</div>":"")+"</td>"
         +"<td>"+(assigned||'<span class="gw-dim">—</span>')+"</td>"
         +'<td class="gw-rowact">'+(d.status!=="RECEIVED"&&d.status!=="DECLINED"?'<button type="button" class="gw-link" data-gw-act="receive" data-gw-id="'+attr(d.id)+'">Check arrival</button>':"")+'<details class="gw-rowmore"><summary>More</summary><div><button type="button" class="gw-link" data-gw-act="donation-edit" data-gw-id="'+attr(d.id)+'">Edit</button>'+(u>1?'<button type="button" class="gw-link" data-gw-act="split" data-gw-id="'+attr(d.id)+'">Split</button>':"")+'<button type="button" class="gw-link gw-link-bad" data-gw-act="donation-delete" data-gw-id="'+attr(d.id)+'">Delete</button></div></details></td></tr>'
         +(inline?'<tr class="gw-inline-row"><td colspan="7">'+inline+"</td></tr>":"");
     };
+    /* By person: one group per giver, A to Z, saying how many of their parts are in a rig and which rigs. */
+    const personGroups=()=>{const ids=[...new Set(list.map(d=>d.donorId))].map(id=>({id,name:G.donorName(G.donor(id))||"Unknown"})).sort((a,b)=>a.name.localeCompare(b.name));
+      return ids.map(p=>{const items=list.filter(d=>d.donorId===p.id),k="p:"+p.id,open=searching||!ui.collapsed.has(k);
+        const used=items.filter(d=>(d.allocations||[]).length),rigsUsed=[...new Set(used.flatMap(d=>d.allocations.map(a=>rigName(a.rigId))))];
+        const sum='<span class="gw-deptstats"><span class="gw-deptq">'+items.length+" part"+(items.length===1?"":"s")+"</span>"+(used.length?'<span class="g-have">'+used.length+" in "+(rigsUsed.length===1?"":rigsUsed.length+" rigs: ")+esc(rigsUsed.join(", "))+"</span>":'<span class="gw-dim">nothing in a rig yet</span>')+"</span>";
+        return {k,html:'<tbody class="gw-catgroup'+(open?"":" is-closed")+'" data-gw-person="'+attr(p.id)+'"><tr class="gw-cathead"><th colspan="7"><button type="button" class="gw-depttoggle" data-gw-dept="'+attr(k)+'" aria-expanded="'+open+'"'+(searching?' disabled title="Search and part filters always show every match"':"")+'><span class="gw-caret" aria-hidden="true"></span><span class="gw-catname">'+esc(p.name)+"</span></button>"+sum+"</th></tr>"+(open?items.map(rowOf).join(""):"")+"</tbody>"}})};
     const shownCats=G.CATEGORIES.filter(([k])=>list.some(d=>d.category===k));
-    const rows=shownCats.map(([k,l])=>{const items=list.filter(d=>d.category===k),open=searching||!ui.collapsed.has(k);
+    const people=byPerson?personGroups():null;
+    ui.groupKeys=byPerson?people.map(x=>x.k):shownCats.map(([k])=>k);
+    const rows=byPerson?people.map(x=>x.html).join(""):shownCats.map(([k,l])=>{const items=list.filter(d=>d.category===k),open=searching||!ui.collapsed.has(k);
       return '<tbody class="gw-catgroup'+(open?"":" is-closed")+'" data-gw-cat="'+k+'"><tr class="gw-cathead"><th colspan="7"><button type="button" class="gw-depttoggle" data-gw-dept="'+k+'" aria-expanded="'+open+'"'+(searching?' disabled title="Search and part filters always show every match"':"")+'><span class="gw-caret" aria-hidden="true"></span><span class="gw-comp-ico">'+ICO(k,16)+'</span><span class="gw-catname">'+esc(l)+"</span></button>"+deptStats(all.filter(d=>d.category===k),items.length)+"</th></tr>"+(open?items.map(rowOf).join(""):"")+"</tbody>"}).join("");
-    const closedN=shownCats.filter(([k])=>ui.collapsed.has(k)).length;
-    const deptBar='<div class="gw-deptbar"><span class="gw-dim">'+(searching?"Search and part filters show every matching department open.":closedN?closedN+" of "+shownCats.length+" departments collapsed":"")+'</span><button type="button" class="gw-link" data-gw-act="dept-expand"'+(searching||!closedN?" disabled":"")+'>Expand all</button><button type="button" class="gw-link" data-gw-act="dept-collapse"'+(searching||closedN===shownCats.length?" disabled":"")+">Collapse all</button></div>";
+    const closedN=ui.groupKeys.filter(k=>ui.collapsed.has(k)).length,groupN=ui.groupKeys.length,unit=byPerson?"people":"departments";
+    const groupSwitch='<span class="gw-groupby" role="group" aria-label="Group donations"><button type="button" class="gw-fchip'+(byPerson?"":" is-on")+'" data-gw-act="group-part" aria-pressed="'+!byPerson+'">By part</button><button type="button" class="gw-fchip'+(byPerson?" is-on":"")+'" data-gw-act="group-person" aria-pressed="'+byPerson+'">By person</button></span>';
+    const deptBar='<div class="gw-deptbar">'+groupSwitch+'<span class="gw-dim">'+(searching?"Search and part filters show every matching group open.":closedN?closedN+" of "+groupN+" "+unit+" collapsed":"")+'</span><button type="button" class="gw-link" data-gw-act="dept-expand"'+(searching||!closedN?" disabled":"")+'>Expand all</button><button type="button" class="gw-link" data-gw-act="dept-collapse"'+(searching||closedN===groupN?" disabled":"")+">Collapse all</button></div>";
     const groups=G.outstandingByDonor(c.id),drop=ui.dropoff?dropoffForm(groups):"";
     return (ui.form==="donation"?donationForm(c):"")+drop
       +'<div class="gw-bar"><button type="button" class="gw-btn gw-main" data-gw-act="donation-new">Add a donation</button><button type="button" class="gw-btn gw-quiet" data-gw-act="dropoff">Receive a drop-off</button><div class="gw-fchips">'+chips+'</div><input type="search" data-gw-fq placeholder="Search" value="'+attr(f.q)+'" aria-label="Search donations"></div>'+catChips+deptBar
-      +'<div class="gw-card gw-flush"><table class="gw-table gw-don"><colgroup><col class="c-part"><col class="c-qty"><col class="c-from"><col class="c-status"><col class="c-test"><col class="c-rig"><col class="c-act"></colgroup><thead><tr><th>Part</th><th>Qty</th><th>From</th><th>Status</th><th>Test</th><th>Rig</th><th></th></tr></thead>'+(rows||'<tbody><tr><td colspan="7" class="gw-dim">No donations match.</td></tr></tbody>')+"</table></div>";
+      +'<div class="gw-card gw-flush"><table class="gw-table gw-don"><colgroup><col class="c-part"><col class="c-qty"><col class="c-from"><col class="c-status"><col class="c-test"><col class="c-rig"><col class="c-act"></colgroup><thead><tr><th>Part</th><th>Qty</th><th>'+(byPerson?"Type":"From")+'</th><th>Status</th><th>Test</th><th>Rig</th><th></th></tr></thead>'+(rows||'<tbody><tr><td colspan="7" class="gw-dim">No donations match.</td></tr></tbody>')+"</table></div>";
   }
   /* One drop-off from one person: tick what arrived, correct quantity, model and condition, and confirm once. Arrivals go to the test bench, never straight to tested. */
   function dropoffForm(groups){
@@ -562,7 +575,8 @@
       case "update-cancel":ui.updatePreview=null;ui.updateRaw=null;refresh();return;
       case "update-apply":{const res=G.applyUpdate(ui.updateRaw);if(done(res,res.result?"Update applied: "+res.result.people+" new people, "+res.result.updatedPeople+" updated, "+res.result.donations+" new donations, "+res.result.changes+" records changed.":"Nothing new in this file.")){ui.updatePreview=null;ui.updateRaw=null}refresh();return}
       case "dept-expand":ui.collapsed.clear();saveCollapsed();refresh();return;
-      case "dept-collapse":G.CATEGORIES.forEach(([k])=>ui.collapsed.add(k));saveCollapsed();refresh();return;
+      case "dept-collapse":(ui.groupKeys||G.CATEGORIES.map(([k])=>k)).forEach(k=>ui.collapsed.add(k));saveCollapsed();refresh();return;
+      case "group-part":case "group-person":ui.groupBy=act==="group-person"?"person":"part";try{localStorage.setItem(GROUP_KEY,ui.groupBy)}catch(_){}refresh();return;
       case "dropoff-all":{const form=b.closest("form");if(form)form.querySelectorAll("[data-gw-drop-on]").forEach(x=>{x.checked=true;x.closest(".gw-dropitem").classList.add("is-on")});return}
       case "import-cancel":ui.importPreview=null;ui.importRaw=null;refresh();return;
       case "import-apply":{const res=G.applySeed(ui.importRaw);if(done(res,"Imported. "+(res.donations?res.donations.create.length+" donations, "+res.rigs.create.length+" rigs added.":""))){ui.importPreview=null;ui.importRaw=null;ui.campaignId=res.campaignId||ui.campaignId}refresh();return}
@@ -692,7 +706,7 @@
     .gw-catgroup.is-closed .gw-cathead th{padding-bottom:12px!important}
     .gw-deptstats{float:right;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px;align-items:baseline;margin-top:6px;font:500 12.5px 'IBM Plex Sans',sans-serif;letter-spacing:0;text-transform:none;color:var(--gw-soft)}
     .gw-deptq{color:var(--gw-dim)}.gw-deptq b{color:var(--gw-ink);font-weight:600}.gw-q{color:var(--gw-dim);font-size:.9em;margin-left:1px}
-    .gw-deptbar{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:-6px}.gw-deptbar>.gw-dim{margin-right:auto;font-size:12.5px}.gw-deptbar .gw-link[disabled]{opacity:.35;cursor:default;text-decoration:none}
+    .gw-groupby{display:inline-flex;gap:6px}.gw-deptbar{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:-6px}.gw-deptbar>.gw-dim{margin-right:auto;font-size:12.5px}.gw-deptbar .gw-link[disabled]{opacity:.35;cursor:default;text-decoration:none}
     .gw-flags{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 2px}
     .gw-flag{display:inline-block;padding:0 7px;border-radius:5px;font:600 11px/1.6 'IBM Plex Sans',sans-serif;border:1px solid}
     .gw-flag.f-warn{color:var(--gw-pend);border-color:rgba(242,201,76,.4);background:rgba(242,201,76,.07)}.gw-flag.f-bad{color:var(--gw-miss);border-color:rgba(255,93,108,.45);background:rgba(255,93,108,.08)}.gw-flag.f-dim{color:var(--gw-dim);border-color:var(--gw-line2);font-weight:500}

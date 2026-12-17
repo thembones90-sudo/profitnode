@@ -200,6 +200,13 @@ async function main(){
     await size(2560,1300);shots.push(await shot("overview-2560"));
     await ev(`document.querySelector('[data-gw-tab="rigs"]').click()`);shots.push(await shot("rigs-2560"));
     await ev(`document.querySelector('[data-gw-tab="donations"]').click()`);shots.push(await shot("donations-2560"));
+    const byPer=await ev(`(()=>{const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s)),U=PN_GOODWILL_UI.state,keep=U.filter;U.filter={status:'ALL',cat:'',q:''};$('[data-gw-act="group-person"]').click();
+      const heads=$$('tbody[data-gw-person] .gw-catname').map(x=>x.textContent),jel=$$('tbody[data-gw-person]').find(t=>/Jelena/.test(t.textContent)),sum=jel?jel.querySelector('.gw-deptstats').textContent:'',rows=jel?jel.querySelectorAll('[data-gw-donation]').length:0,th=$$('.gw-don thead th').map(x=>x.textContent).join('|'),rig=jel?jel.textContent.includes('GOODWILL I'):false,saved=localStorage.getItem('pn-goodwill-groupby-v1');
+      return {heads,sum,rows,th,rig,saved}})()`);
+    shots.push(await shot("donations-by-person-2560"));
+    await ev(`(()=>{document.querySelector('[data-gw-act="group-part"]').click();PN_GOODWILL_UI.state.filter={status:'OPEN',cat:'',q:''};render()})()`);
+    const backPart=await ev(`({cats:document.querySelectorAll('tbody[data-gw-cat]').length,people:document.querySelectorAll('tbody[data-gw-person]').length,saved:localStorage.getItem('pn-goodwill-groupby-v1')})`);
+    check("donations group by person: A to Z, what each gave and which rig it went into; the choice is remembered",byPer.heads.length>=2&&byPer.heads.slice().sort((x,y)=>x.localeCompare(y)).join()===byPer.heads.join()&&byPer.rows>=3&&/in .*GOODWILL I/.test(byPer.sum)&&byPer.rig&&/Type/.test(byPer.th)&&byPer.saved==="person"&&backPart.people===0&&backPart.saved==="part",JSON.stringify([byPer,backPart]));
     const wide=await ev(`({sw:document.documentElement.scrollWidth,w:innerWidth})`);
     check("no sideways scrolling at 2560 px",wide.sw<=wide.w+1,JSON.stringify(wide));
     await size(390,844,false);
