@@ -640,6 +640,45 @@
 .gk-check{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:0 0 12px}.gk-check label{display:grid;gap:4px;font-size:12px;color:var(--gw-dim)}.gk-check .gk-grow{flex:1 1 220px}
 .gk-hint{display:grid;gap:8px;padding:10px 12px;border:1px dashed rgba(95,211,154,.35);border-radius:10px;font-size:13px}.gk-hint p{margin:0}.gk-hint .gw-btn{justify-self:start}
 .gk-journal .k-checked span{color:#a6ecc4}
+/* ---- Type system (owner, 2026-12-17: premium visuals, fonts and size). One text face (IBM Plex Sans), Bricolage for headings
+   and big numbers, mono only for codes. Scale before the text-size zoom: 13 meta, 14 secondary, 15 body, 16 names, 19 section
+   headings. On the owner's 4K screen the M zoom (1.16) makes the smallest text 15px. Phones keep their own rules. ---- */
+@media (min-width:900px){
+.pn-gw{font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+.pn-gw :is(.gw-statrow span,.gw-tile-foot,.gw-legend,.gw-note,.gw-miss,.gw-part-meta,.gw-cov,.gw-tb,.gw-wk-note,.gw-wk-how,.gw-comp-state small,.gw-ramtxt,.gw-gcount,.gw-segb,.gw-ready-n span,.gw-steps li,.gw-inline label,.gw-grid label,.gw-grid fieldset,.gw-stage label,.gw-nameit-row label,.gw-qcats li,.gw-dl-specs th,.gk-f dt,.gk-status label,.gk-has legend,.gk-has .gw-dim,.gk-check label,.gk-privtag){font-size:13px}
+.pn-gw :is(.gw-tile-stage,.gw-short-rigs,.gw-link,.gw-none,.gw-fill-skip,.gw-rowmore,.gw-change,.gw-arrived,.gw-pe-k,.gw-kicker,.gw-firstbar-k,.gw-steps li span,.gw-gave-more summary,.gw-inrigs,.gw-cardlink,.gw-count,.gw-campsel,.gw-allclear,.gw-short-n small,.gw-mini li,.gw-tick,.gw-warn li,.gw-off summary,.gw-import summary,.gw-balance-rigs li,.gw-next-link,.gw-wk-list li,.gk-rigtag,.gk-rig-facts,.gk-parts li,.gk-journal li,.gk-confirm,.gk-needs,.gk-checkline,.gk-hint){font-size:14px}
+/* labels and pills: the text face, small caps feel, no typewriter look */
+.pn-gw :is(.gw-tierpill,button.gw-tierpill,.gw-qual,.gw-cat){font:600 11.5px/1.6 'IBM Plex Sans',sans-serif;letter-spacing:.06em}
+.pn-gw .gw-qring span{font:600 10.5px 'IBM Plex Sans',sans-serif}
+.pn-gw .gw-chip{font-size:12.5px;padding:2px 11px;letter-spacing:.01em}
+.pn-gw .gw-wk-when{font:600 12.5px/1.5 'IBM Plex Sans',sans-serif}
+.pn-gw .gk-journal time{font:500 12.5px/1.5 'IBM Plex Sans',sans-serif}
+/* headings */
+.pn-gw .gw-tab{font-size:15.5px}
+.pn-gw .gw-card h3:not(.gw-next-head h3){font-size:19px;letter-spacing:-.01em}
+.pn-gw .gw-next-head h3{font-size:32px}
+.pn-gw :is(.gw-next-cols h4,.gw-wk h4){font:600 12.5px/1.4 'IBM Plex Sans',sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.pn-gw .gw-statrow span{gap:5px}
+.pn-gw .gw-statrow b{font-size:32px}
+/* toolbar: one height for every control, a search box sized for a name, not the whole row */
+.pn-gw .gw-fchip{font-size:14px;padding:7px 14px;min-height:36px}
+.pn-gw .gw-bar input[type=search]{flex:0 1 420px;min-width:240px;margin-left:auto;font-size:14.5px}
+/* donations table: quieter headers, larger rows, the part name leads */
+.pn-gw .gw-table thead th{font:600 12px/1.3 'IBM Plex Sans',sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--gw-dim);padding-top:14px;padding-bottom:12px}
+.pn-gw .gw-table td{font-size:15px;padding:14px 12px;vertical-align:middle}
+.pn-gw .gw-don td:first-child{font-size:16px;font-weight:500;color:var(--gw-ink)}
+.pn-gw .gw-table td .gw-dim{font-size:13.5px;font-weight:400}
+.pn-gw .gw-catname{font-size:18.5px}
+.pn-gw .gw-deptstats{font-size:13.5px}
+.pn-gw .gw-cathead th{padding-top:22px!important;padding-bottom:10px!important}
+/* overview lists read as lists, not footnotes */
+.pn-gw .gw-next-cols{grid-template-columns:repeat(auto-fill,minmax(280px,380px));gap:20px 48px}
+.pn-gw .gw-next-cols>*:has(.gw-mini li:nth-child(7)){grid-column:span 2}
+.pn-gw .gw-next-cols .gw-mini{gap:7px}
+.pn-gw .gw-next-cols .gw-mini:has(li:nth-child(7)){grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 32px}
+.pn-gw .gw-next-cols .gw-mini li{font-size:14.5px}
+.pn-gw .gw-wk-list li{padding:7px 0}
+}
 `;
   document.head.appendChild(style);
 })();
