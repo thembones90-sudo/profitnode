@@ -513,6 +513,11 @@
     if (UI.view.watchOnly) rows = rows.filter(r => r.id && H.watch[r.id] && !H.watch[r.id].removed);
     if (UI.view.freshOnly) rows = rows.filter(r => r.track && (r.track.isNew || r.track.drop));
     if (q) rows = rows.filter(r => (String(r.hardwareName) + " " + r.title + " " + r.location).toLowerCase().indexOf(q) >= 0);
+    /* A KP verdict can reveal its own ad once without changing the owner's saved filters. */
+    if (UI.spotlightId) {
+      const target = liveResults().find(r => String(r.id) === String(UI.spotlightId));
+      if (target && !rows.includes(target)) rows.push(target);
+    }
     if (UI.sort.key === "rank") rows = rows.slice().sort(byDeal);
     else {
       const k = UI.sort.key, d = UI.sort.dir;
@@ -811,6 +816,8 @@
   }
   function tableHtml(){
     if (!UI.out) {
+      if (UI.restoreState === "loading") return '<div class="rd-tablewrap"><div class="rd-empty"><b>Loading saved sweep…</b>RADAR is restoring your last results.</div></div>';
+      if (UI.restoreState === "error") return '<div class="rd-tablewrap"><div class="rd-empty"><b>Could not restore results</b>Refresh RADAR or run a new sweep with RADAR GRAB.</div></div>';
       return '<div class="rd-tablewrap"><div class="rd-empty"><b>No sweep yet</b>Open a search on KupujemProdajem and press RADAR GRAB, or paste a copied results page above.</div></div>';
     }
     const rows = visibleRows(), side = split() && rows.length > 0;
@@ -1728,6 +1735,37 @@
   ROUTES.splice(idx >= 0 ? idx + 1 : ROUTES.length, 0, route);
   if (typeof NAV_ICON !== "undefined") NAV_ICON.radar = "assets/nav/radar.svg";
   window.PN_RADAR_UI = UI; UI.grabHref = GRAB_HREF; UI.hunt = () => H; UI.sync = cloudSync; UI.toggleWatch = toggleWatch;
+  UI.openFromVerdict = async function(adId){
+    const id = /^\d{6,12}$/.test(String(adId || "")) ? String(adId) : "";
+    state.route = "radar";
+    if (!UI.out && !UI.ads.length) {
+      UI.restoreState = "loading"; render();
+      try {
+        await lastWrite;
+        if (!UI.ads.length) {
+          const v = await idbGet("last") || ls(LS_LAST, null);
+          if (v && Array.isArray(v.ads)) applySaved(v);
+        }
+      } catch (_e) { UI.restoreState = "error"; render(); return {ok: false, reason: "restore_failed"}; }
+    }
+    if (UI.ads.length && !UI.out) {
+      if (!(await waitCatalog())) { UI.restoreState = "error"; render(); return {ok: false, reason: "catalog_unavailable"}; }
+      try { analyzeNow(); } catch (_e) { UI.restoreState = "error"; render(); return {ok: false, reason: "analysis_failed"}; }
+    }
+    UI.restoreState = "";
+    const target = id && liveResults().find(r => String(r.id) === id);
+    UI.spotlightId = target ? id : "";
+    if (target) { UI.groups[groupOf(target)] = true; UI.sel = rowKey(target); UI.open[rowKey(target)] = true; }
+    UI.status = id && !target ? "This ad is not in the saved sweep. Run RADAR GRAB again to add it." : "";
+    UI.statusTone = "";
+    render();
+    UI.spotlightId = "";
+    if (target) requestAnimationFrame(() => {
+      const row = Array.from(document.querySelectorAll('[data-rd-results] .rd-row')).find(el => el.getAttribute('data-key') === id);
+      if (row) row.scrollIntoView({block: "center"});
+    });
+    return {ok: true, selected: !!target, hasSweep: !!UI.out};
+  };
   UI.fitImpact = fitImpact;
   UI.addHuntFor = function(name, url){
     const u = E.newestFirstUrl(url), key = E.searchKey(u);

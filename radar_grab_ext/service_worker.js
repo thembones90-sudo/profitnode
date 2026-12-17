@@ -101,30 +101,23 @@ async function targetTab(){
   for(let i=0;i<40;i++){const now=await chrome.tabs.get(tab.id);if(now.status==='complete'&&isOrigin(now.url,PN))return now;await pause(500);}
   throw Error('PROFITNODE did not load.');
 }
-// A click on the verdict is the owner's navigation request. Reuse an open app tab without reloading it.
-async function openRadar(){
+// The app owns sweep restoration and selection; the extension only routes the owner's click.
+async function openRadar(adId){
   const tabs=await chrome.tabs.query({url:PN+'/*'});
-  const tab=tabs.find(t=>t.active&&!t.discarded)||tabs.find(t=>!t.discarded);
-  if(tab){
-    let routed=false,hasRows=false;
+  let tab=tabs.find(t=>t.active&&!t.discarded)||tabs.find(t=>!t.discarded);
+  if(!tab)tab=await chrome.tabs.create({url:PN+'/#/radar',active:false});
+  await chrome.tabs.update(tab.id,{active:true});
+  if(tab.windowId!=null)await chrome.windows.update(tab.windowId,{focused:true}).catch(()=>{});
+  for(let i=0;i<40;i++){
     try{
-      const result=await chrome.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',func:()=>{
-        if(typeof state==='undefined'||typeof render!=='function'||!window.PN_RADAR_UI)return false;
-        state.route='radar';render();
-        return {routed:true,hasRows:!!document.querySelector('[data-rd-results] .rd-row')};
-      }});
-      routed=result[0]?.result?.routed===true;hasRows=result[0]?.result?.hasRows===true;
+      const result=await chrome.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',func:async id=>{
+        return typeof window.PN_RADAR_UI?.openFromVerdict==='function' ? await window.PN_RADAR_UI.openFromVerdict(id) : null;
+      },args:[adId||null]});
+      if(result[0]?.result)return result[0].result;
     }catch(_e){}
-    if(routed){
-      await chrome.tabs.update(tab.id,{active:true});
-      if(tab.windowId!=null)await chrome.windows.update(tab.windowId,{focused:true}).catch(()=>{});
-      // A live route change can show an empty table while the saved sweep lives in IndexedDB.
-      // Reload only in that case, after writing #/radar, so a populated page keeps its live state.
-      if(!hasRows)await chrome.tabs.reload(tab.id);
-      return;
-    }
+    await pause(500);
   }
-  await chrome.tabs.create({url:PN+'/#/radar',active:true});
+  throw Error('RADAR did not become ready.');
 }
 async function sendJob(job){
   job.status='delivering';await save(job);
@@ -167,7 +160,8 @@ async function run(m){
 chrome.runtime.onMessage.addListener((m,s,reply)=>{
   if(s.id===chrome.runtime.id&&m?.type==='AD_READ'){reading=reading.then(()=>adRead(m.rec,s)).catch(()=>null);reading.then(say=>reply(say||null));return true;}
   if(s.id===chrome.runtime.id&&m?.type==='OPEN_RADAR'&&s.frameId===0&&isOrigin(s.tab?.url||s.url,KP)){
-    openRadar().then(()=>reply({ok:true}),e=>reply({ok:false,error:String(e.message||e)}));return true;
+    const adId=/^\d{6,12}$/.test(String(m.adId||''))?String(m.adId):null;
+    openRadar(adId).then(result=>reply(result),e=>reply({ok:false,error:String(e.message||e)}));return true;
   }
   if(s.id!==chrome.runtime.id||!m||!['START_JOB','RETRY','STATUS'].includes(m.type))return;
   if(m.type==='STATUS'){

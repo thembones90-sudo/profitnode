@@ -33,7 +33,7 @@ if(!globalThis.__pnRadarReader){
       /* the same text twice in a row, and not what was on screen before the address changed (a repost may look the same: wait 5 s) */
       if(rec&&now===last&&(now!==before||i>=10)){
         const say=await chrome.runtime.sendMessage({type:'AD_READ',rec}).catch(()=>null);
-        if(say&&location.href===target){showVerdict(say);shownFor=rec.adId;}
+        if(say&&location.href===target){showVerdict(say,rec.adId);shownFor=rec.adId;}
         return;
       }
       last=now;

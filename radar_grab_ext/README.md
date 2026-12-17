@@ -3,7 +3,7 @@ Load this folder unpacked via brave://extensions (Developer mode). Pin it. Open 
 
 KP opens ads without reloading the page, so the reader runs on every KP page and follows the address (1.6.5). It reads nothing but the ad on screen and makes no requests.
 
-Click a RADAR verdict in the corner of KP to switch to RADAR in the existing PROFITNODE tab, or open that page if no tab exists. If the results table opens empty, the app tab reloads to restore its saved sweep, so no manual refresh is needed. The × only dismisses the verdict. The KP page stays open.
+Click a RADAR verdict in the corner of KP to switch to RADAR in the existing PROFITNODE tab, or open that page if no tab exists. RADAR restores its saved sweep in place and opens that exact ad, temporarily showing it even when a filter hides its grade. Saved filters do not change. If there is no saved sweep, RADAR shows its empty state. The × only dismisses the verdict. The KP page stays open.
 
 After files in this folder are updated, click **Reload RADAR GRAB** in the extension popup. You can also bind **Alt+Shift+R** at `brave://extensions/shortcuts`; Brave may leave the suggested key unassigned. The first update to version 1.6.4 needs one manual reload in `brave://extensions` so Brave loads the new popup and command. Later updates use the popup button. Reloading does not clear the extension's saved data or open any KP pages.
 

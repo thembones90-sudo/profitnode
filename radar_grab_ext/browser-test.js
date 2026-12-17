@@ -105,6 +105,13 @@ async function main(){
   await open('197800001');await until(async()=>(await grade('197800001')).grade==='JUNK');
   assert.equal(await pn.eval('PN_RADAR_UI.hunt().expeditionAsks["197800001"]?.removed'),true);
   console.log('PASS a fault found in the full text turns the ad into JUNK');
+  await pn.eval('window.__radarNavMarker=1;state.route="inventory";render();true');
+  const junkHidden=await pn.eval('PN_RADAR_UI.hunt().settings.v.hideJunk');
+  await ad.eval('document.getElementById("pn-radar-verdict").shadowRoot.querySelector(".box").click();true');
+  await until(()=>pn.eval('state.route==="radar"&&PN_RADAR_UI.sel==="197800001"&&Array.from(document.querySelectorAll("[data-rd-results] .rd-row")).some(x=>x.dataset.key==="197800001")'));
+  assert.equal(await pn.eval('PN_RADAR_UI.hunt().settings.v.hideJunk'),junkHidden);
+  assert.equal(await pn.eval('window.__radarNavMarker'),1);
+  console.log('PASS verdict reveals its hidden JUNK ad without changing filters or reloading');
   await open('199999999');await sleep(1500);assert.equal(await seen(),'');
   assert.equal(await worker.eval('chrome.storage.local.get("pnRadarKnownAds").then(x=>Object.keys(x.pnRadarKnownAds).sort().join())'),'197800001,197800105');
   console.log('PASS ads outside the last sweep are ignored');
@@ -149,6 +156,7 @@ async function main(){
     await list2.eval('document.getElementById("pn-radar-verdict").shadowRoot.querySelector(".box").click();true');
     await until(()=>pn.eval('state.route==="radar"&&!!document.querySelector("[data-rd-results] .rd-row")'));
     assert.equal(await pn.eval('window.__radarNavMarker'),1);
+    assert.equal(await pn.eval('PN_RADAR_UI.sel'),'197800807');
     console.log('PASS clicking the verdict keeps a populated RADAR tab live without reloading it');
     await pn.eval('PN_RADAR_UI.out=null;PN_RADAR_UI.ads=[];state.route="inventory";render();true');
     const kpBefore=await list2.eval('location.href');
@@ -156,10 +164,17 @@ async function main(){
     await until(()=>pn.eval('typeof PN_RADAR_UI!=="undefined"&&state.route==="radar"&&!!document.querySelector("[data-rd-results] .rd-row")'));
     const radarPage=await pn.eval('({ads:PN_RADAR_UI.out?.summary?.total||0,rows:document.querySelectorAll("[data-rd-results] .rd-row").length,table:!!document.querySelector("[data-rd-results] .rd-table"),empty:document.querySelector("[data-rd-results]")?.innerText||""})');
     assert(radarPage.ads>0&&radarPage.rows>0&&radarPage.table,JSON.stringify(radarPage));
-    assert.equal(await pn.eval('window.__radarNavMarker'),undefined);
+    assert.equal(await pn.eval('window.__radarNavMarker'),1);
+    assert.equal(await pn.eval('PN_RADAR_UI.sel'),'197800807');
     assert.equal(await list2.eval('location.href'),kpBefore);
     assert.equal(await worker.eval('chrome.tabs.query({active:true}).then(ts=>ts.some(t=>t.url?.startsWith("'+PN+'/")))'),true);
-    console.log('PASS clicking the verdict restores RADAR results from an empty live table without leaving the KP ad');
+    console.log('PASS clicking the verdict restores RADAR results from an empty live table without reloading or leaving the KP ad');
+    await pn.eval('new Promise((resolve,reject)=>{const q=indexedDB.open("profitnode_radar",1);q.onsuccess=()=>{const tx=q.result.transaction("kv","readwrite");tx.objectStore("kv").put({ads:[]},"last");tx.oncomplete=resolve;tx.onerror=reject};q.onerror=reject})');
+    await pn.eval('PN_RADAR_UI.out=null;PN_RADAR_UI.ads=[];state.route="inventory";render();true');
+    await list2.eval('document.getElementById("pn-radar-verdict").shadowRoot.querySelector(".box").click();true');
+    await until(()=>pn.eval('state.route==="radar"&&document.querySelector("[data-rd-results]")?.innerText.includes("No sweep yet")'));
+    assert.equal(await pn.eval('window.__radarNavMarker'),1);
+    console.log('PASS missing sweep shows a clear empty state without reloading');
   }
   robot=true;const stopped=await sweep(3);assert.equal(stopped.pages,1);assert.equal(listed,1);assert.match(stopped.warning,/not a robot/);
   console.log('PASS the sweep stops at the KP robot check after one request');
