@@ -3,7 +3,7 @@
 /*
   PROFITNODE Postage - BLOODWORKS rig integration v1
 
-  The postage envelope is a per-build marker: "I paid postage for this part in this build" (default €5).
+  For planned parts the postage envelope is a per-build marker: "I paid postage for this part in this build" (default €5).
   - Stored on the rig only: rig.postagePaid[slotKey or category] = {amount (canonical RSD)}.
   - The component-row envelope and the Budget allocation envelope flip the same marker.
   - It takes its amount off this rig's budget (Build budget and Remaining budget), once.
@@ -111,14 +111,15 @@
     if (!p) return "";
     const cur = p.get(), on = cur != null;
     const k = esc(key);
+    const effect = p.vault ? (inShipment(state.rigDraft,key) ? "Shared shipment. Edit in Parts Vault." : "Updates Parts Vault immediately. Confirmed postage changes cash.") : "This build only. Cash stays unchanged.";
     if (!on) {
-      const tip = "Add postage (" + show(defaultRsd()).replace(/\.00$/, "") + ")" + (p.vault ? " · saved on this part in Parts Vault" : "");
+      const tip = "Add postage (" + show(defaultRsd()).replace(/\.00$/, "") + "). " + effect;
       return '<div class="pn-rgpg" data-rig-postage="' + k + '"><button type="button" class="pn-rgpg-ico" data-rig-postage-add="' + k + '" aria-pressed="false" title="' + esc(tip) + '" aria-label="' + esc(tip + " for " + key) + '">' + ENVELOPE + '</button></div>';
     }
     const amount = show(cur).replace(/\.00$/, ""), landed = "Landed " + show(p.price() + cur);
-    const where = "";
-    const icon = '<button type="button" class="pn-rgpg-ico is-on" data-rig-postage-remove="' + k + '" data-rig-postage-on="' + k + '" aria-pressed="true" title="' + esc("Postage " + amount + (p.vault ? " · saved on this part in Parts Vault" : " paid for this build") + " · click to turn off") + '" aria-label="' + esc("Postage " + amount + " paid for " + key + ". Turn off postage") + '">' + ENVELOPE + '</button>';
-    const amt = '<button type="button" class="pn-rgpg-amtbtn" data-rig-postage-edit="' + k + '" title="Change the postage amount" aria-label="' + esc("Change postage amount for " + key + ", now " + amount) + '">' + esc(amount) + '</button>';
+    const tip = "Postage " + amount + ". Click to remove. " + effect;
+    const icon = '<button type="button" class="pn-rgpg-ico is-on" data-rig-postage-remove="' + k + '" data-rig-postage-on="' + k + '" aria-pressed="true" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + ENVELOPE + '</button>';
+    const amt = '<button type="button" class="pn-rgpg-amtbtn" data-rig-postage-edit="' + k + '" title="Change the postage amount. ' + esc(effect) + '" aria-label="' + esc("Change postage amount for " + key + ", now " + amount) + '">' + esc(amount) + '</button>';
     if (editKey !== key) return '<div class="pn-rgpg is-on" data-rig-postage="' + k + '">' + icon + amt + '</div>';
     return '<div class="pn-rgpg is-on is-edit" data-rig-postage="' + k + '">' + icon + '<span class="pn-rgpg-cur">€</span>' +
       '<input class="rig-price-input pn-rgpg-amt" type="text" inputmode="decimal" title="Postage in EUR (type e.g. 600 RSD for dinars)" data-rig-postage-amount="' + k + '" aria-label="Estimated postage for ' + k + ' in EUR" value="' + esc(toDisplay(cur)) + '">' +
@@ -140,11 +141,16 @@
   const keysFor = (rig, cat) => Object.keys(flags(rig)).filter(k => catOf(k) === cat && !scopeLocked(rig, k));
   // amount: the postage shown on the envelopes (Vault postage included); counted: what the rig adds on top of
   // part costs (Vault postage is already inside the part's cost, so it is never added twice).
-  function catState(rig, cat){
-    const keys = Array.from(new Set(keysFor(rig, cat).concat(slotKeysOf(rig, cat).filter(k => !scopeLocked(rig, k)))));
+  function catState(rig, cat, describeEdit=false){
+    const slots = slotKeysOf(rig, cat).filter(k => !scopeLocked(rig, k));
+    const keys = Array.from(new Set(keysFor(rig, cat).concat(slots)));
     let amount = 0, counted = 0, owned = false;
     keys.forEach(k => { amount += shownRaw(rig, k); counted += countedRaw(rig, k); if (vaultIds(rig, k).length) owned = true; });
-    return {mode: owned ? "owned" : "flag", on: amount > 0, amount, counted};
+    if (!describeEdit) return {mode: owned ? "owned" : "flag", on: amount > 0, amount, counted};
+    const affected = amount > 0 ? slots.filter(k => vaultPost(rig,k)>0) : slots.slice(0,1);
+    const editsVault = affected.some(k => vaultIds(rig,k).length && !inShipment(rig,k));
+    const shared = affected.some(k => inShipment(rig,k));
+    return {mode: owned ? "owned" : "flag", on: amount > 0, amount, counted, editsVault, shared};
   }
   function reserveFor(rig, cat){ return catState(rig, cat).counted; }
   function reserveTotal(rig){ return CATS9.reduce((t, c) => t + reserveFor(rig, c), 0); }

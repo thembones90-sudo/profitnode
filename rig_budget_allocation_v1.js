@@ -163,7 +163,7 @@
     const unused = rows.filter(r => r.key !== "RESERVE" && r.allocated > EPS && r.commit > EPS && r.allocated - r.commit > EPS);
 
     // forecast: assigned categories at their cost, unassigned ones at what is allocated to them; reserve shown apart
-    let forecastOwned = 0, forecastCash = 0, ownedMarket = 0, reserve = 0;
+    let forecastOwned = 0, forecastCash = postage, ownedMarket = 0, reserve = 0;
     rows.forEach(r => {
       if (r.key === "RESERVE"){ reserve = r.allocated; return; }
       if (r.actual + r.planned > EPS){ forecastOwned += r.actual; forecastCash += r.planned; ownedMarket += r.actual > 0 ? r.market : 0; }
@@ -312,9 +312,12 @@
     const c = m.currency, e = entryFor(rig, r.key), entryCurrency = plan.inputCurrency[r.key] || panelCur(rig);
     const val = e ? e.raw : inputValue(r.allocated, entryCurrency);
     const sug = plan.mode === "SUGGESTED" && m.valid ? suggest(rig, plan.profile)[r.key] : null;
-    const PG = globalThis.PN_RIG_POSTAGE, ps = PG && PG.catState && r.key !== "RESERVE" ? PG.catState(rig, r.key) : null;
+    const PG = globalThis.PN_RIG_POSTAGE, ps = PG && PG.catState && r.key !== "RESERVE" ? PG.catState(rig, r.key, true) : null;
+    const tip = ps && ((ps.on ? "Remove postage " + show(ps.amount,c) : "Add postage " + show(PG.defaultRsd(),c)) + " for " + r.label + ". "
+      + (ps.editsVault ? "Updates Parts Vault immediately. Confirmed postage changes cash." : ps.shared ? "" : "This build only. Cash stays unchanged.")
+      + (ps.shared ? " Shared shipment postage must be edited in Parts Vault." : ""));
     const postBtn = ps ? '<button type="button" class="pa-post' + (ps.on ? ' is-on' : '') + '" data-rig-alloc-post="' + r.key + '" aria-pressed="' + (ps.on ? "true" : "false") + '"'
-      + ' aria-label="' + escAttr('Postage for ' + r.label) + '" title="' + escAttr(ps.mode === "owned" ? (ps.on ? "Postage " + show(ps.amount, c) + " is in the Vault part's cost (Parts Vault) · click to remove" : "Add postage (" + show(PG.defaultRsd(), c) + ") to the Vault part · saved to Parts Vault") : ps.on ? "Postage " + show(ps.amount, c) + " is added to " + r.label + " · click to remove" : "Add postage (" + show(PG.defaultRsd(), c) + ") to " + r.label) + '">'
+      + ' aria-label="' + escAttr(tip) + '" title="' + escAttr(tip) + '">'
       + '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5 12 13l8.5-6.5"/></svg></button>' : "";
     return '<div class="pa-row" data-alloc-row="' + r.key + '" data-live-attrs="row:' + r.key + '">'
       + '<div class="pa-name">' + (globalThis.PN_RIG_ICONS && PN_RIG_ICONS.svg(r.key) ? '<b class="pa-ico" style="color:' + r.color + '">' + PN_RIG_ICONS.svg(r.key, 16) + '</b>' : '<i style="background:' + r.color + '"></i>') + '<span>' + escHtml(r.label) + '</span></div>'
@@ -370,8 +373,8 @@
     actions += '<span class="pa-curs" role="group" aria-label="Amounts entered in"><span>Amounts in</span>' + ["EUR", "RSD"].map(k => '<button type="button" data-rig-alloc-panelcur="' + k + '" aria-pressed="' + (pc === k) + '"' + (pc === k ? ' class="is-on"' : "") + '>' + k + '</button>').join("") + '</span>';
     const help = plan.mode === "SUGGESTED"
       ? "Suggestions follow the build profile; nothing changes until you apply one."
-      : "Planning only: no money moves and nothing is marked purchased.";
-    return '<div class="pa-modebar"><div class="pa-seg" role="group" aria-label="Planning mode">' + seg("MANUAL", "Manual allocation") + seg("SUGGESTED", "Suggested allocation") + '</div>' + actions + '</div><p class="pa-help">' + help + '</p>';
+      : "Allocations only set limits.";
+    return '<div class="pa-modebar"><div class="pa-seg" role="group" aria-label="Planning mode">' + seg("MANUAL", "Manual allocation") + seg("SUGGESTED", "Suggested allocation") + '</div>' + actions + '</div><p class="pa-help">' + help + ' Vault envelopes update the part immediately and confirmed postage changes cash. Other envelopes affect this build only.</p>';
   }
 
   function panelHtml(rig){

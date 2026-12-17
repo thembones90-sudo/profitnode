@@ -246,7 +246,9 @@ const results = vm.runInContext(`(function(){
     t("turning postage off releases the €5 reserve", near(A.model(d).allocated, before.allocated) && near(A.model(d).unallocated, before.unallocated));
     d.slots.GPU = {kind:"PLANNED", label:"Test GPU", cost:e2r(90)};
     PG.toggleCat(d, "GPU");
+    d.expectedSalePrice=e2r(400);
     const planned = A.model(d);
+    t("forecast includes GPU postage once alongside unassigned CPU",near(planned.intel.forecast,e2r(117)) && ["cash","cost","economic"].every(k=>near(planned.intel[k].profit,e2r(283))));
     t("postage on a planned part counts once in the allocation summary", near(planned.allocated, before.allocated + e2r(5)) && near(planned.rows.find(r => r.key === "GPU").postage, e2r(5)) && near(d.budgetPlan.alloc.GPU, e2r(90)));
     PG.toggleCat(d, "GPU");
     t("turning planned-part postage off restores the summary", near(A.model(d).allocated, before.allocated));
@@ -426,6 +428,8 @@ const results = vm.runInContext(`(function(){
     state.rigDraft = r;
     const PG = PN_RIG_POSTAGE, c0 = cash(), d0 = rigDerived(r).totalCost;
     PG.toggleCat(r, "GPU");
+    t("Vault and planned envelopes explain their cash effect",PG.controlHtml("GPU").includes("Confirmed postage changes cash") && PG.controlHtml("PSU").includes("Cash stays unchanged"));
+    t("Vault postage already in landed cost is counted once in forecast",near(A.model(r).intel.forecast,rigDerived(r).totalCost));
     const vp = () => PN_POSTAGE.costIn(Store.get("inventory", gpu.id), "RSD");
     t("Budget allocation envelope on a Vault part saves €5 on the Parts Vault record, not a second rig marker", Math.abs(vp() - e2r(5)) <= 1 && !(r.postagePaid && r.postagePaid.GPU) && PG.catState(r, "GPU").on);
     t("that €5 counts once: build cost +€5, planner postage +€0 (it is inside the part's cost)", near(rigDerived(r).totalCost - d0, vp()) && near(PG.reserveTotal(r), 0) && near(pnRigAllocationModel(r).postage, 0));
