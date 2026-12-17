@@ -116,6 +116,47 @@ async function main(){
     check("1920x1080 stays free of horizontal overflow", !initial.docOverflow && !initial.contentOverflow, JSON.stringify(initial));
     check("pricing summary lists all eight figures in one compact column", initial.layout === "flex" && initial.kpis === 8, JSON.stringify(initial));
     check("default workflow fits close to one desktop viewport", initial.scrollHeight <= 1300, JSON.stringify(initial));
+    const preview = await evaluate(`(()=>{
+      const r=state.rigDraft, api=PN_BW_INSIGHTS.suggestedBuilds;
+      const snapshot=()=>JSON.stringify([state.rigDraft,Store.all("inventory"),Store.all("rigs"),Store.all("sales")]);
+      const before=snapshot();
+      document.querySelector("[data-rig-fold=suggest] summary").click();
+      document.querySelector("[data-bwi-compare]").click();
+      const shown=document.querySelector("[data-bwi-preview]").textContent;
+      const trial=JSON.parse(JSON.stringify(r));
+      trial.expectedSalePrice=80000;
+      PN_RIG_POSTAGE.toggleCat(trial,"CPU");
+      const pick=api(trial)[0];
+      const expected=pick.parts.reduce((s,x)=>s+x.cost,0)+pick.allowance+PN_RIG_POSTAGE.reserveTotal(trial);
+      const empty=newRigDraft("COMPARE");empty.budget=50000;
+      const options=api(empty);
+      trial.slots.MOBO={kind:"PLANNED",catalogType:"MOBO",label:"ASUS H110-PLUS",cost:3000};
+      const mismatch=api(trial).length;
+      empty.slots.RAM={kind:"PLANNED",label:"ECC RDIMM DDR4",cost:2000};
+      const blocked=api(empty).length;
+      document.querySelector("[data-rig-fold=suggest] summary").click();
+      return {unchanged:before===snapshot(),shown,expected,cost:pick.cost,left:pick.left,profit:pick.profit,roi:pick.roi,
+        mismatch,blocked,count:options.length,balanced:options.every(x=>Math.abs(x.parts[0].pn.tierIndex-x.parts[1].pn.tierIndex)<=1 && x.parts[0].pn.data.platform===x.parts[2].pn.data.socket)};
+    })()`);
+    check("suggestions preserve selections and leave ledger and draft untouched",preview?.unchanged && /Ryzen 5 5600/.test(preview.shown) && /RTX 3060/.test(preview.shown),JSON.stringify(preview));
+    check("preview includes missing allowances and postage once in cost and returns",preview && preview.cost===preview.expected && preview.left===50000-preview.cost && preview.profit===80000-preview.cost && Math.abs(preview.roi-100*preview.profit/preview.cost)<.001,JSON.stringify(preview));
+    check("builder compares balanced pairs and excludes wrong socket and ECC",preview?.count>1 && preview.balanced && !preview.mismatch && !preview.blocked,JSON.stringify(preview));
+    const vaultCompare = await evaluate(`(()=>{
+      const item=Store.insert("inventory",{category:"CPU",manufacturer:"AMD",model:"Ryzen 5 5600",purchasePrice:8000,currency:"RSD",status:"IN_STORAGE",condition:"WORKING",source:"PURCHASE"});
+      try {
+        const r=JSON.parse(JSON.stringify(state.rigDraft));
+        r.slots.CPU=null;
+        r.expectedSalePrice=80000;
+        r.budget=90000;
+        const run=mode=>{
+          r.budgetMode=mode;
+          const x=PN_BW_INSIGHTS.suggestedBuilds(r).find(x=>x.parts[0].slot.inventoryItemId===item.id);
+          return x && [x.cost,x.left,x.profit];
+        };
+        return [run("NEW_CASH"),run("TOTAL_COST")];
+      } finally { Store.remove("inventory",item.id); }
+    })()`);
+    check("Vault purchase basis changes budget spending but never profit",vaultCompare?.[0] && vaultCompare[1] && vaultCompare[0][1]-vaultCompare[1][1]===8000 && vaultCompare[0][2]===vaultCompare[1][2] && vaultCompare[1][0]+vaultCompare[1][1]===90000,JSON.stringify(vaultCompare));
     const budgetBar = await evaluate(`(()=>{const previous=state.rigDraft,E=117.5,it=Store.insert('inventory',{category:'CPU',manufacturer:'AMD',model:'Ryzen 5 5600',purchasePrice:199.28*E,currency:'RSD',purchaseDate:'2026-10-01',status:'IN_STORAGE',condition:'WORKING',source:'PURCHASE'}),r=newRigDraft('BUDGET BAR CHECK');r.budget=320*E;r.budgetCurrency='EUR';r.budgetMode='TOTAL_COST';r.slots.CPU={kind:'INVENTORY',inventoryItemId:it.id};r.slots.GPU={kind:'PLANNED',label:'GPU',cost:60*E,currency:'RSD'};PN_RIG_ALLOC.writePlan(r,p=>{p.alloc.CPU=199.28*E;p.alloc.GPU=60*E;p.alloc.RAM=68.09*E});state.rigDraft=r;render();const bar=document.querySelector('.pn-rig-budget-meter'),legend=document.querySelector('.pn-rig-budget-legend'),pieces=['owned','planned','tobuy'].map(k=>{const el=bar.querySelector('.seg-'+k),box=el.getBoundingClientRect();return{x:box.x,y:box.y,w:box.width,color:getComputedStyle(el).backgroundColor}}),result={display:getComputedStyle(bar).display,pieces,hasAside:!!bar.querySelector('.seg-aside'),legend:legend.textContent,over:(document.querySelector('[data-rig-available]')||{}).textContent,aria:bar.getAttribute('aria-label')};state.rigDraft=previous;render();Store.remove('inventory',it.id);return result})()`);
     // Owner's rule (2026-12-13): €68.09 planned for RAM with nothing bought yet is still money spoken for.
     // The budget card must agree with Budget allocation (€7.37 over), not say €60.72 left.
