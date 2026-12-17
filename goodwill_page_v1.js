@@ -230,10 +230,10 @@
     };
     /* By person: one group per giver, A to Z, saying how many of their parts are in a rig and which rigs. */
     const personGroups=()=>{const ids=[...new Set(list.map(d=>d.donorId))].map(id=>({id,name:G.donorName(G.donor(id))||"Unknown"})).sort((a,b)=>a.name.localeCompare(b.name));
-      return ids.map(p=>{const items=list.filter(d=>d.donorId===p.id),k="p:"+p.id,open=searching||!ui.collapsed.has(k);
+      return ids.map((p,i)=>{const items=list.filter(d=>d.donorId===p.id),k="p:"+p.id,open=searching||!ui.collapsed.has(k);
         const used=items.filter(d=>(d.allocations||[]).length),rigsUsed=[...new Set(used.flatMap(d=>d.allocations.map(a=>rigName(a.rigId))))];
         const sum='<span class="gw-deptstats"><span class="gw-deptq">'+items.length+" part"+(items.length===1?"":"s")+"</span>"+(used.length?'<span class="g-have">'+used.length+" in "+(rigsUsed.length===1?"":rigsUsed.length+" rigs: ")+esc(rigsUsed.join(", "))+"</span>":'<span class="gw-dim">nothing in a rig yet</span>')+"</span>";
-        return {k,html:'<tbody class="gw-catgroup'+(open?"":" is-closed")+'" data-gw-person="'+attr(p.id)+'"><tr class="gw-cathead"><th colspan="7"><button type="button" class="gw-depttoggle" data-gw-dept="'+attr(k)+'" aria-expanded="'+open+'"'+(searching?' disabled title="Search and part filters always show every match"':"")+'><span class="gw-caret" aria-hidden="true"></span><span class="gw-catname">'+esc(p.name)+"</span></button>"+sum+"</th></tr>"+(open?items.map(rowOf).join(""):"")+"</tbody>"}})};
+        return {k,html:'<tbody class="gw-catgroup gw-persongroup'+(open?"":" is-closed")+'" data-gw-person="'+attr(p.id)+'">'+(i?'<tr class="gw-personsep" aria-hidden="true"><td colspan="7"></td></tr>':"")+'<tr class="gw-cathead"><th colspan="7"><button type="button" class="gw-depttoggle" data-gw-dept="'+attr(k)+'" aria-expanded="'+open+'"'+(searching?' disabled title="Search and part filters always show every match"':"")+'><span class="gw-caret" aria-hidden="true"></span><span class="gw-avatar" aria-hidden="true">'+esc(p.name.split(" ").filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase())+'</span><span class="gw-catname">'+esc(p.name)+"</span></button>"+sum+"</th></tr>"+(open?items.map(rowOf).join(""):"")+"</tbody>"}})};
     const shownCats=G.CATEGORIES.filter(([k])=>list.some(d=>d.category===k));
     const people=byPerson?personGroups():null;
     ui.groupKeys=byPerson?people.map(x=>x.k):shownCats.map(([k])=>k);

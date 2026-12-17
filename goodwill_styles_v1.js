@@ -679,6 +679,12 @@
 .pn-gw .gw-next-cols .gw-mini li{font-size:14.5px}
 .pn-gw .gw-wk-list li{padding:7px 0}
 }
+/* By person (owner, 2026-12-17: "I need to see the difference"): a gap between people, a tinted band with their initials, and a rose edge down their rows. */
+.gw-personsep td{height:26px;padding:0!important;border:0!important;background:var(--gw-bg,#120d18)!important}
+.gw-persongroup .gw-cathead th{background:linear-gradient(90deg,rgba(255,111,145,.13),rgba(255,111,145,.03) 55%,transparent)!important;border-top:1px solid rgba(255,111,145,.35)!important;border-bottom:1px solid rgba(255,111,145,.22)!important;box-shadow:inset 4px 0 var(--gw-rose,#ff6f91)}
+.gw-persongroup .gw-catname{font-size:20px!important}
+.gw-persongroup tr[data-gw-donation]>td:first-child{box-shadow:inset 4px 0 rgba(255,111,145,.28)}
+.gw-avatar{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:rgba(255,111,145,.18);border:1px solid rgba(255,111,145,.45);color:var(--gw-ink);font:700 14px/1 var(--gw-display);letter-spacing:.02em}
 `;
   document.head.appendChild(style);
 })();
