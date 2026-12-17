@@ -202,9 +202,9 @@
     return {total:all.length,active:all.filter(c=>!archived(c)).length,awaiting:by("NOMINATED")+by("UNDER_REVIEW"),approved:by("APPROVED"),reserved:all.filter(c=>c.rigId&&!archived(c)).length,ready:by("READY_DELIVERY"),delivered:by("DELIVERED"),declined:by("DECLINED"),withdrawn:by("WITHDRAWN"),archived:all.filter(archived).length};
   }
   function search(q,opts){
-    const o=opts||{},t=String(q||"").trim().toLowerCase();
+    const o=opts||{},fold=s=>String(s||"").toLowerCase().replace(/đ/g,"dj").normalize("NFD").replace(/[̀-ͯ]/g,""),t=fold(String(q||"").trim());
     return list().filter(c=>(o.archive?archived(c):!archived(c))&&(!o.status||c.status===o.status)
-      &&(!t||[c.code,c.name,c.location,c.referrer,c.education,c.needs,c.equipment].join(" ").toLowerCase().includes(t)))
+      &&(!t||fold([c.code,c.name,c.location,c.referrer,c.education,c.needs,c.equipment].join(" ")).includes(t)))
       .sort((a,b)=>STATUSES.findIndex(x=>x[0]===a.status)-STATUSES.findIndex(x=>x[0]===b.status)||String(a.nominatedAt).localeCompare(String(b.nominatedAt))||String(a.code).localeCompare(String(b.code)));
   }
   /* Every journal entry of every candidate, newest first. */

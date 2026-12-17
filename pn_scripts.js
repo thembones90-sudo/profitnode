@@ -108,10 +108,10 @@ window.__PN_SCRIPTS = [
   "bloodworks_radar_v1.js?v=radar-lowball-check-v1-20261217",
   "builds_workspace_v1.js?v=builds-workspace-v1-20261207",
   "goodwill_model_v1.js?v=gw-candidates-20261215",
-  "goodwill_candidates_model_v1.js?v=gw-candidates-v2-20261215",
+  "goodwill_candidates_model_v1.js?v=gw-donations-fix-20261217",
   "goodwill_art_v1.js?v=goodwill-week-v1-20261212",
   "goodwill_styles_v1.js?v=gw-candidates-v2-20261215",
   "goodwill_candidates_page_v1.js?v=gw-candidates-v2-20261215",
-  "goodwill_page_v1.js?v=gw-candidates-20261215",
+  "goodwill_page_v1.js?v=gw-donations-fix-20261217",
   "route_memory_v1.js?v=route-memory-v1-20261205"
 ];

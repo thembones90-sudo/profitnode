@@ -30,6 +30,7 @@ const results=vm.runInContext(`(()=>{
   check("creation writes one journal entry and never reserves a rig",a.history.length===1&&a.history[0].kind==="CREATED"&&!K.forRig(rA.id)&&!K.forRig(rB.id));
   const b=val(K.create({name:"Bojan Zamišljeni",age:"abc"})),c=val(K.create({name:"Cveta Primer",location:"Drugigrad"}));
   check("codes count up (GW-C002, GW-C003) and a bad age is dropped",b.code==="GW-C002"&&c.code==="GW-C003"&&b.age===null);
+  check("search ignores Serbian letters and case",K.search("IZMISLJENA").length===1&&K.search("zamisljeni").length===1&&K.search("Izmišljena").length===1);
   check("a status, rig or code cannot be set on creation",val(K.create({name:"Dejan Probni",status:"APPROVED",rigId:rA.id,code:"GW-C999"})).status==="NOMINATED"&&K.list().slice(-1)[0].rigId===""&&K.list().slice(-1)[0].code==="GW-C004");
   const d=K.list().slice(-1)[0];
   check("the record is saved to the browser ledger",Array.from({length:localStorage.length},(_,i)=>localStorage.getItem(localStorage.key(i))).join("").includes("GW-C001")&&Store.load().goodwillCandidates.length===4);
