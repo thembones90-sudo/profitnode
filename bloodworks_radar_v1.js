@@ -993,14 +993,36 @@
     return '<section class="rd-panel"><h3>Watchlist<small>price and grade refresh on every sweep that includes the ad</small></h3><div class="rd-panelbody">' + (rows || '<p class="rd-hint">Press the star on an ad to follow its price here.</p>') + "</div></section>";
   }
   function pickList(){ return Object.keys(H.picks).map(k => H.picks[k]).filter(p => p && !p.removed).sort((a, b) => String(b.at).localeCompare(String(a.at))); }
+  /* Where each purchase went (Parts Vault, a build, a sale), matched read-only by radar_outcomes_v1.js. */
+  function outcomeLinks(){
+    const O = globalThis.PN_RADAR_OUTCOMES;
+    if (!O || typeof Store === "undefined") return {};
+    try { return O.link(H.picks, Store.load(), typeof convert === "function" ? convert : null); } catch (_e) { return {}; }
+  }
+  function outcomeText(o){
+    if (!o) return "";
+    const saved = o.savedRsd > 0 ? "saved " + money(o.savedRsd) + " · " : "";
+    const made = v => v == null ? "" : (v >= 0 ? " made " : " lost ") + money(Math.abs(v));
+    const where = o.stage === "NOT_FOUND" ? "not in Parts Vault yet" : o.stage === "IN_VAULT" ? "in Parts Vault" : o.stage === "IN_BUILD" ? "in " + o.where : o.stage === "GIFTED" ? "gifted"
+      : o.inRig ? "sold in " + o.where + " ·" + made(o.profitRsd).replace(" made", " the build made").replace(" lost", " the build lost") : "sold" + (o.profitRsd == null ? "" : " ·" + made(o.profitRsd));
+    return saved + where;
+  }
+  function trackRecord(links){
+    const O = globalThis.PN_RADAR_OUTCOMES;if (!O) return "";
+    const t = O.totals(links);if (!t.bought) return "";
+    const rows = O.record(H.picks, links).filter(g => g.bought >= 2);
+    const head = "Bought through RADAR: " + t.bought + (t.savedRsd > 0 ? " · saved " + money(t.savedRsd) + " at purchase" : "") + (t.inBuild ? " · " + t.inBuild + " in builds" : "") + (t.sold ? " · " + t.sold + " sold" : "");
+    const grades = rows.map(g => (GRADE_LABEL[g.grade] || g.grade) + ": " + g.bought + " bought" + (g.avgSavedRsd != null ? ", " + money(g.avgSavedRsd) + " saved each" : "") + (g.sold ? ", sold builds made " + money(g.avgProfitRsd) + " on average" : "")).join(" · ");
+    return '<p class="rd-hint rd-record" style="padding:0 16px 12px">' + esc2(head) + (grades ? "<br>" + esc2(grades) : "") + "</p>";
+  }
   function picksHtml(){
-    const all = pickList(), by = s => all.filter(p => p.s === s);
+    const all = pickList(), by = s => all.filter(p => p.s === s), links = by("BOUGHT").length ? outcomeLinks() : {};
     const line = p => '<div class="rd-hrow"><span class="rd-hname" title="' + esc2(p.title) + '">' + esc2(p.hw || p.title) + '</span><span class="rd-hmeta">' + (p.askRsd ? "asked " + esc2(money(p.askRsd)) + " · " : "") + esc2(ago(p.at)) + "</span>" +
-      (p.s === "BOUGHT" ? '<span class="rd-paid">paid <input type="text" inputmode="decimal" data-rd-paidfix="' + esc2(p.id) + '" value="' + esc2(paidField(p.paidRsd)) + '" aria-label="Price you paid">' + unit() + "</span>" : "") +
+      (p.s === "BOUGHT" ? '<span class="rd-paid">paid <input type="text" inputmode="decimal" data-rd-paidfix="' + esc2(p.id) + '" value="' + esc2(paidField(p.paidRsd)) + '" aria-label="Price you paid">' + unit() + "</span>" + (links[p.id] ? '<span class="rd-hmeta rd-outcome">' + esc2(outcomeText(links[p.id])) + "</span>" : "") : "") +
       (p.url ? '<a href="' + esc2(p.url) + '" target="_blank" rel="noopener noreferrer">Open ad</a>' : "") + '<button type="button" class="rd-mini" data-rd-unpick="' + esc2(p.id) + '">' + (p.s === "NO" ? "Show again" : "Remove") + "</button></div>";
     const part = (s, label, max) => { const l = by(s); return l.length ? "<h3>" + label + "<small>" + l.length + (l.length > max ? ", latest " + max + " shown" : "") + '</small></h3><div class="rd-panelbody">' + l.slice(0, max).map(line).join("") + "</div>" : ""; };
     const cut = by("BOUGHT").filter(p => p.askRsd > 0 && p.paidRsd > 0).map(p => 1 - p.paidRsd / p.askRsd), avg = cut.length >= 3 ? Math.round(cut.reduce((a, b) => a + b, 0) / cut.length * 100) : null;
-    return '<section class="rd-panel">' + (all.length ? part("MESSAGED", "Waiting for a reply", 50) + part("BOUGHT", "Bought", 100) + (avg == null ? "" : '<p class="rd-hint" style="padding:0 16px 12px">You paid ' + Math.abs(avg) + "% " + (avg >= 0 ? "less" : "more") + " than asked on average.</p>") + part("NO", "Not for me", 30) : '<h3>My decisions</h3><div class="rd-panelbody"><p class="rd-hint">Open an ad’s row to mark it as messaged or bought, or press ✕ to hide it for good. What you pay teaches RADAR your real prices. It never changes your ledger.</p></div>') + "</section>";
+    return '<section class="rd-panel">' + (all.length ? part("MESSAGED", "Waiting for a reply", 50) + part("BOUGHT", "Bought", 100) + trackRecord(links) + (avg == null ? "" : '<p class="rd-hint" style="padding:0 16px 12px">You paid ' + Math.abs(avg) + "% " + (avg >= 0 ? "less" : "more") + " than asked on average.</p>") + part("NO", "Not for me", 30) : '<h3>My decisions</h3><div class="rd-panelbody"><p class="rd-hint">Open an ad’s row to mark it as messaged or bought, or press ✕ to hide it for good. What you pay teaches RADAR your real prices. It never changes your ledger.</p></div>') + "</section>";
   }
   function cloudText(){
     const c = UI.cloud;
@@ -1094,7 +1116,13 @@
   function summaryText(){
     if (!UI.out) return "Finds KP ads that make your builds cheaper";
     const n = liveResults().filter(r => r.track && r.track.fresh && /^(GOD|S|A)$/.test(groupOf(r))).length;
-    return UI.out.summary.total + " ads, swept " + ago(UI.at) + (n ? ". " + n + " good " + (n === 1 ? "one is" : "ones are") + " new or cheaper" : "");
+    /* Since last time: what changed on ads the owner follows, from this browser's own sweeps only. */
+    const watched = Object.keys(H.watch).filter(id => H.watch[id] && !H.watch[id].removed);
+    const cheaper = liveResults().filter(r => r.id && r.track && r.track.drop && watched.includes(String(r.id))).length;
+    /* Gone = RADAR's own sold check fired in the latest sweep (missing twice from the same search), not just absent from it. */
+    const gone = H.gone || {}, lost = watched.filter(id => gone[id] && !gone[id].removed && H.lastSweep && gone[id].at === H.lastSweep).length;
+    const more = [cheaper ? cheaper + " watched ad" + (cheaper === 1 ? " is" : "s are") + " cheaper" : "", lost ? lost + " watched ad" + (lost === 1 ? " has" : "s have") + " probably sold" : ""].filter(Boolean);
+    return UI.out.summary.total + " ads, swept " + ago(UI.at) + (n ? ". " + n + " good " + (n === 1 ? "one is" : "ones are") + " new or cheaper" : "") + (more.length ? (n ? " · " : ". ") + more.join(" · ") : "");
   }
   const PANELS = [["paste", "Paste ads"], ["more", "More"]];
   const panelOpen = k => UI.panel == null ? k === "paste" && !UI.out : UI.panel === k;
@@ -1632,7 +1660,7 @@
     const paidRsd = s === "BOUGHT" ? readPaid(paidText) : null;
     if (s === "BOUGHT" && !paidRsd) { setStatus("Type what you paid first.", "is-warn"); return false; }
     if (String(UI.sel) === String(id)) UI.sel = neighbour(id);
-    putPick(id, {s, at: new Date().toISOString(), hw: r.hardwareName, title: r.title, url: r.url || "", askRsd: r.priceRsd || 0, paidRsd, key: E.pickKey(r), marketRsd: s === "BOUGHT" ? r.marketRsd || 0 : 0, offerMaxRsd: s === "BOUGHT" && r.offer ? r.offer.maxRsd || 0 : 0});
+    putPick(id, {s, at: new Date().toISOString(), hw: r.hardwareName, title: r.title, url: r.url || "", askRsd: r.priceRsd || 0, paidRsd, key: E.pickKey(r), marketRsd: s === "BOUGHT" ? r.marketRsd || 0 : 0, grade: s === "BOUGHT" ? r.grade || "" : "", postageRsd: s === "BOUGHT" ? r.postageRsd || 0 : 0, offerMaxRsd: s === "BOUGHT" && r.offer ? r.offer.maxRsd || 0 : 0});
     setStatus(r.hardwareName + (s === "NO" ? " hidden." : s === "BOUGHT" ? " saved as bought for " + money(paidRsd) + ". Add it to your inventory as usual." : " moved to Waiting for a reply."), "is-ok", {id, prev: old || {removed: true}});
     return true;
   }
