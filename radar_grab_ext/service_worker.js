@@ -106,17 +106,21 @@ async function openRadar(){
   const tabs=await chrome.tabs.query({url:PN+'/*'});
   const tab=tabs.find(t=>t.active&&!t.discarded)||tabs.find(t=>!t.discarded);
   if(tab){
-    let routed=false;
+    let routed=false,hasRows=false;
     try{
       const result=await chrome.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',func:()=>{
         if(typeof state==='undefined'||typeof render!=='function'||!window.PN_RADAR_UI)return false;
-        state.route='radar';render();return true;
+        state.route='radar';render();
+        return {routed:true,hasRows:!!document.querySelector('[data-rd-results] .rd-row')};
       }});
-      routed=result[0]?.result===true;
+      routed=result[0]?.result?.routed===true;hasRows=result[0]?.result?.hasRows===true;
     }catch(_e){}
     if(routed){
       await chrome.tabs.update(tab.id,{active:true});
       if(tab.windowId!=null)await chrome.windows.update(tab.windowId,{focused:true}).catch(()=>{});
+      // A live route change can show an empty table while the saved sweep lives in IndexedDB.
+      // Reload only in that case, after writing #/radar, so a populated page keeps its live state.
+      if(!hasRows)await chrome.tabs.reload(tab.id);
       return;
     }
   }

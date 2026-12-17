@@ -144,12 +144,22 @@ async function main(){
     console.log('PASS closing the verdict does not navigate');
     await swap(list2,'197800807','Jos jedan oglas.',300);
     await until(async()=>(await grade('197800807')).status==='FINAL');await until(box);
+    await sleep(500); // let the last sweep finish saving to IndexedDB before simulating an empty live table
+    await pn.eval('window.__radarNavMarker=1;state.route="inventory";render();true');
+    await list2.eval('document.getElementById("pn-radar-verdict").shadowRoot.querySelector(".box").click();true');
+    await until(()=>pn.eval('state.route==="radar"&&!!document.querySelector("[data-rd-results] .rd-row")'));
+    assert.equal(await pn.eval('window.__radarNavMarker'),1);
+    console.log('PASS clicking the verdict keeps a populated RADAR tab live without reloading it');
+    await pn.eval('PN_RADAR_UI.out=null;PN_RADAR_UI.ads=[];state.route="inventory";render();true');
     const kpBefore=await list2.eval('location.href');
     await list2.eval('document.getElementById("pn-radar-verdict").shadowRoot.querySelector(".box").click();true');
-    await until(()=>pn.eval('state.route==="radar"'));
+    await until(()=>pn.eval('typeof PN_RADAR_UI!=="undefined"&&state.route==="radar"&&!!document.querySelector("[data-rd-results] .rd-row")'));
+    const radarPage=await pn.eval('({ads:PN_RADAR_UI.out?.summary?.total||0,rows:document.querySelectorAll("[data-rd-results] .rd-row").length,table:!!document.querySelector("[data-rd-results] .rd-table"),empty:document.querySelector("[data-rd-results]")?.innerText||""})');
+    assert(radarPage.ads>0&&radarPage.rows>0&&radarPage.table,JSON.stringify(radarPage));
+    assert.equal(await pn.eval('window.__radarNavMarker'),undefined);
     assert.equal(await list2.eval('location.href'),kpBefore);
     assert.equal(await worker.eval('chrome.tabs.query({active:true}).then(ts=>ts.some(t=>t.url?.startsWith("'+PN+'/")))'),true);
-    console.log('PASS clicking the verdict focuses the existing PROFITNODE tab on RADAR without leaving the KP ad');
+    console.log('PASS clicking the verdict restores RADAR results from an empty live table without leaving the KP ad');
   }
   robot=true;const stopped=await sweep(3);assert.equal(stopped.pages,1);assert.equal(listed,1);assert.match(stopped.warning,/not a robot/);
   console.log('PASS the sweep stops at the KP robot check after one request');
