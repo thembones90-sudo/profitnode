@@ -138,6 +138,18 @@ async function main(){
     await until(async()=>(await grade('197800806')).status==='FINAL');
     assert.match(await until(box),/RADAR · PRICE/);assert.match(await knownText('197800806'),/Sa liste./);
     console.log('PASS an ad opened from the notification list without a reload gets its verdict');
+    await pn.eval('state.route="inventory";render();true');
+    await list2.eval('document.getElementById("pn-radar-verdict").shadowRoot.querySelector("button").click();true');
+    assert.equal(await box(),'');assert.equal(await pn.eval('state.route'),'inventory');
+    console.log('PASS closing the verdict does not navigate');
+    await swap(list2,'197800807','Jos jedan oglas.',300);
+    await until(async()=>(await grade('197800807')).status==='FINAL');await until(box);
+    const kpBefore=await list2.eval('location.href');
+    await list2.eval('document.getElementById("pn-radar-verdict").shadowRoot.querySelector(".box").click();true');
+    await until(()=>pn.eval('state.route==="radar"'));
+    assert.equal(await list2.eval('location.href'),kpBefore);
+    assert.equal(await worker.eval('chrome.tabs.query({active:true}).then(ts=>ts.some(t=>t.url?.startsWith("'+PN+'/")))'),true);
+    console.log('PASS clicking the verdict focuses the existing PROFITNODE tab on RADAR without leaving the KP ad');
   }
   robot=true;const stopped=await sweep(3);assert.equal(stopped.pages,1);assert.equal(listed,1);assert.match(stopped.warning,/not a robot/);
   console.log('PASS the sweep stops at the KP robot check after one request');

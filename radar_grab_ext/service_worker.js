@@ -101,6 +101,27 @@ async function targetTab(){
   for(let i=0;i<40;i++){const now=await chrome.tabs.get(tab.id);if(now.status==='complete'&&isOrigin(now.url,PN))return now;await pause(500);}
   throw Error('PROFITNODE did not load.');
 }
+// A click on the verdict is the owner's navigation request. Reuse an open app tab without reloading it.
+async function openRadar(){
+  const tabs=await chrome.tabs.query({url:PN+'/*'});
+  const tab=tabs.find(t=>t.active&&!t.discarded)||tabs.find(t=>!t.discarded);
+  if(tab){
+    let routed=false;
+    try{
+      const result=await chrome.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',func:()=>{
+        if(typeof state==='undefined'||typeof render!=='function'||!window.PN_RADAR_UI)return false;
+        state.route='radar';render();return true;
+      }});
+      routed=result[0]?.result===true;
+    }catch(_e){}
+    if(routed){
+      await chrome.tabs.update(tab.id,{active:true});
+      if(tab.windowId!=null)await chrome.windows.update(tab.windowId,{focused:true}).catch(()=>{});
+      return;
+    }
+  }
+  await chrome.tabs.create({url:PN+'/#/radar',active:true});
+}
 async function sendJob(job){
   job.status='delivering';await save(job);
   const tab=await targetTab();
@@ -141,6 +162,9 @@ async function run(m){
 }
 chrome.runtime.onMessage.addListener((m,s,reply)=>{
   if(s.id===chrome.runtime.id&&m?.type==='AD_READ'){reading=reading.then(()=>adRead(m.rec,s)).catch(()=>null);reading.then(say=>reply(say||null));return true;}
+  if(s.id===chrome.runtime.id&&m?.type==='OPEN_RADAR'&&s.frameId===0&&isOrigin(s.tab?.url||s.url,KP)){
+    openRadar().then(()=>reply({ok:true}),e=>reply({ok:false,error:String(e.message||e)}));return true;
+  }
   if(s.id!==chrome.runtime.id||!m||!['START_JOB','RETRY','STATUS'].includes(m.type))return;
   if(m.type==='STATUS'){
     (async()=>{const j=(await chrome.storage.session.get(JOB))[JOB];if(!running&&j&&['capturing','delivering'].includes(j.status)){j.status='error';j.error='Capture interrupted. Retry delivery or start a new sweep.';await save(j);}return {ok:true};})().then(reply,e=>reply({ok:false,error:e.message}));return true;
