@@ -129,18 +129,40 @@ async function main(){
       const pick=api(trial)[0];
       const expected=pick.parts.reduce((s,x)=>s+x.cost,0)+pick.allowance+PN_RIG_POSTAGE.reserveTotal(trial);
       const empty=newRigDraft("COMPARE");empty.budget=50000;
+      const noSeed=()=>{state.rigDraft=empty;render();return !document.querySelector("[data-bwi-compare]") && !api(empty).length;};
+      const blank=noSeed();
+      empty.slots.MOBO={kind:"PLANNED",catalogType:"MOBO",label:"ASRock B450M Pro4",cost:3000};
+      const boardOnly=noSeed();
+      empty.slots.MOBO=null;
+      empty.slots.CPU={kind:"INVENTORY",inventoryItemId:""};
+      empty.slots.GPU={kind:"PLANNED",label:" ",cost:10000};
+      const placeholders=noSeed();
+      const fixed=(k,i)=>{
+        const old=empty.slots[k];
+        empty.slots[k]=r.slots[k];render();
+        const options=api(empty);
+        const ok=!!document.querySelector("[data-bwi-compare]") && options.length>0 && options.every(x=>x.parts[i].name===r.slots[k].label);
+        empty.slots[k]=old;
+        return ok;
+      };
+      const gpu=fixed("GPU",1),cpu=fixed("CPU",0);
+      const cleared=noSeed();
+      empty.slots.CPU=r.slots.CPU;
       const options=api(empty);
+      state.rigDraft=r;render();
       trial.slots.MOBO={kind:"PLANNED",catalogType:"MOBO",label:"ASUS H110-PLUS",cost:3000};
       const mismatch=api(trial).length;
       empty.slots.RAM={kind:"PLANNED",label:"ECC RDIMM DDR4",cost:2000};
       const blocked=api(empty).length;
       document.querySelector("[data-rig-fold=suggest] summary").click();
       return {unchanged:before===snapshot(),shown,expected,cost:pick.cost,left:pick.left,profit:pick.profit,roi:pick.roi,
-        mismatch,blocked,count:options.length,balanced:options.every(x=>Math.abs(x.parts[0].pn.tierIndex-x.parts[1].pn.tierIndex)<=1 && x.parts[0].pn.data.platform===x.parts[2].pn.data.socket)};
+        blank,boardOnly,placeholders,cpu,gpu,cleared,mismatch,blocked,count:options.length,balanced:options.every(x=>Math.abs(x.parts[0].pn.tierIndex-x.parts[1].pn.tierIndex)<=1 && x.parts[0].pn.data.platform===x.parts[2].pn.data.socket)};
     })()`);
     check("suggestions preserve selections and leave ledger and draft untouched",preview?.unchanged && /Ryzen 5 5600/.test(preview.shown) && /RTX 3060/.test(preview.shown),JSON.stringify(preview));
     check("preview includes missing allowances and postage once in cost and returns",preview && preview.cost===preview.expected && preview.left===50000-preview.cost && preview.profit===80000-preview.cost && Math.abs(preview.roi-100*preview.profit/preview.cost)<.001,JSON.stringify(preview));
-    check("builder compares balanced pairs and excludes wrong socket and ECC",preview?.count>1 && preview.balanced && !preview.mismatch && !preview.blocked,JSON.stringify(preview));
+    check("no comparison without a selected CPU or GPU, including after clearing",preview?.blank && preview.boardOnly && preview.placeholders && preview.cleared,JSON.stringify(preview));
+    check("either CPU or GPU alone enables comparison and remains fixed",preview?.cpu && preview.gpu,JSON.stringify(preview));
+    check("builder compares balanced pairs and excludes wrong socket and ECC",preview?.count>0 && preview.balanced && !preview.mismatch && !preview.blocked,JSON.stringify(preview));
     const vaultCompare = await evaluate(`(()=>{
       const item=Store.insert("inventory",{category:"CPU",manufacturer:"AMD",model:"Ryzen 5 5600",purchasePrice:8000,currency:"RSD",status:"IN_STORAGE",condition:"WORKING",source:"PURCHASE"});
       try {

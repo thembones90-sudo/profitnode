@@ -337,8 +337,26 @@
   }
 
 
+  function coreSelected(slot){
+    if (!slot || slot.kind==="EMPTY") return false;
+    return slot.kind==="INVENTORY" ? !!slot.inventoryItemId : !!String(slot.label || "").trim();
+  }
+
+  function buildAnchor(rig){
+    const names = [];
+    for (const k of ["CPU","GPU"]){
+      const slot = rig?.slots?.[k];
+      if (!coreSelected(slot)) continue;
+      const part = rigSlotResolved(slot.kind==="PLANNED" ? {...slot,catalogType:k} : slot,"RSD",k);
+      if (!part?.pn || (part.item && part.item.category!==k)) return "";
+      names.push(part.label);
+    }
+    return names.join(" + ");
+  }
+
   // Compare detached drafts only. Never save, reserve items or change price references.
   function suggestedBuilds(input){
+    if (!buildAnchor(input)) return [];
     const rig = JSON.parse(JSON.stringify(input)), keys = ["CPU","GPU","MOBO"];
     const scope = globalThis.PN_RIG_SCOPE;
     if (scope && (scope.lockedKeys(rig).length || scope.ramOwned(rig)>0)) return [];
@@ -364,7 +382,7 @@
         const owned = slot.kind === "INVENTORY";
         list.push({slot,source,pn,name:part.label,cost:part.cost,spend:cash && owned ? 0 : part.cost,owned});
       }
-      if (occupied(k)){
+      if (coreSelected(rig.slots[k])){
         const s = rig.slots[k];
         add(s.kind === "PLANNED" && !s.catalogType ? {...s,catalogType:k} : s, "Selected");
         return list;
@@ -451,6 +469,7 @@
   }
 
   function suggestionHtml(rig){
+    if (!buildAnchor(rig)) return "Select a recognized CPU or GPU first.";
     const picks = suggestedBuilds(rig);
     if (!picks.length) return '<p class="bwi-note">No balanced match verified. Check selected models, PSU, memory and locked slots.</p>';
     const money = v => rig.budgetCurrency==="EUR" ? "&euro;"+eur(v).toFixed(2) : Math.round(v).toLocaleString("de-DE")+" RSD";
@@ -497,7 +516,16 @@
     if (panel && !root.querySelector(".bwi-next")) panel.insertAdjacentHTML("beforebegin", nextActionHtml(rig));
     if (panel && !root.querySelector(".bw-advice")) {
       let add = "";
-      if (["PLANNED","BUILDING"].includes(rig.status)) add += fold("suggest","Suggested build",{status:"CPU, GPU &amp; motherboard",body:'<button type="button" class="bwi-btn is-primary" data-bwi-compare>Compare builds</button><div data-bwi-preview aria-live="polite"></div>'});
+      if (["PLANNED","BUILDING"].includes(rig.status)){
+        const anchor = buildAnchor(rig);
+        add += fold("suggest","Suggested build",anchor ? {
+          status:"Based on " + esc(anchor),
+          body:'<button type="button" class="bwi-btn is-primary" data-bwi-compare>Compare builds</button><div data-bwi-preview aria-live="polite"></div>'
+        } : {
+          status:"Select a CPU or GPU first",
+          body:'<p class="bwi-note">Choose a CPU or GPU from the Vault or catalog. Suggestions keep your selected parts fixed.</p>'
+        });
+      }
       try { add += fold("upgrade", "Next upgrade", upgradeHtml(rig)); } catch (e) { if (typeof console !== "undefined") console.error("next upgrade skipped:", e); }
       try { add += fold("power", "Power", powerHtml(rig)); } catch (_e) {}
       try { add += fold("bench", "Bench test", benchHtml(rig)); } catch (_e) {}
