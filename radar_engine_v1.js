@@ -1420,9 +1420,10 @@
     const ramListing=out.category==="RAM"||(out.category==="DEALER_LIST"&&(ad.categoryHint||pathCategory(ad.url))==="RAM");
     if(ramListing){
       const clauses=fold(String(ad.title||"")+". "+String(ad.desc||"")).split(/[.!?;\n]+/);
-      if(clauses.some(s=>{
-        if(/\b(?:non[ -]?ecc|bez ecc|nije ecc|no ecc)\b/.test(s))return false;
-        return /\b(?:rdimm|lrdimm|ecc|registered)\b/.test(s)||/\bserversk\w*\b[^.]{0,40}\b(?:ram|memorij\w*|dimm)\b|\b(?:ram|memorij\w*|dimm)\b[^.]{0,40}\bserversk\w*\b|\bserver (?:ram|memory|dimm)\b/.test(s);
+      if(clauses.some(raw=>{
+        /* Not server RAM: every DDR5 stick has on-die ECC, and sellers say when RAM is not ECC or a board does not support it. */
+        const s=raw.replace(/\b(?:on[ -]?die ecc|ondie ecc|non[ -]?ecc|bez ecc|nije ecc|no ecc|not ecc|without ecc|ne podrzava(?:ju)? ecc|ne radi (?:sa|na) ecc)\b/g," ");
+        return /\b(?:rdimm|lrdimm|ecc)\b/.test(s)||/\bregistered (?:ecc|ram|memory|dimm|memorij\w*)\b|\becc registered\b|\bregistrovan\w* (?:ecc|ram|memorij\w*|dimm)\b/.test(s)||/\bserversk\w*\b[^.]{0,40}\b(?:ram|memorij\w*|dimm)\b|\b(?:ram|memorij\w*|dimm)\b[^.]{0,40}\bserversk\w*\b|\bserver (?:ram|memory|dimm)\b/.test(s);
       }))out.flags.push("SERVER_RAM");
     }
     return out;
