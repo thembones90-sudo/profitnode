@@ -354,155 +354,190 @@
     return names.join(" + ");
   }
 
-  // Compare detached drafts only. Never save, reserve items or change price references.
-  function suggestedBuilds(input){
-    if (!buildAnchor(input)) return [];
-    const rig = JSON.parse(JSON.stringify(input)), keys = ["CPU","GPU","MOBO"];
-    const scope = globalThis.PN_RIG_SCOPE;
-    if (scope && (scope.lockedKeys(rig).length || scope.ramOwned(rig)>0)) return [];
-    const occupied = k => rig.slots[k] && rig.slots[k].kind !== "EMPTY";
-    const ram = resolved(rig,"RAM");
-    const memory = [ram?.label,...rigInventoryItemIds(rig.slots.RAM || {}).map(id=>Store.get("inventory",id)?.model)].join(" ");
-    if (/\b(ecc|l?rdimm|registered|serversk\w*)\b/i.test(memory.replace(/non[- ]?ecc/ig,""))) return [];
-
-    const used = new Set();
-    const collect = r => Object.values(r.slots || {}).filter(Boolean).forEach(s => rigInventoryItemIds(s).forEach(id => used.add(id)));
-    collect(rig);
-    Store.all("rigs").filter(r => r.id !== rig.id && ["PLANNED","BUILDING"].includes(r.status)).forEach(collect);
-    const stock = Store.all("inventory").filter(i => i.status === "IN_STORAGE" && !i.assignedRigId &&
-      !used.has(i.id) && ["WORKING","NEW"].includes(i.condition));
-    const inventory = i => ({kind:"INVENTORY", inventoryItemId:i.id});
-    const cash = PN_BUDGET.rigModel(rig).mode === "NEW_CASH";
-    const choices = k => {
-      const list = [];
-      function add(slot, source, pn){
-        const part = rigSlotResolved(slot, "RSD", k);
-        pn = pn || part?.pn;
-        if (!pn || part.missing || !(part.cost >= 0)) return;
-        const owned = slot.kind === "INVENTORY";
-        list.push({slot,source,pn,name:part.label,cost:part.cost,spend:cash && owned ? 0 : part.cost,owned});
-      }
-      if (coreSelected(rig.slots[k])){
-        const s = rig.slots[k];
-        add(s.kind === "PLANNED" && !s.catalogType ? {...s,catalogType:k} : s, "Selected");
-        return list;
-      }
-      stock.filter(i => i.category === (k === "MOBO" ? "MOTHERBOARD" : k)).forEach(i => add(inventory(i),"Vault"));
-      const catalog = k === "CPU" ? HardwareCatalog.cpus : k === "GPU" ? HardwareCatalog.gpus : HardwareCatalog.boards;
-      const seen = new Set();
-      for (const e of catalog){
-        const board = k === "MOBO", chip = String(e.chipset || "").toLowerCase();
-        const price = board ? globalThis.PN_RADAR_ENGINE?.seeds?.mobo?.[chip] : priceOf(k,e)?.eur;
-        if (!(price > 0)) continue;
-        const id = board ? e.socket + chip : e.model;
-        if (seen.has(id)) continue;
-        const pn = rigPnFor(k,e);
-        if (!pn) continue;
-        seen.add(id);
-        add({...planned(k,e),cost:price*FX()},board ? "Chipset estimate" : "Market estimate",pn);
-      }
-      return list.sort((a,b)=>a.spend-b.spend || b.pn.performance-a.pn.performance);
-    };
-    const [cpus,gpus,boards] = keys.map(choices);
-    const base = PN_RIG_ALLOC.model(rig), weights = PN_RIG_ALLOC.suggest(rig,base.profile);
-    const gaps = base.rows.filter(x => !keys.includes(x.key) && !occupied(x.key) && (x.key !== "STORAGE_EXTRA" || (x.allocated > 0 && !x.parts)))
-      .map(x=>({name:x.label,cost:x.allocated || weights[x.key] || 0}));
-    const allowance = gaps.reduce((s,x)=>s+x.cost,0);
-    const available = base.limit - allowance - base.rows.reduce((s,x)=>s+x.postage+(keys.includes(x.key)?0:x.commit),0);
-    const pairs = [];
-    for (const cpu of cpus){
-      const socket = cpu.pn.data.platform;
-      const compatible = boards.filter(b => socket && b.pn.data.socket === socket && cpu.pn.tierIndex-b.pn.tierIndex < 2);
-      if (!compatible.length) continue;
-      for (const gpu of gpus){
-        const gap = Math.abs(cpu.pn.tierIndex-gpu.pn.tierIndex);
-        if (gap > 1) continue;
-        for (const board of compatible.slice(0,3)){
-          const parts = [cpu,gpu,board], spend = parts.reduce((s,x)=>s+x.spend,0);
-          const speed = gpu.pn.performance*.65 + cpu.pn.performance*.35 - gap*2;
-          pairs.push({parts,spend,speed,owned:parts.filter(x=>x.owned).length,over:base.valid ? Math.max(0,spend-available) : 0});
+  // Transient choices live outside the ledger. Only an explicit Use edits one draft slot.
+  const pickerState = new WeakMap();
+  const partNames = {CPU:"CPU", GPU:"GPU", MOBO:"Motherboard", RAM:"RAM", PSU:"PSU", CASE:"Case", COOLER:"Cooler", STORAGE:"Primary storage"};
+  function partOpen(rig,k){
+    const s = rig.slots[k], scope = globalThis.PN_RIG_SCOPE;
+    if (scope?.isLocked(rig,k) || (k==="RAM" && scope?.ramOwned(rig))) return false;
+    if (!s || s.kind==="EMPTY") return true;
+    if (s.kind==="INVENTORY") return !rigInventoryItemIds(s).length;
+    return s.kind==="PLANNED" && !coreSelected(s) && !s.cost && !s.originalPrice && !s.ram;
+  }
+  function rated(rig,k){
+    const s = rig.slots[k];
+    if (!coreSelected(s)) return null;
+    return rigSlotResolved(s.kind==="PLANNED" ? {...s,catalogType:k} : s,"RSD",k)?.pn;
+  }
+  function memoryFor(socket,board){
+    if (socket==="AM5" || socket==="LGA1851") return "DDR5";
+    if (socket==="LGA1700") return board ? (/\b(D4|DDR4)\b/i.test(board.model) ? "DDR4" : "DDR5") : "";
+    if (["AM4","LGA1200","LGA1151"].includes(socket)) return "DDR4";
+    return "";
+  }
+  function partOptions(rig,k,target){
+    const h = HardwareCatalog, cpu=rated(rig,"CPU")?.data, board=rated(rig,"MOBO")?.data;
+    const socket = cpu?.platform || board?.socket;
+    const ramType = rig.slots.RAM?.ram?.technology || resolved(rig,"RAM")?.pn?.data?.technology;
+    const generation = memoryFor(socket,board);
+    const pool = {CPU:h.cpus,GPU:h.gpus,MOBO:h.boards,RAM:h.ramFamilies,PSU:h.psus,CASE:h.cases,COOLER:h.coolers,STORAGE:h.storage}[k];
+    const gpu = resolved(rig,"GPU");
+    const req = k==="PSU" && gpu && gpuPsuRequirement(gpu);
+    const watts = Math.max(Number(req?.reference_minimum_psu_w)||0,Number(req?.pn_suggested_psu_min_w)||0,
+      [450,450,550,650,750,850,1000][target] || 650);
+    const candidates=[];
+    for (const e of pool || []){
+      if (!e.brand || !e.model || e.availability_status==="DOCUMENTED_UNRELEASED" || /generic|unknown/i.test(label(e))) continue;
+      let hint="", bonus=0, ram;
+      switch (k){
+        case "CPU":
+          if ((socket && e.platform!==socket) || (!socket && !memoryFor(e.platform,board) && e.platform!=="LGA1700")) continue;
+          if (ramType && memoryFor(e.platform,board) && ramType!==memoryFor(e.platform,board)) continue;
+          hint=e.platform;
+          if (/^(Ryzen 5 5600|Core i5-12400F|Ryzen 5 3600|Ryzen 5 7600|Ryzen 7 7800X3D)$/i.test(e.model)) bonus=10;
+          break;
+        case "GPU":
+          if (!/^(RTX|GTX|RX|Arc )/i.test(e.model) || /mobile|laptop|blower/i.test(e.model)) continue;
+          hint=e.vram_gb ? e.vram_gb+" GB VRAM" : "";
+          if (/^(RTX 3060 12GB|RX 6600 XT |RX 6700 XT |RTX 4060 |RX 6650 XT |RTX 3060 Ti )/i.test(e.model)) bonus=10;
+          break;
+        case "MOBO":
+          if (!socket || e.socket!==socket || (ramType && memoryFor(socket,e) && memoryFor(socket,e)!==ramType)) continue;
+          if (socket==="AM4" && /Ryzen [3579] [12]\d{3}/i.test(cpu?.model) && /B550|A520/i.test(e.chipset)) continue;
+          hint=[socket,e.form_factor,"Check BIOS"].filter(Boolean).join(" / ");
+          if (/^B(550|650|760|560|365)$/i.test(e.chipset)) bonus=8;
+          if (/TOMAHAWK|BAZOOKA|PRO4|TUF GAMING/i.test(e.model)) bonus+=2;
+          break;
+        case "RAM": {
+          if (!generation || e.technology!==generation || !/Vengeance|Fury Beast|Ripjaws|Vulcan|Flare X|Trident Z/i.test(e.model) || /ECC|RDIMM|SO.?DIMM/i.test(e.model)) continue;
+          const d5=generation==="DDR5", per=d5 || target>=4 ? 16 : 8;
+          ram={technology:generation,moduleCount:2,perModuleCapacity:per,totalCapacity:2*per,speed:d5?5600:3200,casLatency:d5?36:16,matchedKit:true};
+          hint="2 x "+per+" GB "+generation+"-"+ram.speed+" CL"+ram.casLatency;
+          if (/Fury Beast|LPX|Ripjaws V$/i.test(e.model)) bonus=8;
+          break;
         }
+        case "PSU":
+          if (!e.brand || !["APPROVED","ACCEPTABLE"].includes(e.safety_status) || !/80\s*(PLUS|\+)/i.test(e.efficiency_cert) ||
+              e.wattage_w<watts || e.wattage_w>watts+200 || e.form_factor!=="ATX" || e.model.includes("/")) continue;
+          hint=e.efficiency_cert+(gpu && req ? " / Check connectors" : " / Estimate until GPU verified");
+          bonus=10-(e.wattage_w-watts)/25;
+          if (/MWE Bronze V2|System Power 10|Focus GX|RMx /i.test(e.model)) bonus+=4;
+          if (/variant|depending/i.test(e.efficiency_cert)) continue;
+          break;
+        case "STORAGE":
+          if (e.drive_type!=="NVMe SSD" || e.capacity_gb<480 || e.capacity_gb>2048) continue;
+          hint="NVMe SSD / Verify M.2 slot";
+          bonus=Math.abs(e.capacity_gb-(target>=3?1000:500))<50?8:0;
+          break;
+        case "CASE":
+          if (!e.caps?.formFactors?.includes("ATX")) continue;
+          hint="ATX / GPU up to "+e.caps.maxGpuLengthMm+" mm";
+          if (/GOOD|EXCELLENT/.test(e.caps.airflow)) bonus=5;
+          break;
+        case "COOLER":
+          if (!socket || !e.caps?.sockets?.includes(socket==="LGA1151"?"LGA115X":socket) || e.caps.radiator || !e.caps.heightMm) continue;
+          hint=socket+" / "+e.caps.heightMm+" mm";
+          if (/AK400|Pure Rock 2|Hyper 212 Black/i.test(e.model)) bonus=5;
+          break;
       }
+      const tier = ram ? ramRating(ram)?.tierIndex : catalogTier(k,e);
+      if (!Number.isInteger(tier)) continue;
+      const distance=Math.abs(target-tier);
+      if (distance>1 && ["CPU","GPU","MOBO"].includes(k)) continue;
+      const slot={...planned(k,e),currency:rig.currency || "RSD",originalPrice:0,catalogKey:catalogKey(k,e)};
+      if (e.model.toLowerCase().startsWith(e.brand.toLowerCase()+" ")) slot.label=e.model;
+      if (ram) slot.ram=ram;
+      candidates.push({slot,hint,tier,score:distance*100-bonus});
     }
-    // Bound expensive compatibility checks, retaining candidates for each goal.
-    const shortlist = new Set();
-    const tiers = new Set();
-    for (const pair of pairs.sort((a,b)=>a.spend-b.spend)){
-      const tier = pair.parts[1].pn.tierIndex;
-      if (!tiers.has(tier)) shortlist.add(pair);
-      tiers.add(tier);
+    candidates.sort((a,b)=>a.score-b.score || a.slot.label.localeCompare(b.slot.label));
+    const options=[], seen=new Set();
+    const existingWarnings=new Set(buildCheckModel(rig).findings.filter(f=>f.status==="WARN").map(f=>f.id));
+    for (const c of candidates.slice(0,40)){
+      const name=c.slot.label.replace(/ (?:RGB|WIFI)(?: II)?$/i,"");
+      if (seen.has(name)) continue;
+      const trial=swapped(rig,k,c.slot);
+      const match=resolved(trial,k);
+      if (!match?.pn || match.pn.tierIndex!==c.tier) continue;
+      const check=buildCheckModel(trial);
+      if (check.counts.FAIL || check.findings.some(f=>f.status==="WARN" && !existingWarnings.has(f.id))) continue;
+      if (k==="PSU" && !check.findings.some(f=>f.id==="PSU_SAFETY" && f.status==="PASS")) continue;
+      seen.add(name);
+      options.push(c);
+      if (options.length===6) break;
     }
-    for (const rank of [(a,b)=>b.speed-a.speed || a.spend-b.spend,(a,b)=>b.owned-a.owned || b.speed-a.speed,(a,b)=>a.spend-b.spend || b.speed-a.speed]){
-      pairs.sort((a,b)=>a.over-b.over || rank(a,b)).slice(0,12).forEach(x=>shortlist.add(x));
-    }
-    const history = soldRecords(rig.id), results = [];
-    for (const {parts,owned} of shortlist){
-      const trial = {...rig,slots:{...rig.slots}};
-      keys.forEach((k,i)=>trial.slots[k]=parts[i].slot);
-      if (rigRepeatedVaultSlots(trial).length) continue;
-      const p = profile(trial);
-      if (!p?.complete || Math.abs(p.cpu.tierIndex-p.gpu.tierIndex)>1) continue;
-      const checks = buildCheckModel(trial), power = powerModel(trial);
-      if (checks.counts.FAIL || power?.load > .8) continue;
-      if (occupied("PSU") && !checks.findings.some(f=>f.id==="PSU_SAFETY" && f.status==="PASS")) continue;
-      const prices = history.filter(x=>x.tier===p.tierIndex).map(x=>x.rsd).sort((a,b)=>a-b);
-      const n = prices.length;
-      const sale = Number(rig.expectedSalePrice) || (n ? (prices[(n-1)>>1]+prices[n>>1])/2 : 0);
-      const derived = rigDerived(trial), cost = derived.totalCost + allowance;
-      const spend = PN_RIG_ALLOC.model(trial).rows.reduce((sum,row)=>sum+row.commit,0) + derived.postage + allowance;
-      const unknown = gaps.some(x=>!x.cost) || Object.values(trial.slots).some(s=>s && s.kind==="PLANNED" && !(s.cost>0));
-      const left = base.valid ? base.limit - spend : null;
-      const profit = sale && !unknown ? sale-cost : null;
-      results.push({parts,owned,gaps,allowance,unknown,cost,left,sale,n,profit,roi:profit!=null && cost ? Calc.roi(profit,cost) : null,
-        speed:p.performance,tier:p.tier,power,issues:[...new Set(checks.findings.filter(f=>["WARN","UNVERIFIED"].includes(f.status)).map(f=>f.label+": "+f.detail))]});
-    }
-    const picks = [], seen = new Set();
-    for (const [goal,rank] of [["Performance",(a,b)=>b.speed-a.speed],["Profit",(a,b)=>b.profit-a.profit],["Vault",(a,b)=>b.owned-a.owned],["Lower cost",(a,b)=>a.cost-b.cost]]){
-      const best = results.filter(x=>goal==="Profit"?x.profit!=null:goal==="Vault"?x.owned:true)
-        .sort((a,b)=>Math.min(0,b.left)-Math.min(0,a.left) || rank(a,b) || a.cost-b.cost || b.speed-a.speed)[0];
-      if (!best || picks.length===3) continue;
-      const id = best.parts.map(x=>x.name).join("|");
-      if (!seen.has(id)) picks.push({...best,goal});
-      seen.add(id);
-    }
-    return picks;
+    return options;
   }
 
-  function suggestionHtml(rig){
-    if (!buildAnchor(rig)) return "Select a recognized CPU or GPU first.";
-    const picks = suggestedBuilds(rig);
-    if (!picks.length) return '<p class="bwi-note">No balanced match verified. Check selected models, PSU, memory and locked slots.</p>';
-    const money = v => rig.budgetCurrency==="EUR" ? "&euro;"+eur(v).toFixed(2) : Math.round(v).toLocaleString("de-DE")+" RSD";
-    const cards = picks.map(x=>{
-      const parts = x.parts.map(p=>'<div><span>'+esc(p.name)+'<small>'+p.source+'</small></span><b>'+money(p.cost)+'</b></div>').join("");
-      const profit = x.profit==null ? "Profit unavailable" : 'Profit '+money(x.profit)+(x.roi==null?"":" &middot; ROI "+x.roi.toFixed(1)+"%");
-      const left = x.left==null ? "No budget set" : money(Math.abs(x.left))+(x.left<0?" over":" left");
-      return '<article><strong>'+x.goal+' &middot; '+esc(x.tier)+' &middot; '+x.speed+'/100</strong>'+parts+
-        '<div><span>'+(x.unknown?"Subtotal":"Estimated build")+'</span><b>'+money(x.cost)+'</b></div>'+
-        '<b data-tone="'+(x.left<0?"bad":"ok")+'">'+left+(PN_BUDGET.rigModel(rig).mode==="NEW_CASH"?" (new cash)":"")+'</b>'+
-        '<p>'+(x.sale?(rig.expectedSalePrice?"Target":"Median of "+x.n+" same-tier sales")+" "+money(x.sale):"No sale estimate")+'<br>'+profit+'</p>'+
-        '<small>'+(x.power?.total?"Estimated draw "+x.power.total+" W":"Draw unknown")+(x.power?.psuW?" / "+x.power.psuW+" W":" &middot; Verify PSU capacity")+'</small>'+
-        '<small>'+esc(x.issues.join(" ") || "No reported conflicts")+'</small></article>';
-    });
-    const missing = picks[0].gaps.map(g=>esc(g.name)+" "+(g.cost?money(g.cost):"unpriced")).join(" &middot; ");
-    return '<div class="bwi-picks">'+cards.join("")+'</div><p class="bwi-note">Preview only. Selected parts stay fixed. Market prices are references. Check exact models and BIOS before buying.'+
-      (missing?'<br>Missing parts &middot; budget allowances included in estimates &middot; '+missing:"")+'</p>';
+  function pickerFor(rig){
+    const anchor=buildAnchor(rig);
+    if (!anchor) return null;
+    const key=JSON.stringify([anchor,rig.slots,rig.jobScope]);
+    const old=pickerState.get(rig);
+    if (old?.key===key) return old;
+    const target=(rated(rig,"CPU") || rated(rig,"GPU")).tierIndex;
+    const rows={};
+    for (const k of Object.keys(partNames)){
+      if (!partOpen(rig,k)) continue;
+      const options=partOptions(rig,k,target);
+      const prior=old?.rows[k], previous=prior?.options[prior.index]?.slot.label;
+      const index=Math.max(0,options.findIndex(x=>x.slot.label===previous));
+      rows[k]={options,index,skipped:prior?.skipped};
+    }
+    const picker={key,anchor,rows};
+    pickerState.set(rig,picker);
+    return picker;
   }
-  if (typeof document !== "undefined" && document.addEventListener){
-    document.addEventListener("click",e=>{
-      if (!e.target.closest?.("[data-bwi-compare]")) return;
-      const box = e.target.closest(".bwi-body").querySelector("[data-bwi-preview]");
-      try { box.innerHTML = suggestionHtml(state.rigDraft); }
-      catch (err){ console.error(err); box.textContent = "Unable to compare builds. Check the hardware catalog."; }
-    });
-    document.addEventListener("input",()=>{
-      if (state.route==="rigbuild") document.querySelector("[data-bwi-preview]")?.replaceChildren();
-    },true);
+  function pickerRow(k,row){
+    const x=row.options[row.index], count=row.options.length;
+    const button=(action,title,content)=>'<button type="button" class="bwi-btn" data-pick="'+action+'" aria-label="'+title+' '+partNames[k]+'">'+content+'</button>';
+    let detail="",actions="";
+    if (row.skipped){
+      detail="Skipped";
+      actions=button("restore","Show","Show again");
+    } else if (!x){
+      detail=k==="MOBO" || k==="COOLER" ? "Choose a compatible CPU first" : k==="RAM" ? "Choose a motherboard to match the memory" : "No verified match";
+    } else {
+      detail='<b>'+esc(x.slot.label)+'</b><small><span class="pn-tier-text '+pnTierClass(pnTier(x.tier))+'">'+esc(pnTier(x.tier))+'</span>'+(x.hint?" &middot; "+esc(x.hint):"")+'</small>';
+      if (count>1) actions=button("prev","Previous","&#8249;")+'<span>'+(row.index+1)+' / '+count+'</span>'+button("next","Next","&#8250;");
+      actions+=button("skip","Skip","Skip")+button("use","Use","Use");
+    }
+    return '<div class="bwi-choice" data-part="'+k+'"><strong>'+partNames[k]+'</strong><div aria-live="polite">'+detail+'</div><div class="bwi-controls">'+actions+'</div></div>';
   }
-
+  function pickerHtml(rig){
+    const picker=pickerFor(rig);
+    if (!picker) return {status:"Select a CPU or GPU first",body:"Choose a recognized CPU or GPU from the Vault or catalog."};
+    const rows=Object.entries(picker.rows).map(([k,row])=>pickerRow(k,row)).join("");
+    return {status:"Based on "+esc(picker.anchor),body:rows ?
+      '<div class="bwi-options">'+rows+'</div><p class="bwi-note">Use adds one planned part. Enter your own price. Check fit and BIOS in Build Check.</p>' :
+      '<p class="bwi-note">All primary slots are filled or locked.</p>'};
+  }
+  if (typeof document!=="undefined" && document.addEventListener) document.addEventListener("click",e=>{
+    const btn=e.target.closest?.("[data-pick]"), el=btn?.closest(".bwi-choice");
+    if (!el || state.route!=="rigbuild") return;
+    const rig=state.rigDraft, k=el.dataset.part, action=btn.dataset.pick;
+    const old=pickerState.get(rig), picker=pickerFor(rig), row=picker?.rows[k];
+    if (old!==picker || !row || !partOpen(rig,k)) return render();
+    if (action==="use"){
+      const option=row.options[row.index];
+      if (!option || row.skipped || buildCheckModel(swapped(rig,k,option.slot)).counts.FAIL) return;
+      rig.slots[k]=JSON.parse(JSON.stringify(option.slot));
+      state.rigCompactPanels={...state.rigCompactPanels,suggest:true};
+      const top=el.closest("[data-rig-fold]").getBoundingClientRect().top;
+      render();
+      const panel=document.querySelector('[data-rig-fold="suggest"]');
+      const scroller=panel?.closest(".content");
+      if (scroller) scroller.scrollTop+=panel.getBoundingClientRect().top-top;
+      return;
+    }
+    if (action==="next" || action==="prev") row.index=(row.index+(action==="next"?1:-1)+row.options.length)%row.options.length;
+    else row.skipped=action==="skip";
+    const parent=el.parentElement;
+    el.outerHTML=pickerRow(k,row);
+    parent.querySelector('[data-part="'+k+'"] [data-pick="'+(action==="skip"?"restore":action==="restore"?"skip":action)+'"]')?.focus({preventScroll:true});
+  });
   /* ---------- placing everything ---------- */
   const fold = (key, title, x) => {
-    const map = state.rigCompactPanels || {}, open = !!map[key];
+    const map = state.rigCompactPanels || {}, open = map[key] ?? (key==="suggest" && !!buildAnchor(state.rigDraft) && ["CPU","GPU"].filter(k=>coreSelected(state.rigDraft.slots[k])).length===1);
     return '<details class="pn-rig-fold pn-rig-fold-' + key + ' bwi-fold" data-rig-fold="' + key + '"' + (open ? " open" : "") + '><summary><b>' + title + '</b><span>' + x.status + '</span><i>' + (open ? "COLLAPSE" : "EXPAND") + '</i></summary><div class="bwi-body">' + x.body + '</div></details>';
   };
   function decorate(html){
@@ -516,16 +551,7 @@
     if (panel && !root.querySelector(".bwi-next")) panel.insertAdjacentHTML("beforebegin", nextActionHtml(rig));
     if (panel && !root.querySelector(".bw-advice")) {
       let add = "";
-      if (["PLANNED","BUILDING"].includes(rig.status)){
-        const anchor = buildAnchor(rig);
-        add += fold("suggest","Suggested build",anchor ? {
-          status:"Based on " + esc(anchor),
-          body:'<button type="button" class="bwi-btn is-primary" data-bwi-compare>Compare builds</button><div data-bwi-preview aria-live="polite"></div>'
-        } : {
-          status:"Select a CPU or GPU first",
-          body:'<p class="bwi-note">Choose a CPU or GPU from the Vault or catalog. Suggestions keep your selected parts fixed.</p>'
-        });
-      }
+      if (["PLANNED","BUILDING"].includes(rig.status)) add += fold("suggest","Suggested build",pickerHtml(rig));
       try { add += fold("upgrade", "Next upgrade", upgradeHtml(rig)); } catch (e) { if (typeof console !== "undefined") console.error("next upgrade skipped:", e); }
       try { add += fold("power", "Power", powerHtml(rig)); } catch (_e) {}
       try { add += fold("bench", "Bench test", benchHtml(rig)); } catch (_e) {}
@@ -627,13 +653,15 @@
     style.id = "pn-bw-insights-v1";
     style.textContent = `
       ${S} .bwi-body{padding:14px 18px 16px;display:flex;flex-direction:column;gap:10px;font:400 13px/1.45 ${SANS};color:#c9c1d2}
-      ${S} .bwi-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:12px;margin:4px 0 12px}
-      ${S} .bwi-picks article{background:#171320;border:1px solid #393244;border-radius:12px;padding:16px;display:grid;align-content:start;gap:9px;font-variant-numeric:tabular-nums}
-      ${S} .bwi-picks strong{color:#86d6ff;font-size:14px}
-      ${S} .bwi-picks article>div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #ffffff12;padding-bottom:8px}
-      ${S} .bwi-picks b{white-space:nowrap;color:#faf7ff}
-      ${S} .bwi-picks small{display:block;color:#b6adbf;font-size:12px}
-      ${S} .bwi-picks [data-tone=bad]{color:#ff858d}
+      ${S} .bwi-choice{display:grid;grid-template-columns:minmax(100px,16%) 1fr auto;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #ffffff12}
+      ${S} .bwi-choice strong{color:#bcb4cd;font-size:13px}
+      ${S} .bwi-choice b{color:#f5efff;font-size:14px}
+      ${S} .bwi-choice small{display:block;color:#ada4bf;margin-top:3px;font-size:12px}
+      ${S} .bwi-controls{display:flex;align-items:center;gap:7px;font-variant-numeric:tabular-nums}
+      ${S} .bwi-controls .bwi-btn{width:auto;min-width:32px;justify-content:center}
+      ${S} .bwi-controls [data-pick=use]{color:#75ffd3;background:#39dca118;border-color:#39dca15c;min-width:58px}
+      ${S} .bwi-controls [data-pick=next],${S} .bwi-controls [data-pick=prev]{font-size:19px;line-height:1}
+      @media(max-width:1050px){${S} .bwi-choice{grid-template-columns:110px 1fr}${S} .bwi-controls{grid-column:2}}
       ${S} .bwi-note{margin:2px 0 0;font:400 12px/1.5 ${SANS};color:#8f8699}
       ${S} .bwi-btn{height:30px;padding:0 12px;border:1px solid rgba(255,255,255,.14);border-radius:6px;background:transparent;color:#e9e3ef;font:500 12.5px/1 ${SANS};cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s}
       ${S} .bwi-btn:hover{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.26)}
@@ -708,5 +736,5 @@
     (document.head || document.documentElement).appendChild(style);
   }
 
-  globalThis.PN_BW_INSIGHTS = Object.freeze({suggestedBuilds, upgradeModel, powerModel, benchLine, soldRecords, cpuWatts, priceOf, huntUrl});
+  globalThis.PN_BW_INSIGHTS = Object.freeze({upgradeModel, powerModel, benchLine, soldRecords, cpuWatts, priceOf, huntUrl});
 })();
