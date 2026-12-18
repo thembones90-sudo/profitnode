@@ -169,5 +169,35 @@ function fakeBrowser(db,initial={},options={}){
  const lonely=clone(base);lonely.projects[0].name="edited";
  let n1=fakeBrowser(ndb,{[LEDGER]:JSON.stringify(lonely)},{idb:new Map()});await n1.boot();await sleep(60);
  check(ndb.row.revision===5&&ndb.recovery.length===1,"no merge base falls back to archive and review");
+ // Same-valued debits on two devices must never collapse into a single balance change.
+ const moneyBase=clone(base);moneyBase.treasury.balances[0].sourceKey="CASH_RSD";moneyBase.treasury.flows=[];
+ function purchase(id){
+   const l=clone(moneyBase);l.inventory.push({id,purchasePrice:100,currency:"RSD"});
+   l.treasury.balances[0].amount-=100;
+   l.treasury.flows.push({id:"f"+id,refType:"inventory",refId:id,kind:"ACQUISITION",amount:100,signedDelta:-100,currency:"RSD"});
+   return l;
+ }
+ const left=purchase("left"),right=purchase("right");
+ async function concurrent(local,remote,failArchive=false){
+   const store=new Map([["base",{revision:10,ledger:clone(moneyBase)}]]);
+   const db={row:{id:"primary",revision:11,ledger:clone(remote)},recovery:[]};
+   const initial={[LEDGER]:JSON.stringify(local),[QUEUE]:JSON.stringify({baseRevision:10,ledger:local})};
+   const browser=fakeBrowser(db,initial,{idb:store,failArchive});
+   await browser.boot();await sleep(50);
+   check(db.row.revision===11&&JSON.stringify(db.row.ledger)===JSON.stringify(remote),"unsafe merge never updates primary");
+   return browser;
+ }
+ const held=await concurrent(left,right);
+ check(held.db.recovery.length===1&&held.db.recovery[0].reason==="INTEGRITY_CASH"&&JSON.stringify(held.db.recovery[0].ledger)===JSON.stringify(left),"full local transaction saved to private recovery");
+ check(!held.data[QUEUE]&&held.data[LEDGER]===JSON.stringify(right),"only confirmed recovery permits cloud reload");
+ check(held.dom.get("pn-cloud-badge-text").textContent.includes("CASH CONFLICT"),"cash conflict remains visible");
+ const offline=await concurrent(left,right,true);
+ check(offline.data[QUEUE]&&offline.data[LEDGER]===JSON.stringify(left)&&offline.db.recovery.length===0,"failed recovery keeps local transaction and queue");
+ const sold=id=>({...clone(moneyBase),sales:[{id,rigId:"one-rig",saleState:"COMPLETED"}]});
+ const duplicate=await concurrent(sold("s1"),sold("s2"));
+ check(duplicate.db.recovery[0].reason==="INTEGRITY_SALE","duplicate sale saved for review");
+ const assemble=id=>({...clone(moneyBase),inventory:[{id:"item1",assignedRigId:id,status:"IN_RIG"}],rigs:[{id,status:"ASSEMBLED",slots:{GPU:{kind:"INVENTORY",inventoryItemId:"item1"}}}]});
+ const assigned=await concurrent(assemble("r1"),assemble("r2"));
+ check(assigned.db.recovery[0].reason==="INTEGRITY_OWNERSHIP","conflicting assignments cannot reach the cloud");
  console.log("CLOUD SINGLE AUTHORITY E2E: "+checks+" assertions passed");
 })().catch(error=>{console.error(error);process.exitCode=1});

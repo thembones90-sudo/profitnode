@@ -1,6 +1,7 @@
 "use strict";
 const assert=require("assert"),fs=require("fs"),vm=require("vm"),path=require("path");
 const sb={window:{},console};vm.runInNewContext(fs.readFileSync(path.join(__dirname,"ledger_merge_v1.js"),"utf8"),sb);
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,"goodwill_model_v1.js"),"utf8"),sb);
 const {merge}=sb.window.PN_LEDGER_MERGE;let n=0;const ok=(c,m)=>{assert.ok(c,m);n++};
 const J=v=>JSON.parse(JSON.stringify(v));
 const base={meta:{schemaVersion:6},quests:[{id:"q1",title:"Album",status:"ACTIVE",updatedAt:"2026-12-01T10:00:00Z"}],
@@ -68,5 +69,69 @@ const base={meta:{schemaVersion:6},quests:[{id:"q1",title:"Album",status:"ACTIVE
   const midnight=merge(log(0,0,[],prev),log(10,0,[],prev),right);
   ok(total(midnight)===20&&midnight.ledger.quests[0].subObjectives[0].count===0,"midnight keeps yesterday separate");
   ok([both,days,removed,conflict,midnight].every(m=>JSON.stringify(m.ledger.treasury)===JSON.stringify(base.treasury)),"journal merges leave treasury unchanged");
+}
+
+{
+  const start={inventory:[],sales:[],rigs:[],projects:[],treasury:{balances:["RSD","EUR"].map(currency=>({id:currency,sourceKey:"CASH_"+currency,amount:1000,currency})),flows:[]}};
+  function buy(id,amount,currency="RSD"){
+    const l=J(start);
+    l.inventory.push({id,purchasePrice:amount,currency});
+    l.treasury.flows.push({id:"flow"+id,refType:"inventory",refId:id,kind:"ACQUISITION",amount,signedDelta:-amount,currency});
+    l.treasury.balances.find(b=>b.currency===currency).amount-=amount;
+    return l;
+  }
+  function blocked(b,l,r,reason,message){
+    const snapshots=JSON.stringify([b,l,r]);
+    for(const [a,z] of [[l,r],[r,l]]){
+      const result=merge(b,a,z);
+      ok(result.blocked===reason&&JSON.stringify(result.ledger)===JSON.stringify(z),message+" ["+result.blocked+"]");
+    }
+    ok(JSON.stringify([b,l,r])===snapshots,message+" leaves all inputs intact");
+  }
+  blocked(start,buy("A",100),buy("B",100),"CASH","equal debits cannot collapse into one");
+  blocked(start,buy("A",100),buy("B",200),"CASH","unequal debits cannot keep just one balance");
+  const manual=J(start);manual.treasury.balances[0].amount=940;
+  blocked(start,buy("A",100),manual,"CASH","manual cash changes cannot mix with purchases");
+  const separate=merge(start,buy("A",100),buy("B",20,"EUR"));
+  ok(!separate.blocked&&separate.ledger.treasury.flows.length===2&&separate.ledger.treasury.balances.map(x=>x.amount).join()==="900,980","separate currency pools merge");
+  const replay=merge(start,buy("A",100),buy("A",100));
+  ok(!replay.blocked&&replay.ledger.treasury.flows.length===1,"same purchase replayed once");
+  const sale=(id,key,state)=>({...J(start),sales:[{id,[key]:"target",saleState:state}]});
+  for(const key of ["rigId","projectId","inventoryItemId"]){
+    blocked(start,sale("one",key,"COMPLETED"),sale("two",key,"COMPLETED"),"SALE","duplicate sale of "+key);
+    ok(!merge(start,sale("one",key,"COMPLETED"),sale("two",key,"CANCELLED")).blocked,"cancelled history does not block "+key);
+  }
+  const f=buy("A",100),g=J(f);
+  g.treasury.flows[0].id="reissued";
+  const badFlow=J(f);badFlow.treasury.flows.push(g.treasury.flows[0]);
+  ok(merge(start,badFlow,{...J(start),quests:[{id:"q"}]}).blocked==="FLOW","flow uniqueness uses the business reference");
+  const legacy=merge(badFlow,{...J(badFlow),quests:[{id:"q"}]},J(badFlow));
+  ok(!legacy.blocked&&legacy.ledger.quests.length===1,"unchanged historic inconsistencies do not block unrelated edits");
+
+  const stock={...J(start),inventory:[{id:"p",status:"IN_STORAGE"}]};
+  const rig=(id,slot)=>({...J(stock),inventory:[{id:"p",status:"IN_RIG",assignedRigId:id}],rigs:[{id,status:"ASSEMBLED",slots:{[slot]:{kind:"INVENTORY",inventoryItemId:"p"}}}]});
+  blocked(stock,rig("a","STORAGE2"),rig("b","STORAGE"),"OWNERSHIP","one drive cannot serve two rigs");
+  const plan=rig("a","STORAGE");plan.rigs[0].status="PLANNED";plan.inventory=J(stock.inventory);
+  ok(!merge(stock,plan,rig("b","STORAGE")).blocked,"planned variants do not reserve physical stock");
+  const personal={...J(stock),myRig:{slots:{RAM:{vaultId:"p"}}}};
+  const ram=rig("a","RAM");ram.inventory.push({id:"q",assignedRigId:"a",status:"IN_RIG"});
+  ram.rigs[0].slots.RAM={kind:"INVENTORY",inventoryItemId:"q",ramInventoryItemIds:["q","p"]};
+  blocked(stock,ram,personal,"OWNERSHIP","second DIMM conflicts with personal installation");
+  const project={...J(stock),inventory:[{id:"p",assignedProjectId:"p1"}],projects:[{id:"p1",componentIds:["p"]}]};
+  blocked(stock,project,rig("a","GPU"),"OWNERSHIP","project and rig cannot both claim a part");
+  const missing=J(stock);missing.inventory=[];
+  ok(merge(stock,rig("a","CPU"),missing).blocked==="OWNERSHIP","deleted stock cannot be resurrected by assembly");
+
+  const gw={...J(start),goodwillRigs:[{id:"r1"},{id:"r2"}],goodwillDonations:[{id:"one",category:"CPU",qty:1,allocations:[]},{id:"two",category:"CPU",qty:1,allocations:[]}]};
+  function allocate(base,index,rigId,slot="CPU"){
+    const l=J(base);l.goodwillDonations[index].allocations.push({id:index+rigId,rigId,slot,qty:1});return l;
+  }
+  blocked(gw,allocate(gw,0,"r1"),allocate(gw,0,"r2"),"GOODWILL","donated CPU cannot be allocated twice");
+  blocked(gw,allocate(gw,0,"r1"),allocate(gw,1,"r1"),"GOODWILL","one CPU socket cannot take two donations");
+  const sticks=J(gw);Object.assign(sticks.goodwillDonations[0],{category:"RAM",ramSticks:2});
+  const pair=merge(sticks,allocate(sticks,0,"r1","RAM"),allocate(sticks,0,"r2","RAM"));
+  ok(!pair.blocked&&pair.ledger.goodwillDonations[0].allocations.length===2,"different donated sticks can be used in separate rigs");
+  sticks.goodwillDonations[0].ramSticks=1;
+  blocked(sticks,allocate(sticks,0,"r1","RAM"),allocate(sticks,0,"r2","RAM"),"GOODWILL","RAM availability uses stick count");
 }
 console.log("LEDGER MERGE: "+n+" checks passed");

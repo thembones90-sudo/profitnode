@@ -136,7 +136,7 @@
     if(typeof Store!=="undefined"){Store._data=migrated;Store.error=null;Store._writeLocked=false}
   }
   function setPhase(next){phase=next;document.documentElement.setAttribute("data-pn-cloud",String(next).toLowerCase())}
-  function recoveryRecord(ledger,queue,remote,reason,source){return {owner_id:user.id,snapshot_key:fingerprint(ledger)+":"+source,ledger,base_revision:queue&&queue.baseRevision!=null?Number(queue.baseRevision):null,cloud_revision:Number(remote&&remote.revision)||0,source_device:String((typeof navigator!=="undefined"&&navigator.userAgent)||source||"browser").slice(0,500),reason,captured_at:new Date().toISOString()}}
+  function recoveryRecord(ledger,queue,remote,reason,source){return {owner_id:user.id,snapshot_key:fingerprint(ledger)+":"+source+(reason.startsWith("INTEGRITY_")?":"+reason+":"+remote.revision:""),ledger,base_revision:queue&&queue.baseRevision!=null?Number(queue.baseRevision):null,cloud_revision:Number(remote&&remote.revision)||0,source_device:String((typeof navigator!=="undefined"&&navigator.userAgent)||source||"browser").slice(0,500),reason,captured_at:new Date().toISOString()}}
   async function archiveDivergence(local,queue,remote,reason){const list=[];if(meaningful(local))list.push(recoveryRecord(local,queue,remote,reason,"browser-cache"));if(queue&&meaningful(queue.ledger)&&fingerprint(queue.ledger)!==fingerprint(local))list.push(recoveryRecord(queue.ledger,queue,remote,reason,"pending-queue"));for(const record of list){const result=await client.from("profitnode_recovery").insert(record);if(result.error&&String(result.error.code)!=="23505")throw result.error}if(list.length)backupLocal("divergence-"+String(reason).toLowerCase());return list.length}
   function recoveryAction(){if(window.PN_SYNC_REVIEW&&typeof window.PN_SYNC_REVIEW.open==="function"){window.PN_SYNC_REVIEW.open();return}if(!user||!client)return;client.from("profitnode_recovery").select("snapshot_key,ledger,cloud_revision,reason,captured_at,source_device").eq("owner_id",user.id).order("captured_at",{ascending:false}).limit(50).then(result=>{if(result.error){badgeMsg("CLOUD · RECOVERY UNAVAILABLE","bad");return}const url=window.URL.createObjectURL(new Blob([JSON.stringify({kind:"PROFITNODE_RECOVERY_LIST",snapshots:result.data||[]},null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="profitnode-recovery-list.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>window.URL.revokeObjectURL(url),5000)}).catch(handleOffline)}
   function shell(){
@@ -257,12 +257,14 @@
     const base=await idbGet("base");
     if(!base||!base.ledger||!Number.isFinite(baseRevision)||Number(base.revision)!==baseRevision)return false;
     try{
-      await archiveDivergence(local,queue,remote,reason+"_MERGED");
       let target=remote,mergeBase=derivedLedger(base.ledger),conflicts=0;
       for(let attempt=0;attempt<3;attempt++){
         const fresh=await fetchCloud();if(fresh&&Number(fresh.revision)>=Number(target.revision))target=fresh;
         const mine=localLedger()||(pendingQueue()||{}).ledger;if(!meaningful(mine))return false;
         const result=window.PN_LEDGER_MERGE.merge(mergeBase,mine,derivedLedger(target.ledger));conflicts+=result.conflicts.length;
+        if(result.blocked)return "INTEGRITY_"+result.blocked;
+        await archiveDivergence(mine,pendingQueue()||queue,target,reason+"_MERGED");
+        if(fingerprint(localLedger())!==fingerprint(mine))continue;
         const saved=await casWrite(result.ledger,target.revision);if(!saved)continue;
         if(fingerprint(localLedger())!==fingerprint(mine)){mergeBase=mine;target=saved;continue}
         applyRemote(saved,"MERGED",true);
@@ -274,7 +276,10 @@
     }catch(error){console.warn("PROFITNODE CLOUD: merge unavailable; falling back to review",error);return false}
   }
   async function archiveThenApply(remote,local,queue,reason){
-    if(await tryMerge(remote,local,queue,reason))return true;
+    const outcome=await tryMerge(remote,local,queue,reason);
+    if(outcome===true)return true;
+    const blocked=typeof outcome==="string";
+    if(blocked)reason=outcome;
     try{
       await archiveDivergence(local,queue,remote,reason);
       const updated=await fetchCloud();
@@ -289,7 +294,8 @@
         }
       }
       applyRemote(remote,"ARCHIVED_"+reason,true);
-      badgeMsg("CLOUD r"+Number(remote.revision)+" · CHANGES SET ASIDE · REVIEW","warn");emit("archived",{reason});
+      const notice=blocked?reason.slice(10)+" CONFLICT · LOCAL COPY SAVED":"CHANGES SET ASIDE";
+      badgeMsg("CLOUD r"+Number(remote.revision)+" · "+notice+" · REVIEW","warn");emit("archived",{reason});
       return true;
     }catch(error){
       setPhase("UNSYNCED");closeGate();badgeMsg("CLOUD · UNSYNCED · RETRY","bad");
@@ -345,6 +351,7 @@
       cloudRevision=Number(saved.revision)||0;
       lastCloudFingerprint=fingerprint(saved.ledger);
       writeQueue({...newer,baseRevision:cloudRevision});
+      saveBase(cloudRevision,saved.ledger);
       setMeta(cloudRevision,saved.ledger);
       scheduleSave();
       return;

@@ -12,7 +12,8 @@
   const LOG_KEY="pn_sync_log_v1",DEVICE_KEY="pn_device_id_v1",RETENTION_KEY="pn_recovery_retention_v1";
   const RETENTION_DAYS=60,LOOKBACK_DAYS=45,NEW_ITEM_WINDOW_DAYS=7;
   const AUTO_REASONS=/^(DIVERGENT_CACHE|STALE_QUEUE|CAS_RACE|PROMOTE_RACE|PRE_PROMOTE_CLOUD_COPY)(_LATE_EDITS)?(_MERGED)?$/;
-  const LABELS={quests:"Quests",rigs:"Bloodworks rigs",inventory:"Parts vault",projects:"Projects",sales:"Sales",deals:"Deals",timeline:"Timeline",plans:"Plans",repairs:"Repairs",roadTo:"Road To",mail:"Mail",goodwillCampaigns:"Goodwill campaigns",goodwillDonors:"Goodwill people",goodwillDonations:"Goodwill donations",goodwillRigs:"Goodwill rigs",goodwillCandidates:"Goodwill candidates (private)",
+  const HOLDS={CASH:"Concurrent cash movements",TRANSACTION:"Conflicting transaction edits",SALE:"Two sales for the same asset",FLOW:"Duplicate treasury movements",GOODWILL:"Donation allocation conflict",OWNERSHIP:"Component assignment conflict",IDENTITY:"Duplicate record IDs",RULES:"Validation unavailable"};
+  const LABELS={integrity:"Requires reconciliation",quests:"Quests",rigs:"Bloodworks rigs",inventory:"Parts vault",projects:"Projects",sales:"Sales",deals:"Deals",timeline:"Timeline",plans:"Plans",repairs:"Repairs",roadTo:"Road To",mail:"Mail",goodwillCampaigns:"Goodwill campaigns",goodwillDonors:"Goodwill people",goodwillDonations:"Goodwill donations",goodwillRigs:"Goodwill rigs",goodwillCandidates:"Goodwill candidates (private)",
     "treasury.balances":"Treasury balances","treasury.obligations":"Treasury obligations","treasury.flows":"Treasury flows","treasury.incomes":"Treasury incomes","treasury.pendingAssets":"Treasury pending assets"};
   const FINANCE=/^treasury\.|^sales$/;
   const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -36,6 +37,11 @@
   function candidates(snapshots,current,dismissed){
     const live=collections(current),best=new Map();
     snapshots.forEach(snap=>{
+      if(/^INTEGRITY_/.test(snap.reason)){
+        const key="hold:"+snap.snapshot_key,code=snap.reason.slice(10).replace(/_LATE_EDITS$/,"");
+        if(!dismissed[key])best.set(key,{key,path:"integrity",label:HOLDS[code]||"Ledger conflict",stamp:Date.parse(snap.captured_at)||0,snapshot:snap});
+        return;
+      }
       const captured=Date.parse(snap.captured_at)||0,cols=collections(snap.ledger),perMinute={};
       Object.keys(cols).forEach(path=>cols[path].forEach(rec=>{const m=Math.floor(stampOf(rec)/6e4);perMinute[m]=(perMinute[m]||0)+1}));
       Object.keys(cols).forEach(path=>{
@@ -58,6 +64,7 @@
   }
   function dismissedMap(){const L=typeof Store!=="undefined"?Store.load():null;return (L&&L.meta&&L.meta.syncReviewDismissed)||{}}
   function restore(item){
+    if(item.path==="integrity")throw new Error("Reconcile this copy as a whole.");
     const L=Store.load();const [a,b]=item.path.split(".");
     let list=b?((L[a]=L[a]||{})[b]=Array.isArray(L[a][b])?L[a][b]:[]):(L[a]=Array.isArray(L[a])?L[a]:[]);
     const copy=JSON.parse(JSON.stringify(item.record)),idx=list.findIndex(x=>x&&x.id===item.id);
@@ -77,7 +84,7 @@
     const c=CLOUD();if(!c||!c.client||!c.user)throw new Error("Sign in to review set-aside changes.");
     const since=new Date(Date.now()-LOOKBACK_DAYS*864e5).toISOString();
     const res=await c.client.from("profitnode_recovery").select("snapshot_key,ledger,cloud_revision,reason,captured_at,source_device").eq("owner_id",c.user.id).gte("captured_at",since).order("captured_at",{ascending:false}).limit(60);
-    if(res.error)throw res.error;return (res.data||[]).filter(r=>AUTO_REASONS.test(String(r.reason||"")));
+    if(res.error)throw res.error;return (res.data||[]).filter(r=>AUTO_REASONS.test(String(r.reason||""))||/^INTEGRITY_/.test(r.reason));
   }
   let lastItems=[],counting=false;
   async function refreshCount(){
@@ -100,10 +107,12 @@
     const groups={};s.items.forEach(i=>{(groups[i.path]=groups[i.path]||[]).push(i)});
     const body=s.loading?'<p class="sr-empty">Checking the recovery vault…</p>':s.error?'<p class="sr-empty sr-bad">'+esc(s.error)+'</p>':!s.items.length?'<p class="sr-empty">Nothing is waiting. Every set-aside change is either already live or was older than what you have now.</p>':
       Object.keys(groups).map(path=>'<section class="sr-group"><h3>'+esc(LABELS[path]||path)+(FINANCE.test(path)?' <span class="sr-fin">FINANCE</span>':'')+'</h3>'+groups[path].map(i=>
+        i.path==="integrity"?'<article class="sr-item"><div class="sr-main"><strong>'+esc(i.label)+'</strong><small>'+esc(when(i.stamp))+' · Cloud r'+esc(i.snapshot.cloud_revision)+' kept. Compare the private copy with the live ledger before re-entering any missing changes. Dismiss only hides this notice.</small></div>'+
+        '<div class="sr-act"><button data-sr="copy" data-key="'+esc(i.key)+'">DOWNLOAD COPY</button><button data-sr="dismiss" data-key="'+esc(i.key)+'" class="sr-ghost">DISMISS</button></div></article>':
         '<article class="sr-item"><div class="sr-main"><span class="sr-kind sr-'+i.kind+'">'+(i.kind==="missing"?"NOT IN LEDGER":"NEWER EDIT")+'</span><strong>'+esc(nameOf(i.record))+'</strong>'+
         '<small>'+(i.kind==="changed"?(i.fields.length?"Changed: "+esc(i.fields.slice(0,5).join(", "))+(i.fields.length>5?" +"+(i.fields.length-5):""):"Changed"):"Created here, never uploaded")+' · edited '+esc(when(i.stamp))+' · set aside '+esc(when(Date.parse(i.captured)))+'</small></div>'+
         '<div class="sr-act"><button data-sr="restore" data-key="'+esc(i.key)+'"'+(s.busy?" disabled":"")+'>RESTORE</button><button data-sr="dismiss" data-key="'+esc(i.key)+'" class="sr-ghost"'+(s.busy?" disabled":"")+'>DISMISS</button></div></article>').join("")+'</section>').join("");
-    el.innerHTML='<div class="sr-card"><header><div><span class="sr-kicker">PROFITNODE CLOUD</span><h2>SET-ASIDE CHANGES</h2><p>Edits a reload moved to the recovery vault instead of the live ledger. Restore puts the record back and syncs it.</p></div><button data-sr="close" class="sr-x" aria-label="Close">×</button></header>'+
+    el.innerHTML='<div class="sr-card"><header><div><span class="sr-kicker">PROFITNODE CLOUD</span><h2>SET-ASIDE CHANGES</h2><p>Restore syncs an individual edit. Conflicting transactions stay together in a private recovery copy.</p></div><button data-sr="close" class="sr-x" aria-label="Close">×</button></header>'+
       '<div class="sr-body">'+body+'</div><footer>'+(s.items.length>1?'<button data-sr="dismiss-all" class="sr-ghost"'+(s.busy?" disabled":"")+'>DISMISS ALL</button>':'')+'<button data-sr="log" class="sr-ghost">SYNC LOG</button><button data-sr="download" class="sr-ghost">DOWNLOAD ARCHIVE</button></footer></div>';
   }
   function onClick(ev){
@@ -113,6 +122,12 @@
     if(act==="download"){const c=CLOUD();if(c)c.downloadRecoveryList();return}
     if(act==="log")return showLog();
     const item=panelState.items.find(i=>i.key===key);
+    if(act==="copy"&&item?.path==="integrity"){
+      const url=window.URL.createObjectURL(new Blob([JSON.stringify(item.snapshot,null,2)],{type:"application/json"}));
+      const a=document.createElement("a");a.href=url;a.download="private-conflict-r"+item.snapshot.cloud_revision+".json";
+      document.body.appendChild(a);a.click();a.remove();setTimeout(()=>window.URL.revokeObjectURL(url),5000);
+      return;
+    }
     try{
       panelState.busy=true;
       if(act==="restore"&&item){restore(item);log("restored",{path:item.path,id:item.id})}

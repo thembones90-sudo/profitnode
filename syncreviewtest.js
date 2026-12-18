@@ -27,4 +27,11 @@ ok(R.candidates([snap],current,{[items[0].key]:"x",[rig.key]:"x"}).length===0,"d
   const dup={captured_at:"2026-12-06T21:35:40Z",reason:"DIVERGENT_CACHE",ledger:{quests:[{id:"q0",title:"Finish album",createdAt:"2026-12-06T21:35:00Z"}]}};
   ok(R.candidates([dup],{quests:[{id:"q1",title:"Finish album",createdAt:"2026-12-06T21:36:00Z"}]},{}).length===0,"a re-created duplicate of a live record is not offered");
 }
+{
+  const hold={...snap,reason:"INTEGRITY_CASH",snapshot_key:"cash-copy",cloud_revision:9};
+  const list=R.candidates([hold],current,{});
+  ok(list.length===1&&list[0].path==="integrity"&&list[0].snapshot===hold,"an unsafe merge stays together as one recovery copy");
+  ok(!list[0].record&&!list.some(i=>i.path==="treasury.balances"),"no partial restore of a disputed transaction");
+  ok(!R.candidates([hold],current,{[list[0].key]:"done"}).length,"review notice can be dismissed without changing the snapshot");
+}
 console.log("SYNC REVIEW: "+n+" checks passed");

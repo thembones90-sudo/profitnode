@@ -97,9 +97,139 @@
     local.forEach(x=>{if(!plain(x)||x.id==null)return;const id=String(x.id);if(seen.has(id))return;seen.add(id);const v=decide(id);if(v!==undefined)out.push(v)});
     return out;
   }
+  const rows=v=>Array.isArray(v)?v.filter(plain):[];
+  const byId=v=>new Map(rows(v).map(x=>[String(x.id),x]));
+  const activeSale=s=>String(s.saleState||"COMPLETED").toUpperCase()!=="CANCELLED";
+
+  function cashState(L){
+    const pools=new Map(),t=L.treasury||{};
+    function add(key,row){
+      if(!pools.has(key))pools.set(key,[]);
+      pools.get(key).push(sig(row));
+    }
+    for(const b of rows(t.balances)){
+      const cur=String(b.currency||"").toUpperCase();
+      const cash=/^cash \((rsd|eur)\)$/i.exec(String(b.label||"").trim());
+      const key=b.sourceKey||(cash?"CASH_"+cash[1].toUpperCase():"id:"+b.id);
+      add(key,["balance",b.id,cur,b.amount]);
+    }
+    for(const f of rows(t.flows)){
+      const key=f.poolSourceKey||"CASH_"+String(f.currency||"RSD").toUpperCase();
+      add(key,["flow",f.id,f.refType,f.refId,f.kind,f.currency,f.amount,f.signedDelta]);
+    }
+    for(const [k,v] of pools)pools.set(k,sig(v.sort()));
+    return pools;
+  }
+
+  function concurrentCash(base,local,remote){
+    const b=cashState(base),l=cashState(local),r=cashState(remote);
+    for(const key of new Set([...b.keys(),...l.keys(),...r.keys()])){
+      if(l.get(key)!==b.get(key)&&r.get(key)!==b.get(key)&&l.get(key)!==r.get(key))return true;
+    }
+    return false;
+  }
+
+  function violations(L){
+    const bad=new Map(),seen=new Map(),stock=byId(L.inventory),rigs=byId(L.rigs),projects=byId(L.projects);
+    function flag(code,...details){bad.set(sig([code,...details]),code)}
+    function unique(code,key,owner){
+      const k=sig([code,key]);
+      if(seen.has(k))flag(code,key,...[owner,seen.get(k)].sort());
+      else seen.set(k,owner);
+    }
+    for(const name of ["inventory","rigs","projects","sales","goodwillRigs","goodwillDonations"]){
+      for(const row of rows(L[name]))if(row.id!=null)unique("IDENTITY",[name,row.id],row.id);
+    }
+    const claims=new Map();
+    function claim(id,kind,owner,slot){
+      if(!id)return;
+      const key=String(id),item=stock.get(key),where=[kind,owner,slot];
+      unique("OWNERSHIP",key,sig(where));
+      if(!item){flag("OWNERSHIP",key,where,"missing");return}
+      claims.set(key,[kind,owner]);
+      if((item.assignedRigId&&(kind!=="rig"||item.assignedRigId!==owner))||
+         (item.assignedProjectId&&(kind!=="project"||item.assignedProjectId!==owner))||
+         (kind==="rig"&&item.assignedRigId!==owner)||
+         ["SOLD","SOLD_IN_TRANSIT","RETIRED","GIFTED"].includes(item.status)){
+        flag("OWNERSHIP",key,where,item.assignedRigId,item.assignedProjectId,item.status);
+      }
+    }
+    function slots(record,kind){
+      const used=new Set();
+      for(const [key,s] of Object.entries(record.slots||{})){
+        if(!s||s.kind!=="INVENTORY")continue;
+        const ids=new Set([s.inventoryItemId,...(s.ramInventoryItemIds||[]),...(s.ramVaultItemIds||[])]);
+        for(const stick of rows(s.sticks))if(stick.kind==="INVENTORY")ids.add(stick.inventoryItemId);
+        for(const id of ids)if(id){used.add(id);claim(id,kind,record.id,key)}
+      }
+      return used;
+    }
+    for(const r of rigs.values()){
+      if(["ASSEMBLED","TESTING","READY","LISTED"].includes(r.status))slots(r,"rig");
+    }
+    for(const p of projects.values()){
+      if(["SOLD","GIFTED","ABANDONED"].includes(p.status))continue;
+      const used=slots(p,"project");
+      for(const e of rows(p.extras))if(e.inventoryItemId){
+        used.add(e.inventoryItemId);claim(e.inventoryItemId,"project",p.id,e.id||"extra");
+      }
+      for(const id of p.componentIds||[])if(!used.has(id))claim(id,"project",p.id,"component");
+    }
+    for(const [key,s] of Object.entries(L.myRig?.slots||{}))if(s?.vaultId)claim(s.vaultId,"personal","myRig",key);
+    for(const [id,item] of stock){
+      const rid=item.assignedRigId,pid=item.assignedProjectId;
+      if(rid&&pid)flag("OWNERSHIP",id,rid,pid);
+      if(pid&&!projects.has(String(pid)))flag("OWNERSHIP",id,"project",pid);
+      const r=rigs.get(String(rid));
+      if(rid&&(!r||(r.status!=="SOLD"&&claims.get(id)?.[1]!==rid)))flag("OWNERSHIP",id,"rig",rid);
+    }
+    for(const s of rows(L.sales).filter(activeSale)){
+      for(const key of ["inventoryItemId","rigId","projectId"])if(s[key])unique("SALE",[key,s[key]],s.id);
+      if(s.inventoryItemId&&claims.has(String(s.inventoryItemId)))flag("OWNERSHIP",s.inventoryItemId,"sale",s.id);
+    }
+    for(const b of rows(L.treasury?.balances))if(/^CASH_/.test(b.sourceKey))unique("CASH",b.sourceKey,b.id);
+    for(const f of rows(L.treasury?.flows)){
+      if(f.refType&&f.refId&&f.kind)unique("FLOW",[f.refType,f.refId,f.kind],f.id);
+    }
+    const gw=root.PN_GOODWILL,recipients=byId(L.goodwillRigs);
+    for(const d of rows(L.goodwillDonations)){
+      const allocations=rows(d.allocations);
+      if(!allocations.length)continue;
+      if(!gw)continue;
+      if(gw.allocated(d)>gw.cap(d))flag("GOODWILL",d.id,gw.cap(d),gw.allocated(d),allocations.map(a=>a.id).sort());
+      for(const a of allocations){
+        const slot=gw.SLOT[a.slot],rig=recipients.get(String(a.rigId));
+        if(!rig||!slot||!slot.cats.includes(d.category)||rig.campaignId!==d.campaignId||!Number.isInteger(Number(a.qty))||Number(a.qty)<1)
+          flag("GOODWILL",d.id,a.id,a.rigId,a.slot,a.qty);
+        if(slot&&!slot.multi&&!slot.ram){
+          unique("GOODWILL",[a.rigId,a.slot],[d.id,a.id]);
+          if(Number(a.qty)>1)flag("GOODWILL",a.id,a.qty);
+        }
+      }
+    }
+    return bad;
+  }
+
+  function checkMerge(base,local,remote,candidate,conflicts){
+    for(const c of conflicts){
+      if(c.kind==="value")continue;
+      if(/^ledger\.(rigs|projects)\[/.test(c.path))return "OWNERSHIP";
+      if(/^ledger\.inventory\[/.test(c.path)&&rows(candidate.inventory).some(i=>
+        c.path==="ledger.inventory["+i.id+"]"&&(i.assignedRigId||i.assignedProjectId)))return "OWNERSHIP";
+    }
+    if(conflicts.some(c=>c.kind!=="value"&&/^ledger\.goodwill(Donations|Rigs)\[/.test(c.path)))return "GOODWILL";
+    if(concurrentCash(base,local,remote))return "CASH";
+    if(conflicts.some(c=>/^ledger\.(treasury\.(balances|flows)|sales|goodwillDonations.*\.allocations)(\[|\.|$)/.test(c.path)))return "TRANSACTION";
+    if(!root.PN_GOODWILL&&rows(candidate.goodwillDonations).some(d=>rows(d.allocations).length))return "RULES";
+    const before=violations(remote);
+    for(const [key,code] of violations(candidate))if(!before.has(key))return code;
+    return null;
+  }
   function merge(base,local,remote){
     const conflicts=[];
     const ledger=mergeValue(base||{},local||{},remote||{},"ledger",conflicts);
+    const blocked=checkMerge(base||{},local||{},remote||{},ledger,conflicts);
+    if(blocked)return {ledger:clone(remote),conflicts,blocked};
     return {ledger,conflicts};
   }
   root.PN_LEDGER_MERGE={merge};
