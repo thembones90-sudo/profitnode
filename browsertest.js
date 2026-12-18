@@ -133,10 +133,6 @@ async function main() {
     check("browser storage initializes on the current schema",shell.schema===7);
     const financialFixture=await evaluate(`(()=>{const prior=localStorage.getItem(STORAGE_KEY),fixture={meta:{seeded:true,displayCurrency:'RSD',schemaVersion:4,giftLifecycleV5RepairedAt:'2026-09-30T00:00:00.000Z'},projects:[],inventory:[{id:'browser-sold',category:'GPU',manufacturer:'Browser',model:'Sold GPU',purchaseDate:'2026-09-01',purchasePrice:10000,currency:'RSD',estimatedMarketValue:12000,source:'OTHER',condition:'WORKING',status:'SOLD'}],deals:[],sales:[{id:'browser-sale',inventoryItemId:'browser-sold',itemName:'Browser Sold GPU',saleDate:'2026-09-20',buyerPrice:40000,originalInvestment:10000,additionalCosts:0,currency:'RSD',saleType:'COMPONENT',saleState:'COMPLETED'}],timeline:[],plans:[],repairs:[],rigs:[],roadTo:[{id:'browser-road',name:'Browser Goal',target:100000,balance:20000,currency:'RSD',status:'ACTIVE',history:[]}],myRig:null,mail:[],treasury:{settings:{baseCurrency:'EUR',usdToEur:.92,rsdToEur:.00851,fortressFloor:500},balances:[{id:'browser-cash',sourceKey:'CASH_RSD',label:'Cash (RSD)',amount:50000,currency:'RSD',include:true}],obligations:[],pendingAssets:[],incomes:[],snapshots:[],flows:[]}};Store.replaceAll(fixture);state.route='dashboard';render();const stats=dashboardStats('RSD'),visible=(document.querySelector('.pn-profit-value')||{}).textContent||'',road=Store.all('roadTo')[0]&&Store.all('roadTo')[0].balance,treasury=Store.load().treasury.balances[0]&&Store.load().treasury.balances[0].amount;if(prior===null)localStorage.removeItem(STORAGE_KEY);else localStorage.setItem(STORAGE_KEY,prior);Store._data=null;Store._sourceKey=null;state.route='dashboard';render();return{profit:stats.realizedProfit,revenue:stats.totalRevenue,visible,road,treasury}})()`);
     check("known populated browser fixture renders non-zero dashboard finance",financialFixture.profit===30000&&financialFixture.revenue===40000&&financialFixture.road===20000&&financialFixture.treasury===50000&&financialFixture.visible.includes('30.000'),JSON.stringify(financialFixture));
-    // Temporary visual check of the synthetic browser fixture, restricted to the navigation column.
-    await delay(220);
-    const navCrop=await cdp.send("Page.captureScreenshot",{format:"png",clip:{x:0,y:0,width:216,height:1080,scale:1}});
-    for(const chunk of navCrop.data.match(/.{1,4096}/g)) console.log("NAV_CROP "+chunk);
     const sidebarVisual=await evaluate(`(()=>{
       const nav=document.querySelector('.mainnav'),rows=[...nav.querySelectorAll('.navlink')];
       const css=el=>getComputedStyle(el),rect=el=>el.getBoundingClientRect();
@@ -172,10 +168,19 @@ async function main() {
         const mail=box.querySelector('[data-route="mail"]').title;
         PN_RADAR_UI.tracks={};pnRefreshRadarNav();
         const cleared=!document.querySelector('[data-route="radar"] .pn-nav-badge').textContent;
+        const preview=document.querySelector('.sidebar').cloneNode(true);
+        preview.id="fixture-preview";
+        preview.querySelector('.mainnav').innerHTML=pnNavigationHtml('rigbuild');
+        preview.style.cssText="position:fixed;left:0;top:0;z-index:10001";
+        document.body.appendChild(preview);
         return {values,mail,cleared};
       } finally { Store._data=snapshot; PN_RADAR_UI.tracks=tracks; pnRefreshRadarNav(); }
     })()`);
     check("counts use new ads, open work, free stock and active shipments only",counts?.values.join()==='1,1,1,1,1'&&counts.mail.includes('active shipment')&&counts.cleared,JSON.stringify(counts));
+    await delay(230);
+    const navCrop=await cdp.send("Page.captureScreenshot",{format:"png",clip:{x:0,y:0,width:216,height:1080,scale:1}});
+    for(const chunk of navCrop.data.match(/.{1,4096}/g)) console.log("NAV_CROP "+chunk);
+    await evaluate("document.getElementById('fixture-preview')?.remove()");
     const specialRails={},specialRailExpected={rigbuild:'rgb(255, 35, 73)',mail:'rgb(255, 119, 140)',roulette:'rgb(195, 145, 228)',backup:'rgb(148, 161, 181)'};
     for(const key of Object.keys(specialRailExpected)){await evaluate(`document.querySelector('[data-route="${key}"]').click()`);specialRails[key]=await evaluate(`(()=>{const s=getComputedStyle(document.querySelector('[data-route="${key}"]'));return{rail:s.borderLeftColor,background:s.backgroundImage,shadow:s.boxShadow}})()`)}
     check("sidebar special tabs retain their accent rails in active state",Object.keys(specialRailExpected).every(key=>specialRails[key].rail===specialRailExpected[key]&&specialRails[key].background.includes('gradient')&&specialRails[key].shadow!=='none'),JSON.stringify(specialRails));
@@ -208,8 +213,14 @@ async function main() {
       const visible=selected&&selected.bottom<=box.bottom+1;
       open()?.querySelector('[data-route="dashboard"]').click();const routed=!open()&&state.route==='dashboard';
       menu().click();const again=!!open();
-      open()?.querySelector('[data-nav-close]').click();
-      return {named,visible,routed,again,closed:!open()&&menu()===document.activeElement};
+      const first=open()?.querySelector('[data-nav-close]'),last=open()?.querySelector('.curr-btn:last-child');
+      last?.focus();
+      last?.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true}));
+      const wrapped=document.activeElement===first;
+      first?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+      const escaped=!open()&&menu()===document.activeElement;
+      menu().click();open()?.querySelector('[data-nav-close]').click();
+      return {named,visible,routed,again,wrapped,escaped,closed:!open()&&menu()===document.activeElement};
     })()`);
     check("mobile drawer keeps full labels, follows selection and reopens after routing",drawer&&Object.values(drawer).every(Boolean),JSON.stringify(drawer));
     await cdp.send("Emulation.setDeviceMetricsOverride",{width:1920,height:1080,deviceScaleFactor:1,mobile:false});

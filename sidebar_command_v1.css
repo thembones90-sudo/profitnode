@@ -98,7 +98,7 @@
   font:600 11px/14px var(--mono);letter-spacing:0;text-align:center;
 }
 .mainnav .pn-nav-badge:empty {display:none}
-@media (hover:hover) {
+@media (hover:hover), (min-width:761px) {
   .sidebar .mainnav .navlink:not(.active):hover {
     background-color:color-mix(in srgb,var(--ink) 6%, transparent);
     border-left-color:var(--shine);color:#fff;
@@ -134,8 +134,8 @@
 .sidebar .curr-toggle {margin-top:7px;gap:5px}
 .sidebar .curr-btn {min-height:30px;border:1px solid var(--line);background:#ffffff04;color:#b6b5c3}
 .sidebar .curr-btn.active {color:#f9e8ec;border-color:#a74358;background:#431928}
-@media (min-width:761px) and (max-height:1000px) {
-  .sidebar {--row:clamp(38px,calc(6.25vh - 15px),44px);--heading:24px}
+@media (min-width:761px) and (max-height:1015px) {
+  .sidebar {--row:clamp(38px,calc(6.25vh - 16.75px),44px);--heading:24px}
   .sidebar .brand {min-height:60px;padding-block:6px}
   .sidebar .sidebar-foot {padding-block:8px}
 }

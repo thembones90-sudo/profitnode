@@ -6607,6 +6607,19 @@ function wireSidebar(previousTop, previousRoute) {
     showActive();
     if (active) active.focus({preventScroll:true});
   });
+  sidebar.addEventListener("keydown", event => {
+    if (!sidebar.classList.contains("open") || window.innerWidth > 760) return;
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      event.preventDefault();
+      close();
+    } else if (event.key === "Tab") {
+      const first = sidebar.querySelector("[data-nav-close]");
+      const last = sidebar.querySelector(".curr-btn:last-child");
+      if (event.shiftKey && event.target === first) { event.preventDefault(); last.focus(); }
+      if (!event.shiftKey && event.target === last) { event.preventDefault(); first.focus(); }
+    }
+  });
   backdrop.addEventListener("click", close);
   sidebar.querySelector("[data-nav-close]")?.addEventListener("click", close);
 }
