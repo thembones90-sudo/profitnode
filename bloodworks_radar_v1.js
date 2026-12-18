@@ -766,6 +766,7 @@
   function evidenceHtml(r){ const ev = evidence(r); return '<span class="rd-ev is-' + ev.state + '" data-rd-ev="' + ev.state + '">' + esc2(evidenceText(ev)) + "</span>"; }
   /* [tone, what is known, what to do about it]. The seller's words are quoted, never confirmed. */
   function conditionText(r){
+    if (r.riskReason && !(r.flags || []).some(f=>["DEFECT","PSU_UNSAFE","SERVER_RAM"].includes(f))) return ["is-risk", r.riskReason, ""];
     const c = E.conditionOf(r), said = c.said ? " The ad says “" + c.said + "”." : c.note ? " The ad mentions " + c.note + "." : "";
     switch (c.kind) {
       case "FAULT": return ["is-bad", "Stated fault.", (said || (c.kp ? " KP lists it as damaged or faulty." : "")) + " Not a working part."];
@@ -958,7 +959,7 @@
     const buying = buys.length ? '<p>Purchases with a saved forecast: ' + buys.length + ' · paid ' + esc2(money(buys.reduce((n,p) => n+p.paidRsd,0))) + ' against ' + esc2(money(buys.reduce((n,p) => n+p.marketRsd,0))) + ' in reference value' + (ceilings.length ? ' · ' + over + ' of ' + ceilings.length + ' exceeded RADAR’s suggested maximum at the time' : '') + '. These are selected buys, not a sale-price forecast sample.</p>' : '';
     const options = rows.filter(r => r.key).map(r => '<option value="' + esc2(r.key) + '">' + esc2(r.name) + '</option>').join('');
     const records = Object.values(H.realized).filter(s => s && !s.removed).sort((a,b) => String(b.date).localeCompare(String(a.date))).slice(0,20).map(s => '<div class="rd-auditrecord"><span>' + esc2(s.name || s.key) + ' · confirmed ' + esc2(money(s.priceRsd)) + ' · ' + esc2(s.date) + ' · ' + esc2(s.note) + '</span><button type="button" class="rd-mini" data-rd-sale-remove="' + esc2(s.id) + '">Remove</button></div>').join('');
-    return '<details class="rd-cal rd-audit" data-rd-audit' + (UI.auditOpen ? ' open' : '') + '><summary>Market reference audit' + (alerts.length ? ' · ' + alerts.length + ' may be stale' : ' · no sustained drift') + '</summary><div class="rd-calbody"><p>Independent, text-inspected asking ads can suggest drift after 5 ads across 3 days. Three ads that left your searches (missing in two sweeps in a row while the ads listed after them stayed) count as probably sold at their last price. Two recorded completed sales count most. All require at least 15% change. Nothing changes a reference until you approve it.</p>' + (findings || '<p>No reference change suggested from the current sweep.</p>') + accuracy + buying + '<div class="rd-auditentry"><strong>Record a completed sale</strong><select data-rd-sale-key aria-label="Component model">' + options + '</select><input type="number" min="0.01" step="0.01" data-rd-sale-amount placeholder="Amount" aria-label="Sale amount"><select data-rd-sale-currency aria-label="Currency"><option>RSD</option><option>EUR</option></select><input type="date" data-rd-sale-date value="' + new Date().toISOString().slice(0,10) + '" aria-label="Sale date"><input type="text" data-rd-sale-note maxlength="160" placeholder="Evidence / source" aria-label="Evidence or source"><button type="button" class="rd-mini" data-rd-sale-add>Record sale</button></div><p>Only record a completed standalone sale you can verify. An ad that left a search is only probably sold, so it is never recorded here. These records stay in private RADAR memory and do not change the financial ledger.</p>' + records + '</div></details>';
+    return '<details class="rd-cal rd-audit" data-rd-audit' + (UI.auditOpen ? ' open' : '') + '><summary>Market reference audit' + (alerts.length ? ' · ' + alerts.length + ' may be stale' : ' · no sustained drift') + '</summary><div class="rd-calbody"><p>Price-filtered searches and identified dealer stock are excluded from the asking median. After 5 distinct ads across 3 days, asks from the last week carry double weight. Three ads that left your searches (missing in two sweeps in a row while the ads listed after them stayed) count as probably sold at their last price. Two recorded completed sales count most. All require at least 15% change. Nothing changes a reference until you approve it.</p>' + (findings || '<p>No reference change suggested from the current sweep.</p>') + accuracy + buying + '<div class="rd-auditentry"><strong>Record a completed sale</strong><select data-rd-sale-key aria-label="Component model">' + options + '</select><input type="number" min="0.01" step="0.01" data-rd-sale-amount placeholder="Amount" aria-label="Sale amount"><select data-rd-sale-currency aria-label="Currency"><option>RSD</option><option>EUR</option></select><input type="date" data-rd-sale-date value="' + new Date().toISOString().slice(0,10) + '" aria-label="Sale date"><input type="text" data-rd-sale-note maxlength="160" placeholder="Evidence / source" aria-label="Evidence or source"><button type="button" class="rd-mini" data-rd-sale-add>Record sale</button></div><p>Only record a completed standalone sale you can verify. An ad that left a search is only probably sold, so it is never recorded here. These records stay in private RADAR memory and do not change the financial ledger.</p>' + records + '</div></details>';
   }
   function settingsHtml(){
     const c = SET(), ex = UI.out ? UI.out.excluded.length : 0;
@@ -1297,7 +1298,7 @@
     UI.out.results.forEach(r => { r.track = (r.id && UI.tracks[r.id]) || null; });
   }
   function persist(){
-    const ads = UI.ads.slice(0, 900).map(a => ({id: a.id, url: a.url, title: a.title, location: a.location, desc: String(a.desc || ""), deep: a.deep, priceRaw: a.priceRaw, age: a.age, sponsored: a.sponsored, priceInline: a.priceInline, urlOnly: a.urlOnly, categoryHint: a.categoryHint, duplicates: a.duplicates}));
+    const ads = UI.ads.slice(0, 900).map(a => ({id: a.id, url: a.url, title: a.title, location: a.location, desc: String(a.desc || ""), limited: !!a.limited, deep: a.deep, priceRaw: a.priceRaw, age: a.age, sponsored: a.sponsored, priceInline: a.priceInline, urlOnly: a.urlOnly, categoryHint: a.categoryHint, duplicates: a.duplicates}));
     saveLast({ads, mode: UI.mode, at: UI.at, notes: UI.notes, tracks: UI.tracks, sweepNote: UI.sweepNote});
   }
   async function ensureRules(){
@@ -1426,11 +1427,13 @@
         setStatus((link ? "A search link cannot be read from here. Use RADAR GRAB on that page, or copy the page and paste it." : "No advertisements recognised. Copy the whole KP results page (Ctrl+A, Ctrl+C) and paste it.") + (UI.out ? " Your last sweep is unchanged." : ""), parsed.mode === "URLS" ? "is-warn" : "is-bad");
         return {ok: false, count: 0, error: "NO_ADS"};
       }
+      const src = (String(UI.input).match(/<!--RADAR_SRC (\S+) -->/) || [])[1] || "";
+      if (E.limitedSearch(src)) parsed.ads.forEach(a=>{a.limited=true;});
       UI.ads = parsed.ads; UI.mode = parsed.mode; UI.notes = parsed.notes || []; UI.at = new Date().toISOString();
       UI.cat = "ALL"; UI.q = ""; UI.sort = {key: "rank", dir: 1};
       analyzeNow();
       {
-        const src = (String(UI.input).match(/<!--RADAR_SRC (\S+) -->/) || [])[1] || "", nowIso = new Date().toISOString();
+        const nowIso = new Date().toISOString();
         const T = E.trackSweep(H, UI.out.results, nowIso, src ? {search: E.searchKey(src)} : null);
         H = T.state; UI.tracks = {}; UI.readFail = {};
         UI.out.results.forEach(r => { if (r.id && r.track) UI.tracks[r.id] = r.track; });
@@ -1478,11 +1481,12 @@
       if (!ads.length) return {ok: false, count: 0, error: "NO_ADS"};
       ads.forEach(a => { if (q.deepScans && Object.prototype.hasOwnProperty.call(q.deepScans, String(a.id))) a.deep = q.deepScans[String(a.id)]; });
       const got = new Set(ads.map(a => String(a.id))), known = H.seen || {}, unseen = new Set(Array.from(got).filter(id => !known[id])), first = !UI.ads.length, now = new Date().toISOString();
+      const src=(String(q.payload).match(/<!--RADAR_SRC (\S+) -->/)||[])[1]||"";
+      if (E.limitedSearch(src)) ads.forEach(a=>{a.limited=true;});
       UI.ads = ads.concat(UI.ads.filter(a => !got.has(String(a.id)))).slice(0, 900);
       if (first) { UI.mode = "HTML"; UI.at = now; }
       analyzeNow();
       const batch = UI.out.results.filter(r => got.has(String(r.id))), was = {sweeps: H.sweeps, lastSweep: H.lastSweep};
-      const src=(String(q.payload).match(/<!--RADAR_SRC (\S+) -->/)||[])[1]||"";
       H = E.trackSweep(H, batch, now, src?{sampleSearch:E.searchKey(src)}:null).state;
       /* one search is not a sweep: watched ads outside it are not missing */
       H.sweeps = was.sweeps; H.lastSweep = was.lastSweep;
@@ -1582,7 +1586,10 @@
     ad.deep = scan; delete UI.readFail[ad.id]; if (!(document.activeElement && typeof document.activeElement.matches === "function" && document.activeElement.matches("[data-rd-paid]"))) UI.sel = String(scan.adId); analyzeNow(); persist(); paintResults({keepCal: true, keepPanels: true});
     const r = UI.out.results.find(x => String(x.id) === String(scan.adId));
     const oldAsk=H.expeditionAsks&&H.expeditionAsks[ad.id];
-    if(oldAsk){for(const sk of oldAsk.searches||[])E.collectExpedition(H,r?[r]:[Object.assign({},oldAsk,{flags:["UNIDENTIFIED"]})],sk,new Date().toISOString());saveHunt();paintPanels();}
+    const now=new Date().toISOString(), before=H.observations[ad.id];
+    E.observeAsk(H,r||{id:ad.id,gradeStatus:"FINAL"},now,ad.limited);
+    if(oldAsk)for(const sk of oldAsk.searches||[])E.collectExpedition(H,r?[r]:[Object.assign({},oldAsk,{flags:["UNIDENTIFIED"]})],sk,now);
+    if(oldAsk||before!==H.observations[ad.id]){saveHunt();paintPanels();}
     setStatus("Full text read: " + (r ? r.hardwareName + ", grade " + GRADE_LABEL[r.grade] + dealWords(dealOf(r)) + "." : ad.title + " is now excluded."), "is-ok");
     grabAck(data.id, true, 1, "", verdictOf(scan.adId));
     return true;

@@ -555,6 +555,56 @@ t("PRICE FORGE dedicated mining editions never create profit", ["Sapphire GPRO X
   t("deep: genuine two-card offers stay bundles; 'kao nova' is not a comparison", (() => { const a = oneP("RX 580 8GB i GTX 1060 6GB", "60 €"), b = oneP("Kao nova RX 6600 8GB", "150 €"); return a.category === "BUNDLE" && a.components.length === 2 && b.hardwareName === "RX 6600 8GB"; })());
   t("deep: stripComparisons removes only clauses that name hardware", !/2060/.test(E.stripComparisons("RX 6600 jaca od RTX 2060")) && /kao sat/.test(E.stripComparisons("Radi kao sat")) && /rx 580/.test(E.stripComparisons("RX 580 kao nova")));
 
+  // Synthetic Serbian listings only. Exercise the same verified description path as the KP popup.
+  {
+    const read=(desc,title="RTX 3060 12GB",price="150 EUR",extra={})=>{
+      const args=[199000021,title,price];
+      const a=listAd(...args), record=scan(...args,desc);
+      const x=deepRun([a],{[a.id]:record},extra);
+      return x.results[0] || x.excluded[0];
+    };
+    for(const desc of [
+      "Ponekad izgubi sliku posle 15 minuta.", "Ventilatori ne rade, ostalo ispravno.",
+      "Kartica radi dok ne pokrenem igru, onda se ugasi.", "Pod opterecenjem se ugasi.",
+      "\u041f\u043e\u043d\u0435\u043a\u0430\u0434 \u0438\u0437\u0433\u0443\u0431\u0438 \u0441\u043b\u0438\u043a\u0443.",
+      "Cena je za kutiju, kartica nije u ponudi.", "Prodajem samo praznu kutiju.",
+      "Cena vazi samo uz kupovinu celog racunara.", "Samo zamena, nije za prodaju."
+    ]){
+      const x=read(desc);
+      t("Serbian: not a working standalone deal: "+desc,!!x && (x.excluded || (x.grade==="JUNK" && !x.offer && E.decide(x,{}).action==="SKIP")));
+    }
+    for(const desc of [
+      "Kartica radi bez problema.", "Nije popravljana, bez artefakata.", "Ako izgubi sliku, vracam novac.",
+      "Ventilatori ne rade u leru, pale se na 60 stepeni.", "Nije samo zamena, moze i prodaja.",
+      "Cena nije za kutiju, kartica ide sa kutijom.", "Nikada ne izgubi sliku.", "Nema losih sektora."
+    ]){
+      const x=read(desc);
+      t("Serbian: keep clean control: "+desc,x.grade==="GOD" && !x.flags.includes("DEFECT"));
+    }
+    for(const [title,desc] of [
+      ["Ryzen 5 5600","Nedostaju dve nozice."],["ASRock B450M Pro4","Drugi RAM slot ne funkcionise."],
+      ["Samsung 970 EVO Plus 1TB SSD","Disk ima lose sektore."],["Kingston 16GB DDR4","Memtest prijavljuje greske."]
+    ]){
+      const x=read(desc,title);
+      t("Serbian hardware failure: "+desc,x.grade==="JUNK" && x.flags.includes("DEFECT") && !x.offer);
+    }
+    for(const desc of ["Modovan bios za rudarenje.", "Fali bocna stranica.", "Nedostaje nosac za kuler."]){
+      const x=read(desc,desc.startsWith("Modovan")?"RTX 3060 12GB":"Gaming PC Ryzen 5 5600 RTX 3060 12GB");
+      t("Serbian hardware risk: "+desc,x.grade!=="GOD" && x.flags.includes("HARDWARE_RISK") && !E.pickKey(x));
+    }
+    const good=read("Kartica radi bez problema.");
+    t("Serbian control is a fully verified read",good.gradeStatus==="FINAL" && good.grade==="GOD");
+    const old=oneP("RTX 3060 12GB","150 EUR","Kartica radi bez problema.","Novi Sad",{now:"2027-07-01T12:00:00Z"});
+    t("GOD: stale model reference cannot earn S or GOD",old.grade==="A" && old.gradeCaps.some(c=>c.why.includes("150 days")));
+    const stock=read("U nasoj prodavnici izdajemo fiskalni racun."),privateAd=read("Kupljena u prodavnici, imam fiskalni racun.");
+    t("market: explicit shop stock is separate from a private receipt",stock.dealer && !privateAd.dealer);
+    const writes=desc=>read(desc,"Samsung 970 EVO Plus 1TB NVMe SSD","60 EUR",{catalog:driveCat});
+    t("drive: high usage requires exact TBW, not a warranty spec",writes("Total host writes: 530 TB").flags.includes("HARDWARE_RISK") &&
+      !writes("Garancija 600 TBW. Ukupno upisano 24 TB.").flags.includes("HARDWARE_RISK"));
+    t("PSU: mismatched modular cables flag risk",read("Kablovi su od drugog napajanja.","Corsair RM750x 750W","45 EUR").flags.includes("HARDWARE_RISK"));
+    const copy="Kartica iz mog racunara u originalnom pakovanju, moguca proba kod mene uz prethodni dogovor svakog radnog dana. Cena ";
+    t("market: price edits preserve the copy digest",read(copy+"150 eur").copyKey && read(copy+"150 eur").copyKey===read(copy+"145 eur").copyKey);
+  }
   /* deepGate: false GOD #1, a malfunction hidden past the listing snippet */
   const hid = listAd(199000001, "Zotac GTX 1080 Ti 11GB AMP", "90 €");
   const hidScan = scan(199000001, "Zotac GTX 1080 Ti 11GB AMP", "90 €", longDesc("Kartica povremeno gubi sliku i restartuje racunar."));

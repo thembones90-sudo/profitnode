@@ -150,10 +150,54 @@
     let m;while((m=re.exec(t)))if(!condNeg(t,m.index)&&!/\b(?:nije|nisu|ne)\b/.test(m[0]))return "BENT";
     return "";
   }
+  // Match whole statements after Cyrillic transliteration, preserving clause boundaries.
+  // A real fault outranks an adjacent "ostalo ispravno". A return policy isn't a fault.
+  function asserted(t,re){
+    for(const m of t.matchAll(re)){
+      if(condNeg(t,m.index))continue;
+      if(/\b(?:ako|ukoliko|u slucaju da)\b[^.,;!?]{0,65}$/.test(t.slice(Math.max(0,m.index-85),m.index)))continue;
+      if(/^ (?:u leru|u idle|na leru|bez opterecenja|dok (?:je hladna|se ne zagreje|temperatura ne)|ispod \d+|do \d+|na niskim|u mirovanju|u fan stop)/.test(t.slice(m.index+m[0].length))&&/ventilator|fanovi/.test(m[0]))continue;
+      return m[0];
+    }
+    return "";
+  }
+  const FAULT_CLAUSES=[
+    /\b(?:izgubi|izgubila|izgubio|izgubim|gubim) (?:sliku|signal)|\b(?:nestane|prekida se) (?:slika|signal)\b/g,
+    /\b(?:ventilator[i]?|fanovi|kuleri) (?:se )?ne (?:rade|vrte|okrecu|pokrecu|funkcionisu)\b/g,
+    /\b(?:(?:pod opterecenjem|u igri|pri pokretanju igre|povremeno|ponekad|racunar|kartica|onda) se (?:sama? )?(?:ugasi|iskljuci|zamrzne|zaledi)|(?:ugasi|zakuca|zaledi) se (?:u igri|pod opterecenjem|posle|nakon))\b/g,
+    /\b(?:ram |dimm |pcie |pci-e |memorijski )?slot(?:ovi)? (?:za ram )?ne (?:funkcionise|funkcionisu|rade|prepoznaje memoriju)\b/g,
+    /\b(?:memtest(?:86)? (?:prijavljuje|pokazuje|izbacuje|daje) gresk\w*|pada na memtestu|ne prolazi memtest|ima (?:re\w*lociran\w*|lose|ostecene) sektor\w*|smart (?:failed|fail|critical warning))\b/g,
+    /\b(?:pregore[lo]\w*|istopljen\w*|izgore[lo]\w*) (?:konektor\w*|prikljuc\w*|pin\w*|socket\w*|lezist\w*)\b/g
+  ];
+  function saleRestriction(t){
+    if(asserted(t,/\b(?:prodajem|prodaje se) (?:iskljucivo |samo )(?:originalnu |praznu |prazna )?kutij[au]\b|\bcena (?:je |vazi |se odnosi )?(?:samo )?(?:za|na) (?:praznu |originalnu )?kutiju\b/g))return "BOX_ONLY";
+    if(asserted(t,/\b(?:samo|iskljucivo) (?:zamena|razmena|menjam)\b(?! (?:termal\w*|paste|ventilatora|za novac))|\b(?:nije za prodaju|ne prodajem) (?:samo |iskljucivo )?(?:zamena|menjam)\b/g))return "TRADE_ONLY";
+    if(asserted(t,/\b(?:cena (?:je |vazi )?(?:samo |iskljucivo )?uz kupovinu|(?:prodajem |prodaje se |ide )(?:samo |iskljucivo )uz (?:ceo |celu |kupovinu )?(?:racunar|konfiguraciju|komplet)|(?:kartica|procesor|ploca) nije u ponudi)\b/g))return "CONDITIONAL_PRICE";
+    return "";
+  }
+  // A TBW rating in a spec sheet is not the amount already written. Require a
+  // usage statement and a matching drive series/capacity before comparing them.
+  function writeRisk(ad,parts){
+    const s=parts.find(c=>c.cat==="STORAGE"&&c.tbw>0);
+    if(!s||parts.length!==1)return "";
+    const t=condText(ad.desc);
+    const m=/\b(?:total host writes|ukupno (?:upisano|zapisano)|upisano|zapisano|do sada upisao)\s*:?\s*(\d+(?:[.,]\d+)?)\s*tb\b/.exec(t);
+    if(!m||condNeg(t,m.index))return "";
+    const used=Number(m[1].replace(",","."));
+    return used>=0.8*s.tbw?"Reported writes "+used+" TB against a "+s.tbw+" TBW rating.":"";
+  }
+  function hardwareRisk(t){
+    if(asserted(t,/\b(?:neoriginaln\w* modularn\w* kabl\w*|kablovi (?:su )?od drugog napajanja|bez modularnih kablova)\b/g))return "Missing or mismatched modular PSU cables.";
+    if(asserted(t,/\b(?:(?:modovan|modifikovan|menjan|rudarski|mining) (?:v?bios)|v?bios (?:je )?(?:modovan|modifikovan|za rudarenje)|delid(?:ovan\w*)?)\b/g))return "Modified BIOS or processor.";
+    if(asserted(t,/\b(?:fali|fale|nedostaje|nedostaju|bez|nema) (?:zadnj\w* |bocn\w* |prednj\w* |modularn\w* |montazn\w* )?(?:stranic\w*|panel\w*|nosac\w*|srafov\w*|backplate\w*|(?:naponsk\w* |pcie |modularn\w* )?kabl\w*|sistem\w* za montazu|kit\w* za montazu)\b/g))return "Seller reports missing hardware or accessories.";
+    if(asserted(t,/\b(?:rasparen\w* (?:ram|memorij\w*|modul\w*)|razliciti (?:ram )?moduli|nisu iz istog kita)\b/g))return "Memory modules are not a matched kit.";
+    return "";
+  }
   function interpretCondition(text){
     const t=condText(text);
     const pins=pinState(t);
     const d=condScan(t,COND.defect),u=condScan(t,COND.untested),r=condScan(t,COND.repaired),m=condScan(t,COND.mining),c=condScan(t,COND.claims);
+    for(const re of FAULT_CLAUSES){const hit=asserted(t,re);if(hit&&!d.hits.includes(hit))d.hits.push(hit)}
     if(pins==="BENT")d.hits.push("bent pins");else if(pins==="FIXED")r.hits.push("straightened pins");
     const evidence=[];
     EVIDENCE.forEach(([label,re])=>{const rg=new RegExp(re.source,"g");let x;while((x=rg.exec(t))){if(condNeg(t,x.index)!=="neg"){evidence.push(label);break}}});
@@ -599,7 +643,7 @@
   const REF_DDR4_16GB_EUR=85,REF_DDR4_ASOF="2026-11";
   function refAgeDays(asOf,now){
     const m=String(asOf||"").match(/^(\d{4})-(\d{2})/);if(!m)return null;
-    const t=Date.UTC(Number(m[1]),Number(m[2])-1,15),n=now?Date.parse(now):Date.now();
+    const t=Date.UTC(Number(m[1]),Number(m[2])-1,15),n=timeMs(now);
     return isFinite(n)?Math.round((n-t)/86400000):null;
   }
 
@@ -1192,7 +1236,7 @@
     const best=hits[0];
     if(!best||hits.some(x=>x.code!==best.code&&!best.code.includes(x.code.trim())))return null;   /* two different models in one title */
     const series=String(best.e.series).replace(/_/g," "),brand=best.e.brand==="Western Digital"?"WD":best.e.brand;
-    return {name:(series.toLowerCase().startsWith(brand.toLowerCase())?"":brand+" ")+series,id:(brand+best.code).toLowerCase().replace(/[^a-z0-9]/g,"")};
+    return {tbw:best.cap===drive.gb?Number(best.e.tbw)||0:0,name:(series.toLowerCase().startsWith(brand.toLowerCase())?"":brand+" ")+series,id:(brand+best.code).toLowerCase().replace(/[^a-z0-9]/g,"")};
   }
   /* Well-known series state their quality and wattage in the name ("Corsair RM750x"). */
   const PSU_BRAND_RE=/\b(?:napajanj\w*|psu|corsair|seasonic|be quiet|evga|cooler ?master|coolermaster|thermaltake|super ?flower|msi)\b/;
@@ -1255,7 +1299,7 @@
   function driveWear(h){return h==null||h>=80?1:h>=50?0.5:0.2}
   function storageComponent(s,pos,exact){
     const size=[120,250,500,1000,2000,4000,8000].find(x=>s.gb>=x*0.9&&s.gb<=x*1.1)||s.gb,score={HDD:8,SSD:30,NVME:55}[s.type],group="sto:"+s.type.toLowerCase()+":"+size;
-    return {cat:"STORAGE",name:(exact?exact.name:s.type)+" "+(s.gb>=1000?(s.gb/1000)+"TB":s.gb+"GB"),type:s.type,gb:s.gb,score,tier:tierOf(score),key:group+(exact?":"+exact.id:""),groupKey:exact?group:null,pos};
+    return {cat:"STORAGE",tbw:exact?.tbw||0,name:(exact?exact.name:s.type)+" "+(s.gb>=1000?(s.gb/1000)+"TB":s.gb+"GB"),type:s.type,gb:s.gb,score,tier:tierOf(score),key:group+(exact?":"+exact.id:""),groupKey:exact?group:null,pos};
   }
   const PSU_UNSAFE_RE=/\b(?:dimi|dimio|zadimi\w*|iskri\w*|varnic\w*|smrdi na (?:izgor|paljen)\w*|naduven\w* kondenzator\w*|kondenzator\w* (?:su |je )?naduven\w*|puk(?:ao|la|nuo) kondenzator\w*|izgorel\w* osigurac\w*|udara struj\w*)\b/;
   function psuComponent(p){
@@ -1425,6 +1469,14 @@
         const s=raw.replace(/\b(?:on[ -]?die ecc|ondie ecc|non[ -]?ecc|bez ecc|nije ecc|no ecc|not ecc|without ecc|ne podrzava(?:ju)? ecc|ne radi (?:sa|na) ecc)\b/g," ");
         return /\b(?:rdimm|lrdimm|ecc)\b/.test(s)||/\bregistered (?:ecc|ram|memory|dimm|memorij\w*)\b|\becc registered\b|\bregistrovan\w* (?:ecc|ram|memorij\w*|dimm)\b/.test(s)||/\bserversk\w*\b[^.]{0,40}\b(?:ram|memorij\w*|dimm)\b|\b(?:ram|memorij\w*|dimm)\b[^.]{0,40}\bserversk\w*\b|\bserver (?:ram|memory|dimm)\b/.test(s);
       }))out.flags.push("SERVER_RAM");
+    }
+    if(!out.excluded&&!out.flags.includes("SERVER_RAM")){
+      const t=condText((ad.title||"")+". "+(ad.desc||""));
+      const restriction=saleRestriction(t);
+      if(restriction==="BOX_ONLY"){out.accessoryBox=true}
+      else if(restriction)out.excluded=restriction;
+      out.riskReason=hardwareRisk(t)||writeRisk(ad,out.components);
+      if(out.riskReason)out.flags.push("HARDWARE_RISK");
     }
     return out;
   }
@@ -1624,7 +1676,7 @@
     return tierOf(rr&&rr.overall);
   }
 
-  const COMP_SKIP=["SERVER_RAM","NEW_ITEM","WORN_DRIVE","BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
+  const COMP_SKIP=["MINING","MISSING_IO_SHIELD","HARDWARE_RISK","BOX_ONLY","SERVER_RAM","NEW_ITEM","WORN_DRIVE","BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","COOLER_BUNDLE","QTY_UNCLEAR","DEFECT","UNTESTED","REPAIRED","MINING_EDITION","CUT_DOWN","DEALER_LIST","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","MULTI_QTY","PER_UNIT","EXCLUDED_PART"];
   const RISK_CAP_FLAGS=["BLOWER","NO_CABLES","RISKY_PSU","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","MINING_EDITION","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","LOW_LIQUIDITY","CATEGORY_MISMATCH","PRICE_MISMATCH","PRICE_PARTIAL","OEM_BOARD"];
   /* Money amounts written in the description, to compare with the listed price (brief 09). */
   /* What the seller says about the price. "Hitno" is ignored on purpose: dealers put it on their whole stock. */
@@ -1767,12 +1819,12 @@
       const price=ad.priceRaw?parseMoney(ad.priceRaw):null;
       const idn=identify(ad,ctx);
       if(!idn.excluded&&isBlower(ad,idn.components))idn.flags.push("BLOWER");
-      return {ad,listing,price,idn,deep};
+      return {ad,listing,price,idn,deep,dealer:dealerText(ad),copyKey:copyKey(ad)};
     });
     const comps={},compSigs={};
     rows.forEach(r=>{
       const idn=r.idn;
-      if(r.deep&&!r.deep.ok)return;
+      if(r.dealer||r.ad.limited||r.deep&&!r.deep.ok)return;
       if(idn.cond&&/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(idn.cond.cls))return;
       if(idn.excluded||idn.components.length!==1)return;
       const c=idn.components[0];
@@ -1781,7 +1833,9 @@
       /* the same card at the same price from the same place is one voice, not many (brief 10) */
       [c.key,c.groupKey].filter(Boolean).forEach(k=>{
         const sig=k+"|"+r.price.rsd+"|"+fold(r.ad.location||"");
-        if(compSigs[sig])return;compSigs[sig]=1;
+        const copy=r.copyKey&&k+"|copy:"+r.copyKey+"|"+fold(r.ad.location||"");
+        if(compSigs[sig]||copy&&compSigs[copy])return;
+        compSigs[sig]=1;if(copy)compSigs[copy]=1;
         (comps[k]=comps[k]||[]).push(r.price.rsd);
       });
     });
@@ -1790,6 +1844,10 @@
       const {ad,price,idn,deep}=r;
       const city=cityOf(ad.location);
       const base={id:ad.id||null,url:ad.url||"",title:ad.title||"",listingText:String(ad.desc||"").slice(0,600),location:ad.location||"",age:ad.age||"",sponsored:!!ad.sponsored,priceRaw:ad.priceRaw||"",priceRsd:price&&price.rsd!=null?price.rsd:null,priceCurrency:price&&price.currency||null,flags:idn.flags.slice(),category:idn.category,duplicates:ad.duplicates||0,urlOnly:!!ad.urlOnly,city:city?city.name:"",localCity:city?city.local:null};
+      if(r.dealer)base.dealer=true;
+      if(r.copyKey)base.copyKey=r.copyKey;
+      if(ad.limited)base.limited=true;
+      if(idn.riskReason)base.riskReason=idn.riskReason;
       const provisional=!!(deep&&!deep.ok);
       if(deep){
         base.gradeStatus=deep.ok?"FINAL":"PROVISIONAL";base.deepStatus=deep.status;base.deepReason=deep.reason||"";
@@ -1950,7 +2008,7 @@
       if(!valuedAll&&parts.length&&comp.length>parts.length)base.flags.push("PARTIAL_VALUE");
 
       if(idn.accessoryBox){
-        base.grade="JUNK";base.ratio=null;base.saving=null;base.verdict="Box only. Not the hardware itself.";base.score=-1;results.push(base);return;
+        base.offer=null;base.grade="JUNK";base.ratio=null;base.saving=null;base.verdict="Box only. Not the hardware itself.";base.score=-1;results.push(base);return;
       }
       if(idn.category==="DEALER_LIST"){
         base.hardwareName=(ad.title||"Dealer listing");base.grade="UNRATED";base.ratio=null;base.saving=null;base.score=-0.5;
@@ -2023,6 +2081,13 @@
       if(base.flags.indexOf("DEFECT")>=0)capWhy("B","Stated defect.");
       if(oldOnly)capWhy("B","Older than the AM4 / DDR4 era.");
       if(cls==="UNTESTED")capWhy("B","Seller did not test it.");
+      if(psuC?.dna?.labelRequired)capWhy("A","Exact PSU revision needs confirmation.");
+      if(base.riskReason)capWhy("B",base.riskReason);
+      if(parts.some(p=>p.ref&&p.ref.age>REF_STALE_DAYS))capWhy("A","The price reference is over 150 days old.");
+      if(base.flags.some(f=>["MINING","WORN_DRIVE","MISSING_IO_SHIELD","CUT_DOWN","VRAM_MISMATCH","AMBIGUOUS_VARIANT","PARTIAL_VALUE","MULTI_MODEL_TITLE","BOARD_MODEL_UNCLEAR","EXCLUDED_PART"].includes(f)))
+        capWhy("A","Hardware risk or incomplete identification.");
+      if(base.flags.some(f=>["LGA1700_DDR_VERIFY","RAM_GUESSED","MULTI_QTY","VARIANT_APPROX"].includes(f)) || parts.some(p=>(DNA&&DNA.componentIdentity(p._c)!=="HIGH")||!/^(USER|REF|SEED)(\+|$)/.test(p.basis)) || quality<0.7)
+        capWhy("S","GOD requires a reliable model and price reference.");
       if(quality<0.6)capWhy("A","Low-quality value evidence.");
       base.gradeCaps=caps;
       const gradeRaw=(priceRsd,mRsd,tierFor)=>{
@@ -2140,7 +2205,7 @@
     return c>=0.85?"HIGH":c>=0.62?"MEDIUM":"LOW";
   }
   function excludeReason(code){
-    return {WANTED:"Buy-wanted ad, not for sale.",LAPTOP:"Laptop or mobile part. BLOODWORKS is desktop only.",MOBILE_OR_PRO_GPU:"Mobile or workstation GPU. Excluded by the GPU rules.",SERVICE:"Service ad, not hardware.",PSU_NOT_ATX:"Made for one brand of PC or another device. Does not fit a normal rig.",PSU_ACCESSORY:"Cables or a tester, not a power supply.",PARTS_ONLY:"Donor board or parts only. Not a working card.",MINING_ONLY:"Mining-only card without display output. Not a desktop gaming card."}[code]||"Excluded.";
+    return {TRADE_ONLY:"Exchange only.",CONDITIONAL_PRICE:"No standalone price for the hardware.",WANTED:"Buy-wanted ad, not for sale.",LAPTOP:"Laptop or mobile part. BLOODWORKS is desktop only.",MOBILE_OR_PRO_GPU:"Mobile or workstation GPU. Excluded by the GPU rules.",SERVICE:"Service ad, not hardware.",PSU_NOT_ATX:"Made for one brand of PC or another device. Does not fit a normal rig.",PSU_ACCESSORY:"Cables or a tester, not a power supply.",PARTS_ONLY:"Donor board or parts only. Not a working card.",MINING_ONLY:"Mining-only card without display output. Not a desktop gaming card."}[code]||"Excluded.";
   }
   function fmtRsd(v){return v==null?"—":Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g,".")+" din"}
   function unpricedVerdict(base,unpriced){
@@ -2218,7 +2283,7 @@
   function emptyHunt(){return {v:1,u:0,hunts:{},watch:{},seen:{},memory:{},prices:{},picks:{},reviews:{},corrections:{},observations:{},expeditionAsks:{},realized:{},gone:{},lists:{},settings:{v:{hideJunk:true,maxEur:null,minGrade:"",dealPct:DEAL_PCT,haveStock:false},u:0},maxId:0,sweeps:0,lastSweep:""}}
   function numId(id){const n=Number(id);return isFinite(n)&&n>0?n:0}
   function isRefreshed(id,maxId){const n=numId(id);return !!(n&&maxId&&n<maxId-REFRESH_ID_GAP)}
-  const ANNOTATE_SKIP=["SERVER_RAM","NEW_ITEM","WORN_DRIVE","BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
+  const ANNOTATE_SKIP=["MINING","MISSING_IO_SHIELD","HARDWARE_RISK","BOX_ONLY","SERVER_RAM","NEW_ITEM","WORN_DRIVE","BLOWER","NO_CABLES","RISKY_PSU","CONDITION_CONFLICT","DEEP_UNVERIFIED","COOLER_BUNDLE","QTY_UNCLEAR","POSSIBLY_SOLD","PRICE_FROM","STOCK_PHOTO","PLACEHOLDER_PRICE","EXCLUDED_PART","PRICE_MISMATCH","CATEGORY_MISMATCH","PRICE_PARTIAL","DEFECT","DEALER_LIST","MULTI_QTY","PER_UNIT","MINING_EDITION","PAY_FIRST","SHIP_ONLY","UNTESTED","REPAIRED","COOLING_ISSUE","PRICE_IMPLAUSIBLE","TOO_CHEAP","FULL_PC","BUNDLE","AMBIGUOUS_VARIANT","UNPRICED"];
   /* Keeps the newest SEEN_CAP ads plus every watched one. Ties break by id so every device keeps the same set. */
   function pruneSeen(st){
     const ids=Object.keys(st.seen);
@@ -2233,7 +2298,7 @@
     ids.sort((a,b)=>(Number(st.picks[b].u)||0)-(Number(st.picks[a].u)||0)||(a<b?1:-1)).slice(PICK_CAP).forEach(i=>{delete st.picks[i]});
   }
   /* The part a purchase says something about: one sound part at one price, or nothing. */
-  const PICK_SKIP=["SERVER_RAM","NEW_ITEM","WORN_DRIVE","BLOWER","DEFECT","UNTESTED","REPAIRED","NO_CABLES","MINING_EDITION","CUT_DOWN","COOLER_BUNDLE","MULTI_QTY","QTY_UNCLEAR","CONDITION_CONFLICT","DEALER_LIST","EXCLUDED_PART","PARTIAL_VALUE","AMBIGUOUS_VARIANT"];
+  const PICK_SKIP=["MINING","MISSING_IO_SHIELD","HARDWARE_RISK","BOX_ONLY","SERVER_RAM","NEW_ITEM","WORN_DRIVE","BLOWER","DEFECT","UNTESTED","REPAIRED","NO_CABLES","MINING_EDITION","CUT_DOWN","COOLER_BUNDLE","MULTI_QTY","QTY_UNCLEAR","CONDITION_CONFLICT","DEALER_LIST","EXCLUDED_PART","PARTIAL_VALUE","AMBIGUOUS_VARIANT"];
   function pickKey(r){
     if(!r||r.category==="FULL_PC"||r.category==="BUNDLE"||(r.valueParts||[]).length!==1||(r.flags||[]).some(f=>PICK_SKIP.indexOf(f)>=0))return null;
     return r.valueParts[0].key||null;
@@ -2254,6 +2319,72 @@
      This is evidence for the reference audit only: it never changes a price by itself and is never a confirmed sale. */
   const GONE_CAP=2500,LIST_CAP=400,LISTS_CAP=60,EXPEDITION_CAP=2500;
   /* Search results are asking evidence only. Keep one record per ad; never feed these provisional asks into pricing or the approval audit. */
+  // Search bounds describe a slice of the market. Keep it for that expedition only.
+  function limitedSearch(key){
+    return /[?&]price(?:To|From)=(?:0*[1-9]\d*(?:[.,]\d+)?|0[.,]\d*[1-9]\d*)(?:&|$)/i.test(String(key||""));
+  }
+  function dealerText(ad){
+    const t=condText((ad.title||"")+". "+(ad.desc||""));
+    return !!asserted(t,/\b(?:izdajemo (?:fiskaln\w* (?:racun\w*|ise[c]ak)|racun sa pdv\w*)|veleprodaja i maloprodaja|u nasoj (?:radnji|prodavnici)|nasa prodavnica|na stanju (?:vise komada|\d+ komada)|kupovina preko nase firme)\b/g);
+  }
+  // Keep only a short digest of substantial repeated copy, with changing price text removed.
+  function copyKey(ad){
+    const t=fold(ad.desc).replace(/\d[\d.,]*\s*(?:eur\w*|din\w*|rsd|\u20ac)/g," ").replace(/[^a-z]+/g," ").trim();
+    if(t.length<90 || new Set(t.split(" ")).size<14)return "";
+    let hash=2166136261;
+    for(let i=0;i<t.length;i++)hash=Math.imul(hash^t.charCodeAt(i),16777619);
+    return (hash>>>0).toString(36);
+  }
+  function distinctAsks(items){
+    const seen=new Map(),out=[];
+    for(const o of items.slice().sort((a,b)=>Date.parse(b.last)-Date.parse(a.last))){
+      const loc=fold(o.location||""),price="p:"+loc+"|"+o.askRsd,copy=o.copyKey&&"c:"+loc+"|"+o.copyKey;
+      const hit=seen.get(price)||(copy&&seen.get(copy));
+      if(hit){
+        if(hit.askRsd===o.askRsd){
+          hit.days=Array.from(new Set([...(hit.days||[]),...(o.days||[])]));
+          if(o.first<hit.first)hit.first=o.first;
+        }
+        continue;
+      }
+      const sample={...o};
+      out.push(sample);
+      seen.set(price,sample);if(copy)seen.set(copy,sample);
+    }
+    return out;
+  }
+  // A fresh ask has twice the weight of an older one, but never counts as two ads for eligibility.
+  function recentMedian(items,now){
+    const prices=[];
+    for(const o of items){
+      prices.push(o.askRsd);
+      if(now-Date.parse(o.last)<=7*864e5)prices.push(o.askRsd);
+    }
+    return median(prices);
+  }
+  function trimObservations(obs){
+    const ids=Object.keys(obs);
+    if(ids.length>2500)ids.sort((a,b)=>String(obs[b].last||"").localeCompare(String(obs[a].last||""))).slice(2500).forEach(i=>delete obs[i]);
+  }
+  function observeAsk(st,r,now,limited,batch=false){
+    if(!r.id||r.gradeStatus!=="FINAL")return;
+    const obs=st.observations||(st.observations={}),old=obs[r.id];
+    const p=r.valueParts?.length===1 && r.valueParts[0];
+    if(!p?.key || !(r.priceRsd>0) || r.conditionClass!=="WORKING_EVIDENCED" ||
+       p.ref?.premium || ["FULL_PC","BUNDLE"].includes(r.category) ||
+       (r.flags||[]).some(f=>ANNOTATE_SKIP.includes(f)||RISK_CAP_FLAGS.includes(f))){
+      if(old)obs[r.id]={...old,removed:true,u:Date.parse(now)};
+      return;
+    }
+    const restricted=!!(limited||r.limited),dealer=!!r.dealer;
+    const same=old&&!old.removed&&old.key===p.key&&old.askRsd===r.priceRsd;
+    if(same && restricted && !old.limited && !dealer)return;
+    const carry=same&&!!old.limited===restricted&&!!old.dealer===dealer;
+    const days=Array.from(new Set([...(carry?old.days||[]:[]),now.slice(0,10)])).slice(-14);
+    obs[r.id]={id:r.id,key:p.key,askRsd:r.priceRsd,location:r.location||"",copyKey:r.copyKey||"",limited:restricted,dealer,
+      first:carry?old.first||now:now,last:now,days,u:Date.parse(now)};
+    if(!old&&!batch)trimObservations(obs);
+  }
   function collectExpedition(st,results,search,now){
     if(!search)return;
     st.expeditionAsks=st.expeditionAsks||{};
@@ -2262,10 +2393,10 @@
       if(!r.id)return;
       const old=st.expeditionAsks[r.id],p=(r.valueParts||[]).length===1?r.valueParts[0]:null,c=(r.components||[]).length===1?r.components[0]:null;
       const exact=!!(p&&c&&p.key&&(c.cat==="GPU"||c.cat==="CPU"||c.modelKnown||((c.cat==="STORAGE"||c.cat==="PSU")&&p.groupKey)));
-      const safe=exact&&r.priceRsd>0&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>excluded.includes(f));
+      const safe=!r.dealer&&exact&&r.priceRsd>0&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>excluded.includes(f));
       if(!safe){if(old)st.expeditionAsks[r.id]=Object.assign({},old,{removed:true,last:now,u:Date.parse(now)||Date.now()});return}
       const searches=Array.from(new Set((old&&old.searches||[]).concat(search))).slice(-12);
-      st.expeditionAsks[r.id]={id:String(r.id),key:p.key,name:p.name,priceRsd:r.priceRsd,loc:fold(r.location||""),first:old&&old.first||now,last:now,searches,verified:r.gradeStatus==="FINAL"&&r.conditionClass==="WORKING_EVIDENCED",removed:false,u:Date.parse(now)||Date.now()};
+      st.expeditionAsks[r.id]={id:String(r.id),copyKey:r.copyKey||"",key:p.key,name:p.name,priceRsd:r.priceRsd,loc:fold(r.location||""),first:old&&old.first||now,last:now,searches,verified:r.gradeStatus==="FINAL"&&r.conditionClass==="WORKING_EVIDENCED",removed:false,u:Date.parse(now)||Date.now()};
     });
     const ids=Object.keys(st.expeditionAsks);if(ids.length>EXPEDITION_CAP)ids.sort((a,b)=>String(st.expeditionAsks[b].last).localeCompare(String(st.expeditionAsks[a].last))).slice(EXPEDITION_CAP).forEach(id=>delete st.expeditionAsks[id]);
   }
@@ -2273,7 +2404,9 @@
     const now=Date.parse(nowIso)||Date.now(),by={},seen={};
     Object.values(state&&state.expeditionAsks||{}).sort((a,b)=>Number(!!b.verified)-Number(!!a.verified)).forEach(a=>{
       if(!a||a.removed||!a.key||!a.priceRsd||!Array.isArray(a.searches)||!a.searches.includes(search)||now-Date.parse(a.last)>30*864e5||now<Date.parse(a.last))return;
-      const sig=a.key+"|"+a.priceRsd+"|"+(a.loc||"");if(seen[sig])return;seen[sig]=1;
+      const sig=a.key+"|"+a.priceRsd+"|"+(a.loc||""),copy=a.copyKey&&a.key+"|copy:"+a.copyKey+"|"+(a.loc||"");
+      if(seen[sig]||copy&&seen[copy])return;
+      seen[sig]=1;if(copy)seen[copy]=1;
       (by[a.key]=by[a.key]||[]).push(a);
     });
     return Object.keys(by).map(key=>{const a=by[key],prices=a.map(x=>x.priceRsd);return {key,name:a[0].name,count:a.length,verified:a.filter(x=>x.verified).length,medianRsd:median(prices),lowRsd:Math.min(...prices),highRsd:Math.max(...prices),last:a.map(x=>x.last).sort().slice(-1)[0]}}).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));
@@ -2304,6 +2437,7 @@
     const st=JSON.parse(JSON.stringify(state||emptyHunt()));
     st.observations=st.observations||{};st.realized=st.realized||{};
     const now=nowIso||new Date().toISOString();
+    const limited=limitedSearch(opts&&(opts.search||opts.sampleSearch));
     const baseline=!st.sweeps;
     const prevMax=st.maxId||0;
     let maxId=st.maxId||0;
@@ -2337,27 +2471,21 @@
       r.track=t;
       const changed=!prev||prev.price!==r.priceRsd;
       if(st.gone&&st.gone[r.id])st.gone[r.id]=Object.assign({},st.gone[r.id],{removed:true,u:Date.parse(now)||Date.now()});   /* back on KP: it did not sell; retain a tombstone across merges */
-      const vp=(r.valueParts||[]).length===1?r.valueParts[0]:null,plain=!!(vp&&vp.key&&r.priceRsd>0&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0));
+      const vp=(r.valueParts||[]).length===1?r.valueParts[0]:null,plain=!!(!r.dealer&&!limited&&!r.limited&&vp&&vp.key&&r.priceRsd>0&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0));
       st.seen[r.id]={f:f||undefined,first:prev?prev.first:now,last:now,price:r.priceRsd||0,priceAt:changed?now:(prev&&prev.priceAt)||now,low:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity)===Infinity?0:Math.min(prev&&prev.low||Infinity,r.priceRsd||Infinity),n:(prev&&prev.n||0)+1,inspected:t.inspected,clean:t.clean,conditionClass:r.conditionClass||"UNKNOWN",assessedAt:now,k:plain?vp.key:undefined,g:plain&&vp.groupKey||undefined,loc:plain?fold(r.location||""):undefined};
       /* Asking evidence is only a full-text-inspected, single, ordinary part. An ad is never a completed sale. */
-      if(t.clean&&r.priceRsd>0&&(r.valueParts||[]).length===1&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&!(r.valueParts[0].ref&&r.valueParts[0].ref.premium)&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0)){
-        const key=r.valueParts[0].key,old=st.observations[r.id],day=now.slice(0,10);
-        if(key){
-          const same=old&&old.key===key&&old.askRsd===r.priceRsd;
-          const days=same?(old.days||[]).slice(-13):[];
-          if(days.indexOf(day)<0)days.push(day);
-          st.observations[r.id]={id:r.id,key,askRsd:r.priceRsd,location:r.location||"",first:same?old.first||now:now,last:now,days:days.slice(-14),u:Date.parse(now)||Date.now()};
-        }
-      }
+      observeAsk(st,r,now,limited,true);
       /* remembered market asks: only first sightings of clean single-part ads, so re-sweeping the same ads never skews it */
-      if(!(prev&&prev.inspected)&&r.priceRsd&&r.valueParts&&r.valueParts.length===1&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&r.gradeStatus!=="PROVISIONAL"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0)){
+      if(!limited&&!r.limited&&!r.dealer&&!(prev&&prev.inspected)&&r.priceRsd&&r.valueParts&&r.valueParts.length===1&&r.category!=="FULL_PC"&&r.category!=="BUNDLE"&&r.gradeStatus!=="PROVISIONAL"&&!/^(MALFUNCTION|UNTESTED|CONTRADICTORY)$/.test(r.conditionClass||"")&&!(r.flags||[]).some(f=>ANNOTATE_SKIP.indexOf(f)>=0)){
         for(const k of [r.valueParts[0].key,r.valueParts[0].groupKey]){
           if(!k)continue;
           const m=st.memory[k]||(st.memory[k]={samples:[],u:0});
           /* a reposted ad has a new id but the same card, price and place: one voice, not two */
           const sig=r.priceRsd+"|"+fold(r.location||"");
           m.sigs=m.sigs||[];
-          if(m.sigs.indexOf(sig)<0){
+          const copy=r.copyKey&&"c:"+r.copyKey+"|"+fold(r.location||"");
+          if(m.sigs.indexOf(sig)<0&&(!copy||!m.sigs.includes(copy))){
+            if(copy)m.sigs.push(copy);
             m.sigs.push(sig);if(m.sigs.length>MEMORY_SAMPLES*2)m.sigs=m.sigs.slice(-MEMORY_SAMPLES*2);
             m.samples.push(Math.round(r.priceRsd/FX_EUR_RSD*10)/10);if(m.samples.length>MEMORY_SAMPLES)m.samples=m.samples.slice(-MEMORY_SAMPLES);m.u=Date.parse(now)||Date.now();
           }
@@ -2372,7 +2500,7 @@
     if(opts&&(opts.search||opts.sampleSearch))collectExpedition(st,results,opts.search||opts.sampleSearch,now);
     if(opts&&opts.search)trackGone(st,results,opts.search,now);
     pruneSeen(st);
-    {const ids=Object.keys(st.observations);if(ids.length>2500)ids.sort((a,b)=>String(st.observations[b].last||"").localeCompare(String(st.observations[a].last||""))).slice(2500).forEach(i=>delete st.observations[i])}
+    trimObservations(st.observations);
     st.sweeps=(st.sweeps||0)+1;st.lastSweep=now;st.u=Date.parse(now)||Date.now();
     return {state:st,summary:sum};
   }
@@ -2391,7 +2519,7 @@
       if(!refs[p.key]||p.basis==="USER")refs[p.key]={key:p.key,name:p.name,referenceRsd:p.rsd,basis:p.basis,refDate:p.ref&&p.ref.asOf||""};
     });
     Object.keys(obs).forEach(id=>{
-      const o=obs[id];if(!o||!refs[o.key]||!(o.askRsd>0)||now-Date.parse(o.last)>14*day||now<Date.parse(o.last))return;
+      const o=obs[id];if(!o||o.removed||o.limited||o.dealer||!isFinite(Date.parse(o.last))||!refs[o.key]||!(o.askRsd>0)||now-Date.parse(o.last)>14*day||now<Date.parse(o.last))return;
       (byAsk[o.key]=byAsk[o.key]||[]).push(o);
     });
     Object.keys(sales).forEach(id=>{
@@ -2403,9 +2531,9 @@
       [o.key,o.groupKey].forEach(k=>{if(k&&refs[k])(byGone[k]=byGone[k]||[]).push(o)});
     });
     return Object.keys(refs).map(key=>{
-      const ref=refs[key],unique={},asks=(byAsk[key]||[]).filter(o=>{const sig=o.askRsd+"|"+fold(o.location||"");if(unique[sig])return false;unique[sig]=1;return true}),sold=bySold[key]||[];
+      const ref=refs[key],asks=distinctAsks(byAsk[key]||[]),sold=bySold[key]||[];
       const days=new Set(asks.flatMap(o=>o.days||[]).filter(d=>now-Date.parse(d)>=0&&now-Date.parse(d)<=14*day));
-      const askMedian=asks.length?median(asks.map(o=>o.askRsd)):null,soldMedian=sold.length?median(sold.map(o=>o.priceRsd)):null;
+      const askMedian=recentMedian(asks,now),soldMedian=sold.length?median(sold.map(o=>o.priceRsd)):null;
       const askDrift=asks.length>=5&&days.size>=3&&askMedian&&Math.abs(askMedian/ref.referenceRsd-1)>=0.15;
       const soldDrift=sold.length>=2&&soldMedian&&Math.abs(soldMedian/ref.referenceRsd-1)>=0.15;
       const goneU={},left=(byGone[key]||[]).filter(o=>{const sig=o.priceRsd+"|"+(o.loc||"");if(goneU[sig])return false;goneU[sig]=1;return true}),goneMedian=left.length?median(left.map(o=>o.priceRsd)):null;
@@ -2417,7 +2545,7 @@
   const GRADE_ORDER=["GOD","S","A","B"];
   /* What buying this ad saves against the normal used price, postage included. */
   function savingOf(r){
-    if(!r||r.marketRsd==null||r.priceRsd==null||!(r.marketRsd>0)||(r.flags||[]).includes("QTY_UNCLEAR")||(r.flags||[]).includes("CONDITION_CONFLICT")||r.conditionClass==="MALFUNCTION")return null;
+    if(!r||(r.flags||[]).includes("BOX_ONLY")||r.marketRsd==null||r.priceRsd==null||!(r.marketRsd>0)||(r.flags||[]).includes("QTY_UNCLEAR")||(r.flags||[]).includes("CONDITION_CONFLICT")||r.conditionClass==="MALFUNCTION")return null;
     return Math.round(r.marketRsd-r.priceRsd-(r.postageRsd||0));
   }
   /* The same sum at another price, such as an offer: positive is below the normal price, negative above it. */
@@ -2459,7 +2587,7 @@
      r.fits (set by the page) lists open builds that still need this part. */
   const ACTIONS=["MESSAGE","CHECK","OFFER","LOWBALL","LOOK","SKIP"];
   const OFFER_MAX_DISCOUNT=0.20,LOWBALL_MAX_DISCOUNT=0.35;
-  const CHECK_FLAGS=["POSSIBLY_SOLD","NO_CABLES","MISSING_IO_SHIELD","UNTESTED","REPAIRED","COOLING_ISSUE","PAY_FIRST","TOO_CHEAP","PRICE_MISMATCH","PRICE_FROM","PRICE_PARTIAL","DEEP_UNVERIFIED","AMBIGUOUS_VARIANT","VRAM_MISMATCH","MULTI_MODEL_TITLE","MULTI_QTY","STOCK_PHOTO","CATEGORY_MISMATCH","PARTIAL_VALUE","MINING","SHIP_ONLY","OEM_BOARD","LGA1700_DDR_VERIFY","BOARD_MODEL_UNKNOWN","BOARD_MODEL_UNCLEAR","EXCLUDED_PART","RAM_GUESSED","BLOWER","LOW_LIQUIDITY"];
+  const CHECK_FLAGS=["WORN_DRIVE","HARDWARE_RISK","BOX_ONLY","POSSIBLY_SOLD","NO_CABLES","MISSING_IO_SHIELD","UNTESTED","REPAIRED","COOLING_ISSUE","PAY_FIRST","TOO_CHEAP","PRICE_MISMATCH","PRICE_FROM","PRICE_PARTIAL","DEEP_UNVERIFIED","AMBIGUOUS_VARIANT","VRAM_MISMATCH","MULTI_MODEL_TITLE","MULTI_QTY","STOCK_PHOTO","CATEGORY_MISMATCH","PARTIAL_VALUE","MINING","SHIP_ONLY","OEM_BOARD","LGA1700_DDR_VERIFY","BOARD_MODEL_UNKNOWN","BOARD_MODEL_UNCLEAR","EXCLUDED_PART","RAM_GUESSED","BLOWER","LOW_LIQUIDITY"];
   /* The owner's main items: processors, graphics cards, power supplies, SSD and NVMe drives, and half configurations. The rest is secondary. */
   function mainItem(r){
     return (r.flags||[]).indexOf("HALF_BUILD")>=0||(r.components||[]).some(c=>c.cat==="GPU"||c.cat==="CPU"||c.cat==="PSU"||(c.cat==="STORAGE"&&c.type!=="HDD"));
@@ -2572,7 +2700,7 @@
     });
     Object.keys(o.observations).forEach(i=>{
       const p=(x.observations||{})[i],q=(y.observations||{})[i];
-      if(!p||!q||p.key!==q.key||p.askRsd!==q.askRsd)return;
+      if(!p||!q||p.removed||q.removed||!!p.limited!==!!q.limited||!!p.dealer!==!!q.dealer||p.key!==q.key||p.askRsd!==q.askRsd)return;
       o.observations[i]=Object.assign({},o.observations[i],{first:String(p.first)<String(q.first)?p.first:q.first,last:String(p.last)>String(q.last)?p.last:q.last,days:Array.from(new Set((p.days||[]).concat(q.days||[]))).sort().slice(-14),u:Math.max(Number(p.u)||0,Number(q.u)||0)});
     });
     Object.keys(o.expeditionAsks).forEach(i=>{
@@ -2625,7 +2753,7 @@
     }catch(_e){return null}
   }
 
-  const api={VERSION,correctionRecord,correctionCases,CORRECTION_EVIDENCE,QUALITY,qualityTier,GRADES,GRADE_RANK,GRADE_PROFIT_FLOOR_EUR,gradeFor,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,collectExpedition,memoryView,marketAudit,expeditionReport,pickKey,paidView,PICK_CAP,savingOf,outcomeAt,evidenceOf,evidenceLabels,conditionOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,searchDefinition,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
+  const api={VERSION,correctionRecord,correctionCases,CORRECTION_EVIDENCE,QUALITY,qualityTier,GRADES,GRADE_RANK,GRADE_PROFIT_FLOOR_EUR,gradeFor,parseInput,analyze,sweep,verifyDeepScan,normalizeKpCondition,stripComparisons,CONDITION_CLASSES,DEEP_SCHEMA_VERSION,DEEP_MAX_AGE_MS,PROVISIONAL_MAX_GRADE,DEAL_PCT,DEAL_MIN_EUR,mainItem,goodPrice,dealPct,ACTIONS,OFFER_MAX_DISCOUNT,decide,compareActions,priceStance,emptyHunt,trackSweep,limitedSearch,observeAsk,collectExpedition,memoryView,marketAudit,expeditionReport,pickKey,paidView,PICK_CAP,savingOf,outcomeAt,evidenceOf,evidenceLabels,conditionOf,cashNeeded,savingRange,interpretCondition,cityOf,manualRefs:MANUAL_REFS,gpuPriceForge:GPU_PRICE_FORGE,passesFilters,mergeHunt,newestFirstUrl,searchKey,searchDefinition,isRefreshed,REFRESH_ID_GAP,parseMoney,fold,adIdFromUrl,slugTitle,pathCategory,fmtRsd,
     seeds:{gpu:SEED_GPU,cpu:SEED_CPU,mobo:MOBO_CHIPSET_EUR},keywords:KEYWORDS,fx:FX_EUR_RSD,
     marketFor:function(compName,opts){const ctx={catalog:catalogOf(opts),userPrices:(opts&&opts.userPrices)||{}};ctx.curves=buildCurves(ctx.catalog);return ctx}};
   root.PN_RADAR_ENGINE=api;
