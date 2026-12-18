@@ -74,7 +74,7 @@
     lastWrite = lastWrite.then(() => idbPut("last", val)).then(ok => { if (ok) { try { localStorage.removeItem(LS_LAST); } catch (_e) {} } else lsSet(LS_LAST, val); });
     return lastWrite;
   }
-  function applySaved(saved){ UI.ads = saved.ads; UI.mode = saved.mode || ""; UI.at = saved.at || ""; UI.notes = saved.notes || []; UI.tracks = saved.tracks || {}; UI.sweepNote = saved.sweepNote || ""; }
+  function applySaved(saved){ UI.ads = saved.ads; UI.mode = saved.mode || ""; UI.at = saved.at || ""; UI.notes = saved.notes || []; UI.tracks = saved.tracks || {}; UI.sweepNote = saved.sweepNote || ""; if (typeof pnRefreshRadarNav === "function") pnRefreshRadarNav(); }
   const saved = ls(LS_LAST, null);
   if (saved && Array.isArray(saved.ads)) applySaved(saved);
 
@@ -1300,6 +1300,7 @@
   function persist(){
     const ads = UI.ads.slice(0, 900).map(a => ({id: a.id, url: a.url, title: a.title, location: a.location, desc: String(a.desc || ""), limited: !!a.limited, deep: a.deep, priceRaw: a.priceRaw, age: a.age, sponsored: a.sponsored, priceInline: a.priceInline, urlOnly: a.urlOnly, categoryHint: a.categoryHint, duplicates: a.duplicates}));
     saveLast({ads, mode: UI.mode, at: UI.at, notes: UI.notes, tracks: UI.tracks, sweepNote: UI.sweepNote});
+    if (typeof pnRefreshRadarNav === "function") pnRefreshRadarNav();
   }
   async function ensureRules(){
     if (UI.gpuRules || typeof fetch !== "function") return;

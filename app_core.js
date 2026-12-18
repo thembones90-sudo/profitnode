@@ -6556,7 +6556,7 @@ function handleGlobalKeydown(e) {
       const backdrop = document.querySelector(".sidebar-backdrop.visible");
       backdrop && backdrop.classList.remove("visible");
       const btn = document.querySelector('.menu-btn[aria-expanded="true"]');
-      btn && btn.setAttribute("aria-expanded", "false");
+      if (btn) { btn.setAttribute("aria-expanded", "false"); btn.focus(); }
       e.preventDefault();
       return;
     }
@@ -6566,32 +6566,50 @@ function handleGlobalKeydown(e) {
   }
 }
 document.addEventListener("keydown", handleGlobalKeydown);
-function wireSidebar() {
-  const btn = document.querySelector("[data-menu-toggle]"),
-    sidebar = document.querySelector(".sidebar"),
-    backdrop = document.querySelector("[data-sidebar-backdrop]");
-  if (!btn || !sidebar || !backdrop) return;
-  btn.addEventListener("click", () => {
-    const open = sidebar.classList.toggle("open");
-    btn.setAttribute("aria-expanded", String(open));
-    backdrop.classList.toggle("visible", open);
+function wireSidebar(previousTop, previousRoute) {
+  const sidebar = document.querySelector(".sidebar");
+  if (!sidebar) return;
+  const nav = sidebar.querySelector(".mainnav");
+  if (!nav) return;
+  const active = nav.querySelector('[aria-current="page"]');
+  const showActive = () => {
+    if (!active || !nav.clientHeight) return;
+    const row = active.getBoundingClientRect(), box = nav.getBoundingClientRect();
+    if (row.bottom > box.bottom) nav.scrollTop += row.bottom - box.bottom + 4;
+    if (row.top < box.top) nav.scrollTop -= box.top - row.top + 4;
+  };
+  nav.scrollTop = previousTop;
+  if (active && previousRoute !== active.dataset.route) showActive();
+  const toggle = sidebar.querySelector("[data-nav-density]");
+  if (toggle) toggle.addEventListener("click", () => {
+    pnNavCompact = !pnNavCompact;
+    sidebar.classList.toggle("is-compact", pnNavCompact);
+    toggle.setAttribute("aria-expanded", String(!pnNavCompact));
+    toggle.title = pnNavCompact ? "Expand navigation" : "Collapse navigation";
+    toggle.setAttribute("aria-label", toggle.title);
+    showActive();
   });
-  backdrop.addEventListener("click", () => {
+
+  const btn = document.querySelector("[data-menu-toggle]");
+  const backdrop = document.querySelector("[data-sidebar-backdrop]");
+  if (!btn || !backdrop) return;
+  const close = () => {
     sidebar.classList.remove("open");
     backdrop.classList.remove("visible");
     btn.setAttribute("aria-expanded", "false");
+    btn.focus();
+  };
+  btn.addEventListener("click", () => {
+    if (sidebar.classList.contains("open")) return close();
+    sidebar.classList.add("open");
+    backdrop.classList.add("visible");
+    btn.setAttribute("aria-expanded", "true");
+    showActive();
+    if (active) active.focus({preventScroll:true});
   });
-  sidebar.querySelectorAll("[data-route]").forEach((a) =>
-    a.addEventListener("click", () => {
-      if (window.innerWidth <= 760) {
-        sidebar.classList.remove("open");
-        backdrop.classList.remove("visible");
-        btn.setAttribute("aria-expanded", "false");
-      }
-    }),
-  );
+  backdrop.addEventListener("click", close);
+  sidebar.querySelector("[data-nav-close]")?.addEventListener("click", close);
 }
-document.addEventListener("DOMContentLoaded", wireSidebar);
 function renderDashboard() {
   const e = displayCurrency(),
     t = dashboardStats(e),
@@ -9562,35 +9580,108 @@ const NAV_ICON = {
 };
 function pnNavIconHtml(key) {
   const src = NAV_ICON[key];
-  return src
-    ? '<img class="pn-nav-icon" src="' + src + '" alt="" aria-hidden="true">'
-    : "";
+  if (!src) return "";
+  return '<span class="pn-nav-symbol" aria-hidden="true" style="--symbol:url(&quot;' +
+    escAttr(src) + '&quot;)"><img class="pn-nav-icon" alt="" src="' + escAttr(src) + '"></span>';
 }
-/* PN NAV ICONS V3 END */
-/* PN NAV BADGE V5 START */
-function pnNavBadgeHtml(route) {
-  if (!route) return "";
-  let raw = null;
-  try {
-    raw =
-      typeof route.navBadge === "function" ? route.navBadge() : route.navBadge;
-  } catch (_err) {
-    raw = null;
+
+const PN_NAV_GROUPS = [
+  ["Headquarters", ["dashboard", "hall", "treasury"]],
+  ["Operations", ["rigbuild", "radar", "quests", "goodwill"]],
+  ["Workshop", ["myrig", "projects", "inventory", "roadto"]],
+  ["Records", ["sales", "mail", "history"]],
+  ["Tools", ["roulette", "backup"]]
+];
+let pnNavCompact = false;
+
+function pnNavStatus(route) {
+  const count = (n, what) => n > 0 ? {n, text:n + " " + what + (n === 1 ? "" : "s")} : null;
+  switch (route.key) {
+    case "radar": {
+      const tracks = globalThis.PN_RADAR_UI?.tracks;
+      return tracks && count(Object.values(tracks).filter(t => t?.isNew).length, "new Radar listing");
+    }
+    case "quests": {
+      const today = globalThis.PN_QUESTS?.dayKey();
+      const quests = Store.load().quests;
+      if (!Array.isArray(quests)) return null;
+      return count(quests.filter(q => q && q.status !== "ABANDONED" &&
+        (q.status !== "COMPLETED" || (q.daily && q.dailyDay !== today))).length, "open quest");
+    }
+    case "projects":
+      return count(Store.all("projects").filter(p =>
+        ["PLANNING","BUILDING","TESTING","COMPLETED","LISTED"].includes(p.status)).length, "open build");
+    case "inventory": {
+      // Mirror reservations without invoking availability checks for every inventory row.
+      const held = new Set(Object.values(Store.load().myRig?.slots || {}).map(slot => slot?.vaultId));
+      for (const p of Store.all("projects")) {
+        if (["ABANDONED","SOLD","GIFTED"].includes(p.status)) continue;
+        for (const id of projectPartIds(p)) held.add(id);
+        for (const id of p.componentIds || []) held.add(id);
+      }
+      for (const rig of Store.all("rigs")) {
+        if (physicalRig(rig) || rig.status === "SOLD")
+          for (const slot of Object.values(rig.slots || {}))
+            for (const id of rigInventoryItemIds(slot)) held.add(id);
+      }
+      for (const sale of Store.all("sales"))
+        if (sale.inventoryItemId && sale.saleState !== "CANCELLED") held.add(sale.inventoryItemId);
+      return count(Store.all("inventory").filter(i => i.status === "IN_STORAGE" &&
+        !i.assignedRigId && !i.assignedProjectId && !held.has(i.id)).length, "unassigned stored part");
+    }
+    default: {
+      const raw = typeof route.navBadge === "function" ? route.navBadge() : route.navBadge;
+      return count(Math.floor(Number(raw) || 0), route.key === "mail" ? "active shipment" : "item");
+    }
   }
-  const count = Math.max(0, Number(raw) || 0);
-  if (!count) return "";
-  const text = count > 99 ? "99+" : String(Math.floor(count));
-  return (
-    '<span class="pn-nav-badge" aria-label="' +
-    text +
-    " active mail item" +
-    (count === 1 ? "" : "s") +
-    '">' +
-    text +
-    "</span>"
-  );
 }
-/* PN NAV BADGE V5 END */
+
+// Radar also restores and paints sweeps independently of a full shell render.
+function pnRefreshRadarNav() {
+  const button = document.querySelector('.mainnav [data-route="radar"]');
+  if (!button) return;
+  const badge = pnNavStatus({key:"radar"});
+  const description = "RADAR" + (badge ? " · " + badge.text : "");
+  button.setAttribute("aria-label", description);
+  button.title = description;
+  const node = button.querySelector(".pn-nav-badge");
+  if (node) node.textContent = badge ? (badge.n > 99 ? "99+" : badge.n) : "";
+}
+
+function pnNavigationHtml(active) {
+  const visible = new Map(ROUTES.filter(r => !r.hidden).map(r => [r.key, r]));
+  const link = key => {
+    const route = visible.get(key);
+    if (!route) return "";
+    visible.delete(key);
+    let badge = null;
+    try { badge = pnNavStatus(route); } catch (_) { /* Navigation remains usable during recovery. */ }
+    const selected = key === active, label = route.label.toUpperCase();
+    const description = escAttr(label + (badge ? " · " + badge.text : ""));
+    return '<button class="navlink' + (selected ? " active is-powered" : "") +
+      '" data-route="' + escAttr(key) + '"' +
+      (selected ? ' aria-current="page" data-nav-active="true"' : "") +
+      ' aria-label="' + description + '" title="' + description + '">' +
+      pnNavIconHtml(key) + '<span class="pn-nav-label">' + escHtml(label) + '</span>' +
+      (badge || key === "radar" ? '<span class="pn-nav-badge" aria-hidden="true">' + (badge ? (badge.n > 99 ? "99+" : badge.n) : "") + '</span>' : "") +
+      '</button>';
+  };
+  const group = (name, keys) => {
+    const links = keys.map(link).join("");
+    return links ? '<div role="group" class="pn-nav-group" aria-label="' + name +
+      '"><div class="pn-nav-heading" aria-hidden="true">' + name + '</div>' + links + '</div>' : "";
+  };
+  return PN_NAV_GROUPS.map(([name, keys]) => group(name, keys)).join("") +
+    group("More", [...visible.keys()]);
+}
+
+function pnNavToggleHtml() {
+  const label = pnNavCompact ? "Expand navigation" : "Collapse navigation";
+  return '<button type="button" data-nav-density aria-controls="pn-navigation" aria-expanded="' +
+    !pnNavCompact + '" title="' + label + '" aria-label="' + label +
+    '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' +
+    '<rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="M9 4v16m7-11-3 3 3 3"/></svg></button>';
+}
 
 function activeNavRoute(e) {
   const t = {};
@@ -9607,30 +9698,14 @@ function activeNavRoute(e) {
 function renderShell() {
   const e = displayCurrency(),
     active = activeNavRoute(state.route),
-    t = ROUTES.filter((e) => !e.hidden)
-      .map((e) => {
-        const t = active === e.key;
-        return (
-          '<button class="navlink' +
-          (t ? " active is-powered" : "") +
-          '" data-route="' +
-          e.key +
-          '"' +
-          (t ? ' aria-current="page" data-nav-active="true"' : "") +
-          '><span class="pn-nav-label">' +
-          e.label.toUpperCase() +
-          "</span>" +
-          pnNavBadgeHtml(e) +
-          pnNavIconHtml(e.key) +
-          "</button>"
-        );
-      })
-      .join(""),
+    t = pnNavigationHtml(active),
     a = (ROUTES.find((e) => e.key === state.route) || ROUTES[0]).render();
   return (
-    '<aside class="sidebar" role="navigation" aria-label="Main navigation"><div class="brand"><div class="brand-mark brand-logo-mark" role="img" aria-label="PROFITNODE"></div><div class="brand-rule"></div><div class="brand-shop">Shadezy Repair Shop</div></div><nav class="mainnav">' +
+    '<aside class="sidebar' + (pnNavCompact ? ' is-compact' : '') + '" role="navigation" aria-label="Main navigation"><div class="brand"><div class="brand-mark brand-logo-mark" role="img" aria-label="PROFITNODE"></div><div class="brand-rule"></div><div class="brand-shop">Shadezy Repair Shop</div>' +
+    pnNavToggleHtml() +
+    '<button type="button" data-nav-close aria-label="Close navigation"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button></div><nav id="pn-navigation" class="mainnav">' +
     t +
-    '</nav><div class="sidebar-foot">DISPLAY CURRENCY<div class="curr-toggle">' +
+    '</nav><div class="sidebar-foot"><span>Display currency</span><div class="curr-toggle" role="group" aria-label="Display currency">' +
     CURRENCIES.map(
       (t) =>
         '<button class="curr-btn' +
@@ -9656,8 +9731,12 @@ function renderStoreHealthBanner() {
     : "";
 }
 function render() {
+  const previousNav = document.querySelector(".sidebar .mainnav");
+  const previousTop = previousNav?.scrollTop || 0;
+  const previousRoute = previousNav?.querySelector('[aria-current="page"]')?.dataset.route;
   ((document.getElementById("root").innerHTML =
     renderStoreHealthBanner() + renderShell()),
+    wireSidebar(previousTop, previousRoute),
     wireChartInteraction(),
     enhanceOverlay());
 }

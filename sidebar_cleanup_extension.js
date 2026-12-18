@@ -26,7 +26,10 @@
         const today = globalThis.PN_QUESTS && PN_QUESTS.dayKey();
         const due = Array.isArray(quests) && quests.some(q => q && q.daily && q.status !== "ABANDONED" && (q.status !== "COMPLETED" || q.dailyDay !== today));
         questLink.classList.toggle("pn-daily-pending", !!due);
-        questLink.setAttribute("aria-label", due ? "QUESTS · daily quest waiting" : "QUESTS");
+        if (due && !questLink.title.includes("daily quest waiting")) {
+          questLink.title += " · daily quest waiting";
+          questLink.setAttribute("aria-label", questLink.title);
+        }
       } catch (_e) {}
     }
     return true;

@@ -111,7 +111,7 @@ async function main() {
     const shell=await evaluate(`({brand:document.title==='PROFITNODE'&&!!document.querySelector('[aria-label="PROFITNODE"]'),routes:new Set(Array.from(document.querySelectorAll('[data-route]'),e=>e.dataset.route)).size,legacy:!!document.querySelector('.brand-shop:not([data-pn-sidebar-cleanup="hidden"])'),schema:Store.load().meta.schemaVersion})`);
     check("app loads its complete visible navigation in a real browser",shell.brand&&shell.routes===16,JSON.stringify(shell));
     check("sidebar cleanup runs in the real DOM",!shell.legacy);
-    const hallNav=await evaluate(`(()=>{const item=document.querySelector('[data-route="hall"]'),nav=document.querySelector(".mainnav"),rect=item&&item.getBoundingClientRect();return{label:item&&item.textContent.trim(),position:Array.from(nav.children).indexOf(item),top:rect&&rect.top,viewport:window.innerHeight,icon:item&&item.querySelector("img")?.getAttribute("src"),gold:item&&getComputedStyle(item).color}})()`);
+    const hallNav=await evaluate(`(()=>{const item=document.querySelector('[data-route="hall"]'),nav=document.querySelector(".mainnav"),rect=item&&item.getBoundingClientRect();return{label:item&&item.textContent.trim(),position:Array.from(nav.querySelectorAll('.navlink')).indexOf(item),top:rect&&rect.top,viewport:window.innerHeight,icon:item&&item.querySelector("img")?.getAttribute("src"),gold:item&&getComputedStyle(item).color}})()`);
     check("HALL OF LEGENDS is the second visible sidebar item with its own trophy icon",hallNav.label==="HALL OF LEGENDS"&&hallNav.position===1&&hallNav.top>0&&hallNav.top<hallNav.viewport*.48&&hallNav.icon==="assets/nav/hall-of-legends.svg"&&hallNav.gold!=="rgb(197, 203, 210)",JSON.stringify(hallNav));
     const hall=await evaluate(`(()=>{state.route='hall';render();const cards=document.querySelectorAll('.pn-hall-card').length,hero=document.querySelector('.pn-hall-hero')?.textContent||'',level=document.querySelector('.pn-hall-level')?.textContent||'',hasChronicle=(document.querySelector('#page-mount')?.textContent||'').includes('THE CHRONICLE'),catalog=PN_HALL.evaluate(Store.load(),convert);const data={sales:[{id:'historical-rig',saleType:'RIG',saleState:'COMPLETED',disposition:'SALE',currency:'EUR',buyerPrice:350,originalInvestment:250,additionalCosts:0,saleDate:'2026-10-20'}],inventory:[],projects:[],repairs:[]};const history=PN_HALL.evaluate(data,convert),rank=PN_HALL.level(history.xp);state.route='dashboard';render();return{cards,hero,level,hasChronicle,catalog:catalog.achievements.length,historicalXP:history.xp,historicalPrestige:history.prestige,historicalLevel:rank.level,unlockDate:history.achievements.find(a=>a.id==='rig-1').unlockedAt}})()`);
     check("Hall of Legends keeps 90 milestones behind a compact campaign and evidence-backed founder progression",hall.cards>0&&hall.cards<=10&&hall.catalog===90&&hall.hero.includes('HALL OF LEGENDS')&&hall.hero.includes('PRESTIGE')&&hall.level.includes('LEVEL')&&hall.hasChronicle&&hall.historicalXP>0&&hall.historicalPrestige>=0&&hall.historicalLevel>1&&hall.unlockDate==='2026-10-20',JSON.stringify(hall));
@@ -133,27 +133,87 @@ async function main() {
     check("browser storage initializes on the current schema",shell.schema===7);
     const financialFixture=await evaluate(`(()=>{const prior=localStorage.getItem(STORAGE_KEY),fixture={meta:{seeded:true,displayCurrency:'RSD',schemaVersion:4,giftLifecycleV5RepairedAt:'2026-09-30T00:00:00.000Z'},projects:[],inventory:[{id:'browser-sold',category:'GPU',manufacturer:'Browser',model:'Sold GPU',purchaseDate:'2026-09-01',purchasePrice:10000,currency:'RSD',estimatedMarketValue:12000,source:'OTHER',condition:'WORKING',status:'SOLD'}],deals:[],sales:[{id:'browser-sale',inventoryItemId:'browser-sold',itemName:'Browser Sold GPU',saleDate:'2026-09-20',buyerPrice:40000,originalInvestment:10000,additionalCosts:0,currency:'RSD',saleType:'COMPONENT',saleState:'COMPLETED'}],timeline:[],plans:[],repairs:[],rigs:[],roadTo:[{id:'browser-road',name:'Browser Goal',target:100000,balance:20000,currency:'RSD',status:'ACTIVE',history:[]}],myRig:null,mail:[],treasury:{settings:{baseCurrency:'EUR',usdToEur:.92,rsdToEur:.00851,fortressFloor:500},balances:[{id:'browser-cash',sourceKey:'CASH_RSD',label:'Cash (RSD)',amount:50000,currency:'RSD',include:true}],obligations:[],pendingAssets:[],incomes:[],snapshots:[],flows:[]}};Store.replaceAll(fixture);state.route='dashboard';render();const stats=dashboardStats('RSD'),visible=(document.querySelector('.pn-profit-value')||{}).textContent||'',road=Store.all('roadTo')[0]&&Store.all('roadTo')[0].balance,treasury=Store.load().treasury.balances[0]&&Store.load().treasury.balances[0].amount;if(prior===null)localStorage.removeItem(STORAGE_KEY);else localStorage.setItem(STORAGE_KEY,prior);Store._data=null;Store._sourceKey=null;state.route='dashboard';render();return{profit:stats.realizedProfit,revenue:stats.totalRevenue,visible,road,treasury}})()`);
     check("known populated browser fixture renders non-zero dashboard finance",financialFixture.profit===30000&&financialFixture.revenue===40000&&financialFixture.road===20000&&financialFixture.treasury===50000&&financialFixture.visible.includes('30.000'),JSON.stringify(financialFixture));
-    const navVisual=await evaluate(`(()=>{const rig=document.querySelector('[data-route="rigbuild"]'),roulette=document.querySelector('[data-route="roulette"]'),chrome=getComputedStyle(rig,'::before'),lightning=getComputedStyle(rig,'::after');return {rigLabel:rig.textContent.trim(),chromeAnimation:chrome.animationName,chromeContent:chrome.content,chromeFill:chrome.webkitTextFillColor,chromeBackground:chrome.backgroundImage,chromeFilter:chrome.filter,lightningColor:lightning.backgroundColor,lightningAnimation:lightning.animationName,lightningShape:lightning.clipPath,rouletteAfter:getComputedStyle(roulette,'::after').content}})()`);
-    check("BLOODWORKS visible pseudo-label replaces legacy name",navVisual.chromeContent === '"BLOODWORKS"', JSON.stringify(navVisual));
-    check("BLOODWORKS uses one uniform electric red with no multicolor gradient",navVisual.rigLabel==='BLOODWORKS'&&navVisual.chromeAnimation.includes('pnRigAssemblyChrome')&&navVisual.chromeFill==='rgb(255, 35, 73)'&&navVisual.chromeBackground==='none'&&navVisual.chromeFilter!=='none',JSON.stringify(navVisual));
-    check("BLOODWORKS lightning uses the same single electric red",navVisual.lightningColor==='rgb(255, 35, 73)'&&navVisual.lightningAnimation.includes('pnRigAssemblyLightning')&&navVisual.lightningShape!=='none',JSON.stringify(navVisual));
-    check("Roulette sidebar indicator dot is removed",navVisual.rouletteAfter==='none'||navVisual.rouletteAfter==='normal',JSON.stringify(navVisual));
-    const questVisual=await evaluate(`(async()=>{const item=document.querySelector('[data-route="quests"]'),icon=item.querySelector('.pn-nav-icon'),svg=await fetch(icon.src).then(r=>r.text());return {color:getComputedStyle(item).color,icon:svg.includes('stroke="#FFD100"')}})()`);
-    check("QUESTS sidebar label and icon match the journal yellow",questVisual.color==='rgb(255, 209, 0)'&&questVisual.icon,JSON.stringify(questVisual));
-    const sidebarVisual=await evaluate(`(()=>{const by=key=>document.querySelector('[data-route="'+key+'"]'),css=(key,pseudo)=>getComputedStyle(by(key),pseudo),links=Array.from(document.querySelectorAll('.mainnav>.navlink')),divider=key=>css(key,'::after');return{width:getComputedStyle(document.querySelector('.sidebar')).width,rows:links.length,rowHeights:links.map(x=>x.getBoundingClientRect().height),fontSize:css('inventory').fontSize,fontWeight:css('inventory').fontWeight,letterSpacing:css('inventory').letterSpacing,paddingLeft:css('inventory').paddingLeft,standard:css('inventory').color,mail:css('mail').color,roulette:css('roulette').color,blackbox:css('backup').color,rigLeft:css('rigbuild','::before').left,inactiveRail:css('inventory').borderLeftColor,activeRail:css('dashboard').borderLeftColor,activeBackground:css('dashboard').backgroundImage,activeShadow:css('dashboard').boxShadow,separators:['treasury','roadto','history'].map(key=>({height:divider(key).height,background:divider(key).backgroundColor,margin:css(key).marginBottom}))}})()`);
-    check("sidebar keeps its width and uses disciplined 56px condensed navigation rows",sidebarVisual.width==='216px'&&sidebarVisual.rows===16&&sidebarVisual.rowHeights.every(h=>h>=54&&h<=58)&&sidebarVisual.fontSize==='14px'&&sidebarVisual.fontWeight==='700'&&parseFloat(sidebarVisual.letterSpacing)>1.3&&sidebarVisual.paddingLeft==='28px'&&sidebarVisual.rigLeft==='28px',JSON.stringify(sidebarVisual));
-    check("sidebar route identities resolve to silver, crimson, violet, dark steel, and electric red",sidebarVisual.standard==='rgb(197, 203, 210)'&&sidebarVisual.mail==='rgb(185, 75, 88)'&&sidebarVisual.roulette==='rgb(168, 116, 197)'&&sidebarVisual.blackbox==='rgb(125, 135, 146)'&&navVisual.chromeFill==='rgb(255, 35, 73)',JSON.stringify(sidebarVisual));
-    check("sidebar active state uses a restrained accent rail, gradient, and inset glow",sidebarVisual.inactiveRail==='rgba(0, 0, 0, 0)'&&sidebarVisual.activeRail==='rgb(174, 183, 193)'&&sidebarVisual.activeBackground.includes('gradient')&&sidebarVisual.activeShadow!=='none',JSON.stringify(sidebarVisual));
-    check("sidebar group boundaries use only faint one-pixel separators and spacing",sidebarVisual.separators.every(x=>x.height==='1px'&&x.background!=='rgba(0, 0, 0, 0)'&&x.margin==='13px'),JSON.stringify(sidebarVisual));
-    const specialRails={},specialRailExpected={rigbuild:'rgb(255, 35, 73)',mail:'rgb(212, 90, 103)',roulette:'rgb(189, 133, 220)',backup:'rgb(154, 165, 177)'};
+    // Temporary visual check of the synthetic browser fixture, restricted to the navigation column.
+    await delay(220);
+    const navCrop=await cdp.send("Page.captureScreenshot",{format:"png",clip:{x:0,y:0,width:216,height:1080,scale:1}});
+    for(const chunk of navCrop.data.match(/.{1,4096}/g)) console.log("NAV_CROP "+chunk);
+    const sidebarVisual=await evaluate(`(()=>{
+      const nav=document.querySelector('.mainnav'),rows=[...nav.querySelectorAll('.navlink')];
+      const css=el=>getComputedStyle(el),rect=el=>el.getBoundingClientRect();
+      const active=nav.querySelector('[aria-current="page"]'),rig=nav.querySelector('[data-route="rigbuild"]');
+      return {
+        groups:[...nav.querySelectorAll('.pn-nav-heading')].map(x=>x.textContent).join('|'),
+        keys:rows.map(x=>x.dataset.route).join('|'),width:rect(nav.closest('.sidebar')).width,
+        fits:nav.scrollHeight<=nav.clientHeight+1&&rows.every(x=>rect(x).height===44&&x.scrollWidth<=x.clientWidth+1),
+        icons:rows.every(x=>{const s=x.querySelector('.pn-nav-symbol'),img=s?.querySelector('img');return img?.naturalWidth>0&&rect(s).width===20&&rect(s).right<rect(x.querySelector('.pn-nav-label')).left}),
+        faces:new Set(rows.map(x=>css(x).getPropertyValue('--ink').trim())).size,
+        active:active?.dataset.route,glow:css(active).boxShadow!=='none'&&css(active).backgroundImage.includes('gradient'),
+        dot: getComputedStyle(active,'::after').width,rail:css(active).borderLeftWidth,
+        rig:rig.innerText.trim(),label:css(rig).fontFamily,
+        highlight:rows.filter(x=>css(x).borderLeftColor!=='rgba(0, 0, 0, 0)').length
+      };
+    })()`);
+    check("all 16 routes retain their order and fit at 1080p in five named groups",sidebarVisual.width===216&&sidebarVisual.fits&&sidebarVisual.groups==='Headquarters|Operations|Workshop|Records|Tools'&&sidebarVisual.keys==='dashboard|hall|treasury|rigbuild|radar|quests|goodwill|myrig|projects|inventory|roadto|sales|mail|history|roulette|backup',JSON.stringify(sidebarVisual));
+    check("distinct 20px left icons and a real condensed BLOODWORKS label",sidebarVisual.icons&&sidebarVisual.faces===16&&sidebarVisual.rig==='BLOODWORKS'&&sidebarVisual.label.includes('Oswald'),JSON.stringify(sidebarVisual));
+    check("only the active destination receives a lit rail, dot and gradient",sidebarVisual.active==='dashboard'&&sidebarVisual.glow&&sidebarVisual.highlight===1&&sidebarVisual.dot==='5px'&&sidebarVisual.rail==='3px',JSON.stringify(sidebarVisual));
+    const counts=await evaluate(`(()=>{
+      const snapshot=Store._data, tracks=PN_RADAR_UI.tracks,fixture={...Store.load(),
+        projects:[{status:'PLANNING'},{status:'SOLD'}],
+        inventory:['a','b','c','d'].map(id=>({id,status:'IN_STORAGE',assignedProjectId:id==='b'?'p':null})),
+        myRig:{slots:{GPU:{vaultId:'c'}}},rigs:[],sales:[{inventoryItemId:'d',saleState:'COMPLETED'}],
+        quests:[{status:'ACTIVE'},{status:'COMPLETED'}],
+        mail:[{status:'sent'},{status:'delivered'}]};
+      try {
+        Store._data=fixture;
+        PN_RADAR_UI.tracks={a:{isNew:true},b:{isNew:false}};
+        const box=document.createElement('div');box.innerHTML=pnNavigationHtml('projects');
+        const badge=k=>box.querySelector('[data-route="'+k+'"] .pn-nav-badge')?.textContent;
+        const values=['mail','projects','inventory','quests','radar'].map(badge);
+        const mail=box.querySelector('[data-route="mail"]').title;
+        PN_RADAR_UI.tracks={};pnRefreshRadarNav();
+        const cleared=!document.querySelector('[data-route="radar"] .pn-nav-badge').textContent;
+        return {values,mail,cleared};
+      } finally { Store._data=snapshot; PN_RADAR_UI.tracks=tracks; pnRefreshRadarNav(); }
+    })()`);
+    check("counts use new ads, open work, free stock and active shipments only",counts?.values.join()==='1,1,1,1,1'&&counts.mail.includes('active shipment')&&counts.cleared,JSON.stringify(counts));
+    const specialRails={},specialRailExpected={rigbuild:'rgb(255, 35, 73)',mail:'rgb(255, 119, 140)',roulette:'rgb(195, 145, 228)',backup:'rgb(148, 161, 181)'};
     for(const key of Object.keys(specialRailExpected)){await evaluate(`document.querySelector('[data-route="${key}"]').click()`);specialRails[key]=await evaluate(`(()=>{const s=getComputedStyle(document.querySelector('[data-route="${key}"]'));return{rail:s.borderLeftColor,background:s.backgroundImage,shadow:s.boxShadow}})()`)}
     check("sidebar special tabs retain their accent rails in active state",Object.keys(specialRailExpected).every(key=>specialRails[key].rail===specialRailExpected[key]&&specialRails[key].background.includes('gradient')&&specialRails[key].shadow!=='none'),JSON.stringify(specialRails));
     await evaluate(`document.querySelector('[data-route="dashboard"]').click()`);
-    const hoverPoint=await evaluate(`(()=>{const r=document.querySelector('[data-route="inventory"]').getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()`);
-    await cdp.send("DOM.enable"); await cdp.send("CSS.enable"); const domRoot=(await cdp.send("DOM.getDocument")).root.nodeId; const hoverNode=(await cdp.send("DOM.querySelector",{nodeId:domRoot,selector:'[data-route="inventory"]'})).nodeId; await cdp.send("CSS.forcePseudoState",{nodeId:hoverNode,forcedPseudoClasses:["hover"]}); for(let i=0;i<20;i++){await delay(110);if(await evaluate(`(()=>{const s=getComputedStyle(document.querySelector('[data-route="inventory"]'));return s.color==='rgb(241, 243, 245)'&&Math.abs(parseFloat(s.paddingLeft)-31)<.1&&s.borderLeftColor!=='rgba(0, 0, 0, 0)'})()`))break;}
-    const sidebarHover=await evaluate(`(()=>{const s=getComputedStyle(document.querySelector('[data-route="inventory"]'));return{color:s.color,paddingLeft:s.paddingLeft,rail:s.borderLeftColor,background:s.backgroundImage,transform:s.transform,transition:s.transitionDuration}})()`);
-    check("sidebar hover brightens, shifts three pixels, reveals its rail, and never scales",sidebarHover.color==='rgb(241, 243, 245)'&&Math.abs(parseFloat(sidebarHover.paddingLeft)-31)<.1&&sidebarHover.rail!=='rgba(0, 0, 0, 0)'&&sidebarHover.background.includes('gradient')&&sidebarHover.transform==='none'&&sidebarHover.transition.includes('0.15s'),JSON.stringify(sidebarHover));
+    await cdp.send("DOM.enable"); await cdp.send("CSS.enable");
+    const domRoot=(await cdp.send("DOM.getDocument")).root.nodeId;
+    const hoverNode=(await cdp.send("DOM.querySelector",{nodeId:domRoot,selector:'.mainnav [data-route="inventory"]'})).nodeId;
+    await cdp.send("CSS.forcePseudoState",{nodeId:hoverNode,forcedPseudoClasses:["hover"]});
+    await delay(300);
+    const hover=await evaluate(`(()=>{const s=getComputedStyle(document.querySelector('.mainnav [data-route="inventory"]'));return {color:s.color,rail:s.borderLeftColor,transform:s.transform,transition:s.transitionDuration,padding:s.paddingLeft}})()`);
+    check("hover brightens the rail without shifting the row",hover.color==='rgb(255, 255, 255)'&&hover.rail!=='rgba(0, 0, 0, 0)'&&hover.transform==='none'&&hover.transition.includes('0.16s')&&hover.padding==='17px',JSON.stringify(hover));
     await cdp.send("CSS.forcePseudoState",{nodeId:hoverNode,forcedPseudoClasses:[]});
+    const dense=await evaluate(`(()=>{
+      const toggle=document.querySelector('[data-nav-density]');toggle.focus();toggle.click();
+      const focus=document.activeElement===toggle;
+      document.querySelector('.mainnav [data-route="history"]').click();
+      const side=document.querySelector('.sidebar');
+      return {focus,width:side.offsetWidth,selected:side.querySelector('[aria-current="page"]').dataset.route,
+        accessible:[...side.querySelectorAll('.navlink')].every(el=>el.title&&el.getAttribute('aria-label')&&getComputedStyle(el.querySelector('.pn-nav-label')).display==='none'),
+        currency:side.querySelectorAll('[data-set-currency]').length,expanded:side.querySelector('[data-nav-density]').getAttribute('aria-expanded')};
+    })()`);
+    check("compact mode survives navigation with named icons, focus and both currencies",dense.focus&&dense.width===66&&dense.accessible&&dense.expanded==='false'&&dense.selected==='history'&&dense.currency===2,JSON.stringify(dense));
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width:390,height:760,deviceScaleFactor:1,mobile:true});
+    const drawer=await evaluate(`(()=>{
+      const menu=()=>document.querySelector('[data-menu-toggle]');
+      const open=()=>document.querySelector('.sidebar.open');
+      menu().click();
+      const named=open()&&getComputedStyle(open().querySelector('.pn-nav-label')).display!=='none';
+      const box=open()?.querySelector('.mainnav').getBoundingClientRect(),selected=open()?.querySelector('[aria-current]').getBoundingClientRect();
+      const visible=selected&&selected.bottom<=box.bottom+1;
+      open()?.querySelector('[data-route="dashboard"]').click();const routed=!open()&&state.route==='dashboard';
+      menu().click();const again=!!open();
+      open()?.querySelector('[data-nav-close]').click();
+      return {named,visible,routed,again,closed:!open()&&menu()===document.activeElement};
+    })()`);
+    check("mobile drawer keeps full labels, follows selection and reopens after routing",drawer&&Object.values(drawer).every(Boolean),JSON.stringify(drawer));
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
+    await evaluate(`document.querySelector('[data-nav-density]').click()`);
 
     const desktop=await evaluate(`({overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth,content:getComputedStyle(document.querySelector('.content')).overflowY})`);
     check("1920x1080 shell has no document-level horizontal clipping",!desktop.overflow);
@@ -404,7 +464,7 @@ async function main() {
     await evaluate(`(()=>{const gate=document.getElementById('pn-cloud-gate');if(gate)gate.style.setProperty('display','none','important')})()`);
     const emptyShot=await cdp.send("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});
     fs.writeFileSync(path.join(os.tmpdir(),"profitnode-quests-empty-1920.png"),Buffer.from(emptyShot.data,"base64"));
-    const dailyReminder=await evaluate(`(()=>{const ledger=Store.load(),prior=ledger.quests,day=PN_QUESTS.dayKey(),q={id:'daily-reminder-probe',title:'Daily probe',category:'DAILY',daily:true,dailyDay:day,status:'ACTIVE',subObjectives:[{id:'step',title:'One set',done:false}]};ledger.quests=[q];render();const nav=()=>document.querySelector('[data-route="quests"]'),pending=nav().classList.contains('pn-daily-pending')&&getComputedStyle(nav(),'::after').animationName==='pnDailyQuestPulse';q.subObjectives[0].done=true;render();const turnIn=nav().classList.contains('pn-daily-pending');q.status='COMPLETED';render();const finished=!nav().classList.contains('pn-daily-pending');ledger.quests=prior;render();return {pending,turnIn,finished,cleared:!nav().classList.contains('pn-daily-pending')}})()`);
+    const dailyReminder=await evaluate(`(()=>{const ledger=Store.load(),prior=ledger.quests,day=PN_QUESTS.dayKey(),q={id:'daily-reminder-probe',title:'Daily probe',category:'DAILY',daily:true,dailyDay:day,status:'ACTIVE',subObjectives:[{id:'step',title:'One set',done:false}]};ledger.quests=[q];render();const nav=()=>document.querySelector('[data-route="quests"]'),pending=nav().classList.contains('pn-daily-pending')&&getComputedStyle(nav().querySelector('.pn-nav-symbol')).animationName==='pnDailyQuestPulse';q.subObjectives[0].done=true;render();const turnIn=nav().classList.contains('pn-daily-pending');q.status='COMPLETED';render();const finished=!nav().classList.contains('pn-daily-pending');ledger.quests=prior;render();return {pending,turnIn,finished,cleared:!nav().classList.contains('pn-daily-pending')}})()`);
     check("daily quest icon pulses until the owner completes the quest",Object.values(dailyReminder).every(Boolean),JSON.stringify(dailyReminder));
     const questJourney=await evaluate(`(()=>{const click=(sel)=>{const el=document.querySelector(sel);if(!el)throw Error('Missing '+sel);el.click()};const submit=(sel,values)=>{const form=document.querySelector(sel);if(!form)throw Error('Missing '+sel);for(const [key,value] of Object.entries(values))form.elements.namedItem(key).value=value;form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))};const money=JSON.stringify({treasury:Store.load().treasury,inventory:Store.load().inventory,sales:Store.load().sales,rigs:Store.load().rigs,roadTo:Store.load().roadTo});click('[data-q-action="new"]');const createFocused=document.activeElement===document.querySelector('[data-q-form="create"] [name="title"]');submit('[data-q-form="create"]',{title:'Finish a personal milestone',category:'MAIN'});const main=PN_QUESTS.active('MAIN')[0];submit('[data-q-form="step-add"]',{title:'First action'});const stepFocused=document.activeElement===document.querySelector('[data-q-form="step-add"] [name="title"]');submit('[data-q-form="step-add"]',{title:'Second action'});let first=main.subObjectives[0].id,second=main.subObjectives[1].id;document.querySelector('[data-q-check="'+first+'"]').click();document.querySelector('[data-q-check="'+second+'"]').click();const manual=main.status==='ACTIVE'&&PN_QUESTS.progress(main).done===2;click('[data-q-action="edit"]');submit('[data-q-form="edit"]',{title:'Finish a personal milestone',category:'SIDE',description:'A private ambition.',deadline:'2027-04-01'});const side=PN_QUESTS.active('SIDE')[0],edited=side.id===main.id&&side.description==='A private ambition.'&&side.deadline==='2027-04-01';click('[data-q-action="complete"]');const archived=Store.all('quests')[0].status==='COMPLETED';click('[data-q-action="archive"]');const archiveVisible=!!document.querySelector('.q-archive-list .q-card');click('[data-q-action="reopen"]');const reopened=PN_QUESTS.active('SIDE').length===1;const finances=money===JSON.stringify({treasury:Store.load().treasury,inventory:Store.load().inventory,sales:Store.load().sales,rigs:Store.load().rigs,roadTo:Store.load().roadTo});return {manual,edited,archived,archiveVisible,reopened,finances,route:state.route,createFocused,stepFocused}})()`);
     check("QUESTS browser flow creates, tracks, edits, archives and reopens without financial mutation",Object.values(questJourney).every(Boolean),JSON.stringify(questJourney));
