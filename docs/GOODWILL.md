@@ -99,12 +99,15 @@ The Candidates tab (between Rigs and Hall of honour) keeps the people a finished
 
 ## Workflow tools
 
-- **Fill this rig** (`fillPlan` / `applyFill`):
-  - The plan only reads data. It picks the best free part for each missing required slot, in this order: tested, received, in transit, arranged, pledged.
+- **Fill this rig** shows that computer’s share of the same campaign plan as **Suggest balanced builds**.
+  - Only free donations in this campaign are considered. Pledged parts are kept separate from those on hand. Faulty and partly working parts are excluded from automatic suggestions.
   - It skips parts that don't fit: CPU socket against the board, a board unsupported for the CPU, DDR generation and mixed RAM types, and cooler vendor.
   - RAM is filled in whole sticks up to the rig's GB target.
   - Apply re-checks every move against the live data and saves all of them at once, or nothing.
-- **Suggested builds** (`balancedPlan` / `applyBalanced`). Preview assignments across unfinished computers. Compare weakest-first against up to twelve completion-first orders, favoring computers with all parts physically present, then total coverage and performance balance. This bounded search can miss an optimal arrangement. Known socket, memory, cooler, PSU and case constraints filter options. Unknown specifications need manual verification. Uncheck parts to skip them. Preview reserves nothing, changed plans are rejected and accepted assignments save together. Suggested exchanges require a separate click and only affect planned or collecting rigs.
+- **Suggested builds** compares a shared pool with orders that favor nearly complete rigs and rigs with few compatible options. It first tries to cover as many computers as possible with parts on hand, then includes pledges. Ties favor fewer missing slots, less waiting, a smaller worst shortfall, progress toward each RAM target and then the lowest combined CPU and GPU rating. Missing parts contribute zero, unrated processors and cards use a neutral midpoint internally. The algorithm can choose integrated graphics to save scarce cards. It also checks equal-readiness exchanges between proposed processors or graphics cards. This is a bounded search, so it can miss the global optimum.
+  - Check the intended use privately before accepting a suggestion. No ranking is inferred from a recipient’s personal information. Existing assignments stay fixed unless a separate exchange is explicitly approved.
+  - Uncheck any part to leave it free. Both previews recheck the full plan before writing and reject stale suggestions. Verify unknown fit before assembly.
+- **Overview** prioritizes the last part needed by otherwise covered rigs. The timeline links to planned handovers, inactive rigs after a week and open follow-ups. Lifetime counts use delivery snapshots and manually confirmed recipient records across campaigns.
 - **Finish first** (`finishPlan`): ranks the unfinished rigs by what still blocks them. A missing part that cannot come from stock weighs the most, then pending parts, then parts that can be filled from stock, then untested parts. It shows the first rig's blockers and who is bringing each part, with no day counters.
 - **Quick test** (`setTest`): Pass and Fail buttons on received, untested parts in the rig rows.
 - **Drop-off** (`receiveDropoff`): pick a person, see everything they still owe, tick what arrived and set the real quantity, maker/model, condition and note per line, then confirm once. Partial arrivals are fine; an unknown quantity becomes what arrived. Arrivals go to "testing pending" and are never marked as tested.

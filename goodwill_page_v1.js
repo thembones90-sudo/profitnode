@@ -111,9 +111,12 @@
     const fleet=Array.from({length:total},(_,i)=>models[i]?tile(models[i],i):'<button type="button" class="gw-tile is-empty is-'+(i<goalN?"goal":"stretch")+'" data-gw-act="rig-new" data-gw-goto="rigs">'+ghostPc()+'<span class="gw-tile-top"><b>'+(i<goalN?"Goal":"Stretch")+" computer "+(i+1)+'</b></span><span class="gw-tile-stage">Plan a rig</span></button>').join("");
     const goal='<div class="gw-goal"><span>Goal <b>'+c.goalPrimary+'</b> computers</span><span>Stretch <b>'+c.goalStretch+"</b></span>"+(k.planned<c.goalPrimary?'<span class="gw-dim">'+(c.goalPrimary-k.planned)+" more rig"+(c.goalPrimary-k.planned===1?"":"s")+" to plan for the goal</span>":"")+"</div>";
     const stats='<div class="gw-statrow">'+[["In progress",k.active],["All parts here",m.buildable],["Ready to deliver",m.ready],["Delivered",k.delivered],["People",m.donorCount]].filter(([l,v])=>v||["In progress","All parts here","Ready to deliver","Delivered"].includes(l)).map(([l,v])=>"<span"+(v?"":' class="is-zero"')+"><b>"+v+"</b>"+l+"</span>").join("")+"</div>";
-    const focus=m.impact?'<span>Most useful next · <b>'+esc(m.impact.l)+(m.impact.detail?" · "+esc(m.impact.detail):"")+'</b></span>':"";
+    const review=G.campaignReview(c.id);
+    const schedule=review.timeline.length?'<details class="gw-late"><summary>Rig timeline · '+review.timeline.length+'</summary>'+review.timeline.map(x=>'<button type="button" class="gw-link" data-gw-rig="'+attr(x.rigId)+'" data-gw-goto="rigs">'+esc([fmtDate(x.date),x.name,x.label].join(" · "))+'</button>').join("")+'</details>':"";
+    const lifetime=review.computers?'<p class="gw-dim">Across all campaigns · '+review.computers+' computers delivered · '+review.recipients+' confirmed recipients · '+review.units+' donated units delivered · '+review.donors+' contributing donors</p>':"";
+    const focus=m.impact?'<span>Most useful next · <b>'+esc(m.impact.l)+(m.impact.detail?" · "+esc(m.impact.detail):"")+(m.impact.lastFor?" · last gap for "+m.impact.lastFor+" rig"+(m.impact.lastFor===1?"":"s"):"")+'</b></span>':"";
     const late=m.overdue.length?'<details class="gw-late"><summary>'+m.overdue.length+' past the planned date</summary>'+m.overdue.map(d=>'<button type="button" class="gw-link" data-gw-act="next-arrival" data-gw-id="'+attr(d.id)+'">'+esc([G.label(d),G.donorName(G.donor(d.donorId)),fmtDate(d.collectionDate||d.dispatchDate)].join(" · "))+'</button>').join("")+'</details>':"";
-    const hero='<section class="gw-card gw-hero"><div class="gw-hero-head"><div class="gw-hero-id"><span class="gw-kicker">'+esc(G.CAMPAIGN_STATUSES.find(x=>x[0]===c.status)[1])+" campaign · since "+esc(fmtDate(c.startedAt))+'</span><h2>'+esc(c.name)+"</h2>"+goal+"</div>"+stats+'</div>'+(focus||late?'<div class="gw-focus">'+focus+late+'</div>':"")+'<div class="gw-fleet">'+fleet+'</div><div class="gw-legend" aria-hidden="true">'+LEGEND+'</div></section>';
+    const hero='<section class="gw-card gw-hero"><div class="gw-hero-head"><div class="gw-hero-id"><span class="gw-kicker">'+esc(G.CAMPAIGN_STATUSES.find(x=>x[0]===c.status)[1])+" campaign · since "+esc(fmtDate(c.startedAt))+'</span><h2>'+esc(c.name)+"</h2>"+goal+"</div>"+stats+'</div>'+(focus||late||schedule?'<div class="gw-focus">'+focus+late+schedule+'</div>':"")+'<div class="gw-fleet">'+fleet+'</div><div class="gw-legend" aria-hidden="true">'+LEGEND+'</div></section>';
     const short=m.shortages.length?m.shortages.map(s=>{
       const have=s.covered?'<span class="gw-dim">'+(s.ram?s.covered+"GB":s.covered)+" waiting to be assigned"+(s.unknownQty?" (quantity not confirmed)":"")+"</span>":"";
       const extra=[s.unresolved.length?"Offered, stick layout unknown: "+s.unresolved.map(x=>x.label).join(", "):"",s.deferred.length?"Deferred offers: "+s.deferred.map(x=>x.label).join(", "):"",s.potential.length?"Possible: "+s.potential.map(x=>x.label).join(", "):"",s.repair.length?"Needs repair first: "+s.repair.map(x=>x.label).join(", "):""].filter(Boolean);
@@ -154,7 +157,7 @@
       +(calm.length?'<p class="gw-allclear">'+heart+esc(calm.join(" "))+"</p>":"")+"</section>";
     return (ui.campaignEdit?campaignForm(c):"")+importPanel()+updatePanel()+hero+nextUp+week
       +'<div class="gw-cols2"><section class="gw-card"><h3>Still needed <span class="gw-count">'+m.shortages.filter(s=>s.gap).length+'</span></h3><p class="gw-dim">From the planned rigs\' required parts. Optional extras never count.</p><ul class="gw-short">'+short+'</ul></section><section class="gw-card"><h3>Parts pipeline</h3><p class="gw-dim">Units, not records (RAM in GB). <b>+?</b> means at least that many: a quantity is not known yet. Bar: <span class="gw-key b-tested"></span>tested <span class="gw-key b-received"></span>here <span class="gw-key b-pledged"></span>pledged, against what the rigs need.</p>'+cov+"</section></div>"
-      +tools;
+      +tools+lifetime;
   }
 
   function donorOptions(cur){return G.donors().slice().sort((a,b)=>G.donorName(a).localeCompare(G.donorName(b))).map(d=>'<option value="'+attr(d.id)+'"'+(d.id===cur?" selected":"")+">"+esc(G.donorName(d))+(d.anonymous&&d.name?" ("+esc(d.name)+")":"")+"</option>").join("")}
@@ -397,8 +400,8 @@
       +'<div class="gw-gates">'+gate("Ready for assembly",m.canAssemble,asmWhy)+gate("Ready for delivery",m.canDeliver,delWhy)+"</div>"
       +'<p class="gw-dim">Graphics: '+esc(m.igpu.value===true?"integrated":m.igpu.value===false?"card needed":"card needed unless confirmed")+"</p></div>";
     const fill=ui.fillRig===r.id?(()=>{const plan=ui.fillDraft;const tone={tested:"have",received:"have",pledged:"pending"};
-      return '<section class="gw-card gw-fill" data-gw-fill-preview><h3>Fill '+esc(r.name)+' from free stock</h3><p class="gw-dim">Best part first: tested, then here, then on its way. Parts that do not fit what is already in the rig are skipped. Nothing is saved until you press Assign.</p>'
-        +(plan.moves.length?'<ul class="gw-fill-list">'+plan.moves.map((mv,i)=>'<li class="t-'+tone[mv.stage]+'"><input type="checkbox" data-gw-fill-item="'+i+'" aria-label="Assign '+attr(mv.label)+'" checked><b>'+esc(mv.l)+'</b><span class="gw-fill-arrow">←</span><span class="gw-part"><b>'+esc(mv.label)+(mv.qty>1?" ×"+mv.qty:"")+'</b><span class="gw-part-meta">'+esc(mv.donor)+" · "+esc(G.STATUS_LABEL[mv.status])+(mv.stage==="tested"?" · tested":"")+"</span></span>"+tierPillFor(G.donation(mv.donationId))+"</li>").join("")+"</ul>":'<p class="gw-none">No free part in this campaign fits the missing slots.</p>')
+      return '<section class="gw-card gw-fill" data-gw-fill-preview><h3>Fill '+esc(r.name)+' from free stock</h3><p class="gw-dim">This rig’s share of the campaign plan. Parts suggested for other computers stay free until assigned. Uncheck anything to skip it.</p>'
+        +balanceNotes(plan)+(plan.moves.length?'<ul class="gw-fill-list">'+plan.moves.map((mv,i)=>'<li class="t-'+tone[mv.stage]+'"><input type="checkbox" data-gw-fill-item="'+i+'" aria-label="Assign '+attr(mv.label)+'" checked><b>'+esc(mv.l)+'</b><span class="gw-fill-arrow">←</span><span class="gw-part"><b>'+esc(mv.label)+(mv.qty>1?" ×"+mv.qty:"")+'</b><span class="gw-part-meta">'+esc(mv.donor)+" · "+esc(G.STATUS_LABEL[mv.status])+(mv.stage==="tested"?" · tested":"")+"</span></span>"+tierPillFor(G.donation(mv.donationId))+"</li>").join("")+"</ul>":'<p class="gw-none">No free part in this campaign fits the missing slots.</p>')
         +(plan.skipped.length?'<ul class="gw-fill-skip">'+plan.skipped.map(x=>"<li><b>"+esc(x.l)+"</b> "+esc(x.reason)+"</li>").join("")+"</ul>":"")
         +'<div class="gw-actions">'+(plan.moves.length?'<button type="button" class="gw-btn gw-main" data-gw-act="fill-apply">Assign '+plan.moves.length+" part"+(plan.moves.length>1?"s":"")+"</button>":"")+'<button type="button" class="gw-btn gw-quiet" data-gw-act="fill-cancel">Cancel</button></div></section>'})():"";
     return '<section class="gw-rigdetail" data-gw-rig-detail="'+attr(r.id)+'">'+head+fill+edit+servicePanel(m)+(r.notes?'<p class="gw-notes">'+esc(r.notes)+"</p>":"")
@@ -408,6 +411,13 @@
       +'<div class="gw-cols2"><section class="gw-card"><h3>Assembly checklist</h3>'+checklist(m,"assembly")+'</section><section class="gw-card"><h3>Testing checklist</h3><p class="gw-dim">Essential checks need a pass. Use N/A only where available.</p>'+checklist(m,"tests")+"</section></div>"
       +photos.replace('<section class="gw-sub">','<section class="gw-card">')+"</section>";
   }
+  function balanceNotes(row){
+    const use=globalThis.PN_GOODWILL_CANDIDATES?.forRig(row.rigId)?.needs;
+    const state=row.conflict?"Check fit":row.here?"Covered from stock":row.covered?"Waiting on pledges":"Partial build";
+    return '<div class="gw-plan-notes"><b data-gw-original="'+attr(state)+'">'+state+'</b>'+(row.reasons.length?'<span>'+esc(row.reasons.join(" "))+'</span>':"")
+      +(row.anchors.length?'<span>Already assigned · '+esc(row.anchors.join(" + "))+'</span>':"")
+      +(use?'<span>Intended use · '+esc(use)+'</span>':"")+'</div>';
+  }
   function rigsView(c){
     const models=G.campaignRigs(c.id).map(G.rigModel);
     if(!ui.rigId||!models.some(m=>m.rig.id===ui.rigId))ui.rigId=(models.find(m=>m.rig.status!=="DELIVERED")||models[0]||{rig:{}}).rig.id||null;
@@ -415,10 +425,10 @@
     const fp=G.finishPlan(c.id),first=fp.first;
     const banner=first&&fp.rows.length>1?'<div class="gw-firstbar"><span class="gw-firstbar-k">Finish first</span><b>'+esc(first.name)+'</b><span class="gw-dim">'+esc(first.action)+"</span>"+(first.rigId!==ui.rigId?'<button type="button" class="gw-btn gw-quiet" data-gw-rig="'+attr(first.rigId)+'">Open</button>':"")+"</div>":"";
     const p=ui.balancePlan&&ui.balancePlan.campaignId===c.id?ui.balancePlan:null;
-    const preview=p?'<section class="gw-card gw-balance" data-gw-balance-preview tabindex="-1"><div class="gw-balance-head"><div><h3>Suggested builds</h3><p class="gw-dim">Finish more computers first, then balance performance. Uncheck anything you want to skip. Verify unknown fit before assembly.</p></div><div class="gw-actions">'
+    const preview=p?'<section class="gw-card gw-balance" data-gw-balance-preview tabindex="-1"><div class="gw-balance-head"><div><h3>Suggested builds</h3><p class="gw-dim">Full plan · <b>'+p.here+' of '+p.rows.length+'</b> rigs covered from stock'+(p.complete>p.here?' · '+(p.complete-p.here)+' more with pledges':'')+'. Existing assignments stay put. Uncheck any suggestion to skip it. Verify unknown fit.</p></div><div class="gw-actions">'
       +(p.moves.length?'<button type="button" class="gw-btn gw-main" data-gw-act="balance-apply"'+(!p.selected.size?' disabled':'')+'>Assign '+p.selected.size+' suggested part'+(p.selected.size===1?'':'s')+'</button>':'')
       +'<button type="button" class="gw-btn gw-quiet" data-gw-act="balance-cancel">Close</button></div></div>'
-      +(p.moves.length?'<div class="gw-balance-rigs">'+p.rows.filter(row=>row.moves.length).map(row=>'<div><h4>'+esc(row.name)+'</h4><ul>'+row.moves.map(mv=>{
+      +(p.moves.length?'<div class="gw-balance-rigs">'+p.rows.filter(row=>row.moves.length).map(row=>'<div><h4>'+esc(row.name)+'</h4>'+balanceNotes(row)+'<ul>'+row.moves.map(mv=>{
         const i=p.moves.indexOf(mv);
         return '<li><label><input type="checkbox" data-gw-include="'+i+'"'+(p.selected.has(i)?' checked':'')+'><b>'+esc(mv.l)+'</b><span>'+esc(mv.label)+(mv.qty>1?' ×'+mv.qty:'')+'</span>'+stageChip(mv.stage)+'</label></li>';
       }).join('')+'</ul></div>').join('')+'</div>':'<p class="gw-dim">No free part fits a missing required slot.</p>')
@@ -656,9 +666,9 @@
       case "post":ui.post=ui.post?null:"en";refresh();return;
       case "post-lang":ui.post=b.getAttribute("data-gw-lang");refresh();return;
       case "copy":{const el=document.querySelector(b.getAttribute("data-gw-copy"));if(el){el.select();try{navigator.clipboard.writeText(el.value).then(()=>{ui.ok="Copied.";refresh()},()=>{})}catch(_){}}return}
-      case "fill-preview":ui.fillRig=ui.rigId;ui.fillDraft=G.fillPlan(ui.fillRig);ui.balancePlan=null;refresh("[data-gw-fill-preview]");return;
+      case "fill-preview":{const plan=G.balancedPlan(c.id);ui.fillRig=ui.rigId;ui.fillDraft={...plan.rows.find(x=>x.rigId===ui.rigId),all:plan.moves,cid:c.id};}ui.balancePlan=null;refresh("[data-gw-fill-preview]");return;
       case "fill-cancel":ui.fillRig=null;refresh();return;
-      case "fill-apply":{const plan=ui.fillDraft;const picked=Array.from(document.querySelectorAll("[data-gw-fill-item]:checked"),el=>plan.moves[Number(el.dataset.gwFillItem)]);const res=G.applyFill(ui.fillRig,picked);if(done(res,res.ok?res.value+" part"+(res.value>1?"s":"")+" assigned.":""))ui.fillRig=null;refresh();return}
+      case "fill-apply":{const plan=ui.fillDraft;const picked=Array.from(document.querySelectorAll("[data-gw-fill-item]:checked"),el=>plan.moves[Number(el.dataset.gwFillItem)]);const res=G.applyBalanced(plan.cid,plan.all,picked);if(done(res,res.ok?res.value+" part"+(res.value>1?"s":"")+" assigned.":""))ui.fillRig=null;refresh();return}
       case "balance-review":
       case "balance-preview":{
         if(!c)return;
@@ -717,6 +727,9 @@
       const i=Number(t.dataset.gwInclude),set=ui.balancePlan.selected;
       if(t.checked)set.add(i);else set.delete(i);
       const b=t.closest("[data-gw-balance-preview]").querySelector('[data-gw-act="balance-apply"]');
+      const row=t.closest(".gw-balance-rigs>div"),badge=row.querySelector("[data-gw-original]");
+      const omitted=row.querySelectorAll("[data-gw-include]:not(:checked)").length;
+      badge.textContent=omitted?omitted+" skipped":badge.dataset.gwOriginal;
       b.disabled=!set.size;b.textContent="Assign "+set.size+" suggested part"+(set.size===1?"":"s");return;
     }
     if(t.matches("[data-gw-import]")){readFile(t);return}

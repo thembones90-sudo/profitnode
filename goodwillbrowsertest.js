@@ -290,6 +290,22 @@ async function main(){
     check("one unchecked suggestion remains free",partial.counts.join(",")==="1,0"&&/Assign 1 suggested part/.test(partial.label),JSON.stringify(partial));
     const balanceApplied=await ev(`(()=>{document.querySelector('[data-gw-act="balance-apply"]').click();const d=PN_GOODWILL.campaignDonations(${JSON.stringify(balanceUi.cid)});return {assigned:d.map(x=>x.allocations.length),message:document.querySelector('.gw-okmsg')?.textContent||'',preview:!!document.querySelector('[data-gw-balance-preview]')}})()`);
     check("applying suggested builds assigns once and closes the preview",balanceApplied.assigned.join(',')==='1,1'&&/1 suggested part assigned/.test(balanceApplied.message)&&!balanceApplied.preview,JSON.stringify(balanceApplied));
+    const fairness=await ev(`(()=>{${H}
+      const G=PN_GOODWILL,cid=${JSON.stringify(balanceUi.cid)},rs=G.campaignRigs(cid);
+      const donorId=G.campaignDonations(cid)[0].donorId;
+      for(const model of ["GTX 750 Ti","GTX 1660 SUPER"])G.createDonation({campaignId:cid,donorId,category:"GPU",model,status:"RECEIVED",qty:1});
+      G.setRater(d=>({"Ryzen 5 1600":70,"Ryzen 3 1200":30,"GTX 750 Ti":30,"GTX 1660 SUPER":70})[d.model]);
+      click('[data-gw-tab="rigs"]');click('[data-gw-act="balance-preview"]');
+      const panel=$("[data-gw-balance-preview]"),cards=$$(".gw-balance-rigs>div");
+      const pairing=cards.some(card=>card.textContent.includes("Ryzen 3 1200")&&card.textContent.includes("GTX 1660 SUPER")&&card.textContent.includes("weaker CPU"));
+      const box=panel.querySelector("[data-gw-include]");box.click();const changed=panel.textContent.includes("1 skipped");box.click();
+      const slow=rs.find(r=>G.rigModel(r).allocs.some(x=>x.d.model==="Ryzen 3 1200"));
+      click('[data-gw-act="balance-cancel"]');click('.gw-rigcard[data-gw-rig="'+slow.id+'"]');click('[data-gw-act="fill-preview"]');
+      const single=$("[data-gw-fill-preview]").textContent.includes("GTX 1660 SUPER");
+      click('[data-gw-act="fill-apply"]');
+      return {pairing,changed,single,assigned:G.rigModel(slow).allocs.some(x=>x.d.model==="GTX 1660 SUPER"),free:G.campaignDonations(cid).find(x=>x.model==="GTX 750 Ti").allocations.length===0};
+    })()`);
+    check("single-rig and campaign previews agree and leave the other card free",Object.values(fairness).every(Boolean),JSON.stringify(fairness));
     const balanceFinance=await ev("JSON.stringify({d:dashboardStats('RSD'),inv:Store.load().inventory,sales:Store.load().sales,t:Store.load().treasury})");
     check("suggested builds do not change commercial finances",balanceFinance===base);
     const nameIt=await ev(`(async()=>{const G=PN_GOODWILL,v=x=>{if(!x.ok)throw Error(x.reason);return x.value};const c=v(G.createCampaign({name:'Fictional name-it drive',goalPrimary:1,goalStretch:1}));const dn=v(G.createDonor({name:'Fictional Namer'}));

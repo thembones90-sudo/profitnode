@@ -441,8 +441,9 @@
       (d.method==="LOCAL_PICKUP"?d.collectionDate:d.dispatchDate||d.collectionDate)&&
       (d.method==="LOCAL_PICKUP"?d.collectionDate:d.dispatchDate||d.collectionDate)<today());
     const ready=active.filter(m=>m.canDeliver).length;
-    const priority=plan.rows.map(row=>row.skipped).filter(a=>a.length).sort((a,b)=>a.length-b.length)[0];
-    const impact=priority&&shortages.filter(x=>x.gap&&priority.some(s=>s.slot===x.k)).sort((a,b)=>b.rigs.length-a.rigs.length)[0];
+    // Count final blockers separately from general demand. Each matching donation serves one rig.
+    const impactOf=x=>plan.rows.filter(row=>!row.conflict&&!row.pending&&row.skipped.length===1&&row.skipped[0].slot===x.k).length;
+    const impact=shortages.filter(x=>x.gap).map(x=>({...x,lastFor:impactOf(x)})).sort((a,b)=>b.lastFor-a.lastFor||b.rigs.length-a.rigs.length)[0];
     return {ready,overdue,impact,buildable:plan.moves.some(x=>x.stage==="pledged")?balancedPlan(cid,true).here:plan.here,campaign:c,rigs:models,counts,donorCount:donorIds.size,helperCount:helperIds.size,coverage:coverage.filter(r=>r.need||r.potential||r.pledged||r.received||r.allocated||r.faulty||r.unknown.potential||r.unknown.pledged),shortages,unallocated,incoming,collections,awaitingTest,repair};
   }
 
@@ -568,15 +569,18 @@
     if(!s.multi&&!s.ram&&n>1)return fail("One "+s.l.toLowerCase()+" per rig.");
     return null;
   }
-  function pushAlloc(L,donationId,rigId,slotKey,n){const z=byId(L.goodwillDonations,donationId),a={id:uid("gwa"),rigId,slot:slotKey,qty:n,at:now()};z.allocations=(z.allocations||[]).concat(a);z.updatedAt=now();
+  function pushAlloc(L,donationId,rigId,slotKey,n){
+    // Keep the arrival queue in preview order even when assigning a batch within one millisecond.
+    const z=byId(L.goodwillDonations,donationId),last=(z.allocations||[]).reduce((ms,a)=>Math.max(ms,Date.parse(a.at)||0),0);
+    const a={id:uid("gwa"),rigId,slot:slotKey,qty:n,at:new Date(Math.max(Date.now(),last+1)).toISOString()};
+    z.allocations=(z.allocations||[]).concat(a);z.updatedAt=now();
     const rr=byId(L.goodwillRigs,rigId);if(rr.status==="PLANNED"){rr.status="COLLECTING";rr.updatedAt=now()}return a}
   function allocate(donationId,rigId,slotKey,qty){
     const d=donation(donationId),r=rig(rigId);
     if(!d||!r)return fail("Part or rig not found.");
     const bad=allocCheckInner(d,r,slotKey,qty);if(bad)return bad;
     const n=Math.floor(Number(qty)||1);
-    return commit(L=>{const z=byId(L.goodwillDonations,donationId),a={id:uid("gwa"),rigId,slot:slotKey,qty:n,at:now()};z.allocations=(z.allocations||[]).concat(a);z.updatedAt=now();
-      const rr=byId(L.goodwillRigs,rigId);if(rr.status==="PLANNED"){rr.status="COLLECTING";rr.updatedAt=now()}return {ok:true,value:a}});
+    return commit(L=>({ok:true,value:pushAlloc(L,donationId,rigId,slotKey,n)}));
   }
   function release(donationId,allocationId){
     const d=donation(donationId);if(!d)return fail("Part not found.");
@@ -958,20 +962,21 @@
       const proposedCpu=one("CPU"),proposedInfo=cpuInfo(proposedCpu);
       const effectiveMode=k==="GPU"&&(!r.modes||!r.modes.GPU||r.modes.GPU==="AUTO")&&proposedInfo?modeOf(r,SLOT.GPU,{igpu:r.igpu==="YES"?true:r.igpu==="NO"?false:proposedInfo.igpu}):s.mode;
       if(effectiveMode!=="REQUIRED")return;
-      const bi=boardInfo(one("MOBO"));
+
       const fits=d=>fitIssue(k,d,one);
       if(!s.multi&&s.items.length){skipped.push({slot:k,l:s.l,reason:"Release the blocked assignment first"});return}
-      const all=candidatesFor(r.id,k).map(x=>x.d).filter(d=>freeNow(d)>0&&!(k==="RAM"&&!stickGb(d)));
+      const all=candidatesFor(r.id,k).map(x=>x.d).filter(d=>d.condition!=="PARTIAL"&&freeNow(d)>0&&!(k==="RAM"&&!stickGb(d)));
       const candidates=all.filter(d=>!fits(d));
-      const pool=slot=>candidatesFor(r.id,slot).map(x=>x.d).filter(x=>freeNow(x)>0);
+      const pool=slot=>candidatesFor(r.id,slot).map(x=>x.d).filter(x=>x.condition!=="PARTIAL"&&freeNow(x)>0);
       // Avoid picking a CPU with no matching board or a GPU with no suitable supply.
       const peers={CPU:"MOBO",GPU:"PSU",MOBO:"RAM"};
       const peer=peers[k],choices=peer&&candidates.length>1&&!one(peer)&&m.required.some(s=>s.k===peer)?pool(peer):[];
       const noCard=k==="CPU"&&!one("GPU")&&r.igpu==="AUTO"&&!pool("GPU").length;
       const scores=new Map(candidates.map(d=>{
         const hasMate=!choices.length||choices.some(x=>!fitIssue(peer,x,s=>s===k?d:one(s)));
-        const integrated=noCard&&cpuInfo(d)?.igpu;
-        return [d,partScore(d)+(hasMate?100:0)+(integrated?50:0)];
+        const integrated=(noCard||opt.saveCards)&&k==="CPU"&&!one("GPU")&&r.igpu==="AUTO"&&(!r.modes?.GPU||r.modes.GPU==="AUTO")&&cpuInfo(d)?.igpu;
+        const onHand=received(d)>allocated(d)+(reserved.get(d.id)||0)+(taken.get(d.id)||0);
+        return [d,partScore(d)+(hasMate?200:0)+(integrated?50:0)+(onHand?75:0)+(opt.preference?.(d,k)||0)];
       }));
       const ok=candidates.sort((a,b)=>scores.get(b)-scores.get(a)||label(a).localeCompare(label(b)));
       const refused=all.filter(d=>fits(d)).map(d=>label(d)+": "+fits(d));
@@ -979,12 +984,17 @@
         const need=Math.max(0,r.ramTargetGb-(s.gb||0));
         const max=N(one("MOBO")?.specs).match(/\b([1248]) (?:X )?(?:DIMM|RAM SLOTS)/);
         const limit=max?Math.max(0,+max[1]-s.items.reduce((n,x)=>n+x.a.qty,0)):32;
-        const pack=memoryPack(ok,freeNow,need,limit);
+        let pack=memoryPack(ok,freeNow,need,limit);
+        // If even the entire pool falls short, also try sharing whole sticks.
+        if(pack.gb<need&&opt.shareRam>1){
+          const share=memoryPack(ok,freeNow,pack.gb/opt.shareRam,limit);
+          if(share.gb)pack=share;
+        }
         if(pack.gb<need){
           skipped.push({slot:k,l:s.l,reason:(ok.length?"not enough free memory to reach "+r.ramTargetGb+"GB":"no free memory with a known stick layout")+(refused.length?" ("+refused.join("; ")+")":"")});
           if(!opt.partial)return;
         }
-        pack.picks.forEach(({d,n})=>moves.push({slot:k,l:s.l,donationId:d.id,label:label(d)+" "+ramLabel(d),donor:donorName(donor(d.donorId)),stage:stageOfDonation(d),status:d.status,qty:n}));return;
+        pack.picks.forEach(({d,n})=>moves.push({slot:k,l:s.l,donationId:d.id,label:label(d)+" · "+d.ramStickGb+"GB"+(ramType(d)?" "+ramType(d):"")+" per stick",donor:donorName(donor(d.donorId)),stage:stageOfDonation(d),status:d.status,qty:n}));return;
       }
       const best=ok[0];
       if(!best){skipped.push({slot:k,l:s.l,reason:refused.length?"nothing that fits ("+refused.join("; ")+")":"nothing free in this campaign"});return}
@@ -993,55 +1003,130 @@
     });
     return {ok:true,rigId,rigName:r.name,moves,skipped};
   }
-  // Compare weakest-first with completion-first plans. Each trial owns one stock pool.
+  // A second memory stick or a high-rated case must not outweigh the actual processor and graphics.
+  function coreStrength(m,moves){
+    return ["CPU","GPU"].reduce((sum,k)=>{
+      if(m.rig.modes?.[k]==="OFF")return sum;
+      const d=m.allocs.find(x=>x.a.slot===k&&x.st.stage!=="blocked")?.d||donation(moves.find(x=>x.slot===k)?.donationId);
+      return sum+(d?(ratingOf(d)??50):0);
+    },0);
+  }
   function balancedPlan(cid,hereOnly=false){
     return withCache(()=>cached("balance:"+cid+":"+hereOnly,()=>{
-      const active=campaignRigs(cid).filter(r=>r.status!=="DELIVERED").map(rigModel);
-      const rows=active.map(m=>({rigId:m.rig.id,name:m.rig.name,m,moves:[],skipped:[]}));
-      const strength=row=>row.m.allocs.filter(x=>x.st.stage!=="blocked").reduce((n,x)=>n+(ratingOf(x.d)||0),0)+row.moves.reduce((n,x)=>n+(ratingOf(donation(x.donationId))||0),0);
+      const rows=campaignRigs(cid).filter(r=>r.status!=="DELIVERED").map(r=>({rigId:r.id,name:r.name,m:rigModel(r)}));
+      const strength=row=>coreStrength(row.m,row.moves||[]);
       const weak=(a,b)=>strength(a)-strength(b)||a.name.localeCompare(b.name);
-      const order=["CPU","MOBO","RAM","COOLER"].concat(SLOTS.map(x=>x.k).filter(k=>!["CPU","MOBO","RAM","COOLER"].includes(k)));
-      function trial(priority){
-        const reserved=new Map(),work=rows.map(x=>({...x,moves:[],skipped:[]}));
-        function take(row,onlySlot){
-          const p=fillPlan(row.rigId,{onlySlot,planned:row.moves,reserved,partial:true,hereOnly});
+      const order=["CPU","MOBO","RAM","COOLER",...SLOTS.map(x=>x.k).filter(k=>!["CPU","MOBO","RAM","COOLER"].includes(k))];
+      const initial=campaignDonations(cid).filter(d=>free(d)&&allocatable(d)&&d.condition!=="PARTIAL");
+      const usable=d=>hereOnly?Math.min(free(d),Math.max(0,received(d)-allocated(d))):free(d);
+      const cards=initial.filter(d=>d.category==="GPU").reduce((n,d)=>n+usable(d),0);
+      const scarce=rows.filter(row=>row.m.missing.some(s=>s.k==="GPU")).length>cards;
+      const part=(row,k)=>row.m.allocs.find(x=>x.a.slot===k&&x.st.stage!=="blocked")?.d||donation(row.moves.find(x=>x.slot===k)?.donationId);
+      function trial(priority,protect=false){
+        const reserved=new Map(),work=rows.map(x=>({...x,moves:[],skipped:[]})),sequence=[];
+        function take(row,onlySlot,preference,shareRam){
+          const p=fillPlan(row.rigId,{onlySlot,planned:row.moves,reserved,partial:true,hereOnly,
+            saveCards:protect&&scarce,preference,shareRam});
           for(const mv of p.moves){
             const d=donation(mv.donationId),used=reserved.get(d.id)||0;
             mv.stage=received(d)>=allocated(d)+used+mv.qty?(functional(d)?"tested":"received"):"pledged";
             mv.rigId=row.rigId;mv.rigName=row.name;
-            row.moves.push(mv);reserved.set(d.id,used+mv.qty);
+            row.moves.push(mv);sequence.push(mv);reserved.set(d.id,used+mv.qty);
           }
           row.skipped.push(...p.skipped);
         }
         for(const id of priority)take(work.find(r=>r.rigId===id));
         const rest=work.filter(x=>!priority.includes(x.rigId));
-        for(const slot of order)for(const row of rest.slice().sort(weak))take(row,slot);
+        for(const slot of order){
+          const queue=rest.filter(row=>row.m.missing.some(s=>s.k===slot));
+          if(!queue.length)continue;
+          if(!protect){for(const row of queue.sort(weak))take(row,slot);continue}
+          // Let constrained rigs choose first. Preserve versatile stock for other sockets, cases and power limits.
+          const demand=new Map(),options=new Map();
+          for(const row of queue){
+            const pool=candidatesFor(row.rigId,slot).map(x=>x.d).filter(d=>d.condition!=="PARTIAL"&&usable(d)>(reserved.get(d.id)||0)&&
+              (slot!=="RAM"||stickGb(d))&&!fitIssue(slot,d,k=>part(row,k)));
+            options.set(row,pool);
+            for(const d of pool)demand.set(d,(demand.get(d)||0)+1);
+          }
+          queue.sort((a,b)=>options.get(a).length-options.get(b).length||weak(a,b));
+          for(const [i,row] of queue.entries()){
+            const prefer=d=>{
+              const contested=(demand.get(d)||0)>usable(d)-(reserved.get(d.id)||0);
+              return contested?-6:0;
+            };
+            take(row,slot,prefer,slot==="RAM"?queue.length-i:1);
+            for(const d of options.get(row))demand.set(d,demand.get(d)-1);
+          }
+        }
         let here=0,complete=0,missing=0,waiting=0;
         for(const row of work){
-          const pending=row.m.pledged.length+row.moves.filter(x=>x.stage==="pledged").length;
-          row.covered=!row.skipped.length&&!row.m.warnings.some(x=>x.level==="fail");
-          row.here=row.covered&&!pending;
-          complete+=Number(row.covered);here+=Number(row.here);missing+=row.skipped.length;waiting+=pending;
+          row.pending=row.m.pledged.length+row.moves.filter(x=>x.stage==="pledged").length;
+          row.conflict=row.m.warnings.some(x=>x.level==="fail")||row.m.required.some(s=>s.items.some(x=>x.d.condition==="PARTIAL"));
+          row.covered=!row.skipped.length&&!row.conflict&&(row.m.allocs.length>0||row.moves.length>0);
+          row.here=row.covered&&!row.pending;
+          complete+=Number(row.covered);here+=Number(row.here);missing+=row.skipped.length;waiting+=row.pending;
         }
-        const scores=work.map(strength),spread=work.length?Math.max(...scores)-Math.min(...scores):0;
-        return {work,here,rank:[-here,-complete,missing,waiting,spread]};
+        // Lexicographic comparison: completion, then coverage, then lift the weakest without sacrificing a working PC.
+        const gaps=work.map(row=>row.skipped.length).sort((a,b)=>b-a);
+        const memory=work.map(row=>{
+          const s=row.m.slots.find(x=>x.k==="RAM");
+          const gb=(s.gb||0)+row.moves.filter(x=>x.slot==="RAM").reduce((n,x)=>n+x.qty*stickGb(donation(x.donationId)),0);
+          return s.mode==="REQUIRED"?-Math.min(1,gb/row.m.rig.ramTargetGb):-1;
+        }).sort((a,b)=>b-a);
+        const levels=work.map(row=>-strength(row)).sort((a,b)=>b-a);
+        return {work,here,complete,sequence,rank:[-here,-complete,missing,waiting,...gaps,...memory,...levels]};
       }
       let best=trial([]);
-      if(rows.length>1&&best.here<rows.length&&best.work.some(x=>x.moves.length)){
-        const near=rows.slice().sort((a,b)=>a.m.pledged.length-b.m.pledged.length||a.m.missing.length-b.m.missing.length||weak(a,b)).map(x=>x.rigId);
-        for(const id of near.slice(0,12)){
-          const next=trial([id,...near.filter(k=>k!==id)]);
-          if(better(next.rank,best.rank))best=next;
+      const compare=next=>{if(better(next.rank,best.rank))best=next};
+      if(rows.length>1&&best.sequence.length){
+        compare(trial([],true));
+        if(best.here<rows.length){
+          const near=rows.slice().sort((a,b)=>a.m.pledged.length-b.m.pledged.length||a.m.missing.length-b.m.missing.length||weak(a,b)).map(x=>x.rigId);
+          for(const id of near.slice(0,12)){
+            compare(trial([id,...near.filter(k=>k!==id)]));
+            compare(trial([id],true));
+          }
         }
       }
-      const result=best.work.map(({m,...row})=>row);
-      return {ok:true,rows:result,here:best.here,moves:result.flatMap(row=>row.moves),skipped:result.flatMap(row=>row.skipped.map(x=>({...x,rigName:row.name})))};
+      // Improve only the preview. Equal-stage swaps preserve completion, stock use and the arrival queue.
+      for(const slot of ["GPU","CPU"]){
+        const pairs=best.work.filter(row=>row.moves.some(m=>m.slot===slot));
+        for(const [i,a] of pairs.entries())for(const b of pairs.slice(i+1)){
+          const x=a.moves.find(m=>m.slot===slot),y=b.moves.find(m=>m.slot===slot);
+          if(x.stage!==y.stage||x.rating==null||y.rating==null||x.rating===y.rating)continue;
+          const delta=strength(a)-strength(b),diff=x.rating-y.rating;
+          if(Math.abs(delta-2*diff)>=Math.abs(delta))continue;
+          const dx=donation(x.donationId),dy=donation(y.donationId);
+          if(slot==="CPU"&&cpuInfo(dx)?.igpu!==cpuInfo(dy)?.igpu)continue;
+          if([dx,dy].some(d=>received(d)>allocated(d)&&received(d)<cap(d)))continue;
+          if(fitIssue(slot,dx,k=>part(b,k))||fitIssue(slot,dy,k=>part(a,k)))continue;
+          const swap={...x};
+          Object.assign(x,y,{rigId:a.rigId,rigName:a.name});
+          Object.assign(y,swap,{rigId:b.rigId,rigName:b.name});
+        }
+      }
+      const result=best.work.map(row=>{
+        const {m,...out}=row,cpu=part(row,"CPU"),gpu=part(row,"GPU");
+        const reasons=[];
+        if(m.missing.some(s=>s.k==="GPU")&&!gpu&&!row.skipped.some(s=>s.slot==="GPU"))reasons.push("Integrated graphics saves a card for another rig.");
+        if(row.moves.some(x=>x.slot==="GPU")&&cpu&&ratingOf(cpu)!=null&&best.work.some(t=>t!==row&&part(t,"CPU")&&ratingOf(part(t,"CPU"))>ratingOf(cpu)&&part(t,"GPU")&&ratingOf(part(t,"GPU"))!=null&&ratingOf(gpu)>ratingOf(part(t,"GPU"))))reasons.push("The stronger card goes with the weaker CPU.");
+        if(row.moves.some(x=>x.slot==="RAM"))reasons.push("RAM target "+m.rig.ramTargetGb+" GB.");
+        if(row.conflict)reasons.push("Review the assigned hardware before assembly.");
+        if(row.skipped.length)reasons.push("Still needed · "+row.skipped.map(x=>x.l).join(", ")+".");
+        const anchors=["CPU","GPU"].flatMap(k=>{
+          const d=part(row,k);
+          return d&&!row.moves.some(x=>x.slot===k)&&m.rig.modes?.[k]!=="OFF"?[label(d)]:[];
+        });
+        return {...out,reasons,anchors};
+      });
+      return {ok:true,rows:result,here:best.here,complete:best.complete,moves:best.sequence,skipped:result.flatMap(row=>row.skipped.map(x=>({...x,rigName:row.name})))};
     }));
   }
   function applyBalanced(cid,moves,selected=moves){
     if(!Array.isArray(moves)||!Array.isArray(selected)||!selected.length)return fail("Select a part first.");
     const fresh=balancedPlan(cid).moves;
-    const same=(a,b)=>b&&a.rigId===b.rigId&&a.slot===b.slot&&a.donationId===b.donationId&&a.qty===b.qty&&a.label===b.label&&a.stage===b.stage;
+    const same=(a,b)=>b&&a.rigId===b.rigId&&a.slot===b.slot&&a.donationId===b.donationId&&a.qty===b.qty&&a.label===b.label&&a.stage===b.stage&&a.status===b.status&&a.rating===b.rating;
     if(fresh.length!==moves.length||fresh.some((x,i)=>!same(x,moves[i])))return fail("The available parts changed. Review the new suggestion before assigning.");
     const chosen=fresh.filter(a=>selected.some(b=>same(a,b)));
     if(chosen.length!==selected.length)return fail("Selection changed. Review the plan again.");
@@ -1061,7 +1146,7 @@
   // Swaps are separate opt-in operations. Never disturb an assembled or delivered computer.
   function exchanges(cid){
     const rows=campaignRigs(cid).filter(r=>["COLLECTING","PLANNED"].includes(r.status)).map(rigModel);
-    const score=m=>m.allocs.reduce((n,x)=>n+(ratingOf(x.d)||0),0),out=[];
+    const score=m=>coreStrength(m,[]),out=[];
     for(const [i,a] of rows.entries())for(const b of rows.slice(i+1)){
       for(const slot of ["GPU","MOBO","PSU","CASE","COOLER"]){
         const item=m=>m.allocs.find(x=>x.a.slot===slot&&x.st.stage!=="blocked"&&x.a.qty===1);
@@ -1071,7 +1156,7 @@
         const fixes=issue(a,x.d)||issue(b,y.d);
         const delta=score(a)-score(b),diff=(ratingOf(x.d)||0)-(ratingOf(y.d)||0);
         const gain=Math.abs(delta)-Math.abs(delta-2*diff);
-        if(!fixes&&(!(gain>0)||ratingOf(x.d)==null||ratingOf(y.d)==null))continue;
+        if(!fixes&&(slot!=="GPU"||!(gain>0)||ratingOf(x.d)==null||ratingOf(y.d)==null))continue;
         out.push({slot,left:x.a.id,right:y.a.id,a:a.rig.id,b:b.rig.id,
           label:a.rig.name+" · "+label(x.d)+" ↔ "+b.rig.name+" · "+label(y.d),
           reason:fixes?"Resolve a compatibility conflict":"Narrow the performance gap"});
@@ -1104,6 +1189,22 @@
         pushAlloc(L,d.id,rigId,mv.slot,Math.floor(Number(mv.qty)||1));n++}
       return {ok:true,value:n};
     });
+  }
+  // Read-only operational summary. Count snapshot units, never current stock or nominations.
+  function campaignReview(cid){
+    const timeline=[],add=(date,label,r)=>timeline.push({date,label,rigId:r.id,name:r.name});
+    for(const r of campaignRigs(cid)){
+      if(r.status==="DELIVERED"){
+        if(!r.service?.follow?.working&&followUpDay(r))add(followUpDay(r),r.service?.follow?.issue?"Open issue":"Follow up",r);
+      }else if(r.service?.planned)add(r.service.planned,r.service.sent?"In transit":"Handover",r);
+      else if(daysSince(r.updatedAt)>=7)add(String(r.updatedAt).slice(0,10),"No change for "+daysSince(r.updatedAt)+" days",r);
+    }
+    timeline.sort((a,b)=>a.date.localeCompare(b.date));
+    const archive=delivered(),parts=archive.flatMap(r=>r.snapshot.parts||[]);
+    const handed=new Set(archive.map(r=>r.id));
+    const recipients=(root.PN_GOODWILL_CANDIDATES?.list()||[]).filter(c=>c.status==="DELIVERED"&&handed.has(c.rigId)).length;
+    return {timeline,computers:archive.length,recipients,units:parts.reduce((n,p)=>n+(Number(p.qty)||1),0),
+      donors:new Set(parts.map(x=>x.donor?.id).filter(Boolean)).size};
   }
   function daysSince(iso){const t=Date.parse(iso||"");return Number.isFinite(t)?Math.max(0,Math.floor((Date.now()-t)/864e5)):null}
   /* Which rig to finish first, and what blocks each one. */
@@ -1360,6 +1461,6 @@
     campaigns,donors,donations,rigs,campaign,donor,donation,rig,campaignRigs,campaignDonations,activeCampaign,
     createCampaign,updateCampaign,removeCampaign,createDonor,updateDonor,removeDonor,createDonation,updateDonation,removeDonation,receive,split,
     hereQty,changeAssigned,saveService,followUpDay,rigHistory,candidatesFor,allocate,release,reassign,swapPart,unreceive,fillPlan,applyFill,balancedPlan,applyBalanced,exchanges,applyExchange,finishPlan,setRater,receiveMany,incomingByDonor,outstandingByDonor,receiveDropoff,findDuplicate,qtyStats,logistics,upcoming,UPDATE_KIND,previewUpdate,applyUpdate,setTest,chaseList,needsPost,thankYous,createRig,updateRig,removeRig,setCheck,setRigStatus,deliver,
-    rigModel,campaignModel,withCache,honour,delivered,publicSummary,previewSeed,applySeed,normalizeLedger,lastError:()=>lastError});
+    rigModel,campaignModel,campaignReview,withCache,honour,delivered,publicSummary,previewSeed,applySeed,normalizeLedger,lastError:()=>lastError});
   root.PN_GOODWILL=api;if(typeof window!=="undefined"&&window!==root)window.PN_GOODWILL=api;
 })();

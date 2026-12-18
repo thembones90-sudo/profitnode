@@ -315,6 +315,8 @@
 .gw-balance-head p{margin:0}
 .gw-balance-rigs{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:16px}
 .gw-balance-rigs>div{border:1px solid var(--gw-line);border-radius:10px;padding:12px}
+.pn-gw .gw-plan-notes{display:grid;gap:5px;margin:8px 0 12px;font-size:13px;line-height:1.45;color:var(--gw-dim);overflow-wrap:anywhere}
+.pn-gw .gw-plan-notes b{color:var(--gw-ink)}
 .gw-balance-rigs h4{margin:0 0 8px}
 .gw-balance-rigs ul{list-style:none;margin:0;padding:0}
 .gw-balance-rigs li{display:flex;flex-wrap:wrap;gap:6px 10px;padding:5px 0;border-top:1px solid var(--gw-line);font-size:13px}
