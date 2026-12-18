@@ -48,7 +48,7 @@
 [data-bw-pv-top] .btn.search-bar-cta:hover {filter:brightness(1.12);box-shadow:0 0 22px #ff234947}
 .content[data-bw-pv] {
   padding:20px var(--pv-scope) 48px;max-width:none;min-width:0;
-  background:linear-gradient(180deg,#100e17,#0e0d14 430px);container:pv / inline-size;
+  background:#100c16 linear-gradient(180deg,#100e17,#0e0d14 430px);container:pv / inline-size;
   font-variant-numeric:tabular-nums;scrollbar-width:thin;scrollbar-color:#463e50 transparent;
 }
 [data-bw-pv] :is(button,input,select,summary):focus-visible,[data-bw-pv-top] button:focus-visible {
@@ -61,10 +61,10 @@
   padding:17px 22px 18px;background:linear-gradient(110deg,#1a1824,#171520 75%,#211520);
   border:1px solid var(--pv-line);border-radius:12px;box-shadow:inset 0 1px #ffffff06;
 }
-.pv-age .pn-section-kicker {
+.pv-age-caption,.pv-age .pn-section-kicker {
   display:flex;align-items:center;gap:9px;margin:0;padding:0;background:none;border:0;color:#b9c6d8;
 }
-.pv-age .pn-section-kicker small {
+.pv-age-caption small {
   padding-left:12px;margin-left:4px;border-left:1px solid #443e50;
   font:400 12px/1.2 var(--sans);color:var(--pv-muted);letter-spacing:0;text-transform:none;
 }
@@ -167,6 +167,7 @@
   text-transform:none;color:#c1bfce;clip-path:none!important;border-radius:5px!important;
   letter-spacing:.01em!important;font:500 11.5px/1.35 var(--sans)!important;padding:3px 7px!important;
 }
+[data-bw-pv] .clickable .pn-cat-chip {color:var(--cat)}
 [data-bw-pv] .clickable :is(.chip-green,.chip-green-outline) {background:#59dfad0c;color:#6adab6;border-color:#59dfad28}
 [data-bw-pv] .clickable :is(.chip-red,.chip-red-outline) {background:#ff567712;color:#ff8b9e;border-color:#ff567728}
 [data-bw-pv] .clickable :is(.chip-amber,.chip-amber-outline) {background:#ffc35a0d;color:#f4c479;border-color:#ffc35a28}
@@ -235,7 +236,7 @@
   .pv-age .pn-intel-cell:nth-child(odd) {padding-left:0;border:0}
   .pv-age .pn-intel-cell:nth-child(even) {padding-right:0}
   .pv-age .pn-intel-cell:last-child {border-top:1px solid #ffffff12;padding-top:12px}
-  .pv-age .pn-section-kicker small {font-size:11px;padding-left:7px}
+  .pv-age-caption small {font-size:11px;padding-left:7px}
   [data-bw-pv] .search-bar {grid-template-columns:1fr 1fr;gap:9px}
   [data-bw-pv] .search-bar label:last-child {grid-column:1/-1;display:flex;align-items:center}
   [data-bw-pv] .search-bar label:last-child select {width:auto;flex:1}
@@ -243,7 +244,7 @@
   [data-bw-pv] .pn-inv-group-head td {padding:7px 13px 11px}
   [data-bw-pv] .pn-inv-group-head-inner {gap:2px}
   [data-bw-pv] .pn-inv-group-val {display:block;flex-basis:100%;font-size:12px}
-  [data-bw-pv] .pn-inv-group-sub {margin-left:8px;font-size:11px}
+  [data-bw-pv] .pn-inv-group-sub {display:block;margin:3px 0 0;font-size:11.5px;text-wrap:balance}
   [data-bw-pv] .pv-results {gap:7px}
   [data-bw-pv] .pv-results .sub {font-size:12px}
 }

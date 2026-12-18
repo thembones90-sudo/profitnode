@@ -50,7 +50,6 @@
     });
   }
 
-
   function header(top, root) {
     const bar = root.querySelector(".search-bar");
     const input = bar.querySelector('[data-filter="inventory.q"]');
@@ -103,8 +102,12 @@
     const heading = root.querySelector(".pn-section-kicker");
     strip.before(section);
     if (heading) {
-      heading.innerHTML = icon("time") + '<h2>Inventory aging</h2><small>All categories</small>';
-      section.append(heading);
+      const caption = document.createElement("div");
+      caption.className = "pv-age-caption";
+      heading.innerHTML = icon("time") + '<h2>Inventory aging</h2>';
+      caption.append(heading);
+      caption.insertAdjacentHTML("beforeend",'<small>All categories</small>');
+      section.append(caption);
     }
     section.append(strip);
     const meter = document.createElement("div");
@@ -128,7 +131,7 @@
 
   function rows(root) {
     const headers = Array.from(root.querySelectorAll("thead th"));
-    const labels = ["Category","Part","Purchased","Price","Est. value","Est. profit","Held","Condition","Status","Source","Project","Repairs"];
+    const labels = ["Category","Item","Purchased","Price","Est. value","Est. profit","Held","Condition","Status","Source","Project","Repairs"];
     headers.forEach((th,i) => { th.textContent = labels[i]; th.scope = "col"; });
     root.querySelectorAll("tbody.pn-inv-group").forEach(group => {
       const toggle = group.querySelector("[data-inv-group-toggle]");
@@ -140,7 +143,7 @@
       const count = group.querySelector(".pn-inv-group-count");
       count.textContent = count.textContent.toLowerCase();
       const sub = group.querySelector(".pn-inv-group-sub");
-      if (sub) sub.textContent = sub.textContent.replace(/profit/i,"Est. profit");
+      if (sub) sub.textContent = sub.textContent.replace(/profit/i,"Est. profit").replace(/ RSD/g,"\u00a0RSD");
       toggle.append(chip,count);
       toggle.setAttribute("aria-label",toggle.title + " " + key + " · " + count.textContent);
       group.querySelectorAll("tr.clickable").forEach(tr => {

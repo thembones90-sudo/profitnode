@@ -366,12 +366,6 @@ async function main() {
           accessible:get('[data-filter="inventory.q"]').hasAttribute("aria-label"),
           inside:content.scrollWidth<=content.clientWidth+1&&rect(get('[data-open-form="inventory"]')).right<=innerWidth};
       })()`);
-      if([1440,390].includes(width)){
-        await delay(240);
-        const x=width>760?216:0;
-        const shot=await cdp.send("Page.captureScreenshot",{format:"jpeg",quality:84,clip:{x,y:0,width:width-x,height:900,scale:1}});
-        for(const chunk of shot.data.match(/.{1,4096}/g)) console.log("VAULT_"+width+" "+chunk);
-      }
       check("Vault controls and item rows fit at "+width+"px",layout&&layout.inside&&layout.accessible&&!layout.overlap&&!layout.spill.length&&layout.scroll<3&&layout.mode===(width>=1366?'table-row':'grid'),JSON.stringify(layout));
     }
     await evaluate("document.getElementById('pv-probe')?.remove()");
@@ -390,7 +384,40 @@ async function main() {
     const saved=await evaluate(`(()=>{const x=Store.all('inventory').find(i=>i.model==='970 EVO Plus 1TB');return {id:x&&x.id,health:x&&x.driveHealthPercent,row:document.body.textContent.includes('970 EVO Plus 1TB'),tier:!!document.querySelector('[data-pn-part-tier]')}})()`);
     check("inventory save persists storage health and renders the item",saved.id&&saved.health===87&&saved.row);
     check("PARTS VAULT renders tier color on the part-name span",saved.tier);
-    await evaluate(`document.querySelector('[data-open-entity="inventory"][data-id="${saved.id}"]').click()`);
+    const vaultFlow=await evaluate(`(()=>{
+      const find=s=>document.querySelector(s);
+      const select=(name,value)=>{
+        const field=find('[data-filter="inventory.'+name+'"]');
+        field.value=value;
+        field.dispatchEvent(new Event('change',{bubbles:true}));
+      };
+      const toggle=()=>find('[data-inv-group-toggle="STORAGE"]');
+      const part=()=>find('[data-open-entity="inventory"][data-id="${saved.id}"]');
+      const filterState=localStorage.getItem('profitnode_inventory_groups_v1');
+      const before=JSON.stringify(Store.all("inventory"));
+      try {
+        select('category','STORAGE');
+        select('sort','HELD');
+        const filtered=!!part()&&state.filters.inventory.sort==='HELD'&&state.filters.inventory.category==='STORAGE';
+        const count=find('.pv-results .sub').textContent;
+        toggle().querySelector('.pn-cat-chip').click();
+        const collapsed=toggle().getAttribute('aria-expanded')==='false'&&!part()&&find('.pv-results .sub').textContent===count;
+        toggle().click();
+        const restored=!!part()?.querySelector('.pv-edit');
+        find('.pv-results [data-clear-inventory-filters]').click();
+        const reset=state.filters.inventory.category==='ALL'&&state.filters.inventory.sort==='QUALITY';
+        part().querySelector('[data-open-form="repair"]').click();
+        const repair=find('form[data-entity-form="repair"]');
+        const linked=!!repair&&repair.elements.inventoryItemId.value==='${saved.id}';
+        find('[data-close-modal]')?.click();
+        return {filtered,collapsed,restored,reset,linked,untouched:before===JSON.stringify(Store.all("inventory"))};
+      } finally {
+        if(filterState===null)localStorage.removeItem('profitnode_inventory_groups_v1');
+        else localStorage.setItem('profitnode_inventory_groups_v1',filterState);
+      }
+    })()`);
+    check("Vault category, sorting, group toggles, reset and repair target the saved part",vaultFlow&&Object.values(vaultFlow).every(Boolean),JSON.stringify(vaultFlow));
+    await evaluate(`document.querySelector('[data-open-entity="inventory"][data-id="${saved.id}"] .pv-edit').click()`);
     const reopened=await evaluate(`({health:document.querySelector('[name="driveHealthPercent"]').value,override:!!document.querySelector('[name="catalogOverride"]'),visible:!document.querySelector('.pn-storage-only').hidden})`);
     check("saved storage health survives reopen/edit",reopened.health==="87"&&reopened.visible);
     check("manual catalog correction is available only as advanced detail",reopened.override);
