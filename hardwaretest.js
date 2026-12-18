@@ -412,9 +412,6 @@ const results = env.run(sandbox, `(() => {
     {brand:'BeQuiet',model:'Pure Power 750W',wattage_w:750,quality_score:90,quality_class:'GOLD',safety_status:'ACCEPTABLE',connector_data_confidence:'OFFICIAL',pcie_6_2_connectors:6,pcie_16pin_connectors:0,atx_spec:'ATX'},
     {brand:'Montech',model:'CENTURY 550W',wattage_w:550,quality_score:84,quality_class:'STRONG',safety_status:'APPROVED',connector_data_confidence:'DERIVED',pcie_6_2_connectors:2,pcie_16pin_connectors:0,atx_spec:'ATX 2.52'}
   ];
-  const perfectIt = rigIntegrity(goodRig());
-  out.push(['fully-characterized build judges BUILD INTEGRITY EXCELLENT', perfectIt.state === 'EXCELLENT']);
-  out.push(['EXCELLENT build has every present check PASS or informational', perfectIt.checks.every(c => c.status === 'PASS' || c.status === 'INFO') && perfectIt.checks.filter(c => c.status === 'WARN' || c.status === 'FAIL').length === 0]);
   const socketFail=goodRig();socketFail.slots.COOLER.caps.sockets=['LGA1700'];
   out.push(['incompatible cooler socket is a confirmed FAIL', rigIntegrity(socketFail).checks.some(c=>c.id==='CPU_SOCKET'&&c.status==='FAIL')]);
   const weakCooler=goodRig();weakCooler.slots.CPU=cat2('CPU','AMD Ryzen 7 5800X3D');weakCooler.slots.COOLER.caps.coolerSubtype='LOW_PROFILE';
@@ -455,6 +452,9 @@ const results = env.run(sandbox, `(() => {
   const passRig=goodRig();passRig.slots.STORAGE.label='M.2 NVMe SSD 1TB';
   // Supply explicit port evidence only for this synthetic fit test.
   Object.assign(checkBoard,{m2_slots:1,m2_details:'1x PCIe 3.0 x4 M.2',sata_ports:1});
+  const perfectIt = rigIntegrity(passRig);
+  out.push(['fully-characterized build judges BUILD INTEGRITY EXCELLENT', perfectIt.state === 'EXCELLENT']);
+  out.push(['EXCELLENT build has every present check PASS or informational', perfectIt.checks.every(c => c.status === 'PASS' || c.status === 'INFO') && perfectIt.checks.filter(c => c.status === 'WARN' || c.status === 'FAIL').length === 0]);
   const passModel=buildCheckModel(passRig);
   const full=goodRig();full.slots.STORAGE={kind:'PLANNED',label:'SATA SSD'};
   full.slots.STORAGE2={kind:'PLANNED',label:'SATA HDD'};

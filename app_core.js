@@ -2674,11 +2674,11 @@ function validateRigVault(rig, selling = false, keys = RIG_SLOTS) {
       const available = Actions.partAvailability(item, "rig", rig.id);
       if (!available.ok) return available;
       if (selling && item.assignedRigId !== rig.id)
-        return {ok:false, error:"Verify ownership of " + label + " before selling."};
+        return {ok:false, error:"Verify ownership of " + label + " before saving or selling."};
     }
   }
   if (selling && Store.all("inventory").some(i => i.assignedRigId === rig.id && !seen.has(i.id)))
-    return {ok:false, error:"This rig has an unlisted Vault part. Reconcile its loadout before selling."};
+    return {ok:false, error:"This rig has an unlisted Vault part. Disassemble it to reconcile the loadout."};
   return {ok:true, ids:seen};
 }
 function releaseRigParts(id, keep = new Set()) {
@@ -4017,18 +4017,21 @@ function saveRigDraft() {
   if (e.id && !current) return reject("Rig no longer exists. Reopen the workshop.");
   if (e.status === "SOLD" || current && current.status === "SOLD")
     return reject("Sold hardware is preserved in Sales.");
+  if (!physicalRig(e) && RIG_SLOTS.some(k => rigInventoryItemIds(e.slots[k]).some(id => !Store.get("inventory", id))))
+    return reject("A selected Vault part no longer exists. Remove or replace it before saving.");
   if (physicalRig(current) && !physicalRig(e))
     return reject("Disassemble this rig before returning to planning.");
-  const check = physicalRig(e) && validateRigVault(e);
+  const check = physicalRig(e) && validateRigVault(e, physicalRig(current));
   if (check && !check.ok) return reject(check.error);
   if (physicalRig(current) && RIG_SLOTS.some(k =>
       JSON.stringify(rigInventoryItemIds(current.slots[k])) !== JSON.stringify(rigInventoryItemIds(e.slots[k]))))
     return reject("Disassemble this rig before replacing installed parts.");
   ((e.family && e.family.trim()) || (e.family = "UNTITLED RIG"),
     (e.variantName && e.variantName.trim()) || (e.variantName = "MAIN"));
-  if (e.id) Store.update("rigs", e.id, e);
+  const snapshot = JSON.parse(JSON.stringify(e));
+  if (e.id) Store.update("rigs", e.id, snapshot);
   else {
-    const t = Object.assign({}, e);
+    const t = snapshot;
     delete t.id;
     const a = Store.insert("rigs", t);
     ((e.id = a.id), (e.createdAt = a.createdAt));
@@ -9965,9 +9968,15 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const rds = e.target.closest("[data-disassemble-rig]");
     if (rds) {
-      const id = saveRigDraft();
+      const draft = state.rigDraft;
+      const saved = draft.id && Store.get("rigs", draft.id);
+      const id = physicalRig(saved) ? saved.id : saveRigDraft();
       if (!id) return;
       const res = Actions.disassembleRig(id);
+      if (res.ok && physicalRig(saved)) {
+        Object.assign(draft, {status:"DISASSEMBLED", rigRating:null, disassembledAt:Store.get("rigs", id).disassembledAt});
+        return void setRigNotice("ok", "Disassembled the saved loadout. Save any pending edits before leaving.");
+      }
       return (
         (state.rigDraft = JSON.parse(JSON.stringify(Store.get("rigs", id)))),
         void setRigNotice(

@@ -80,6 +80,13 @@ function check(name,ok,detail){console.log((ok?"PASS":"FAIL")+" - "+name+(detail
     test("slot identity reads nested project sticks and deduplicates primary aliases",Actions.projectSlotInventoryIds({...vault(a),sticks:[vault(a),vault(b)]}).join()===[a.id,b.id].join());
     const rig=put("Pair","PLANNED",{RAM:kit(a,b)});
     test("assembly claims both DIMMs",Actions.assembleRig(rig.id).ok&&[a,b].every(i=>inv(i).assignedRigId===rig.id));
+    const resolved=rigSlotResolved(get(rig).slots.RAM,"RSD","RAM");
+    test("a two-stick rig retains both physical costs",resolved.items&&resolved.items.length===2&&resolved.cost===1400);
+    state.rigDraft=JSON.parse(JSON.stringify(get(rig)));
+    const savedId=saveRigDraft();
+    state.rigDraft.slots.RAM.ramInventoryItemIds.pop();
+    test("editing a saved draft never edits installed RAM by reference",savedId===rig.id&&get(rig).slots.RAM.ramInventoryItemIds.length===2);
+    state.rigDraft=null;
     const before=money(),held=Actions.removeInventory(b.id);
     test("deleting installed RAM is rejected before any refund",held&&held.ok===false&&inv(b)&&money()===before);
     const p=Actions.addProject({name:"Fixture",status:"PLANNING",currency:"RSD",componentIds:[]});

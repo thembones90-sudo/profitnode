@@ -61,9 +61,9 @@
     const originalResolved=rigSlotResolved;
     rigSlotResolved=function(slot,currency,slotKey){
       const ids=idsOf(slot);
-      if(ids.length>1&&(slotKey==="RAM"||(slot&&slot.hybridOwned))){
+      if(ids.length>1&&!Array.isArray(slot.ramInventoryItemIds)&&(slotKey==="RAM"||slot.hybridOwned)){
         const items=ids.map(id=>Store.get("inventory",id)).filter(Boolean),rating=slot.ram&&typeof ramRating==="function"?ramRating(slot.ram):null;
-        return{label:(slot.label||items.map(pbPartLabel).join(" + "))+(slot.ram&&slot.ram.totalCapacity?" / "+slot.ram.totalCapacity+"GB TOTAL":""),cost:ids.reduce((sum,id)=>{const it=Store.get("inventory",id);return sum+(it?inventoryAcquisitionCost(it,currency):0)},0),originalPrice:items.reduce((sum,it)=>sum+convert(Number(it.estimatedMarketValue)||0,it.currency||currency,currency),0),category:"RAM",condition:"WORKING",status:items[0]?items[0].status:"IN_BUILD",item:items[0]||null,pn:rating?{type:"RAM",data:{technology:(slot.ram&&slot.ram.technology)||"DDR4",brand:"HYBRID",series:"MIXED"},performance:rating.overall,tierIndex:rating.tierIndex,tier:rating.tier,ram:slot.ram}:null};
+        return{label:(slot.label||items.map(pbPartLabel).join(" + "))+(slot.ram&&slot.ram.totalCapacity?" / "+slot.ram.totalCapacity+"GB TOTAL":""),cost:ids.reduce((sum,id)=>{const it=Store.get("inventory",id);return sum+(it?inventoryAcquisitionCost(it,currency):0)},0),originalPrice:items.reduce((sum,it)=>sum+convert(Number(it.estimatedMarketValue)||0,it.currency||currency,currency),0),category:"RAM",condition:"WORKING",status:items[0]?items[0].status:"IN_BUILD",item:items[0]||null,items:items,pn:rating?{type:"RAM",data:{technology:(slot.ram&&slot.ram.technology)||"DDR4",brand:"HYBRID",series:"MIXED"},performance:rating.overall,tierIndex:rating.tierIndex,tier:rating.tier,ram:slot.ram}:null};
       }
       return originalResolved(slot,currency,slotKey);
     };
