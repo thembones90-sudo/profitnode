@@ -62,6 +62,12 @@ env.loadAll(sandbox, DIR);
     t('other Elite wattages and a bare Elite 500W stay unmatched', find('PSU', 'Cooler Master Elite V3 600W') === null && find('PSU', 'Cooler Master Elite 500W') === null && find('PSU', 'MPW-6001-ACABN1') === null);
     t('Elite NEX W500 still resolves to its own row', find('PSU', 'Cooler Master Elite NEX W500 500W').model === 'Elite NEX W500 500W');
 
+    const fsp = find('PSU', 'FSP FSP450-60EP');
+    t('FSP exact model and part number resolve', fsp && fsp.model === 'FSP450-60EP' && find('PSU','9PA4502302') === fsp);
+    t('FSP continuous and 12V ratings preserved', fsp && fsp.wattage_w === 450 && fsp.plus12v_output_w === 360);
+    t('FSP conservative rating and caution', fsp && perf('PSU','FSP FSP450-60EP') === 56 && tierOf('PSU','FSP FSP450-60EP') === 'UNCOMMON' && fsp.safety_status === 'CAUTION');
+    t('FSP variants not conflated', find('PSU','FSP450-60EPN') !== fsp);
+
     // part-number matching rules
     const M = PN_CATALOG_MATCH;
     t('part numbers shorter than six characters are never indexed', M.byPartNumber('PSU', 'B600') === null);
