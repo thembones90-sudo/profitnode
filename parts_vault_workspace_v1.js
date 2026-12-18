@@ -83,6 +83,11 @@
     const line = document.createElement("div");
     line.className = "pv-results";
     line.innerHTML = '<h2>Components</h2>';
+    // Include collapsed categories in the visible filter count.
+    const matched = Array.from(root.querySelectorAll(".pn-inv-group-count"))
+      .reduce((sum,node) => sum + (parseInt(node.textContent,10) || 0),0);
+    const total = counts.querySelector('[data-inventory-count="TOTAL"] b').textContent;
+    result.textContent = matched + " of " + total + " parts";
     result.setAttribute("role","status");
     line.append(result);
     if (filtered) line.insertAdjacentHTML("beforeend",'<button type="button" data-clear-inventory-filters>Reset filters</button>');
@@ -133,12 +138,16 @@
       const chip = group.querySelector(".pn-cat-chip");
       chip.insertAdjacentHTML("afterbegin", icon(key));
       const count = group.querySelector(".pn-inv-group-count");
+      count.textContent = count.textContent.toLowerCase();
+      const sub = group.querySelector(".pn-inv-group-sub");
+      if (sub) sub.textContent = sub.textContent.replace(/profit/i,"Est. profit");
       toggle.append(chip,count);
       toggle.setAttribute("aria-label",toggle.title + " " + key + " · " + count.textContent);
       group.querySelectorAll("tr.clickable").forEach(tr => {
         const cells = Array.from(tr.cells);
         cells.forEach((td,i) => td.setAttribute("data-pv-label",labels[i]));
-        retitleText(cells[9]);
+        const source = cells[9].firstChild;
+        if (source?.nodeType === 3 && source.nodeValue.trim() !== "KP") retitleText(cells[9]);
         const held = parseInt(cells[6].textContent,10);
         if (Number.isFinite(held)) cells[6].dataset.bwAge = held>90?"dead":held>60?"stale":held>30?"watch":"fresh";
         const name = cells[1].querySelector(".pn-part-name");

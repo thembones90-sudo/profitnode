@@ -330,6 +330,7 @@ async function main() {
         part("ssd","STORAGE","Samsung","970 EVO Plus 1TB",30,5000,6800,{driveHealthPercent:87}),
         part("gone","GPU","Test","Sold reference",100,4000,5000,{status:"SOLD"})];
       try {
+        const original=JSON.stringify(inventory);
         Store._data={...before,inventory,repairs:[],projects:[]};
         state.filters.inventory={q:"",category:"ALL",status:"ACTIVE",sort:"QUALITY"};
         const route=ROUTES.find(r=>r.key==='inventory');
@@ -343,7 +344,7 @@ async function main() {
           ages:['ssd','video2','board','video'].map(held),counts:[...root.querySelectorAll('[data-inventory-count] b')].map(b=>b.textContent),
           safe:root.textContent.includes("Seller <A>"),health:root.textContent.includes('87%'),negative:root.textContent.includes('-2.700 RSD'),
           name:!!get('.pv-edit [data-pn-part-tier]'),repair:!!get('[data-open-form="repair"][data-prefill-item="chip1"]'),
-          unchanged:JSON.stringify(inventory)===JSON.stringify(Store.all("inventory"))
+          unchanged:original===JSON.stringify(Store.all("inventory")),result:get(".pv-results .sub")?.textContent
         };
         state.filters.inventory.q="xx-no-match";
         const none=route.render();
@@ -351,9 +352,9 @@ async function main() {
         return data;
       } finally {Store._data=before;state.filters.inventory=filters}
     })()`);
-    check("Vault uses the original components, counts, health, tier, repair actions and signed amounts",vaultData?.ready&&vaultData.groups===8&&vaultData.rows===6&&vaultData.counts.join()==='6,1,7'&&vaultData.safe&&vaultData.negative&&vaultData.health&&vaultData.name&&vaultData.repair&&vaultData.unchanged&&vaultData.empty,JSON.stringify(vaultData));
+    check("Vault uses the original components, counts, health, tier, repair actions and signed amounts",vaultData?.ready&&vaultData.groups===8&&vaultData.rows===6&&vaultData.counts.join()==='6,1,7'&&vaultData.safe&&vaultData.negative&&vaultData.health&&vaultData.name&&vaultData.repair&&vaultData.unchanged&&vaultData.result==="6 of 7 parts"&&vaultData.empty,JSON.stringify(vaultData));
     check("Vault aging segments match day boundaries and exclude sold stock",vaultData?.bands.join()==="2,2,1,1"&&vaultData.ages.join()==="fresh,watch,stale,dead",JSON.stringify(vaultData));
-    for(const width of [1920,1440,1280,1024,760,390,320]){
+    for(const width of [1920,1440,1366,1280,1024,760,390,320]){
       await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:width<=760});
       const layout=await evaluate(`(async()=>{
         const box=document.querySelector('#pv-probe');box.style.left=innerWidth>760?'216px':'0';
@@ -371,7 +372,7 @@ async function main() {
         const shot=await cdp.send("Page.captureScreenshot",{format:"jpeg",quality:84,clip:{x,y:0,width:width-x,height:900,scale:1}});
         for(const chunk of shot.data.match(/.{1,4096}/g)) console.log("VAULT_"+width+" "+chunk);
       }
-      check("Vault controls and item rows fit at "+width+"px",layout&&layout.inside&&layout.accessible&&!layout.overlap&&!layout.spill.length&&layout.scroll<3&&layout.mode===(width>=1440?'table-row':'grid'),JSON.stringify(layout));
+      check("Vault controls and item rows fit at "+width+"px",layout&&layout.inside&&layout.accessible&&!layout.overlap&&!layout.spill.length&&layout.scroll<3&&layout.mode===(width>=1366?'table-row':'grid'),JSON.stringify(layout));
     }
     await evaluate("document.getElementById('pv-probe')?.remove()");
     await cdp.send("Emulation.setDeviceMetricsOverride",{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
