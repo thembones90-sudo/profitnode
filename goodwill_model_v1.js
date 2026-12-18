@@ -98,7 +98,7 @@
     if(hasStore()&&Store._writeLocked)return fail("The ledger is locked, so nothing can be saved.");
     const L=ledger(),before=KEYS.map(k=>JSON.stringify(L[k]));
     let result;
-    try{result=fn(L);if(result?.ok!==false)journalDonations(L,JSON.parse(before[KEYS.indexOf("goodwillDonations")]))}catch(e){KEYS.forEach((k,i)=>{L[k]=JSON.parse(before[i])});return fail(String(e&&e.message||e))}
+    try{result=fn(L);if(result?.ok!==false){const ds=JSON.parse(before[KEYS.indexOf("goodwillDonations")]);journalRigs(L,ds,JSON.parse(before[KEYS.indexOf("goodwillRigs")]));journalDonations(L,ds)}}catch(e){KEYS.forEach((k,i)=>{L[k]=JSON.parse(before[i])});return fail(String(e&&e.message||e))}
     if(result&&result.ok===false){KEYS.forEach((k,i)=>{L[k]=JSON.parse(before[i])});return result}
     if(KEYS.every((k,i)=>JSON.stringify(L[k])===before[i]))return result&&result.ok!==undefined?result:{ok:true,value:result};
     if(hasStore()&&!Store.persist()){KEYS.forEach((k,i)=>{L[k]=JSON.parse(before[i])});lastError=Store.error&&Store.error.message||"Not saved.";return fail(lastError)}
@@ -146,7 +146,7 @@
     const photos=(Array.isArray(g("photos"))?g("photos"):[]).map(ph=>({id:ph.id||uid("gwp"),label:str(ph.label,120),url:str(ph.url,500),consent:!!ph.consent})).filter(ph=>/^https:\/\//i.test(ph.url)).slice(0,24);
     return {id:p.id||x.id||uid("gwr"),campaignId:str(g("campaignId"),80),name:str(g("name"),80)||"GOODWILL",number:intOrNull(g("number"))||null,status:pick(g("status"),RIG_STATUSES,"PLANNED"),
       igpu:["AUTO","YES","NO"].includes(g("igpu"))?g("igpu"):"AUTO",ramTargetGb:numOrNull(g("ramTargetGb"))||8,modes,assembly:checks("assembly"),tests:checks("tests"),
-      notes:str(g("notes"),3000),privateNote:str(g("privateNote"),2000),photos,
+      notes:str(g("notes"),3000),privateNote:str(g("privateNote"),2000),photos,service:p.service||{},events:p.events||[],
       assembledAt:dateOrEmpty(g("assembledAt")),testedAt:dateOrEmpty(g("testedAt")),deliveredAt:dateOrEmpty(g("deliveredAt")),
       snapshot:p.snapshot||null,seedKey:p.seedKey||x.seedKey||undefined,createdAt:p.createdAt||now(),updatedAt:now()};
   }
@@ -179,11 +179,14 @@
   }
   function stickGb(d){return d&&d.category==="RAM"&&d.ramSticks&&d.ramStickGb?d.ramStickGb:null}
 
-  function allocationStage(d,a){
-    if(!allocatable(d))return {stage:"blocked",why:blockReason(d)};
+  function hereQty(d,a){
     const list=(d.allocations||[]).slice().sort((x,y)=>String(x.at).localeCompare(String(y.at))||String(x.id).localeCompare(String(y.id)));
     let before=0;for(const x of list){if(x.id===a.id)break;before+=Number(x.qty)||0}
-    const here=received(d)>=before+(Number(a.qty)||0);
+    return Math.max(0,Math.min(a.qty,received(d)-before));
+  }
+  function allocationStage(d,a){
+    if(!allocatable(d))return {stage:"blocked",why:blockReason(d)};
+    const here=hereQty(d,a)>=a.qty;
     if(!here)return {stage:"pledged",why:STATUS_LABEL[d.status].toLowerCase()};
     if(functional(d))return {stage:"tested",why:d.condition==="PARTIAL"?"works with a fault":"tested"};
     return {stage:"received",why:TEST_LABEL[d.test].toLowerCase()};
@@ -257,18 +260,38 @@
     const missing=required.filter(s=>!s.satisfied);
     const pledged=required.filter(s=>s.satisfied&&s.stage==="pledged");
     const untested=required.filter(s=>s.satisfied&&s.stage!=="tested");
-    const partsHere=!missing.length&&!pledged.length;
-    const partsTested=!missing.length&&!untested.length;
-    const testItems=TESTLIST.map(([k,l])=>({k,l,s:r.tests&&r.tests[k]&&r.tests[k].s||null}));
-    const asmItems=ASSEMBLY.map(([k,l])=>({k,l,s:r.assembly&&r.assembly[k]&&r.assembly[k].s||null}));
-    const testsDone=testItems.every(x=>x.s==="PASS"||x.s==="NA");
-    const testsFailed=testItems.filter(x=>x.s==="FAIL").length;
-    const asmDone=asmItems.every(x=>x.s==="PASS"||x.s==="NA");
-    const rank=RIG_ORDER.indexOf(r.status);
-    const warnings=compat(r,slots,allocs,ig);
-    if(rank>=RIG_ORDER.indexOf("READY_ASSEMBLY")&&r.status!=="DELIVERED"&&!partsHere)warnings.unshift({level:"fail",text:"Marked "+RIG_STATUS_LABEL[r.status].toLowerCase()+", but "+(missing.length?missing.map(s=>s.l).join(", ")+" missing":pledged.map(s=>s.l).join(", ")+" not received yet")+"."});
+    const active=allocs.filter(x=>r.modes?.[x.a.slot]!=="OFF");
+    const included=active.filter(x=>["received","tested"].includes(x.st.stage));
+    const excluded=allocs.filter(x=>!included.includes(x));
+    const partsHere=!!included.length&&!missing.length&&!pledged.length;
+    const pendingTests=included.filter(x=>x.st.stage!=="tested");
+    const partsTested=partsHere&&!untested.length&&!pendingTests.length;
+    const has=k=>included.some(x=>x.a.slot===k);
+    const essential=new Set(["inspect","post","cpu","ram","memtest","cpustress","temps","smart","os","final"]);
+    if(has("GPU"))essential.add("gpustress");
+    if(has("MONITOR"))essential.add("monitor");
+    if(has("KEYBOARD")||has("MOUSE"))essential.add("input");
+    const checks=(list,values,mandatory)=>list.map(([k,l])=>{
+      const s=values?.[k]?.s||null,required=mandatory.has(k);
+      return {k,l,s,required,done:s==="PASS"||(!required&&s==="NA")};
+    });
+    const testItems=checks(TESTLIST,r.tests,essential);
+    const asmItems=checks(ASSEMBLY,r.assembly,new Set(["board","cpu","ram","drives","psu",...(has("GPU")?["gpu"]:[])]));
+    const testsDone=testItems.every(x=>x.done),testsFailed=testItems.filter(x=>x.s==="FAIL").length;
+    const asmDone=asmItems.every(x=>x.done),rank=RIG_ORDER.indexOf(r.status);
+    const warnings=compat(r,slots,active.filter(x=>x.st.stage!=="pledged"||required.some(s=>s.k===x.a.slot)),ig),conflict=warnings.find(x=>x.level==="fail");
+    const canAssemble=partsHere&&!conflict,assembled=rank>=RIG_ORDER.indexOf("ASSEMBLED")&&asmDone;
+    const service=r.service||{},packing=[["computer","Computer"],...["MONITOR","KEYBOARD","MOUSE","POWER_CABLE","DISPLAY_CABLE"].filter(has).map(k=>[k,SLOT[k].l]),
+      ...(service.wifi?[["wifi","Wi-Fi adapter"]]:[]),["os","OS ready"],["software","Required software"],["clean","Cleaned"],["wipe","Personal data cleared"],["packed","Safely packed"]]
+      .map(([k,l])=>({k,l,done:service.pack?.[k]===true}));
+    const unpacked=packing.filter(x=>!x.done);
+    const tested=canAssemble&&assembled&&partsTested&&testsDone;
+    const ready=tested&&!unpacked.length;
+    const canDeliver=r.status==="READY_DELIVERY"&&ready;
+    const assemblyBlock=conflict?.text||(missing.length?"Missing "+missing.map(s=>s.l).join(", ")+".":pledged.length?"Pledged but not received — "+pledged.map(s=>s.l).join(", ")+".":!included.length?"Assign the computer parts first.":"");
+    const next=assemblyBlock||(!asmDone?"Assembly — "+asmItems.find(x=>!x.done).l+".":!assembled?"Mark the computer assembled.":!partsTested?"Test "+pendingTests.map(x=>label(x.d)).join(", ")+".":!testsDone?"Check "+(testItems.find(x=>x.s==="FAIL")||testItems.find(x=>!x.done)).l+".":unpacked.length?"Pack and verify — "+unpacked.map(x=>x.l).join(", ")+".":!canDeliver?"Set the stage to Ready for delivery.":"Confirm the handover.");
     return {rig:r,slots,required,missing,pledged,untested,partsHere,partsTested,testItems,asmItems,testsDone,testsFailed,asmDone,igpu:ig,warnings,allocs,
-      canDeliver:r.status!=="DELIVERED"&&rank>=RIG_ORDER.indexOf("ASSEMBLED")&&partsTested&&asmDone&&testsDone&&!warnings.some(x=>x.level==="fail")};
+      included,excluded,packing,unpacked,tested,canAssemble,assemblyBlock,ready,canDeliver,next};
   }
   function compat(r,slots,allocs,ig){
     const out=[],one=k=>{const x=allocs.find(y=>y.a.slot===k&&y.st.stage!=="blocked");return x?x.d:null};
@@ -364,7 +387,7 @@
     const c=campaign(cid);if(!c)return null;
     const rs=campaignRigs(cid),ds=campaignDonations(cid),models=rs.map(rigModel);
     const at=s=>RIG_ORDER.indexOf(s);
-    const counts={planned:rs.length,active:rs.filter(r=>r.status!=="DELIVERED").length,assembled:rs.filter(r=>at(r.status)>=at("ASSEMBLED")).length,tested:rs.filter(r=>at(r.status)>=at("READY_DELIVERY")).length,delivered:rs.filter(r=>r.status==="DELIVERED").length};
+    const counts={planned:rs.length,active:rs.filter(r=>r.status!=="DELIVERED").length,assembled:rs.filter(r=>at(r.status)>=at("ASSEMBLED")).length,tested:models.filter(m=>m.rig.status==="DELIVERED"||m.tested).length,delivered:rs.filter(r=>r.status==="DELIVERED").length};
     const donorIds=new Set(ds.filter(d=>d.status!=="DECLINED").map(d=>d.donorId).filter(Boolean));
     const helperIds=new Set(ds.filter(d=>d.status!=="DECLINED").flatMap(d=>d.helperIds||[]).filter(id=>!donorIds.has(id)));
     const coverage=CATEGORIES.map(([k,l])=>{
@@ -482,7 +505,7 @@
     if(!x.allowDuplicate&&(nameKey(d)!==nameKey(p)||d.donorId!==p.donorId||d.category!==p.category||d.campaignId!==p.campaignId)&&findDuplicate(d,id)){
       return {...fail("This donor already has the same part. Confirm a separate donation to save."),code:"DUPLICATE",duplicateOf:findDuplicate(d,id).id};
     }
-    if(frozen(p)&&["category","manufacturer","model","specs","qty","ramSticks","ramStickGb","donorId","campaignId"].some(k=>JSON.stringify(d[k])!==JSON.stringify(p[k])))return fail("This part is in a delivered rig. Its record is kept as delivered.");
+    if(frozen(p)&&["category","manufacturer","model","specs","qty","ramSticks","ramStickGb","ramType","donorId","campaignId","test","condition","repair","status","receivedQty"].some(k=>JSON.stringify(d[k])!==JSON.stringify(p[k])))return fail("This part is in a delivered rig. Its record is kept as delivered.");
     if(allocated(p)){
       if(d.category!==p.category)return fail("It is assigned to a rig. Release it before changing its category.");
       if(d.campaignId!==p.campaignId)return fail("It is assigned to a rig. Release it before moving it to another campaign.");
@@ -563,11 +586,53 @@
   }
   function reassign(donationId,allocationId,rigId,slotKey){
     const d=donation(donationId),a=d&&(d.allocations||[]).find(x=>x.id===allocationId);if(!a)return fail("That assignment no longer exists.");
-    const L=ledger(),before=JSON.stringify(L.goodwillDonations),beforeR=JSON.stringify(L.goodwillRigs);
-    const rel=release(donationId,allocationId);if(!rel.ok)return rel;
-    const res=allocate(donationId,rigId,slotKey||a.slot,a.qty);
-    if(!res.ok){L.goodwillDonations=JSON.parse(before);L.goodwillRigs=JSON.parse(beforeR);if(hasStore())Store.persist();return res}
-    return res;
+    if(rig(a.rigId)?.status==="DELIVERED")return fail("Delivered assignments are final.");
+    return commit(L=>{
+      const z=byId(L.goodwillDonations,donationId),key=slotKey||a.slot;
+      z.allocations=z.allocations.filter(x=>x.id!==allocationId);
+      const why=allocCheck(z,byId(L.goodwillRigs,rigId),key,a.qty);if(why)return fail(why);
+      return {ok:true,value:pushAlloc(L,z.id,rigId,key,a.qty)};
+    });
+  }
+
+  // Keep received units in allocation order. A rig-level action applies only to its own units.
+  function isolate(L,d,a){
+    const count=units(d);if(!count||count===a.qty)return d;
+    const here=hereQty(d,a),total=received(d),gb=stickGb(d)||(d.ramTotalGb?d.ramTotalGb/count:null);
+    const copy={...d,id:uid("gwi"),splitFrom:d.id,allocations:[a],createdAt:now()};
+    delete copy.history;delete copy.seedKey;
+    d.allocations=d.allocations.filter(x=>x.id!==a.id);
+    for(const [z,n,h] of [[d,count-a.qty,total-here],[copy,a.qty,here]]){
+      z.qty=n;z.receivedQty=h;z.updatedAt=now();
+      if(z.category==="RAM"){z.ramSticks=n;z.ramTotalGb=gb?n*gb:null}
+      if(!h){z.receivedDate="";z.test="NOT_TESTED"}
+      if(h===n&&INCOMING.has(z.status)){z.preArrivalStatus=z.status;z.status="RECEIVED"}
+    }
+    L.goodwillDonations.push(copy);return copy;
+  }
+  function changeAssigned(id,allocationId,action,result){
+    return commit(L=>{
+      const d=byId(L.goodwillDonations,id),a=d?.allocations?.find(x=>x.id===allocationId),r=a&&rig(a.rigId);
+      if(!r||r.status==="DELIVERED")return fail("This assignment is no longer editable.");
+      const here=hereQty(d,a),full=here===a.qty;
+      if(action==="test"){
+        if(!full||!["PASSED","FAILED","NOT_TESTED"].includes(result))return fail("Receive the assigned units before testing.");
+      }else if(action==="arrived"){
+        if(full)return {ok:true,value:d};
+        if(!INCOMING.has(d.status))return fail("Only incoming parts can arrive.");
+      }else if(action==="not-arrived"){
+        if(!here)return {ok:true,value:d};
+        if(LATE.has(r.status))return fail("Move this rig back to collecting first.");
+      }else return fail("Unknown part action.");
+      const z=isolate(L,d,a);
+      if(action==="test")z.test=result;
+      else if(action==="arrived"){
+        z.preArrivalStatus=z.status;z.status="RECEIVED";z.receivedQty=a.qty;z.receivedDate=today();z.test="NOT_TESTED";
+      }else{
+        z.status=INCOMING.has(z.preArrivalStatus)?z.preArrivalStatus:"PLEDGED";z.receivedQty=0;z.receivedDate="";z.test="NOT_TESTED";
+      }
+      z.updatedAt=now();return {ok:true,value:z};
+    });
   }
 
   /* Swap one assigned part for another in the same slot: release and assign in one save, all or nothing. */
@@ -592,6 +657,130 @@
     if(late)return fail(late.name+" is already "+RIG_STATUS_LABEL[late.status].toLowerCase()+". Move it back to Collecting components first.");
     return commit(L=>{const z=byId(L.goodwillDonations,id);z.status=z.preArrivalStatus&&INCOMING.has(z.preArrivalStatus)?z.preArrivalStatus:"PLEDGED";z.receivedQty=0;z.receivedDate="";if(z.test==="PASSED"||z.test==="FAILED"||z.test==="PENDING")z.test="NOT_TESTED";z.updatedAt=now();return {ok:true,value:z}});
   }
+  function validDay(day){
+    return !!dateOrEmpty(day)&&!isNaN(Date.parse(day))&&new Date(day).toISOString().slice(0,10)===day;
+  }
+  function followUpDay(r){
+    if(!validDay(r.deliveredAt))return "";
+    const day=new Date(r.deliveredAt);day.setUTCDate(day.getUTCDate()+7);return day.toISOString().slice(0,10);
+  }
+  function record(r,text,at=now()){
+    (r.events||(r.events=[])).push({at,text});r.updatedAt=now();
+  }
+  function rigHistory(r){
+    const events=(r.events||[]).slice();
+    if(r.createdAt)events.push({at:r.createdAt,text:"Rig created"});
+    const K=root.PN_GOODWILL_CANDIDATES;
+    if(K)for(const c of K.list())for(const h of c.history||[]){
+      if(h.rigId===r.id)events.push({at:h.at,text:"Recipient "+c.code+" assigned"});
+      if(h.releasedId===r.id)events.push({at:h.at,text:"Recipient "+c.code+" released"});
+    }
+    return events.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  }
+  function saveService(id,group,v){
+    const p=rig(id);if(!p||!v)return fail("Rig not found.");
+    const delivered=p.status==="DELIVERED";
+    if(delivered!==(group==="follow"))return fail("Only follow-up is editable after handover.");
+    const s={...p.service},m=rigModel(p);
+    let event;
+    if(group==="logistics"){
+      const planned=str(v.planned,20),sent=str(v.sent,20);
+      if((planned&&!validDay(planned))||(sent&&(!validDay(sent)||sent>today()||sent<p.testedAt)))return fail("Check the planned and dispatch dates.");
+      if(sent&&v.wifi&&!s.pack?.wifi)return fail("Save the Wi-Fi requirement and pack the adapter before dispatch.");
+      if(sent&&sent!==s.sent&&!m.canDeliver)return fail("Mark the rig ready for delivery before dispatch.");
+      if(sent&&!v.confirmed)return fail("Confirm the recipient before dispatch.");
+      if(!!s.wifi!==!!v.wifi&&s.pack)s.pack={...s.pack,wifi:false,packed:false};
+      event=sent&&sent!==s.sent?"Dispatched · "+sent:s.sent&&!sent?"Dispatch cleared":"Logistics updated";
+      Object.assign(s,{place:str(v.place,120),owner:str(v.owner,120),method:str(v.method,60),transport:str(v.transport,160),planned,sent,confirmed:!!v.confirmed,wifi:!!v.wifi});
+    }else if(group==="bench"){
+      const bench={};
+      for(const [k,lo,hi] of [["cpu",0,150],["gpu",0,150],["smart",0,100],["minutes",1,100000]]){
+        if(v[k]==null||v[k]==="")continue;
+        const n=Number(v[k]);if(!Number.isFinite(n)||n<lo||n>hi)return fail("Check the value for "+k+".");
+        bench[k]=n;
+      }
+      for(const k of ["memory","os","drivers","defects","fix"])bench[k]=str(v[k],600);
+      s.bench=bench;event="Bench record saved";
+    }else if(group==="pack"){
+      s.pack=Object.fromEntries(m.packing.map(x=>[x.k,v[x.k]===true]));
+      event="Packing checked · "+Object.values(s.pack).filter(Boolean).length+"/"+m.packing.length;
+    }else if(group==="follow"){
+      const date=str(v.date,20);
+      if(!validDay(date)||date<p.deliveredAt||date>today())return fail("Choose a follow-up date between delivery and today.");
+      s.follow={date,contact:!!v.contact,working:!!v.working,issue:str(v.issue,600),repair:str(v.repair,600),replacement:str(v.replacement,600)};
+      if(s.follow.working&&!s.follow.contact)return fail("Confirm contact before marking the computer working.");
+      event="Follow-up · "+date+(s.follow.working?" · working":" · open");
+    }else return fail("Unknown service record.");
+    return commit(L=>{
+      const r=byId(L.goodwillRigs,id);r.service=s;record(r,event);
+      if(group==="follow"||group==="bench")r.events.at(-1)[group]=clone(s[group]);
+      return {ok:true,value:r};
+    });
+  }
+  const RECHECK={
+    CPU:["cpu","post cpu cpustress paste temps"],COOLER:["cpu","paste cpustress temps"],
+    MOBO:["board cpu ram drives psu gpu fans front","post cpu ram memtest cpustress gpustress smart temps usb audio network os"],
+    RAM:["ram","post ram memtest"],GPU:["gpu","post gpustress temps monitor"],
+    DRIVE:["drives","post smart os"],HDD:["drives","smart"],PSU:["psu","post cpustress gpustress temps"],
+    CASE:["board psu front fans","temps usb audio"],FAN:["fans","temps"],SATA_CABLE:["drives","smart"],
+    MONITOR:["","monitor"],DISPLAY_CABLE:["","monitor"],POWER_CABLE:["","post"],KEYBOARD:["","input"],MOUSE:["","input"]
+  };
+  function journalRigs(L,previous,oldRigs){
+    const index=ds=>{
+      const result=new Map();
+      for(const d of ds)for(const a of d.allocations||[]){
+        if(!result.has(a.rigId))result.set(a.rigId,new Map());
+        const identity=JSON.stringify([a.qty,a.slot,d.category,d.manufacturer,d.model,d.specs,d.ramType,stickGb(d)]);
+        result.get(a.rigId).set(a.id,{d,a,identity,here:hereQty(d,a),name:SLOT[a.slot].l+" · "+label(d)+" ×"+a.qty});
+      }
+      return result;
+    };
+    const before=index(previous),after=index(L.goodwillDonations),old=new Map(oldRigs.map(r=>[r.id,r]));
+    for(const r of L.goodwillRigs){
+      const p=old.get(r.id);if(!p||p.status==="DELIVERED")continue;
+      const prev=before.get(r.id)||new Map(),curr=after.get(r.id)||new Map(),changed=new Set();
+      for(const [id,x] of prev)if(!curr.has(id)){record(r,"Removed "+x.name);changed.add(x.a.slot)}
+      for(const [id,x] of curr){
+        const y=prev.get(id);
+        if(!y||x.identity!==y.identity){
+          record(r,y?"Replaced "+y.name+" → "+x.name:"Assigned "+x.name);changed.add(x.a.slot);
+        }else{
+          if(x.here!==y.here)record(r,x.name+" · received "+x.here+"/"+x.a.qty);
+          if(x.d.test!==y.d.test)record(r,x.name+" · "+TEST_LABEL[x.d.test]);
+          if(x.here!==y.here||(functional(y.d)&&!functional(x.d)))changed.add(x.a.slot);
+        }
+        if(!y&&x.here)record(r,x.name+" · received "+x.here+"/"+x.a.qty+" · "+TEST_LABEL[x.d.test]);
+        if(x.d.dispatchedDate&&x.d.dispatchedDate!==y?.d.dispatchedDate)record(r,x.name+" dispatched · "+x.d.dispatchedDate);
+      }
+      if(r.status!=="DELIVERED"){
+        // Turning off an installed part changes what will actually be handed over.
+        for(const {a} of curr.values())if((r.modes?.[a.slot]==="OFF")!==(p.modes?.[a.slot]==="OFF"))changed.add(a.slot);
+        for(const k of changed){
+          const [asm,tests]=RECHECK[k]||["",""];
+          for(const key of asm.split(" "))delete r.assembly?.[key];
+          for(const key of (tests+" inspect final cables").split(" "))delete r.tests?.[key];
+          if(r.service){r.service.pack={};if(asm)delete r.service.bench}
+        }
+        for(const [field,list] of [["tests",TESTLIST],["assembly",ASSEMBLY]])for(const [k,l] of list){
+          const s=r[field]?.[k]?.s;if(s!==p[field]?.[k]?.s)record(r,l+" · "+(s||"reset"));
+        }
+        // Leave unrelated legacy rigs untouched when saving another record.
+        if(!changed.size&&JSON.stringify(p)===JSON.stringify(r))continue;
+        if(RIG_ORDER.indexOf(r.status)>=RIG_ORDER.indexOf("READY_ASSEMBLY")){
+          const m=rigModelRaw(r);
+          if(!m.canAssemble)r.status="COLLECTING";
+          else if(!m.asmDone)r.status="READY_ASSEMBLY";
+          else if(r.status==="READY_DELIVERY"&&!m.ready)r.status="TESTING";
+        }
+        if(RIG_ORDER.indexOf(r.status)<RIG_ORDER.indexOf("ASSEMBLED"))r.assembledAt="";
+        if(r.status!=="READY_DELIVERY"){
+          r.testedAt="";
+          if(r.service?.sent){r.service.sent="";record(r,"Dispatch needs review")}
+        }
+      }
+      if(p.status!==r.status)record(r,RIG_STATUS_LABEL[r.status]+(r.status==="DELIVERED"?" · "+r.deliveredAt:""));
+    }
+  }
   function nextNumber(cid){return campaignRigs(cid).reduce((n,r)=>Math.max(n,r.number||0),0)+1}
   function createRig(input){
     const cid=input&&input.campaignId;if(!campaign(cid))return fail("Pick a campaign.");
@@ -602,7 +791,7 @@
   }
   function updateRig(id,input){
     const p=rig(id);if(!p)return fail("Rig not found.");
-    const x=Object.assign({},input);["status","snapshot","id","campaignId","deliveredAt"].forEach(k=>delete x[k]);
+    const x=Object.assign({},input);["status","snapshot","id","campaignId","deliveredAt","testedAt","assembledAt","tests","assembly"].forEach(k=>delete x[k]);
     if(p.status==="DELIVERED"){Object.keys(x).forEach(k=>{if(!["notes","privateNote","photos"].includes(k))delete x[k]})}
     const r=normRig(x,p);
     if(x.name!==undefined&&rigs().some(o=>o.id!==id&&o.campaignId===p.campaignId&&o.name.toUpperCase()===r.name.toUpperCase()))return fail("Another rig already has that name.");
@@ -613,6 +802,7 @@
     const name=list==="assembly"?"assembly":"tests",items=list==="assembly"?ASSEMBLY:TESTLIST;
     if(!items.some(([k])=>k===key))return fail("Unknown check.");
     if(state!=null&&!CHECK_STATES.includes(state))return fail("Unknown result.");
+    if(state==="NA"&&(name==="assembly"?rigModel(p).asmItems:rigModel(p).testItems).find(x=>x.k===key).required)return fail("This check needs a pass.");
     return commit(L=>{const r=byId(L.goodwillRigs,id);r[name]=Object.assign({},r[name]);if(state==null)delete r[name][key];else r[name][key]={s:state,at:now()};r.updatedAt=now();return {ok:true,value:r}});
   }
   function setRigStatus(id,status,date){
@@ -621,14 +811,14 @@
     if(p.status==="DELIVERED")return fail(p.name+" is delivered and archived.");
     if(status==="DELIVERED")return deliver(id,date);
     const m=rigModel(p),at=RIG_ORDER.indexOf(status);
-    if(at>=RIG_ORDER.indexOf("READY_ASSEMBLY")&&!m.partsHere)return fail("Not yet: "+(m.missing.length?m.missing.map(s=>s.l).join(", ")+" missing":m.pledged.map(s=>s.l).join(", ")+" pledged but not received")+".");
-    if(at>=RIG_ORDER.indexOf("ASSEMBLED")&&RIG_ORDER.indexOf(p.status)<RIG_ORDER.indexOf("ASSEMBLED")&&!m.asmDone)return fail("Finish the assembly checklist first.");
-    if(status==="READY_DELIVERY"){if(!m.asmDone||m.warnings.some(x=>x.level==="fail"))return fail("Resolve assembly or compatibility problems first.");if(!m.partsTested)return fail("Every required part must pass its own test first: "+m.untested.map(s=>s.l).join(", ")+".");if(!m.testsDone)return fail("Finish the testing checklist first"+(m.testsFailed?": "+m.testsFailed+" check failed":"")+".");if(RIG_ORDER.indexOf(p.status)<RIG_ORDER.indexOf("ASSEMBLED"))return fail("Assemble it first.")}
+    if(at>=RIG_ORDER.indexOf("READY_ASSEMBLY")&&!m.canAssemble)return fail(m.assemblyBlock);
+    if(at>=RIG_ORDER.indexOf("ASSEMBLED")&&!m.asmDone)return fail("Finish the assembly checklist first.");
+    if(status==="READY_DELIVERY"&&!m.ready)return fail(m.next);
     return commit(L=>{const r=byId(L.goodwillRigs,id);r.status=status;if(at>=RIG_ORDER.indexOf("ASSEMBLED")&&!r.assembledAt)r.assembledAt=today();if(status==="READY_DELIVERY"&&!r.testedAt)r.testedAt=today();r.updatedAt=now();return {ok:true,value:r}});
   }
   function snapshotOf(r,m,date){
     const c=campaign(r.campaignId);
-    const parts=m.allocs.filter(x=>x.st.stage!=="blocked").map(x=>{const dn=donor(x.d.donorId);return {slot:x.a.slot,slotLabel:SLOT[x.a.slot].l,category:x.d.category,manufacturer:x.d.manufacturer,model:x.d.model,specs:x.d.specs,ram:ramLabel(x.d),qty:x.a.qty,condition:x.d.condition,donationId:x.d.id,donor:{id:dn?dn.id:"",name:donorName(dn),anonymous:!!(dn&&dn.anonymous)},helpers:(x.d.helperIds||[]).map(h=>{const p=donor(h);return {id:h,name:donorName(p),anonymous:!!(p&&p.anonymous)}})}});
+    const parts=m.included.map(x=>{const dn=donor(x.d.donorId);return {slot:x.a.slot,slotLabel:SLOT[x.a.slot].l,category:x.d.category,manufacturer:x.d.manufacturer,model:x.d.model,specs:x.d.specs,ram:ramLabel(x.d),qty:x.a.qty,condition:x.d.condition,donationId:x.d.id,donor:{id:dn?dn.id:"",name:donorName(dn),anonymous:!!(dn&&dn.anonymous)},helpers:(x.d.helperIds||[]).map(h=>{const p=donor(h);return {id:h,name:donorName(p),anonymous:!!(p&&p.anonymous)}})}});
     const people=new Map();parts.forEach(p=>{people.set(p.donor.id,p.donor);p.helpers.forEach(h=>people.set(h.id,h))});
     return {version:1,frozenAt:now(),campaignId:r.campaignId,campaignName:c?c.name:"",name:r.name,assembledAt:r.assembledAt||"",testedAt:r.testedAt||"",deliveredAt:date,parts,contributors:[...people.values()].sort((a,b)=>a.name.localeCompare(b.name)),tests:m.testItems.map(t=>({k:t.k,l:t.l,s:t.s}))};
   }
@@ -637,9 +827,16 @@
     if(p.status==="DELIVERED")return fail(p.name+" is already delivered.");
     const m=rigModel(p);
     const conflict=m.warnings.find(x=>x.level==="fail");if(conflict)return fail(conflict.text);
-    if(!m.canDeliver)return fail(!m.partsTested?"Every required part must be received and pass its test.":!m.testsDone?"Finish the testing checklist first.":"Assemble and test it first.");
-    const day=dateOrEmpty(date)||today();
-    return commit(L=>{const r=byId(L.goodwillRigs,id);r.snapshot=snapshotOf(r,m,day);r.status="DELIVERED";r.deliveredAt=day;r.updatedAt=now();return {ok:true,value:r}});
+    if(!m.canDeliver)return fail(m.next);
+    const day=date||today();
+    if(!validDay(day)||day>today()||[p.testedAt,p.assembledAt,p.service?.sent].some(d=>d&&d>day))return fail("Choose a real handover date from the last test or dispatch through today.");
+    return commit(L=>{
+      const r=byId(L.goodwillRigs,id);
+      for(const {d,a} of m.excluded){d.allocations=d.allocations.filter(x=>x.id!==a.id);d.updatedAt=now()}
+      // Separate the delivered units so their siblings remain usable in stock.
+      for(const x of m.included)x.d=isolate(L,x.d,x.a);
+      r.snapshot=snapshotOf(r,m,day);r.status="DELIVERED";r.deliveredAt=day;r.updatedAt=now();return {ok:true,value:r};
+    });
   }
   function removeRig(id){
     const r=rig(id);if(!r)return fail("Rig not found.");
@@ -923,7 +1120,7 @@
       const untested=m.required.filter(s=>s.satisfied&&s.stage==="received").map(s=>({slot:s.k,l:s.l}));
       const hard=missing.filter(x=>!x.fill).length;
       const issue=m.warnings.find(x=>x.level==="fail");
-      const action=issue?issue.text:m.canDeliver?"Ready for delivery. Confirm the handover.":hard?"Find the missing parts below.":plan.moves.length?"Review the available parts below.":pending.length?"Confirm the outstanding arrivals.":untested.length?"Test the received parts.":!m.asmDone?"Finish the assembly checklist.":RIG_ORDER.indexOf(m.rig.status)<RIG_ORDER.indexOf("ASSEMBLED")?"Mark the computer assembled.":m.testsFailed?"Resolve the failed tests.":"Finish the testing checklist.";
+      const action=issue?issue.text:m.canDeliver?"Ready for delivery. Confirm the handover.":hard?"Find the missing parts below.":plan.moves.length?"Review the available parts below.":pending.length?"Confirm the outstanding arrivals.":untested.length?"Test the received parts.":m.next;
       return {action,rigId:m.rig.id,name:m.rig.name,status:m.rig.status,required:m.required.length,missing,pending,untested,fillCount:plan.moves.length,score:issue?1000:m.canDeliver?-10:hard*10+missing.filter(x=>x.fill).length*2+pending.length*3+untested.length};
     }).sort((a,b)=>a.score-b.score||String(a.name).localeCompare(String(b.name)));
     return {rows,first:rows[0]||null};
@@ -1162,7 +1359,7 @@
     roman,units,cap,allocated,free,received,allocatable,functional,blockReason,label,ramLabel,cpuInfo,boardInfo,ramType,psuWatts,gpuNeeds,donorName,
     campaigns,donors,donations,rigs,campaign,donor,donation,rig,campaignRigs,campaignDonations,activeCampaign,
     createCampaign,updateCampaign,removeCampaign,createDonor,updateDonor,removeDonor,createDonation,updateDonation,removeDonation,receive,split,
-    candidatesFor,allocate,release,reassign,swapPart,unreceive,fillPlan,applyFill,balancedPlan,applyBalanced,exchanges,applyExchange,finishPlan,setRater,receiveMany,incomingByDonor,outstandingByDonor,receiveDropoff,findDuplicate,qtyStats,logistics,upcoming,UPDATE_KIND,previewUpdate,applyUpdate,setTest,chaseList,needsPost,thankYous,createRig,updateRig,removeRig,setCheck,setRigStatus,deliver,
+    hereQty,changeAssigned,saveService,followUpDay,rigHistory,candidatesFor,allocate,release,reassign,swapPart,unreceive,fillPlan,applyFill,balancedPlan,applyBalanced,exchanges,applyExchange,finishPlan,setRater,receiveMany,incomingByDonor,outstandingByDonor,receiveDropoff,findDuplicate,qtyStats,logistics,upcoming,UPDATE_KIND,previewUpdate,applyUpdate,setTest,chaseList,needsPost,thankYous,createRig,updateRig,removeRig,setCheck,setRigStatus,deliver,
     rigModel,campaignModel,withCache,honour,delivered,publicSummary,previewSeed,applySeed,normalizeLedger,lastError:()=>lastError});
   root.PN_GOODWILL=api;if(typeof window!=="undefined"&&window!==root)window.PN_GOODWILL=api;
 })();

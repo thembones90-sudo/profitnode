@@ -288,11 +288,47 @@
   function rigCard(m,sel){
     const r=m.rig,F=rigFacts(m),miss=m.missing.map(s=>s.l);
     return '<button type="button" class="gw-rigcard'+(sel?" is-on":"")+(r.status==="DELIVERED"?" is-done":"")+'" data-gw-rig="'+attr(r.id)+'"><span class="gw-rigcard-top"><span class="gw-rigname">'+esc(r.name)+'</span><span class="gw-rigcount">'+(r.status==="DELIVERED"?heart:"")+'</span></span>'+rigBadge(m)+'<span class="gw-tile-stage">'+esc(G.RIG_STATUS_LABEL[r.status])+"</span>"+track(r.status)
-      +pcArt(m,"is-mini")+(r.status==="DELIVERED"?"":'<span class="gw-rigfacts" aria-label="On paper '+F.paper+' of '+F.req+', here '+F.here+' of '+F.req+', tested '+F.tested+' of '+F.req+', delivery '+(m.canDeliver?'ready':'blocked')+'"><span>On paper <b>'+F.paper+"/"+F.req+"</b></span><span>Here <b>"+F.here+"/"+F.req+"</b></span><span>Tested <b>"+F.tested+"/"+F.req+"</b></span><span>Delivery <b>"+(m.canDeliver?"Ready":"Blocked")+"</b></span></span>"+(miss.length?'<span class="gw-dim gw-miss" title="'+attr("Missing: "+miss.join(", "))+'">Missing '+esc(miss.slice(0,3).join(", "))+(miss.length>3?" +"+(miss.length-3)+" more":"")+"</span>":'<span class="gw-dim">Complete on paper</span>'))+"</button>";
+      +pcArt(m,"is-mini")+(r.status==="DELIVERED"?"":'<span class="gw-rigfacts" aria-label="On paper '+F.paper+' of '+F.req+', here '+F.here+' of '+F.req+', tested '+F.tested+' of '+F.req+', delivery '+(m.canDeliver?'ready':'blocked')+'"><span>On paper <b>'+F.paper+"/"+F.req+"</b></span><span>Here <b>"+F.here+"/"+F.req+"</b></span><span>Tested <b>"+F.tested+"/"+F.req+"</b></span><span>Delivery <b>"+(m.canDeliver?"Ready":"Blocked")+"</b></span></span>"+(miss.length?'<span class="gw-dim gw-miss" title="'+attr("Missing: "+miss.join(", "))+'">Missing '+esc(miss.slice(0,3).join(", "))+(miss.length>3?" +"+(miss.length-3)+" more":"")+"</span>":'<span class="gw-dim">Complete on paper</span>'))+'<span class="gw-next-rig">'+esc(r.status==="DELIVERED"?followLabel(r):m.canDeliver?"Ready for handover":m.missing.length?[r.service?.place,r.service?.owner].filter(Boolean).join(" · "):m.next)+'</span></button>';
   }
   function checklist(m,list){
     const items=list==="assembly"?m.asmItems:m.testItems,locked=m.rig.status==="DELIVERED";
-    return '<ol class="gw-check">'+items.map(x=>'<li><span>'+esc(x.l)+'</span><span class="gw-seg" role="group" aria-label="'+attr(x.l)+'">'+[["PASS","Pass"],["FAIL","Fail"],["NA","N/A"]].map(([k,l])=>'<button type="button" class="gw-segb gw-s-'+k.toLowerCase()+'"'+(locked?" disabled":"")+' data-gw-check="'+list+'" data-gw-key="'+x.k+'" data-gw-state="'+k+'" aria-pressed="'+(x.s===k)+'">'+l+"</button>").join("")+"</span></li>").join("")+"</ol>";
+    return '<ol class="gw-check">'+items.map(x=>'<li><span>'+esc(x.l)+'</span><span class="gw-seg" role="group" aria-label="'+attr(x.l)+'">'+[["PASS","Pass"],["FAIL","Fail"],["NA","N/A"]].map(([k,l])=>'<button type="button" class="gw-segb gw-s-'+k.toLowerCase()+'"'+(locked||k==="NA"&&x.required?" disabled":"")+' data-gw-check="'+list+'" data-gw-key="'+x.k+'" data-gw-state="'+k+'" aria-pressed="'+(x.s===k)+'">'+l+"</button>").join("")+"</span></li>").join("")+"</ol>";
+  }
+  function followLabel(r){
+    const f=r.service?.follow,day=G.followUpDay(r);
+    if(f?.working)return "Working · "+fmtDate(f.date);
+    if(f?.issue)return "Open issue · "+fmtDate(f.date);
+    return day?(day<localToday()?"Follow-up overdue · ":"Follow up · ")+fmtDate(day):"Follow up";
+  }
+  function servicePanel(m){
+    const r=m.rig,s=r.service||{},b=s.bench||{},f=s.follow||{},locked=r.status==="DELIVERED";
+    const field=(src,k,l,type="text",limits="")=>'<label>'+l+'<input type="'+type+'" name="'+k+'" value="'+attr(src[k]??"")+'" '+limits+'></label>';
+    const tick=(k,l,on)=>'<label class="gw-tick"><input type="checkbox" name="'+k+'"'+(on?" checked":"")+"> "+esc(l)+"</label>";
+    const note=(src,k,l)=>'<label>'+l+'<textarea name="'+k+'" maxlength="600" rows="2">'+esc(src[k]||"")+"</textarea></label>";
+    const form=(group,heading,body)=>'<details><summary>'+esc(heading)+'</summary><form class="gw-form" data-gw-form="service" data-gw-group="'+group+'" data-gw-id="'+attr(r.id)+'"><div class="gw-fields">'+body+'</div><div class="gw-actions"><button class="gw-btn gw-main" type="submit">Save</button><span role="status"></span></div></form></details>';
+    const follow=locked?form("follow",followLabel(r),
+      field({date:localToday()},"date","Contact date","date",'required min="'+attr(r.deliveredAt)+'" max="'+localToday()+'"')
+      +tick("contact","Recipient contacted",f.contact)+tick("working","Confirmed working",f.working)
+      +note(f,"issue","Issue")+note(f,"repair","Repair")+note(f,"replacement","Replacement")):"";
+    const logistics=locked?"":form("logistics","Logistics"+(s.planned?" · "+fmtDate(s.planned):""),
+      field(s,"place","Current location","text",'maxlength="120"')+field(s,"owner","Responsible person","text",'maxlength="120"')
+      +'<label>Delivery method<select name="method">'+opt([["","Undecided"],["Pickup","Pickup"],["Drop-off","Drop-off"],["Courier","Courier"]],s.method)+'</select></label>'
+      +field(s,"planned","Planned handover","date")+field(s,"transport","Transport / tracking","text",'maxlength="160"')
+      +field(s,"sent","Dispatched","date",'max="'+localToday()+'"')+tick("confirmed","Recipient confirmed",s.confirmed)+tick("wifi","Wi-Fi adapter needed",s.wifi));
+    const bench=locked?"":form("bench","Bench notes"+(s.bench?" · recorded":""),
+      field(b,"cpu","Peak CPU °C","number",'min="0" max="150" step="any"')+field(b,"gpu","Peak GPU °C","number",'min="0" max="150" step="any"')
+      +field(b,"smart","SMART health %","number",'min="0" max="100" step="any"')+field(b,"minutes","Test minutes","number",'min="1" max="100000"')
+      +field(b,"memory","Memory test result")+field(b,"os","Operating system")+field(b,"drivers","Drivers")
+      +note(b,"defects","Defects found")+note(b,"fix","Corrective work"));
+    const pack=locked?"":form("pack","Packing · "+(m.packing.length-m.unpacked.length)+"/"+m.packing.length,m.packing.map(x=>tick(x.k,x.l,x.done)).join(""));
+    const events=G.rigHistory(r);
+    const titles={cpu:"CPU °C",gpu:"GPU °C",smart:"SMART %",minutes:"Minutes",memory:"RAM",os:"OS",drivers:"Drivers",defects:"Defects",fix:"Work",issue:"Issue",repair:"Repair",replacement:"Replacement",date:"Date",contact:"Contacted",working:"Working"};
+    const notes=e=>Object.entries(e.bench||e.follow||{}).filter(([,v])=>v!==""&&v!==false).map(([k,v])=>esc(titles[k]||k)+" "+(v===true?"✓":esc(v))).join(" · ");
+    const history='<details><summary>Service history · '+events.length+'</summary><ol>'+events.map(e=>'<li><time>'+esc(new Date(e.at).toLocaleString())+'</time><span>'+esc(e.text)+(e.bench||e.follow?'<small>'+notes(e)+'</small>':"")+'</span></li>').join("")+'</ol></details>';
+    const facts=[s.place,s.owner,s.method,s.transport,s.sent?"Sent "+fmtDate(s.sent):"",s.confirmed?"Recipient confirmed":""].filter(Boolean);
+    return '<section class="gw-card gw-service"><div class="gw-kicker">Private rig record</div>'+
+      (locked?"":"<strong>"+esc(m.next)+"</strong>")+(facts.length?'<p class="gw-dim">'+esc(facts.join(" · "))+"</p>":"")
+      +'<div class="gw-tools">'+follow+logistics+bench+pack+history+"</div></section>";
   }
   function rigDetail(m){
     const r=m.rig,locked=r.status==="DELIVERED";
@@ -308,7 +344,7 @@
       const sub=state==="have"?(testedAll?"Tested ✓":"Here, not tested"):state==="pending"?esc(Array.from(new Set(s.items.filter(x=>x.st.stage==="pledged").map(x=>G.STATUS_LABEL[x.d.status]))).join(", ")||"On its way"):state==="missing"?(s.items.length?"Not enough yet":can&&cands.length?"Free part ready to assign":"Nobody has it yet"):"";
       const items=s.items.map(x=>{
         const dn=G.donor(x.d.donorId),tone=x.st.stage==="tested"||x.st.stage==="received"?"have":x.st.stage==="pledged"?"pending":"missing";
-        const here=x.d.status==="RECEIVED"||(x.d.receivedQty||0)>0,untested=here&&(x.d.test==="NOT_TESTED"||x.d.test==="PENDING"),incoming=!here&&["PLEDGED","ARRANGED","IN_TRANSIT"].includes(x.d.status),editing=ui.editAlloc===x.a.id;
+        const here=G.hereQty(x.d,x.a)===x.a.qty,untested=here&&(x.d.test==="NOT_TESTED"||x.d.test==="PENDING"),incoming=!here&&["PLEDGED","ARRANGED","IN_TRANSIT"].includes(x.d.status),editing=ui.editAlloc===x.a.id;
         const quick=(untested?'<span class="gw-testbtns" role="group" aria-label="Test result for '+attr(G.label(x.d))+'"><button type="button" class="gw-tb is-pass" data-gw-act="test" data-gw-result="PASSED" data-gw-id="'+attr(x.d.id)+'">Pass</button><button type="button" class="gw-tb is-fail" data-gw-act="test" data-gw-result="FAILED" data-gw-id="'+attr(x.d.id)+'">Fail</button></span>':"")
           +(incoming?'<button type="button" class="gw-btn gw-quiet gw-arrived" data-gw-act="arrived" data-gw-id="'+attr(x.d.id)+'">Arrived</button>':"")
           +'<button type="button" class="gw-btn gw-quiet gw-change'+(editing?" is-on":"")+'" data-gw-act="part-edit" data-gw-alloc="'+attr(x.a.id)+'" aria-expanded="'+editing+'">Change</button>';
@@ -321,7 +357,7 @@
           +'<div class="gw-pe-row"><span class="gw-pe-k">Swap for</span>'+(swaps.length?'<span class="gw-assign"><select data-gw-swap="'+attr(x.a.id)+'" aria-label="Swap '+attr(G.label(x.d))+' for">'+swaps.map(c=>'<option value="'+attr(c.d.id)+'">'+esc(G.label(c.d))+(ramTxt(c.d)?" "+esc(ramTxt(c.d)):"")+" · "+esc(G.donorName(G.donor(c.d.donorId)))+" · "+esc(G.STATUS_LABEL[c.d.status])+(c.d.status==="RECEIVED"?" · "+esc(G.TEST_LABEL[c.d.test]):"")+(()=>{const q=rateDonation(c.d);return q&&q.score!=null?" · "+(q.tier||"")+" "+q.score:""})()+"</option>").join("")+"</select>"
             +(s.multi||s.k==="RAM"?'<input type="number" min="1" value="'+x.a.qty+'" data-gw-swapqty="'+attr(x.a.id)+'" aria-label="How many">':"")+'<button type="button" class="gw-btn gw-quiet" data-gw-act="swap" data-gw-id="'+attr(x.d.id)+'" data-gw-alloc="'+attr(x.a.id)+'">Swap</button></span>':'<span class="gw-dim">No other free '+esc(/^[A-Z0-9 ]+$/.test(s.l)?s.l:s.l.toLowerCase())+" in this campaign.</span>")+"</div>"
           +'<div class="gw-pe-row gw-pe-end"><button type="button" class="gw-btn gw-danger" data-gw-act="release" data-gw-id="'+attr(x.d.id)+'" data-gw-alloc="'+attr(x.a.id)+'">Remove from rig</button><span class="gw-dim">The part goes back to the free pool.</span><button type="button" class="gw-link" data-gw-act="part-edit" data-gw-alloc="'+attr(x.a.id)+'">Done</button></div></div>':"";
-        return '<div class="gw-assigned t-'+tone+(editing?" is-editing":"")+'"><i class="gw-pip" aria-hidden="true"></i>'+tierPillFor(x.d)+'<span class="gw-part"><b>'+esc(G.label(x.d))+(ramTxt(x.d)?' <small>'+esc(ramTxt(x.d))+"</small>":"")+(x.a.qty>1?" ×"+x.a.qty+(x.d.category==="RAM"?" sticks":""):"")+'</b><span class="gw-part-meta">'+esc(G.donorName(dn))+" · "+esc(G.STATUS_LABEL[x.d.status])+(here?" · "+esc(G.TEST_LABEL[x.d.test]):"")+(x.d.condition==="PARTIAL"?" · partly working":"")+"</span></span>"
+        return '<div class="gw-assigned t-'+tone+(editing?" is-editing":"")+'" data-gw-alloc="'+attr(x.a.id)+'"><i class="gw-pip" aria-hidden="true"></i>'+tierPillFor(x.d)+'<span class="gw-part"><b>'+esc(G.label(x.d))+(ramTxt(x.d)?' <small>'+esc(ramTxt(x.d))+"</small>":"")+(x.a.qty>1?" ×"+x.a.qty+(x.d.category==="RAM"?" sticks":""):"")+'</b><span class="gw-part-meta">'+esc(G.donorName(dn))+" · "+esc(here?"Received":G.STATUS_LABEL[x.d.status])+(here?" · "+esc(G.TEST_LABEL[x.d.test]):"")+(x.d.condition==="PARTIAL"?" · partly working":"")+"</span></span>"
           +'<span class="gw-quick">'+quick+"</span>"+editor+"</div>";
       }).join("");
       const pick=can&&cands.length?'<span class="gw-assign"><select data-gw-pick="'+s.k+'" aria-label="Assign a '+attr(s.l.toLowerCase())+'">'+cands.map(x=>'<option value="'+attr(x.d.id)+'">'+esc(G.label(x.d))+(ramTxt(x.d)?" "+esc(ramTxt(x.d)):"")+" · "+esc(G.donorName(G.donor(x.d.donorId)))+" · "+esc(G.STATUS_LABEL[x.d.status])+(x.known?(x.free>1?" · "+x.free+" free":""):" · quantity unknown")+(()=>{const q=rateDonation(x.d);return q&&q.score!=null?" · "+(q.tier||"")+" "+q.score:""})()+"</option>").join("")+"</select>"+(s.multi||s.k==="RAM"?'<input type="number" min="1" value="'+(s.k==="RAM"?2:1)+'" data-gw-pickqty="'+s.k+'" aria-label="How many">':"")+'<button type="button" class="gw-btn gw-quiet" data-gw-act="assign" data-gw-slot="'+s.k+'">Assign</button></span>':"";
@@ -342,8 +378,8 @@
 ;
     const photos='<section class="gw-sub"><h3>Photos</h3>'+(r.photos.length?'<ul class="gw-list">'+r.photos.map(ph=>'<li><a href="'+attr(ph.url)+'" target="_blank" rel="noopener noreferrer">'+esc(ph.label||"Photo")+'</a><span class="gw-dim">'+(ph.consent?"Consent for public sharing":"Private")+'</span><button type="button" class="gw-link gw-link-bad" data-gw-act="photo-remove" data-gw-photo="'+attr(ph.id)+'">Remove</button></li>').join("")+"</ul>":"")
       +'<form class="gw-inline" data-gw-form="photo" data-gw-id="'+attr(r.id)+'"><input name="label" maxlength="120" placeholder="Label" aria-label="Photo label"><input name="url" maxlength="500" placeholder="https:// link to the photo" aria-label="Photo link"><label class="gw-tick"><input type="checkbox" name="consent"> Consent for public sharing</label><button type="submit" class="gw-btn gw-quiet">Add photo</button></form></section>';
-    const deliver='<section class="gw-sub gw-deliver"><h3>Delivery</h3>'+(ready&&m.canDeliver?'<form class="gw-inline" data-gw-form="deliver" data-gw-id="'+attr(r.id)+'"><label>Delivered on<input type="date" name="date" value="'+attr(localToday())+'"></label><button type="submit" class="gw-btn gw-main">Deliver and archive</button><span class="gw-dim">The final parts and donors are frozen in the Delivered archive.</span></form>'
-      :'<p class="gw-dim">Delivery opens when the rig is assembled, every required part is received and passed its test, and the testing checklist is complete'+(m.testsFailed?" ("+m.testsFailed+" check failed)":"")+".</p>")
+    const deliver='<section class="gw-sub gw-deliver"><h3>Delivery</h3>'+(ready&&m.canDeliver?'<form class="gw-inline" data-gw-form="deliver" data-gw-id="'+attr(r.id)+'"><label>Delivered on<input type="date" name="date" required max="'+localToday()+'" min="'+attr([r.testedAt,r.assembledAt,r.service?.sent].filter(Boolean).sort().pop()||"")+'" value="'+attr(localToday())+'"></label>'+(m.excluded.length?'<span class="gw-dim">Released at handover · '+esc(m.excluded.map(x=>G.label(x.d)).join(", "))+'</span>':"")+'<label class="gw-tick"><input type="checkbox" name="confirmed" required> Handover confirmed</label><button type="submit" class="gw-btn gw-main">Deliver and archive</button><span class="gw-dim">The final parts and donors are frozen in the Delivered archive.</span></form>'
+      :'<p class="gw-dim">'+esc(m.next)+"</p>")
       +(ui.rigDelete?'<div class="gw-inline"><span>Delete '+esc(r.name)+"? Its parts go back to the free pool.</span><button type=\"button\" class=\"gw-btn gw-danger\" data-gw-act=\"rig-delete-confirm\">Delete</button><button type=\"button\" class=\"gw-btn gw-quiet\" data-gw-act=\"rig-delete-cancel\">Cancel</button></div>":'<div class="gw-actions"><button type="button" class="gw-btn gw-quiet" data-gw-act="rig-edit">Edit rig</button><button type="button" class="gw-btn gw-danger" data-gw-act="rig-delete">Delete rig</button></div>')+"</section>";
     const GROUPS=[["Integral parts",["CPU","MOBO","GPU","RAM","DRIVE","HDD","PSU"]],["Case, cooling and cables",["COOLER","CASE","POWER_CABLE","FAN","SATA_CABLE"]],["Peripherals",["MONITOR","DISPLAY_CABLE","KEYBOARD","MOUSE","HEADPHONES","MOUSEPAD","GAMEPAD","WEBCAM","SPEAKERS","ACCESSORY"]],["Other",["OTHER"]]];
     const CORE=["CPU","MOBO","GPU","RAM","DRIVE","HDD","PSU"],rankOf=x=>CORE.includes(x.k)?0:x.mode==="REQUIRED"?1:2;
@@ -354,22 +390,22 @@
     const off=m.slots.filter(x=>x.mode==="OFF"&&!CORE.includes(x.k));
     const total=tally.have+tally.pending+tally.missing,pct=v=>total?(v/total*100).toFixed(1):0;
     const F=rigFacts(m),gate=(t,yes,why)=>'<div class="gw-gate'+(yes?" is-yes":"")+'"><b>'+(yes?"✓ ":"")+esc(t)+"</b><span>"+esc(why)+"</span></div>";
-    const asmWhy=m.partsHere?"Every required part is here.":[m.missing.length?m.missing.length+" missing ("+m.missing.map(x=>x.l).join(", ")+")":"",m.pledged.length?m.pledged.length+" pledged but not here ("+m.pledged.map(x=>x.l).join(", ")+")":""].filter(Boolean).join(". ")+".";
-    const delWhy=m.canDeliver?"Assembled, every part tested OK and the checklist is complete.":m.warnings.some(x=>x.level==="fail")?"Resolve the compatibility issues first.":!m.partsTested?(m.missing.length?"Parts still missing.":m.untested.length+" required part"+(m.untested.length>1?"s":"")+" not tested OK yet."):!m.testsDone?"Testing checklist not complete"+(m.testsFailed?" ("+m.testsFailed+" failed)":"")+".":"Not assembled yet.";
+    const asmWhy=m.assemblyBlock||"Every required part is here. No known fit conflicts.";
+    const delWhy=m.next;
     const ring='<div class="gw-ready"><div class="gw-ready-bar" role="img" aria-label="'+attr(tally.have+" have, "+tally.pending+" pending, "+tally.missing+" missing")+'"><i class="g-have" style="width:'+pct(tally.have)+'%"></i><i class="g-pending" style="width:'+pct(tally.pending)+'%"></i><i class="g-missing" style="width:'+pct(tally.missing)+'%"></i></div>'
       +'<ul class="gw-ladder"><li><span>Planned on paper</span><b>'+F.paper+"/"+F.req+(F.paper===F.req?' <i class="g-have">✓</i>':"")+"</b></li><li><span>Physically here</span><b>"+F.here+"/"+F.req+"</b></li><li><span>Tested OK</span><b>"+F.tested+"/"+F.req+"</b></li>"+(F.waiting?"<li><span>Here, waiting for a test</span><b>"+F.waiting+"</b></li>":"")+"</ul>"
-      +'<div class="gw-gates">'+gate("Ready for assembly",m.partsHere,asmWhy)+gate("Ready for delivery",m.canDeliver,delWhy)+"</div>"
+      +'<div class="gw-gates">'+gate("Ready for assembly",m.canAssemble,asmWhy)+gate("Ready for delivery",m.canDeliver,delWhy)+"</div>"
       +'<p class="gw-dim">Graphics: '+esc(m.igpu.value===true?"integrated":m.igpu.value===false?"card needed":"card needed unless confirmed")+"</p></div>";
     const fill=ui.fillRig===r.id?(()=>{const plan=ui.fillDraft;const tone={tested:"have",received:"have",pledged:"pending"};
       return '<section class="gw-card gw-fill" data-gw-fill-preview><h3>Fill '+esc(r.name)+' from free stock</h3><p class="gw-dim">Best part first: tested, then here, then on its way. Parts that do not fit what is already in the rig are skipped. Nothing is saved until you press Assign.</p>'
         +(plan.moves.length?'<ul class="gw-fill-list">'+plan.moves.map((mv,i)=>'<li class="t-'+tone[mv.stage]+'"><input type="checkbox" data-gw-fill-item="'+i+'" aria-label="Assign '+attr(mv.label)+'" checked><b>'+esc(mv.l)+'</b><span class="gw-fill-arrow">←</span><span class="gw-part"><b>'+esc(mv.label)+(mv.qty>1?" ×"+mv.qty:"")+'</b><span class="gw-part-meta">'+esc(mv.donor)+" · "+esc(G.STATUS_LABEL[mv.status])+(mv.stage==="tested"?" · tested":"")+"</span></span>"+tierPillFor(G.donation(mv.donationId))+"</li>").join("")+"</ul>":'<p class="gw-none">No free part in this campaign fits the missing slots.</p>')
         +(plan.skipped.length?'<ul class="gw-fill-skip">'+plan.skipped.map(x=>"<li><b>"+esc(x.l)+"</b> "+esc(x.reason)+"</li>").join("")+"</ul>":"")
         +'<div class="gw-actions">'+(plan.moves.length?'<button type="button" class="gw-btn gw-main" data-gw-act="fill-apply">Assign '+plan.moves.length+" part"+(plan.moves.length>1?"s":"")+"</button>":"")+'<button type="button" class="gw-btn gw-quiet" data-gw-act="fill-cancel">Cancel</button></div></section>'})():"";
-    return '<section class="gw-rigdetail" data-gw-rig-detail="'+attr(r.id)+'">'+head+fill+edit+(r.notes?'<p class="gw-notes">'+esc(r.notes)+"</p>":"")
+    return '<section class="gw-rigdetail" data-gw-rig-detail="'+attr(r.id)+'">'+head+fill+edit+servicePanel(m)+(r.notes?'<p class="gw-notes">'+esc(r.notes)+"</p>":"")
       +'<div class="gw-build"><div class="gw-card gw-comps"><div class="gw-comps-head"><h3>Components</h3><span class="gw-dim">'+tally.have+" of "+total+" required in hand</span></div>"+groups
       +(off.length?'<details class="gw-off"><summary>Not needed for this rig ('+off.length+')</summary>'+off.map(slotRow).join("")+"</details>":"")+"</div>"
       +'<aside class="gw-side">'+pcCard(m)+(CU()?CU().rigRecipient(r.id):"")+qualityCard(m)+'<section class="gw-card"><h3>Readiness</h3>'+ring+'</section><section class="gw-card"><h3>Compatibility</h3>'+warn+'</section><section class="gw-card">'+deliver.replace('<section class="gw-sub gw-deliver">','<div class="gw-deliver">').replace(/<\/section>$/,"</div>")+"</section></aside></div>"
-      +'<div class="gw-cols2"><section class="gw-card"><h3>Assembly checklist</h3>'+checklist(m,"assembly")+'</section><section class="gw-card"><h3>Testing checklist</h3><p class="gw-dim">Mark tests that do not apply as N/A. Reliability matters more than scores.</p>'+checklist(m,"tests")+"</section></div>"
+      +'<div class="gw-cols2"><section class="gw-card"><h3>Assembly checklist</h3>'+checklist(m,"assembly")+'</section><section class="gw-card"><h3>Testing checklist</h3><p class="gw-dim">Essential checks need a pass. Use N/A only where available.</p>'+checklist(m,"tests")+"</section></div>"
       +photos.replace('<section class="gw-sub">','<section class="gw-card">')+"</section>";
   }
   function rigsView(c){
@@ -426,6 +462,7 @@
 
       +(r.photos.length?'<ul class="gw-list">'+r.photos.map(ph=>'<li><a href="'+attr(ph.url)+'" target="_blank" rel="noopener noreferrer">'+esc(ph.label||"Photo")+'</a><span class="gw-dim">'+(ph.consent?"Consent for public sharing":"Private")+"</span></li>").join("")+"</ul>":"")
       +(detail&&CU()?CU().rigRecipient(r.id).replace('<section class="gw-card gk-recipient">','<div class="gk-recipient gk-inline">').replace(/<\/section>$/,"</div>"):"")
+      +servicePanel(G.rigModel(r))
       +'<div class="gw-actions"><button type="button" class="gw-btn gw-quiet" data-gw-act="print-card" data-gw-id="'+attr(r.id)+'">Print delivery card</button><button type="button" class="gw-btn gw-quiet" data-gw-act="thanks" data-gw-id="'+attr(r.id)+'">'+(ui.thanks===r.id?"Hide":"Write")+" thank-you messages</button></div>"
       +(ui.thanks===r.id?(()=>{const list=G.thankYous(r.id,ui.thanksLang||"en");return '<div class="gw-thanks"><div class="gw-seg" role="group" aria-label="Language"><button type="button" class="gw-segb'+((ui.thanksLang||"en")==="en"?' gw-s-na" aria-pressed="true':'" aria-pressed="false')+'" data-gw-act="thanks-lang" data-gw-lang="en">English</button><button type="button" class="gw-segb'+(ui.thanksLang==="sr"?' gw-s-na" aria-pressed="true':'" aria-pressed="false')+'" data-gw-act="thanks-lang" data-gw-lang="sr">Srpski</button></div>'
         +(list.length?list.map((t,i)=>'<div class="gw-thank"><b>'+esc(t.name)+'</b><textarea readonly rows="7" data-gw-thank="'+i+'">'+esc(t.text)+'</textarea><button type="button" class="gw-btn gw-quiet" data-gw-act="copy" data-gw-copy="[data-gw-thank=\''+i+'\']">Copy</button></div>').join(""):'<p class="gw-dim">Every contributor to this rig is anonymous, so there is no one to address.</p>')+"</div>"})():"")
@@ -611,8 +648,8 @@
       case "name-cancel":ui.nameIt=null;refresh();return;
       case "name-pick":{const inp=document.querySelector("[data-gw-nameit-input]");if(inp){inp.value=b.getAttribute("data-gw-name");inp.dispatchEvent(new Event("input",{bubbles:true}));inp.focus()}return}
       case "part-edit":{const al=b.getAttribute("data-gw-alloc");ui.editAlloc=ui.editAlloc===al?null:al;refresh();return}
-      case "arrived":{const res=G.receive(id);done(res,"Marked as arrived.");refresh();return}
-      case "not-arrived":{const res=G.unreceive(id);done(res,"Back to on its way.");refresh();return}
+      case "arrived":{const al=b.closest(".gw-assigned")?.dataset.gwAlloc,res=al?G.changeAssigned(id,al,"arrived"):G.receive(id);done(res,"Marked as arrived.");refresh();return}
+      case "not-arrived":{const al=b.closest(".gw-assigned")?.dataset.gwAlloc,res=al?G.changeAssigned(id,al,"not-arrived"):G.unreceive(id);done(res,"Back to on its way.");refresh();return}
       case "swap":{const al=b.getAttribute("data-gw-alloc"),sel=document.querySelector('[data-gw-swap="'+al+'"]'),qn=document.querySelector('[data-gw-swapqty="'+al+'"]');if(!sel||!sel.value){ui.notice="Pick the part to swap in.";refresh();return}
         const res=G.swapPart(id,al,sel.value,qn?qn.value:null);if(done(res,res.ok?"Swapped "+res.value.from+" for "+res.value.to+".":""))ui.editAlloc=null;refresh();return}
       case "text-size":{try{localStorage.setItem(TEXT_KEY,b.getAttribute("data-gw-size"))}catch(_){}refresh();return}
@@ -640,7 +677,7 @@
       case "balance-apply":{const p=ui.balancePlan;if(!p||p.campaignId!==c?.id)return;const res=G.applyBalanced(p.campaignId,p.moves,p.moves.filter((x,i)=>p.selected.has(i)));if(done(res,res.ok?res.value+" suggested part"+(res.value===1?"":"s")+" assigned.":""))ui.balancePlan=null;refresh();return}
       case "next-slot":{ui.tab="rigs";ui.rigId=id;ui.fillRig=null;ui.form=null;refresh();const row=document.querySelector('.gw-rigdetail .gw-comp[data-gw-slot="'+b.getAttribute("data-gw-slot")+'"]');if(row){row.focus({preventScroll:true});row.scrollIntoView({block:"center"})}return}
       case "next-arrival":{const d=G.donation(id);if(!d)return;ui.tab="donations";ui.filter.status="ALL";ui.filter.cat="";ui.filter.q="";ui.dropoff={donorId:d.donorId,donationId:id};ui.form=null;refresh();const row=document.querySelector('[data-gw-drop-item="'+id+'"]');if(row)row.scrollIntoView({block:"center"});const qty=row&&row.querySelector('[name="qty"]');if(qty)qty.focus({preventScroll:true});return}
-      case "test":{const res=G.setTest(id,b.getAttribute("data-gw-result"));done(res,b.getAttribute("data-gw-result")==="PASSED"?"Marked as tested OK.":"Marked as failed. It is blocked until it is repaired.");refresh();return}
+      case "test":{const al=b.closest(".gw-assigned")?.dataset.gwAlloc,result=b.dataset.gwResult,res=al?G.changeAssigned(id,al,"test",result):G.setTest(id,result);done(res,b.getAttribute("data-gw-result")==="PASSED"?"Marked as tested OK.":result==="NOT_TESTED"?"Test cleared.":"Marked as failed. It is blocked until it is repaired.");refresh();return}
       case "dropoff":ui.dropoff={donorId:null};ui.form=null;refresh('[data-gw-form="dropoff"] [name="donorId"]');return;
       case "dropoff-cancel":ui.dropoff=null;ui.notice="";refresh();return;
       case "thanks":ui.thanks=ui.thanks===id?null:id;refresh();return;
@@ -697,6 +734,24 @@
   document.addEventListener("submit",ev=>{
     const form=ev.target;if(!inPage(form)||!form.matches("[data-gw-form]"))return;ev.preventDefault();
     const kind=form.getAttribute("data-gw-form"),id=form.getAttribute("data-gw-id"),v=formValues(form),c=current();
+    if(kind==="service"){
+      const group=form.dataset.gwGroup,res=G.saveService(id,group,v);
+      if(!res.ok){form.querySelector('[role="status"]').textContent=res.reason;return}
+      // Keep drafts in the other open sections when this form refreshes the rig.
+      const drafts=Array.from(form.closest(".gw-service").querySelectorAll("details[open] form")).filter(el=>el!==form)
+        .map(el=>({group:el.dataset.gwGroup,values:formValues(el)}));
+      done(res,"Rig record saved.");refresh();
+      for(const draft of drafts){
+        const target=Array.from(document.querySelectorAll('[data-gw-form="service"]')).find(el=>el.dataset.gwId===id&&el.dataset.gwGroup===draft.group);
+        if(!target)continue;
+        target.closest("details").open=true;
+        for(const [key,value] of Object.entries(draft.values)){
+          const field=target.elements.namedItem(key);
+          if(field){if(field.type==="checkbox")field.checked=value;else field.value=value}
+        }
+      }
+      return;
+    }
     const links=()=>{const out=[];for(let i=0;i<8;i++){if(v["linkUrl"+i]===undefined)break;if(v["linkUrl"+i])out.push({label:v["linkLabel"+i],url:v["linkUrl"+i]})}return out};
     if(kind==="campaign-new"){const res=G.createCampaign(Object.assign({},v,{links:links()}));if(done(res,"Campaign created.")){ui.campaignNew=false;ui.campaignId=res.value.id;ui.tab="overview"}refresh();return}
     if(kind==="campaign-edit"&&c){const bad=Object.keys(v).filter(k=>/^linkUrl/.test(k)&&v[k]&&!/^https:\/\//i.test(v[k]));if(bad.length){ui.notice="Links must start with https://";refresh();return}if(done(G.updateCampaign(c.id,Object.assign({},v,{links:links()})),"Campaign saved."))ui.campaignEdit=false;refresh();return}

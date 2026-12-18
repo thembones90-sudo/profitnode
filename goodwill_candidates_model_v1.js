@@ -115,6 +115,9 @@
     if(!STATUS_LABEL[status])return fail("Unknown status.");
     if(prev.status===status)return {ok:true,value:prev};
     const handed=rigOf(prev.rigId)?.status==="DELIVERED";
+    const assigned=rigOf(prev.rigId);
+    if(["RIG_RESERVED","READY_DELIVERY"].includes(status)&&!assigned)return fail("Assign a rig first.");
+    if(status==="READY_DELIVERY"&&!G().rigModel(assigned).canDeliver)return fail("Finish the rig and mark it ready for delivery first.");
     if(status==="DELIVERED"&&!handed)return fail("Record delivery in Rigs first, then confirm it here.");
     if(handed&&status!=="DELIVERED")return fail("This rig has been delivered. Confirm delivery in the candidate profile.");
     if(HOLDS.has(status)&&prev.rigId){const other=holder(prev.rigId,id);if(other)return fail((rigOf(prev.rigId)||{}).name+" already goes to "+other.code+". Release it there first.")}
@@ -122,7 +125,7 @@
       const c=L[KEY].find(x=>x.id===id),from=c.status;
       c.status=status;c.updatedAt=now();
       c.history=c.history.concat(logEntry("STATUS",STATUS_LABEL[from]+" → "+STATUS_LABEL[status]+(str(note,300)?": "+str(note,300):"")+"."));
-      if((status==="DECLINED"||status==="WITHDRAWN")&&c.rigId){const r=rigOf(c.rigId);c.history.push(logEntry("RIG",(r?r.name:"Rig")+" released."));c.rigId=""}
+      if((status==="DECLINED"||status==="WITHDRAWN")&&c.rigId){const r=rigOf(c.rigId);c.history.push({...logEntry("RIG",(r?r.name:"Rig")+" released."),releasedId:c.rigId});c.rigId=""}
       return {ok:true,value:c};
     });
   }
@@ -136,11 +139,12 @@
     if(c.status==="DELIVERED"||rigOf(c.rigId)?.status==="DELIVERED")return fail("This computer has been delivered. Its assignment is final.");
     const r=rigOf(rigId);if(!r)return fail("Rig not found.");
     if(c.rigId===rigId)return {ok:true,value:c};
+    if(c.rigId&&["RIG_RESERVED","READY_DELIVERY"].includes(c.status))return fail("Change the candidate status to Approved before switching rigs.");
     const other=holder(rigId,id);if(other)return fail(r.name+" already goes to "+other.code+". Release it there first.","TAKEN");
     if(r.status==="DELIVERED")return fail(r.name+" is already delivered.");
     return commit(L=>{
       const x=L[KEY].find(y=>y.id===id),old=x.rigId&&rigOf(x.rigId);
-      x.history=x.history.concat(logEntry("RIG",(old?old.name+" released, ":"")+r.name+" assigned."));
+      x.history=x.history.concat({...logEntry("RIG",(old?old.name+" released, ":"")+r.name+" assigned."),rigId,releasedId:x.rigId});
       x.rigId=rigId;x.updatedAt=now();return {ok:true,value:x};
     });
   }
@@ -148,7 +152,8 @@
     const c=candidate(id);if(!c)return fail("Candidate not found.");
     if(!c.rigId)return {ok:true,value:c};
     if(c.status==="DELIVERED"||rigOf(c.rigId)?.status==="DELIVERED")return fail("This computer has been delivered. Its assignment is final.");
-    return commit(L=>{const x=L[KEY].find(y=>y.id===id),r=rigOf(x.rigId);x.history=x.history.concat(logEntry("RIG",(r?r.name:"Rig")+" released."));x.rigId="";x.updatedAt=now();return {ok:true,value:x}});
+    if(["RIG_RESERVED","READY_DELIVERY"].includes(c.status))return fail("Change the candidate status to Approved before releasing this rig.");
+    return commit(L=>{const x=L[KEY].find(y=>y.id===id),r=rigOf(x.rigId);x.history=x.history.concat({...logEntry("RIG",(r?r.name:"Rig")+" released."),releasedId:x.rigId});x.rigId="";x.updatedAt=now();return {ok:true,value:x}});
   }
   /* Whether the referrer's story has been checked, how and when. Shown before any approval; never decides anything. */
   function setChecked(id,input){
@@ -201,7 +206,7 @@
   /* Aggregate numbers only. Safe for anything public: no names, places, ages or dates. */
   function stats(){
     const all=list(),by=s=>all.filter(c=>c.status===s).length;
-    return {total:all.length,active:all.filter(c=>!archived(c)).length,awaiting:by("NOMINATED")+by("UNDER_REVIEW"),approved:by("APPROVED"),reserved:all.filter(c=>c.rigId&&!archived(c)).length,ready:by("READY_DELIVERY"),delivered:by("DELIVERED"),declined:by("DECLINED"),withdrawn:by("WITHDRAWN"),archived:all.filter(archived).length};
+    return {total:all.length,active:all.filter(c=>!archived(c)).length,awaiting:by("NOMINATED")+by("UNDER_REVIEW"),approved:by("APPROVED"),reserved:all.filter(c=>c.rigId&&!archived(c)).length,ready:all.filter(c=>c.status==="READY_DELIVERY"&&rigOf(c.rigId)&&G().rigModel(rigOf(c.rigId)).canDeliver).length,delivered:by("DELIVERED"),declined:by("DECLINED"),withdrawn:by("WITHDRAWN"),archived:all.filter(archived).length};
   }
   function search(q,opts){
     const o=opts||{},fold=s=>String(s||"").toLowerCase().replace(/đ/g,"dj").normalize("NFD").replace(/[̀-ͯ]/g,""),t=fold(String(q||"").trim());

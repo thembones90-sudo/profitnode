@@ -44,6 +44,7 @@
       return '<div class="gk-rig"><div class="gk-rig-head"><b>'+esc(rigLabel(r))+"</b>"+'<span class="gw-chip gw-'+(r.status==="DELIVERED"?"ok":info.canDeliver?"ok":"wait")+'">'+esc(info.statusLabel)+"</span></div>"
         +'<p class="gk-rig-facts"><span>Required parts <b>'+info.assigned+"/"+info.required+"</b></span><span>Tested <b>"+info.tested+"/"+info.required+"</b></span><span>Delivery <b>"+(r.status==="DELIVERED"?"Done":info.canDeliver?"Ready":"Not yet")+"</b></span></p>"
         +(r.status==="DELIVERED"&&c.status!=="DELIVERED"?'<p class="gw-okmsg">Rig delivered. Confirm receipt under Status.</p>':"")
+        +(r.status!=="DELIVERED"&&c.status==="READY_DELIVERY"&&!info.canDeliver?'<p class="gw-warn">Rig readiness changed. Review the rig and update this status.</p>':"")
         +(info.missing.length&&r.status!=="DELIVERED"?'<p class="gw-dim">Still missing: '+esc(info.missing.join(", "))+"</p>":"")
         +(info.parts.length?'<ul class="gk-parts">'+info.parts.map(p=>"<li><span>"+esc(p.l)+"</span><b>"+esc(p.label)+(p.ram&&!p.label.includes(p.ram.split(" ")[0])?" "+esc(p.ram):"")+(p.qty>1?" ×"+p.qty:"")+"</b></li>").join("")+"</ul>":'<p class="gw-dim">No parts assigned to it yet.</p>')
         +periphHint(c)+'<div class="gw-actions"><button type="button" class="gw-btn gw-quiet" data-gw-rig="'+attr(r.id)+'" data-gw-goto="rigs">Open rig</button>'+(c.status==="DELIVERED"?"":'<button type="button" class="gw-btn gw-quiet" data-gk-act="release" data-gk-id="'+attr(c.id)+'">Release this rig</button>')+"</div></div>";

@@ -56,9 +56,8 @@ const results=vm.runInContext(`(()=>{
   check("checked never changes the status",K.candidate(c.id).status==="NOMINATED");
 
   /* ---- lifecycle: every status by hand ---- */
-  const path=["UNDER_REVIEW","APPROVED","RIG_RESERVED","READY_DELIVERY"];
-  check("every active status can be set by hand, one journal line each",path.every(s=>ok(K.setStatus(c.id,s)))&&K.candidate(c.id).status==="READY_DELIVERY"&&K.candidate(c.id).history.filter(h=>h.kind==="STATUS").length===4);
-  check("delivered needs the rig they received",!ok(K.setStatus(c.id,"DELIVERED"))&&K.candidate(c.id).status==="READY_DELIVERY");
+  check("candidate review and approval are manual",ok(K.setStatus(c.id,"UNDER_REVIEW"))&&ok(K.setStatus(c.id,"APPROVED")));
+  check("reservation, readiness and delivery require a rig",["RIG_RESERVED","READY_DELIVERY","DELIVERED"].every(s=>!ok(K.setStatus(c.id,s)))&&K.candidate(c.id).status==="APPROVED");
   check("a status note goes into the journal",ok(K.setStatus(d.id,"DECLINED","Fictional reason to decline"))&&/Fictional reason to decline/.test(K.candidate(d.id).history.slice(-1)[0].text));
   check("withdrawn, and reopening an archived candidate",ok(K.setStatus(d.id,"WITHDRAWN"))&&ok(K.setStatus(d.id,"NOMINATED"))&&K.candidate(d.id).status==="NOMINATED");
   check("an unknown status is refused",!ok(K.setStatus(d.id,"RANKED_FIRST")));
@@ -82,8 +81,10 @@ const results=vm.runInContext(`(()=>{
   check("a delivered rig cannot be given to a new candidate",!ok(K.assignRig(c.id,rB.id))&&!K.freeRigs(c.id).some(r=>r.id===rB.id));
   Lx.goodwillRigs.find(r=>r.id===rB.id).status="PLANNED";
   check("a candidate cannot pre-empt rig delivery",ok(K.assignRig(c.id,rB.id))&&!ok(K.setStatus(c.id,"DELIVERED")));
+  check("reservation needs manual reversal and a ready rig for promotion",ok(K.setStatus(c.id,"RIG_RESERVED"))&&!ok(K.releaseRig(c.id))&&!ok(K.setStatus(c.id,"READY_DELIVERY")));
+  check("private rig timeline shows candidate assignments and releases",["assigned","released"].every(s=>G.rigHistory(G.rig(rB.id)).some(e=>e.text.includes(s))));
   Lx.goodwillRigs.find(r=>r.id===rB.id).status="DELIVERED";
-  check("manual confirmation pending locks the delivered assignment",!ok(K.releaseRig(c.id))&&!ok(K.setStatus(c.id,"DECLINED"))&&K.candidate(c.id).status==="READY_DELIVERY");
+  check("manual confirmation pending locks the delivered assignment",!ok(K.releaseRig(c.id))&&!ok(K.setStatus(c.id,"DECLINED"))&&K.candidate(c.id).status==="RIG_RESERVED");
   check("delivered with a rig, then the rig is locked to them",ok(K.setStatus(c.id,"DELIVERED"))&&!ok(K.releaseRig(c.id))&&!ok(K.assignRig(c.id,rA.id)));
   check("a delivered candidate keeps holding the rig",K.forRig(rB.id).id===c.id&&!ok(K.assignRig(d.id,rB.id)));
 

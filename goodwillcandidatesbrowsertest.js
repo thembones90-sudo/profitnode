@@ -86,21 +86,21 @@ async function main(){
     check("the other candidate is not offered the reserved rig",dupe.length===1&&/GOODWILL II/.test(dupe[0]),JSON.stringify(dupe));
     const flow=[];
     for(const s of ["UNDER_REVIEW","APPROVED","RIG_RESERVED","READY_DELIVERY"]){flow.push(await ev(`(()=>{${H}const f=$('[data-gk-form="status"][data-gk-id="${K1}"]');f.elements.status.value="${s}";submit(f);return $('[data-gk-card="${K1}"] .gk-head .gw-chip').textContent})()`))}
-    check("each status is set by hand from the profile",flow.join("|")==="Under review|Approved|Rig reserved|Ready for delivery",flow.join("|"));
+    check("an unfinished rig stays reserved",flow.join("|")==="Under review|Approved|Rig reserved|Rig reserved",flow.join("|"));
     const counters=await ev(`(()=>{const s=[...document.querySelectorAll('.gk-hero .gw-statrow span')].map(x=>x.textContent);return s})()`);
     check("counters: 2 candidates, 1 awaiting review, 0 approved, 1 reserved, 0 delivered",counters.join("|")==="2Candidates|1Awaiting review|0Approved|1Computers reserved|0Delivered",counters.join("|"));
     const search=await ev(`(()=>{${H}const q=$('[data-gk-q]');q.value='drugi';q.dispatchEvent(new Event('input',{bubbles:true}));return new Promise(r=>setTimeout(()=>{const n=$$('[data-gk-card]').length,code=$('.gk-code')?.textContent;const q2=$('[data-gk-q]');q2.value='';q2.dispatchEvent(new Event('input',{bubbles:true}));setTimeout(()=>r({n,code,after:$$('[data-gk-card]').length}),400)},400))})()`);
     check("search filters the cards",search.n===1&&search.code==="GW-C002"&&search.after===2,JSON.stringify(search));
-    const filt=await ev(`(()=>{${H}const s=$('[data-gk-fstatus]');s.value='READY_DELIVERY';s.dispatchEvent(new Event('change',{bubbles:true}));const n=$$('[data-gk-card]').length;const s2=$('[data-gk-fstatus]');s2.value='';s2.dispatchEvent(new Event('change',{bubbles:true}));return{n,after:$$('[data-gk-card]').length}})()`);
+    const filt=await ev(`(()=>{${H}const s=$('[data-gk-fstatus]');s.value='RIG_RESERVED';s.dispatchEvent(new Event('change',{bubbles:true}));const n=$$('[data-gk-card]').length;const s2=$('[data-gk-fstatus]');s2.value='';s2.dispatchEvent(new Event('change',{bubbles:true}));return{n,after:$$('[data-gk-card]').length}})()`);
     check("status filter",filt.n===1&&filt.after===2,JSON.stringify(filt));
     const rigPage=await ev(`(()=>{${H}click('[data-gk-card="${K1}"] [data-gw-goto="rigs"]');const r=$('.gk-recipient');return{tab:PN_GOODWILL_UI.state.tab,text:r?.textContent||''}})()`);
     check("Open rig jumps to the rig page, which shows its recipient and needs",rigPage.tab==="rigs"&&/GW-C001/.test(rigPage.text)&&/Zvezdana/.test(rigPage.text)&&/School work and games/.test(rigPage.text),JSON.stringify(rigPage));
     const back=await ev(`(()=>{${H}click('.gk-recipient [data-gk-act="goto"]');return{tab:PN_GOODWILL_UI.state.tab,open:!!document.querySelector('[data-gk-card="${K1}"].is-open')}})()`);
     check("the rig page links back to the candidate",back.tab==="candidates"&&back.open,JSON.stringify(back));
-    const rel=await ev(`(()=>{${H}click('[data-gk-act="release"][data-gk-id="${K1}"]');return{tag:$('[data-gk-card="${K1}"] .gk-rigtag').textContent,free:[...$('[data-gk-rigpick="${K2}"]').options].length,status:PN_GOODWILL_CANDIDATES.candidate("${K1}").status}})()`);
-    check("releasing frees the rig for the other candidate and keeps the status",/No rig/.test(rel.tag)&&rel.free===2&&rel.status==="READY_DELIVERY",JSON.stringify(rel));
+    const rel=await ev(`(()=>{${H}const f=$('[data-gk-form="status"][data-gk-id="${K1}"]');f.elements.status.value="APPROVED";submit(f);click('[data-gk-act="release"][data-gk-id="${K1}"]');return{tag:$('[data-gk-card="${K1}"] .gk-rigtag').textContent,free:[...$('[data-gk-rigpick="${K2}"]').options].length,status:PN_GOODWILL_CANDIDATES.candidate("${K1}").status}})()`);
+    check("releasing frees the rig for the other candidate and keeps the status",/No rig/.test(rel.tag)&&rel.free===2&&rel.status==="APPROVED",JSON.stringify(rel));
     const note=await ev(`(()=>{${H}const f=$('[data-gk-form="note"][data-gk-id="${K1}"]');f.elements.text.value='Fictional call with the referrer';submit(f);return $('[data-gk-card="${K1}"] .gk-journal').textContent})()`);
-    check("journal notes are added and listed",/Fictional call with the referrer/.test(note)&&/Ready for delivery/.test(note));
+    check("journal notes are added and listed",/Fictional call with the referrer/.test(note)&&/Rig reserved/.test(note));
     await ev(`(()=>{${H}const sel=$('[data-gk-rigpick="${K1}"]');sel.value=PN_GOODWILL.rigs()[0].id;click('[data-gk-act="assign"][data-gk-id="${K1}"]');return 1})()`);
     await delay(300);shots.push(await shot("candidates-2560"));
     const wide=await ev(`(()=>{const h=document.querySelector('[data-gk-card] .gk-head').getBoundingClientRect();return{over:document.documentElement.scrollWidth>innerWidth,headH:Math.round(h.height),cols:getComputedStyle(document.querySelector('.gk-profile')).gridTemplateColumns.split(' ').length}})()`);
