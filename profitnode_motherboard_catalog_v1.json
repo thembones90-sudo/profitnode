@@ -5359,6 +5359,22 @@
     },
     {
       "brand": "ASUS",
+      "model": "H110M-R",
+      "chipset": "H110",
+      "socket": "LGA1151-v1",
+      "form_factor": "Micro-ATX",
+      "vrm_power": 41,
+      "features": 41,
+      "upgrade_headroom": 43,
+      "overall": 42,
+      "source_url": "https://www.asus.com/supportonly/h110m-r/",
+      "rating_method": "PN heuristic v1: exact-series tier + chipset capability + form factor/features",
+      "confidence": "medium",
+      "aliases": ["H110M-R/M32CD"],
+      "pn_notes": "Budget ASUS H110 Micro-ATX board (also fitted to ASUS M32CD desktops as H110M-R/M32CD): LGA1151 6th/7th gen, 2x DDR4 DIMM, 1x PCIe 3.0 x16 + 2x PCIe 2.0 x1, 4x SATA 6Gb/s, no M.2, GbE. Same class as H110M-A/C/D/E, scored identically. Specs from model knowledge; the asus.com page was not re-fetched in this pass (web access blocked), so confidence stays medium."
+    },
+    {
+      "brand": "ASUS",
       "model": "H110I-PLUS",
       "chipset": "H110",
       "socket": "LGA1151-v1",

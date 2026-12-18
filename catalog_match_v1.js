@@ -16,12 +16,18 @@
     - the GPU policy still applies: laptop/pro variants never match, and a name the policy calls ambiguous
       (e.g. "RTX 3060" with no memory size) stays unmatched;
     - if two entries fit equally well, nothing is picked.
-  The exact lookup always wins; RAM keeps its own configuration flow.
+  A unique part number (below) wins first, then the exact lookup; RAM keeps its own configuration flow.
 
   PSUs: some brands fold the wattage into the model name ("MSI MAG A650BN" is the catalog's series
   "MAG A-BN" at 650 W, "MAG A750GL PCIE5" is "MAG A-GL PCIE5" at 750 W). A name like that is matched
   when the brand, the series letters around the number and the wattage all agree, and only if exactly
   one catalog entry fits.
+
+  Part numbers: an entry may list its manufacturer part numbers (part_number, part_numbers,
+  oem_part_numbers). A label word that is one of them ("GP-GSTFS31120GNTD", "MPW-5001-ACABN1-EU",
+  "ST500LT012-1DG142": the part number plus a "-" or "/" label suffix) names that entry, before any
+  name matching, but only when exactly one entry in the slot claims it. Part numbers shorter than six
+  characters, or without both letters and digits, are ignored so a word like "B600" never counts.
 */
 (function installCatalogMatchV1(){
   if (typeof catalogFind !== "function" || typeof catalogEntriesForSlot !== "function" || globalThis.PN_CATALOG_MATCH) return;
@@ -107,10 +113,45 @@
     return hits.length === 1 ? hits[0] : null;
   }
 
+  const PART_FIELDS = ["part_number", "part_numbers", "oem_part_numbers"];
+  const partIndexes = new WeakMap();
+  function partIndex(list){
+    const cached = partIndexes.get(list);
+    if (cached && cached.n === list.length) return cached.idx;
+    const idx = new Map();
+    list.forEach(entry => {
+      if (!entry || entry.availability_status === "DOCUMENTED_UNRELEASED") return;
+      const own = new Set();
+      PART_FIELDS.forEach(f => [].concat(entry[f] || []).forEach(p => {
+        const k = String(p || "").trim().toUpperCase();
+        if (k.length >= 6 && /[A-Z]/.test(k) && /\d/.test(k) && !/\s/.test(k)) own.add(k);
+      }));
+      own.forEach(k => { if (!idx.has(k)) idx.set(k, []); idx.get(k).push(entry); });
+    });
+    partIndexes.set(list, {n: list.length, idx});
+    return idx;
+  }
+  function byPartNumber(slot, label){
+    const list = catalogEntriesForSlot(slot);
+    if (!Array.isArray(list) || !list.length) return null;
+    const idx = partIndex(list);
+    if (!idx.size) return null;
+    const hits = new Set();
+    String(label || "").toUpperCase().split(/[\s,;()\[\]]+/).filter(Boolean).forEach(tok => {
+      const keys = [tok];
+      for (let i = 0; i < tok.length; i++) if (tok[i] === "-" || tok[i] === "/") keys.push(tok.slice(0, i));
+      keys.forEach(k => (idx.get(k) || []).forEach(e => hits.add(e)));
+    });
+    return hits.size === 1 ? hits.values().next().value : null;
+  }
+
   catalogFind = function catalogFindListingNames(slot, label){
+    let byPart = null;
+    try { byPart = byPartNumber(slot, label); } catch (_e) { byPart = null; }
+    if (byPart) return byPart;
     const exact = baseFind.apply(this, arguments);
     if (exact) return exact;
     try { return (slot === "PSU" && psuFolded(label)) || fuzzy(slot, label); } catch (_e) { return null; }
   };
-  globalThis.PN_CATALOG_MATCH = Object.freeze({__v1: true, words, fuzzy: (slot, label) => fuzzy(slot, label), psuFolded});
+  globalThis.PN_CATALOG_MATCH = Object.freeze({__v1: true, words, fuzzy: (slot, label) => fuzzy(slot, label), psuFolded, byPartNumber});
 })();

@@ -46,14 +46,14 @@ const results = env.run(sandbox, `(() => {
   const out=[];
   out.push(['canonical CPU count is 279', HardwareCatalog.cpus.length===279]);
   out.push(['canonical GPU MASTER V4 count is 193', HardwareCatalog.gpus.length===193]);
-  out.push(['canonical motherboard count is 1363 (936 legacy + ASUS + MSI + Gigabyte + ASRock + NZXT + Biostar + Colorful AM5 registries + B550 EAGLE WIFI6)', HardwareCatalog.boards.length===1363]);
+  out.push(['canonical motherboard count is 1364 (936 legacy + ASUS + MSI + Gigabyte + ASRock + NZXT + Biostar + Colorful AM5 registries + B550 EAGLE WIFI6 + H110M-R)', HardwareCatalog.boards.length===1364]);
   const tb250=catalogFind('MOBO','Biostar TB250-BTC');
   out.push(['BIOSTAR TB250-BTC is added to the canonical B250 roster as a functional desktop board', tb250&&tb250.brand==='Biostar'&&tb250.model==='TB250-BTC'&&tb250.chipset==='B250'&&tb250.socket==='LGA1151-v1'&&tb250.form_factor==='ATX'&&tb250.overall===49&&PN_GEAR_TIERS[motherboardGearTier(tb250)]==='UNCOMMON']);
   out.push(['BIOSTAR TB250-BTC is not conflated with any TB250 mining-variant submodel', (function(){const all=canonicalBoards.boards.filter(x=>/^TB250/i.test(x.model||''));return all.length===1&&all[0].model==='TB250-BTC'})()]);
   out.push(['BIOSTAR TB250-BTC is findable through motherboard search and lookup', catalogSearch('MOBO','TB250 BTC').some(b=>b.model==='TB250-BTC')&&catalogSearch('MOBO','BIOSTAR TB250').some(b=>b.model==='TB250-BTC')]);
   out.push(['canonical DDR4 family catalog is loaded', HardwareCatalog.ramFamilies.length>=100]);
-  out.push(['canonical storage catalog has 1,325 entries', HardwareCatalog.storage.length===1325]);
-  out.push(['storage type counts include the canonical PC601 NVMe entry', HardwareCatalog.storage.filter(e=>e.drive_type==='NVMe SSD').length===659&&HardwareCatalog.storage.filter(e=>e.drive_type==='SATA SSD').length===462&&HardwareCatalog.storage.filter(e=>e.drive_type==='HDD').length===204]);
+  out.push(['canonical storage catalog has 1,327 entries (1,325 + Gigabyte GP-GSTFS31120GNTD + Seagate ST500LT012)', HardwareCatalog.storage.length===1327]);
+  out.push(['storage type counts include the canonical PC601 NVMe entry and the two exact GOODWILL drives', HardwareCatalog.storage.filter(e=>e.drive_type==='NVMe SSD').length===659&&HardwareCatalog.storage.filter(e=>e.drive_type==='SATA SSD').length===463&&HardwareCatalog.storage.filter(e=>e.drive_type==='HDD').length===205]);
   out.push(['storage catalog searches model and capacity', catalogSearch('STORAGE','970 evo plus 1tb').some(e=>e.series.includes('970 EVO Plus')&&e.capacity_gb===1000)]);
   const pc601Rows=HardwareCatalog.storage.filter(e=>e.series==='PC601');
   const pc601=pc601Rows[0];
@@ -567,7 +567,7 @@ const results = env.run(sandbox, `(() => {
   HardwareCatalog.storageAliasPrefixes = aliasBuild.prefixes;
   HardwareCatalog.nvmeRegistryMeta = {familyCountNew: canonicalNvmeRegistry.family_count_new, modelCountNew: canonicalNvmeRegistry.model_count_new, aliasCount: canonicalNvmeRegistry.alias_count};
   HardwareCatalog.status = 'ready';
-  out.push(['merged storage catalog preserves 1,325 scored rows plus 1,310 non-colliding recognition rows', HardwareCatalog.storage.length===2635]);
+  out.push(['merged storage catalog preserves 1,327 scored rows plus 1,310 non-colliding recognition rows', HardwareCatalog.storage.length===2637]);
   out.push(['every recognition row that survives the merge now carries a real PN Score and tier from the full-rated package — no null ratings remain', HardwareCatalog.storage.filter(e=>e.registry_status==='new_recognition').every(e=>Number.isFinite(e.overall_score)&&null!==storageGearTier(e))]);
   out.push(['newly-rated recognition rows are tagged with an honest confidence level, never presented as lab-verified', HardwareCatalog.storage.filter(e=>e.registry_status==='new_recognition').every(e=>['ESTIMATED-HIGH','ESTIMATED-MEDIUM','ESTIMATED-LOW'].includes(e.rating_confidence))]);
   out.push(['pre-existing scored NVMe rows are untouched by the merge (970 EVO Plus 1TB still resolves with its real score)', (function(){const e=catalogFind('STORAGE','Samsung 970 EVO Plus 1TB');return e&&Number.isFinite(e.overall_score)&&storageGearTier(e)!==null})()]);
