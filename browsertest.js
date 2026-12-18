@@ -193,6 +193,33 @@ async function main() {
     const hover=await evaluate(`(()=>{const s=getComputedStyle(document.querySelector('.mainnav [data-route="inventory"]'));return {color:s.color,rail:s.borderLeftColor,transform:s.transform,transition:s.transitionDuration,padding:s.paddingLeft}})()`);
     check("hover brightens the rail without shifting the row",hover.color==='rgb(255, 255, 255)'&&hover.rail!=='rgba(0, 0, 0, 0)'&&hover.transform==='none'&&hover.transition.includes('0.16s')&&hover.padding==='17px',JSON.stringify(hover));
     await cdp.send("CSS.forcePseudoState",{nodeId:hoverNode,forcedPseudoClasses:[]});
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+    await cdp.send("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+    const laptopNav=await evaluate(`(()=>{
+      const nav=document.querySelector('.mainnav');
+      const row=nav.querySelector('[data-route="inventory"]');
+      const badge=document.createElement('span');
+      badge.className='pn-nav-badge';badge.textContent='99+';row.appendChild(badge);
+      const fits=nav.scrollHeight<=nav.clientHeight+1&&row.scrollWidth<=row.clientWidth+1;
+      const still=getComputedStyle(row).transitionDuration==='0s'&&getComputedStyle(row.querySelector('.pn-nav-symbol')).animationName==='none';
+      badge.remove();
+      return {fits,still,visible:nav.clientHeight,required:nav.scrollHeight};
+    })()`);
+    check("laptop sidebar fits all rows and a capped badge with reduced motion",laptopNav.fits&&laptopNav.still,JSON.stringify(laptopNav));
+    await cdp.send("Emulation.setEmulatedMedia",{features:[]});
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width:1366,height:768,deviceScaleFactor:1,mobile:false});
+    const shortNav=await evaluate(`(()=>{
+      document.querySelector('.mainnav [data-route="backup"]').click();
+      const first=document.querySelector('.mainnav'),top=first.scrollTop;
+      render();
+      const nav=document.querySelector('.mainnav'),last=nav.querySelector('[aria-current="page"]');
+      const reachable=last.dataset.route==='backup'&&last.getBoundingClientRect().bottom<=nav.getBoundingClientRect().bottom+1;
+      const retained=top>0&&Math.abs(nav.scrollTop-top)<2;
+      nav.querySelector('[data-route="dashboard"]').click();
+      return {reachable,retained};
+    })()`);
+    check("on shorter screens the sidebar keeps the last route in view through redraws",shortNav.reachable&&shortNav.retained,JSON.stringify(shortNav));
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
     const dense=await evaluate(`(()=>{
       const toggle=document.querySelector('[data-nav-density]');toggle.focus();toggle.click();
       const focus=document.activeElement===toggle;
