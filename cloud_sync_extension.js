@@ -262,7 +262,7 @@
         const fresh=await fetchCloud();if(fresh&&Number(fresh.revision)>=Number(target.revision))target=fresh;
         const mine=localLedger()||(pendingQueue()||{}).ledger;if(!meaningful(mine))return false;
         const result=window.PN_LEDGER_MERGE.merge(mergeBase,mine,derivedLedger(target.ledger));conflicts+=result.conflicts.length;
-        if(result.blocked)return "INTEGRITY_"+result.blocked;
+        if(result.blocked)return {reason:"INTEGRITY_"+result.blocked,target};
         await archiveDivergence(mine,pendingQueue()||queue,target,reason+"_MERGED");
         if(fingerprint(localLedger())!==fingerprint(mine))continue;
         const saved=await casWrite(result.ledger,target.revision);if(!saved)continue;
@@ -272,14 +272,14 @@
         emit("merged",{reason,detail:conflicts+" conflicts"});
         return true;
       }
-      return false;
-    }catch(error){console.warn("PROFITNODE CLOUD: merge unavailable; falling back to review",error);return false}
+      return {reason:"INTEGRITY_RACE",target};
+    }catch(error){console.warn("PROFITNODE CLOUD: merge unavailable; falling back to review",error);return {reason:"INTEGRITY_RULES",target:remote}}
   }
   async function archiveThenApply(remote,local,queue,reason){
     const outcome=await tryMerge(remote,local,queue,reason);
     if(outcome===true)return true;
-    const blocked=typeof outcome==="string";
-    if(blocked)reason=outcome;
+    const blocked=!!outcome;
+    if(blocked){reason=outcome.reason;remote=outcome.target}
     try{
       await archiveDivergence(local,queue,remote,reason);
       const updated=await fetchCloud();

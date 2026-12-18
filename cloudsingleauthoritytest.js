@@ -35,6 +35,7 @@ function fakeBrowser(db,initial={},options={}){
       if(table!=="profitnode_ledger")return {data:null,error:{message:"unknown table"}};
       if(expired){expired=false;return {data:null,error:{message:"JWT expired"}};}
       if(this.method==="update"){
+        if(options.beforeWrite)options.beforeWrite(db);
         if(this.filter.revision!==db.row.revision)return {data:null,error:null};
         db.row={...db.row,...clone(this.value)};return {data:clone(db.row),error:null};
       }
@@ -199,5 +200,17 @@ function fakeBrowser(db,initial={},options={}){
  const assemble=id=>({...clone(moneyBase),inventory:[{id:"item1",assignedRigId:id,status:"IN_RIG"}],rigs:[{id,status:"ASSEMBLED",slots:{GPU:{kind:"INVENTORY",inventoryItemId:"item1"}}}]});
  const assigned=await concurrent(assemble("r1"),assemble("r2"));
  check(assigned.db.recovery[0].reason==="INTEGRITY_OWNERSHIP","conflicting assignments cannot reach the cloud");
+ const raceDB={row:{id:"primary",revision:11,ledger:{...clone(moneyBase),quests:[{id:"new"}]}},recovery:[]};
+ let attempts=0;
+ const raceBrowser=fakeBrowser(raceDB,{[LEDGER]:JSON.stringify(left),[QUEUE]:JSON.stringify({baseRevision:10,ledger:left})},{
+   idb:new Map([["base",{revision:10,ledger:clone(moneyBase)}]]),
+   beforeWrite(db){
+     if(++attempts===1)db.row={...db.row,revision:12,ledger:{...clone(right),quests:[{id:"new"}]}};
+   }
+ });
+ await raceBrowser.boot();await sleep(70);
+ check(attempts===1&&raceDB.row.revision===12&&raceDB.row.ledger.treasury.flows[0].refId==="right","lost optimistic lock revalidates against the new purchase before retrying");
+ check(raceDB.recovery.some(r=>r.cloud_revision===12&&r.reason==="INTEGRITY_CASH"&&r.ledger.inventory[1].id==="left"),"recovery identifies the conflicting revision and preserves the losing device");
+ check(!raceBrowser.data[QUEUE]&&raceBrowser.dom.get("pn-cloud-badge-text").textContent.includes("CASH CONFLICT"),"retry shows the conflict after the backup succeeds");
  console.log("CLOUD SINGLE AUTHORITY E2E: "+checks+" assertions passed");
 })().catch(error=>{console.error(error);process.exitCode=1});

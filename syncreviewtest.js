@@ -29,7 +29,9 @@ ok(R.candidates([snap],current,{[items[0].key]:"x",[rig.key]:"x"}).length===0,"d
 }
 {
   const hold={...snap,reason:"INTEGRITY_CASH",snapshot_key:"cash-copy",cloud_revision:9};
-  const list=R.candidates([hold],current,{});
+  hold.snapshot_key+=":INTEGRITY_CASH:9";
+  const earlier={...snap,snapshot_key:"cash-copy",reason:"STALE_QUEUE_MERGED"};
+  const list=R.candidates([earlier,hold],current,{});
   ok(list.length===1&&list[0].path==="integrity"&&list[0].snapshot===hold,"an unsafe merge stays together as one recovery copy");
   ok(!list[0].record&&!list.some(i=>i.path==="treasury.balances"),"no partial restore of a disputed transaction");
   ok(!R.candidates([hold],current,{[list[0].key]:"done"}).length,"review notice can be dismissed without changing the snapshot");

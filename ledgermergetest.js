@@ -108,6 +108,14 @@ const base={meta:{schemaVersion:6},quests:[{id:"q1",title:"Album",status:"ACTIVE
   const legacy=merge(badFlow,{...J(badFlow),quests:[{id:"q"}]},J(badFlow));
   ok(!legacy.blocked&&legacy.ledger.quests.length===1,"unchanged historic inconsistencies do not block unrelated edits");
 
+  const paid=buy("A",100),priceOnly=J(paid);
+  priceOnly.inventory[0].purchasePrice=130;
+  ok(merge(paid,priceOnly,{...J(paid),quests:[{id:"q"}]}).blocked==="FLOW","a changed acquisition must agree with the linked flow");
+  const historical=merge(priceOnly,{...J(priceOnly),quests:[{id:"q"}]},J(priceOnly));
+  ok(!historical.blocked,"no retroactive correction of a historical price difference");
+  const live={...J(start),rigs:[{id:"a",status:"ASSEMBLED"}]};
+  const sold={...J(start),rigs:[{id:"a",status:"SOLD"}],sales:[{id:"s",rigId:"a",saleState:"COMPLETED"}]};
+  blocked(live,sold,{...J(start),rigs:[{id:"a",status:"DISASSEMBLED"}]},"OWNERSHIP","a rig cannot be sold and disassembled concurrently");
   const stock={...J(start),inventory:[{id:"p",status:"IN_STORAGE"}]};
   const rig=(id,slot)=>({...J(stock),inventory:[{id:"p",status:"IN_RIG",assignedRigId:id}],rigs:[{id,status:"ASSEMBLED",slots:{[slot]:{kind:"INVENTORY",inventoryItemId:"p"}}}]});
   blocked(stock,rig("a","STORAGE2"),rig("b","STORAGE"),"OWNERSHIP","one drive cannot serve two rigs");

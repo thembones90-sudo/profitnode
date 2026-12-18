@@ -12,7 +12,7 @@
   const LOG_KEY="pn_sync_log_v1",DEVICE_KEY="pn_device_id_v1",RETENTION_KEY="pn_recovery_retention_v1";
   const RETENTION_DAYS=60,LOOKBACK_DAYS=45,NEW_ITEM_WINDOW_DAYS=7;
   const AUTO_REASONS=/^(DIVERGENT_CACHE|STALE_QUEUE|CAS_RACE|PROMOTE_RACE|PRE_PROMOTE_CLOUD_COPY)(_LATE_EDITS)?(_MERGED)?$/;
-  const HOLDS={CASH:"Concurrent cash movements",TRANSACTION:"Conflicting transaction edits",SALE:"Two sales for the same asset",FLOW:"Duplicate treasury movements",GOODWILL:"Donation allocation conflict",OWNERSHIP:"Component assignment conflict",IDENTITY:"Duplicate record IDs",RULES:"Validation unavailable"};
+  const HOLDS={CASH:"Concurrent cash movements",TRANSACTION:"Conflicting transaction edits",SALE:"Two sales for the same asset",FLOW:"Duplicate treasury movements",GOODWILL:"Donation allocation conflict",OWNERSHIP:"Component assignment conflict",IDENTITY:"Duplicate record IDs",RULES:"Validation unavailable",RACE:"Repeated edits during sync"};
   const LABELS={integrity:"Requires reconciliation",quests:"Quests",rigs:"Bloodworks rigs",inventory:"Parts vault",projects:"Projects",sales:"Sales",deals:"Deals",timeline:"Timeline",plans:"Plans",repairs:"Repairs",roadTo:"Road To",mail:"Mail",goodwillCampaigns:"Goodwill campaigns",goodwillDonors:"Goodwill people",goodwillDonations:"Goodwill donations",goodwillRigs:"Goodwill rigs",goodwillCandidates:"Goodwill candidates (private)",
     "treasury.balances":"Treasury balances","treasury.obligations":"Treasury obligations","treasury.flows":"Treasury flows","treasury.incomes":"Treasury incomes","treasury.pendingAssets":"Treasury pending assets"};
   const FINANCE=/^treasury\.|^sales$/;
@@ -36,12 +36,14 @@
   // relative to when it was set aside (older ones were most likely deleted on purpose).
   function candidates(snapshots,current,dismissed){
     const live=collections(current),best=new Map();
+    const held=new Set(snapshots.filter(s=>/^INTEGRITY_/.test(s.reason)).map(s=>String(s.snapshot_key).split(":INTEGRITY_")[0]));
     snapshots.forEach(snap=>{
       if(/^INTEGRITY_/.test(snap.reason)){
         const key="hold:"+snap.snapshot_key,code=snap.reason.slice(10).replace(/_LATE_EDITS$/,"");
         if(!dismissed[key])best.set(key,{key,path:"integrity",label:HOLDS[code]||"Ledger conflict",stamp:Date.parse(snap.captured_at)||0,snapshot:snap});
         return;
       }
+      if(held.has(String(snap.snapshot_key)))return;
       const captured=Date.parse(snap.captured_at)||0,cols=collections(snap.ledger),perMinute={};
       Object.keys(cols).forEach(path=>cols[path].forEach(rec=>{const m=Math.floor(stampOf(rec)/6e4);perMinute[m]=(perMinute[m]||0)+1}));
       Object.keys(cols).forEach(path=>{

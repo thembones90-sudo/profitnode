@@ -183,13 +183,34 @@
       const r=rigs.get(String(rid));
       if(rid&&(!r||(r.status!=="SOLD"&&claims.get(id)?.[1]!==rid)))flag("OWNERSHIP",id,"rig",rid);
     }
+    const sales=byId(L.sales);
     for(const s of rows(L.sales).filter(activeSale)){
       for(const key of ["inventoryItemId","rigId","projectId"])if(s[key])unique("SALE",[key,s[key]],s.id);
+      if(String(s.saleState||"COMPLETED").toUpperCase()==="COMPLETED"){
+        const rig=rigs.get(String(s.rigId)),project=projects.get(String(s.projectId));
+        if(s.rigId&&rig&&rig.status!=="SOLD")flag("SALE",s.id,"rig",rig.id,rig.status);
+        if(s.projectId&&project&&project.status!=="SOLD")flag("SALE",s.id,"project",project.id,project.status);
+      }
       if(s.inventoryItemId&&claims.has(String(s.inventoryItemId)))flag("OWNERSHIP",s.inventoryItemId,"sale",s.id);
     }
     for(const b of rows(L.treasury?.balances))if(/^CASH_/.test(b.sourceKey))unique("CASH",b.sourceKey,b.id);
     for(const f of rows(L.treasury?.flows)){
       if(f.refType&&f.refId&&f.kind)unique("FLOW",[f.refType,f.refId,f.kind],f.id);
+      const revenue=f.refType==="sale"&&f.kind==="SALE";
+      const purchase=f.refType==="inventory"&&f.kind==="ACQUISITION";
+      if(!revenue&&!purchase)continue;
+      const source=(revenue?sales:stock).get(String(f.refId));
+      if(!source){
+        if(revenue)flag("FLOW",f.id,"missing sale",f.refId);
+        continue;
+      }
+      const amount=revenue?source.buyerPrice:source.purchasePrice;
+      const expected=(revenue?1:-1)*Number(amount);
+      if((revenue&&String(source.saleState||"COMPLETED").toUpperCase()!=="COMPLETED")||
+         (source.currency&&f.currency&&source.currency!==f.currency)||
+         (amount!=null&&f.signedDelta!=null&&Math.abs(expected-Number(f.signedDelta))>0.005)){
+        flag("FLOW",f.id,f.refId,amount,source.currency,source.saleState,f.signedDelta,f.currency);
+      }
     }
     const gw=root.PN_GOODWILL,recipients=byId(L.goodwillRigs);
     for(const d of rows(L.goodwillDonations)){
@@ -212,6 +233,8 @@
 
   function checkMerge(base,local,remote,candidate,conflicts){
     for(const c of conflicts){
+      if(/^ledger\.inventory\[.*\]\.assigned(Rig|Project)Id$/.test(c.path))return "OWNERSHIP";
+      if(/^ledger\.(projects|rigs)\[.*\]\.status$/.test(c.path))return "OWNERSHIP";
       if(c.kind==="value")continue;
       if(/^ledger\.(rigs|projects)\[/.test(c.path))return "OWNERSHIP";
       if(/^ledger\.inventory\[/.test(c.path)&&rows(candidate.inventory).some(i=>
