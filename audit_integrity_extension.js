@@ -28,20 +28,24 @@
   window.inventoryAvailability=inventoryAvailability;
   Actions.partAvailability=function(item,targetType,targetId){return inventoryAvailability(item,{projectId:targetType==="project"?targetId:null,rigId:targetType==="rig"?targetId:null,myRigSlot:targetType==="myrig"?targetId:null})};
 
+  function hasPhysicalOwner(item){
+    const id=item.id;
+    return item.assignedRigId||item.assignedProjectId||myRigOwns(id)||
+      Store.all("projects").some(p=>projectPartIds(p).includes(id)||(p.componentIds||[]).includes(id))||
+      Store.all("rigs").some(r=>(physicalRig(r)||r.status==="SOLD")&&Object.values(r.slots||{}).some(s=>rigInventoryItemIds(s).includes(id)));
+  }
   const removeInventory=Actions.removeInventory.bind(Actions);
   Actions.removeInventory=function(id){
     const item=Store.get("inventory",id);
     if(!item)return{ok:false,error:"Part not found."};
-    if(item.assignedRigId||item.assignedProjectId||myRigOwns(id)||
-      Store.all("projects").some(p=>projectPartIds(p).includes(id)||(p.componentIds||[]).includes(id))||
-      Store.all("rigs").some(r=>(physicalRig(r)||r.status==="SOLD")&&Object.values(r.slots||{}).some(s=>rigInventoryItemIds(s).includes(id))))
+    if(hasPhysicalOwner(item))
       return{ok:false,error:"Release this part from its build before deleting it. Sold loadouts are protected."};
     return removeInventory(id);
   };
   const markSold=Actions.markInventorySold.bind(Actions);
   Actions.markInventorySold=function(id,data){
     const item=Store.get("inventory",id);
-    if(item&&(item.assignedRigId||item.assignedProjectId||myRigOwns(id)))
+    if(item&&hasPhysicalOwner(item))
       return{ok:false,error:"Release this part from its build before selling it separately."};
     return markSold(id,data);
   };

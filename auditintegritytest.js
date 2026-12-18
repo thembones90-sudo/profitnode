@@ -112,6 +112,8 @@ function check(name,ok,detail){console.log((ok?"PASS":"FAIL")+" - "+name+(detail
     const bad=put("Array","PLANNED",{STORAGE2:vault(two)});
     test("second drive cannot be assembled into a different machine",!Actions.assembleRig(bad.id).ok);
     const saleCount=Store.all("sales").length;
+    Store.update("inventory",two.id,{assignedRigId:null});
+    test("a missing backlink cannot expose an installed drive for standalone sale",!Actions.markInventorySold(two.id,{salePrice:2000,saleCurrency:"RSD"}).ok&&Store.all("sales").length===saleCount);
     Store.update("inventory",two.id,{assignedRigId:bad.id});
     test("sale rechecks every physical owner before retiring any drive",!Actions.markRigSold(drives.id).ok&&inv(one).status==="IN_RIG"&&Store.all("sales").length===saleCount);
     Store.update("inventory",two.id,{assignedRigId:drives.id});

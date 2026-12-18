@@ -91,17 +91,14 @@
     const save=e.target.closest('[data-pb-save-slot="RAM"]');
     if(save&&typeof PBUI!=="undefined"&&PBUI.slot){
       const project=pbProject();if(!project)return;
-      const oldIds=idsOf(project.slots&&project.slots.RAM);
+      // Single-item changes, planned replacements and removals release through setProjectSlot after validation.
       if(PBUI.slot.mode==="VAULT"){
         const ids=selectedIds();
         if(!ids.length){e.preventDefault();e.stopImmediatePropagation();pbSetNotice("err","Select at least one RAM item from Parts Vault.");render();return}
-        if(ids.length===1){const oldPrimary=project.slots&&project.slots.RAM&&project.slots.RAM.inventoryItemId;release(project.id,oldIds.filter(id=>id!==oldPrimary&&id!==ids[0]));PBUI.slot.inventoryItemId=ids[0];return}
+        if(ids.length===1){PBUI.slot.inventoryItemId=ids[0];return}
         e.preventDefault();e.stopImmediatePropagation();const res=saveHybrid(project,ids);if(res.ok){PBUI.slotKey=null;PBUI.slot=null;pbSetNotice("ok","Hybrid RAM saved from "+ids.length+" Parts Vault items.")}else pbSetNotice("err",res.error);render();return;
       }
-      if(PBUI.slot.mode==="PLANNED"&&oldIds.length>1)release(project.id,oldIds.slice(1));
     }
-    const remove=e.target.closest('[data-pb-remove-slot="RAM"]');
-    if(remove&&remove.dataset.armed==="1"){const project=pbProject(),slot=project&&project.slots&&project.slots.RAM,ids=idsOf(slot);if(project&&ids.length>1)release(project.id,ids.slice(1))}
   },true);
 
   document.addEventListener("click",function(e){

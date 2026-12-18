@@ -490,6 +490,28 @@ async function main() {
     check("RADAR moves a sweep saved by the old version out of localStorage",radarMoved&&radarMoved.n===2&&radarMoved.idb===2&&radarMoved.ls===null,JSON.stringify(radarMoved));
     const radarShot=await (async()=>{await evaluate("state.route='radar';render();document.getElementById('pn-cloud-gate')?.style.setProperty('display','none','important')");await delay(300);return cdp.send("Page.captureScreenshot",{format:"png"})})();
     fs.writeFileSync(path.join(os.tmpdir(),"profitnode-radar-1920.png"),Buffer.from(radarShot.data,"base64"));
+    const ramSwap=await evaluate(`(()=>{
+      const project=Actions.addProject({name:"RAM editor safety",status:"PLANNING",currency:"RSD",startDate:todayISO(),componentIds:[]});
+      state.pbId=project.id;
+      const ids=["A","B"].map(name=>Store.insert("inventory",{category:"RAM",manufacturer:"Test",model:name+" 8GB DDR4",currency:"RSD",purchasePrice:0,status:"IN_BUILD",assignedProjectId:project.id,condition:"WORKING"}).id);
+      Store.update("projects",project.id,{componentIds:ids,slots:{RAM:{kind:"INVENTORY",inventoryItemId:ids[0],ramVaultItemIds:ids,hybridOwned:true}}});
+      const owner=id=>Store.get("inventory",id).assignedProjectId;
+      const submit=id=>{
+        PBUI.slotKey="RAM";
+        PBUI.slot={mode:"VAULT",inventoryItemId:id,ramVaultItemIds:[id]};
+        const button=document.createElement("button");
+        button.dataset.pbSaveSlot="RAM";
+        document.body.appendChild(button);
+        button.click();
+        button.remove();
+      };
+      submit("missing-ram-fixture");
+      const retained=ids.every(id=>owner(id)===project.id)&&Actions.projectSlotInventoryIds(pbProject().slots.RAM).length===2;
+      submit(ids[1]);
+      const replaced=!owner(ids[0])&&owner(ids[1])===project.id&&pbProject().componentIds.length===1&&pbProject().slots.RAM.inventoryItemId===ids[1];
+      return {retained,replaced};
+    })()`);
+    check("a rejected RAM swap retains both sticks and a valid swap releases only the old stick",ramSwap.retained&&ramSwap.replaced,JSON.stringify(ramSwap));
     check("browser run has no console errors or warnings",errors.length===0,errors.join(" | "));
     const hallDeepLoad=loadedPromise();
     await cdp.send("Page.navigate",{url:url+"?view=hall"});
