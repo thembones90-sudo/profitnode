@@ -23,18 +23,18 @@
   const SLOTS=[
     {k:"CPU",l:"CPU",cats:["CPU"],mode:"REQUIRED"},
     {k:"MOBO",l:"Motherboard",cats:["MOBO"],mode:"REQUIRED"},
+    {k:"GPU",l:"GPU",cats:["GPU"],mode:"AUTO"},
     {k:"RAM",l:"RAM",cats:["RAM"],mode:"REQUIRED",ram:true},
-    {k:"COOLER",l:"CPU cooler",cats:["COOLER"],mode:"REQUIRED"},
     {k:"DRIVE",l:"System drive",cats:["SSD","HDD"],mode:"REQUIRED"},
     {k:"PSU",l:"PSU",cats:["PSU"],mode:"REQUIRED"},
+    {k:"HDD",l:"Second drive",cats:["HDD","SSD"],mode:"OPTIONAL"},
+    {k:"COOLER",l:"CPU cooler",cats:["COOLER"],mode:"REQUIRED"},
     {k:"CASE",l:"Case",cats:["CASE"],mode:"REQUIRED"},
-    {k:"GPU",l:"Graphics",cats:["GPU"],mode:"AUTO"},
     {k:"MONITOR",l:"Monitor",cats:["MONITOR"],mode:"REQUIRED"},
     {k:"KEYBOARD",l:"Keyboard",cats:["KEYBOARD"],mode:"REQUIRED"},
     {k:"MOUSE",l:"Mouse",cats:["MOUSE"],mode:"REQUIRED"},
     {k:"DISPLAY_CABLE",l:"Display cable",cats:["DISPLAY_CABLE"],mode:"REQUIRED"},
     {k:"POWER_CABLE",l:"Power cables",cats:["POWER_CABLE"],mode:"REQUIRED"},
-    {k:"HDD",l:"Second drive",cats:["HDD","SSD"],mode:"OPTIONAL"},
     {k:"FAN",l:"Case fans",cats:["FAN"],mode:"OPTIONAL",multi:true},
     {k:"HEADPHONES",l:"Headphones",cats:["HEADPHONES"],mode:"OPTIONAL"},
     {k:"MOUSEPAD",l:"Mousepad",cats:["MOUSEPAD"],mode:"OPTIONAL"},
@@ -46,7 +46,7 @@
     {k:"OTHER",l:"Other",cats:["OTHER"],mode:"OPTIONAL",multi:true}
   ];
   const SLOT=Object.fromEntries(SLOTS.map(s=>[s.k,s]));
-  const ASSEMBLY=[["board","Motherboard fitted in the case"],["cpu","CPU and cooler mounted"],["ram","RAM installed"],["drives","Drives installed and connected"],["psu","PSU installed and cabled"],["gpu","Graphics card installed"],["fans","Fans connected"],["front","Front panel connectors"]];
+  const ASSEMBLY=[["board","Motherboard fitted in the case"],["cpu","CPU and cooler mounted"],["ram","RAM installed"],["drives","Drives installed and connected"],["psu","PSU installed and cabled"],["gpu","GPU installed"],["fans","Fans connected"],["front","Front panel connectors"]];
   const TESTLIST=[["inspect","Physical inspection"],["clean","Cleaning"],["paste","Fresh thermal paste"],["post","Successful POST"],["cpu","CPU detected"],["ram","Correct RAM detected"],["memtest","Memory stability test"],["cpustress","CPU stability test"],["gpustress","GPU stability test"],["smart","Storage SMART health"],["temps","Temperatures checked"],["usb","USB ports"],["audio","Audio"],["network","Network"],["os","Operating system installed"],["monitor","Monitor"],["input","Keyboard and mouse"],["cables","Final cable management"],["final","Final functional inspection"]];
   const CHECK_STATES=["PASS","FAIL","NA"];
   const ALLOCATABLE=new Set(["PLEDGED","ARRANGED","IN_TRANSIT","RECEIVED"]);

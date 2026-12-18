@@ -445,6 +445,9 @@
 .pn-gw .gw-compgroup h4{font:500 12.5px/1.4 'IBM Plex Sans',sans-serif;letter-spacing:.01em;text-transform:none}
 .pn-gw .gw-firstbar-k{font:500 12.5px/1.4 'IBM Plex Sans',sans-serif;letter-spacing:.01em;text-transform:none;color:var(--gw-dim)}
 .pn-gw .gw-compgroup h4{font-size:13px;color:var(--gw-soft);padding-top:18px}
+.pn-gw .gw-compgroup.is-core h4{color:var(--gw-rose);font-weight:600;font-size:14px;letter-spacing:.04em;text-transform:uppercase}
+.pn-gw .gw-compgroup.is-core{box-shadow:inset 3px 0 var(--gw-rose)}
+.pn-gw .gw-compgroup+.gw-compgroup{border-top:1px solid rgba(255,255,255,.08);margin-top:10px}
 .pn-gw .gw-tabs{background:transparent;border:0;border-bottom:1px solid var(--gw-line2);border-radius:0;padding:0 0 0 2px;gap:6px}
 .pn-gw .gw-tab{border-radius:0;padding:12px 6px 13px;margin-right:16px;font:500 15px 'IBM Plex Sans',sans-serif;color:var(--gw-dim);position:relative}
 .pn-gw .gw-tab:hover{background:transparent;color:var(--gw-ink)}
