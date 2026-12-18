@@ -201,8 +201,8 @@ async function main(){
     await ev(`(()=>{const sel=document.querySelector('[data-gw-campaign]');sel.value=PN_GOODWILL.campaigns().find(c=>c.name==="Fictional Goodwill 2039").id;sel.dispatchEvent(new Event("change",{bubbles:true}));document.querySelector('[data-gw-tab="overview"]').click()})()`);
     await size(2560,1300);shots.push(await shot("overview-2560"));
     await ev(`document.querySelector('[data-gw-tab="rigs"]').click()`);shots.push(await shot("rigs-2560"));
-    {const g=JSON.parse(await ev(`JSON.stringify({order:[...document.querySelector(".gw-compgroup").querySelectorAll(".gw-comp[data-gw-slot]")].map(x=>x.getAttribute("data-gw-slot")),note:(document.querySelector('.gw-comp[data-gw-slot="GPU"] .gw-gpunote')||{}).textContent||""})`));
-      check("core parts lead the list: CPU, motherboard, GPU, RAM, system drive, PSU, second drive",g.order.slice(0,7).join(",")==="CPU,MOBO,GPU,RAM,DRIVE,PSU,HDD",g.order.join(","));
+    {const g=JSON.parse(await ev(`JSON.stringify({order:[...document.querySelector(".gw-compgroup").querySelectorAll(".gw-comp[data-gw-slot]")].map(x=>x.getAttribute("data-gw-slot")),hdd:(document.querySelector('.gw-comp[data-gw-slot="HDD"] .gw-mode')||{}).value,note:(document.querySelector('.gw-comp[data-gw-slot="GPU"] .gw-gpunote')||{}).textContent||""})`));
+      check("core parts lead the list: CPU, motherboard, GPU, RAM, system drive, second drive (optional), PSU",g.order.slice(0,7).join(",")==="CPU,MOBO,GPU,RAM,DRIVE,HDD,PSU"&&g.hdd==="OPTIONAL",g.order.join(",")+" "+g.hdd);
       check("an optional graphics row says why no card is needed",/integrated graphics/.test(g.note),g.note)}
     await ev(`document.querySelector('[data-gw-tab="donations"]').click()`);shots.push(await shot("donations-2560"));
     const byPer=await ev(`(()=>{const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s)),U=PN_GOODWILL_UI.state,keep=U.filter;U.filter={status:'ALL',cat:'',q:''};$('[data-gw-act="group-person"]').click();
