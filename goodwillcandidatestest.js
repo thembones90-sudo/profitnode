@@ -81,7 +81,10 @@ const results=vm.runInContext(`(()=>{
   const Lx=Store.load();Lx.goodwillRigs.find(r=>r.id===rB.id).status="DELIVERED";
   check("a delivered rig cannot be given to a new candidate",!ok(K.assignRig(c.id,rB.id))&&!K.freeRigs(c.id).some(r=>r.id===rB.id));
   Lx.goodwillRigs.find(r=>r.id===rB.id).status="PLANNED";
-  check("delivered with a rig, then the rig is locked to them",ok(K.assignRig(c.id,rB.id))&&ok(K.setStatus(c.id,"DELIVERED"))&&!ok(K.releaseRig(c.id))&&!ok(K.assignRig(c.id,rA.id)));
+  check("a candidate cannot pre-empt rig delivery",ok(K.assignRig(c.id,rB.id))&&!ok(K.setStatus(c.id,"DELIVERED")));
+  Lx.goodwillRigs.find(r=>r.id===rB.id).status="DELIVERED";
+  check("manual confirmation pending locks the delivered assignment",!ok(K.releaseRig(c.id))&&!ok(K.setStatus(c.id,"DECLINED"))&&K.candidate(c.id).status==="READY_DELIVERY");
+  check("delivered with a rig, then the rig is locked to them",ok(K.setStatus(c.id,"DELIVERED"))&&!ok(K.releaseRig(c.id))&&!ok(K.assignRig(c.id,rA.id)));
   check("a delivered candidate keeps holding the rig",K.forRig(rB.id).id===c.id&&!ok(K.assignRig(d.id,rB.id)));
 
   /* ---- peripherals they own ---- */

@@ -63,9 +63,9 @@
   }
   const rigBadge=m=>{const q=rateRig(m);return q&&q.score!=null?'<span class="gw-qual t-'+String(q.tier||"common").toLowerCase()+'" title="Build quality '+q.score+'/100">'+esc(q.tier||"")+" <b>"+q.score+"</b></span>":'<span class="gw-qual is-none" title="Build quality appears once the CPU, board and RAM can be rated">Unrated</span>'};
   /* ---------- the drawn computer: one per rig, each part coloured by its state ---------- */
-  const PC_COL={have:"#5fd39a",pending:"#f2c94c",missing:"#ff5d6c",none:"#4b4259",off:"#2c2536"};
+  const PC_COL={tested:"#62e8af",have:"#79caff",pending:"#f2c94c",missing:"#ff5d6c",none:"#4b4259",off:"#2c2536"};
   function pcState(m,k){const s=m.slots.find(x=>x.k===k);if(!s||s.mode==="OFF")return "off";
-    if(s.items.length){if(s.items.some(x=>x.st.stage==="blocked"))return "missing";if(s.mode==="REQUIRED"&&!s.satisfied)return "missing";return s.items.some(x=>x.st.stage==="pledged")?"pending":"have"}
+    if(s.items.length){if(s.items.some(x=>x.st.stage==="blocked"))return "missing";if(s.mode==="REQUIRED"&&!s.satisfied)return "missing";return s.items.some(x=>x.st.stage==="pledged")?"pending":s.stage==="tested"?"tested":"have"}
     return s.mode==="REQUIRED"?"missing":"none"}
   function pcArt(m,cls){
     const r=m.rig,st=k=>pcState(m,k),c=k=>PC_COL[st(k)],dash=k=>st(k)==="missing"?' stroke-dasharray="3 3" stroke-opacity=".6"':"",op=k=>st(k)==="off"?' opacity=".35"':"";
@@ -77,17 +77,23 @@
       +'<defs><radialGradient id="'+id+'l" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#3b4f86"/><stop offset="1" stop-color="#141a2e"/></radialGradient><radialGradient id="'+id+'d" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#ff8aa0" stop-opacity=".55"/><stop offset="1" stop-color="#2a1420"/></radialGradient></defs>'
       +'<rect x="6" y="8" width="108" height="72" rx="7" fill="#100c16" stroke="'+c("MONITOR")+'" stroke-width="1.6"'+dash("MONITOR")+op("MONITOR")+'><title>Monitor</title></rect>'
       +'<rect class="gw-pc-screen" x="12" y="14" width="96" height="60" rx="3" fill="'+screen+'"/>'
+      +(done?'<g class="gw-rays" stroke="#ffbbca" stroke-linecap="round" stroke-width="1.6"><path d="M60 21v5M60 62v5M37 44h5M78 44h5M43 27l4 4m26 26 4 4m0-34-4 4M47 57l-4 4"/></g>':"")
       +(done?'<path class="gw-pc-heart" d="M60 56l-9.5-9.2a6 6 0 0 1 8.5-8.5l1 1 1-1a6 6 0 0 1 8.5 8.5z" fill="#ff8aa0" opacity=".95"/>':lit?'<rect x="20" y="24" width="38" height="4" rx="2" fill="#9fb4ff" opacity=".55"/><rect x="20" y="32" width="58" height="3" rx="1.5" fill="#9fb4ff" opacity=".3"/><rect x="20" y="39" width="48" height="3" rx="1.5" fill="#9fb4ff" opacity=".3"/>':"")
       +'<path d="M52 80h16l3 8H49z" fill="#1b1524" stroke="#3a3148"/><rect x="40" y="88" width="40" height="3" rx="1.5" fill="#3a3148"/>'
       +'<rect x="128" y="6" width="64" height="100" rx="7" fill="#100c16" stroke="'+c("CASE")+'" stroke-width="1.6"'+dash("CASE")+op("CASE")+'><title>Case</title></rect>'
       +'<rect x="134" y="12" width="40" height="48" rx="2.5" fill="none" stroke="'+c("MOBO")+'" stroke-width="1.2"'+dash("MOBO")+op("MOBO")+'><title>Motherboard</title></rect>'
+      +'<path d="M137 17h16l6 6v18l-5 5h-14m0 4h16l5-5h9m-30 9h29m-7-40v3" stroke="'+c("MOBO")+'" fill="none" opacity=".5" stroke-width=".8"/>'
+      +(st("CPU")==="have"||st("CPU")==="tested"?'<g fill="'+c("CPU")+'"><rect x="141" y="20" width="16" height="16" rx="3" opacity=".24"/><path d="M144 21v-2m5 2v-2m5 2v-2m-10 18v-2m5 2v-2m5 2v-2" stroke="currentColor"/></g>':"")
       +fill("CPU",143,22,12,12,2)
       +'<circle cx="149" cy="28" r="10" fill="none" stroke="'+c("COOLER")+'" stroke-width="1.2"'+dash("COOLER")+op("COOLER")+'><title>CPU cooler</title></circle>'
       +fill("RAM",163,18,3.5,22,1)+'<rect x="168" y="18" width="3.5" height="22" rx="1" fill="'+c("RAM")+'" fill-opacity="'+(st("RAM")==="missing"?".18":".9")+'" stroke="'+c("RAM")+'"'+dash("RAM")+'/>'
       +fill("GPU",136,64,44,8,2)
+      +(["have","pending","tested"].includes(st("GPU"))?'<path d="M139 74h29m-27-1v3m4-3v3m4-3v3m4-3v3m4-3v3" stroke="#ecc576"/><g fill="#120f1b"><circle cx="144" cy="68" r="3"/><circle cx="154" cy="68" r="3"/><circle cx="164" cy="68" r="3"/></g>':"")
       +fill("DRIVE",178,14,9,13,1.5)+fill("HDD",178,30,9,13,1.5)
       +'<circle cx="182" cy="55" r="5.5" fill="none" stroke="'+c("FAN")+'" stroke-width="1.2"'+dash("FAN")+op("FAN")+'><title>Case fans</title></circle>'
       +fill("PSU",134,88,52,12,2)
+      +(["have","pending","tested"].includes(st("PSU"))?'<path d="M139 91h29m-29 3h29m-29 3h29" stroke="#120f1b" opacity=".65"/><circle cx="179" cy="94" r="3.2" fill="#120f1b"/>':"")
+      +'<path d="M135 83h48M136 80h14m4 0h14" stroke="#453951" stroke-linecap="round"/>'
       +'<rect x="10" y="98" width="98" height="14" rx="3.5" fill="#100c16" stroke="'+c("KEYBOARD")+'" stroke-width="1.4"'+dash("KEYBOARD")+op("KEYBOARD")+'><title>Keyboard</title></rect>'
       +'<path d="M16 103h86M16 107h86" stroke="'+c("KEYBOARD")+'" stroke-opacity=".35" stroke-dasharray="3 2"'+op("KEYBOARD")+'/>'
       +'<rect x="114" y="98" width="11" height="17" rx="5.5" fill="#100c16" stroke="'+c("MOUSE")+'" stroke-width="1.4"'+dash("MOUSE")+op("MOUSE")+'><title>Mouse</title></rect>'
@@ -97,7 +103,7 @@
     const o='fill="none" stroke="#5a4f6b" stroke-width="1.4" stroke-dasharray="4 4"';
     return '<svg class="gw-pc is-ghost" viewBox="0 0 200 122" aria-hidden="true"><rect x="6" y="8" width="108" height="72" rx="7" '+o+'/><path d="M52 80h16l3 8H49z" '+o+'/><rect x="128" y="6" width="64" height="100" rx="7" '+o+'/><rect x="10" y="98" width="98" height="14" rx="3.5" '+o+'/><rect x="114" y="98" width="11" height="17" rx="5.5" '+o+'/><path d="M60 38v14M53 45h14" stroke="#8e839b" stroke-width="2" stroke-linecap="round"/></svg>';
   }
-  const LEGEND='<span><i class="d-received"></i>Have it</span><span><i class="d-pledged"></i>On its way</span><span><i class="d-missing"></i>Missing</span>';
+  const LEGEND='<span><i class="d-received"></i>Have it</span><span><i class="d-tested"></i>Tested</span><span><i class="d-pledged"></i>On its way</span><span><i class="d-missing"></i>Missing</span>';
   function pcCard(m){
     return '<section class="gw-card gw-pccard"><div class="gw-pcwrap">'+pcArt(m,"is-big")+'</div><div class="gw-legend" aria-hidden="true">'+LEGEND+"</div></section>";
   }

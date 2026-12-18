@@ -125,7 +125,8 @@ async function main(){
       const mk=x=>v(G.createDonation(Object.assign({campaignId:c.id,donorId:p.id,method:"OWNED",qty:1},x)));
       mk({category:"CPU",model:"Core i5-6500",status:"RECEIVED"});mk({category:"MOBO",model:"ASUS H110M-K",status:"RECEIVED"});mk({category:"PSU",model:"500W PSU",status:"PLEDGED"});mk({category:"MONITOR",model:"Flow monitor",status:"PLEDGED"});
       const r=v(G.createRig({campaignId:c.id}));PN_GOODWILL_UI.state.campaignId=c.id;
-      const out={};click('[data-gw-tab="overview"]');out.next=$('.gw-next')?.textContent||'';out.slotLinks=$$('[data-gw-act="next-slot"]').length;click('[data-gw-act="next-slot"]');out.slotFocused=document.activeElement?.matches('.gw-rigdetail .gw-comp')||false;click('[data-gw-tab="overview"]');click('[data-gw-act="fill-open"]');out.preview=$$('[data-gw-fill-preview] .gw-fill-list li').length;out.written=G.rigModel(G.rig(r.id)).allocs.length;
+      const out={};click('[data-gw-tab="overview"]');out.next=$('.gw-next')?.textContent||'';out.slotLinks=$$('[data-gw-act="next-slot"]').length;click('[data-gw-act="next-slot"]');out.slotFocused=document.activeElement?.matches('.gw-rigdetail .gw-comp')||false;click('[data-gw-tab="overview"]');click('[data-gw-act="balance-review"]');out.preview=$$('[data-gw-include]:checked').length;
+      click('[data-gw-act="balance-cancel"]');click('[data-gw-act="fill-preview"]');out.single=$$('[data-gw-fill-preview] .gw-fill-list li').length;out.written=G.rigModel(G.rig(r.id)).allocs.length;
       click('[data-gw-act="fill-apply"]');out.after=G.rigModel(G.rig(r.id)).allocs.length;out.ok=$('.gw-okmsg')?.textContent||'';
       click('[data-gw-tab="overview"]');out.arrivalLinks=$$('[data-gw-act="next-arrival"]').length;click('[data-gw-act="next-arrival"]');out.arrivalSelected=!!$('[data-gw-form="dropoff"] [data-gw-drop-item].is-on');out.arrivalUnchanged=G.campaignDonations(c.id).filter(d=>d.status==="PLEDGED").length===2;click('[data-gw-act="dropoff-cancel"]');click('[data-gw-tab="rigs"]');
       out.cpu=$('.gw-comp[data-gw-slot="CPU"]').className;click('.gw-comp[data-gw-slot="CPU"] [data-gw-act="test"][data-gw-result="PASSED"]');out.cpuTest=G.donations().find(d=>d.model==="Core i5-6500"&&d.campaignId===c.id).test;out.cpuSub=$('.gw-comp[data-gw-slot="CPU"] .gw-comp-state small')?.textContent||'';out.testMessage=$('.gw-okmsg[role="status"]')?.textContent||'';
@@ -135,7 +136,7 @@ async function main(){
       click('[data-gw-act="dropoff"]');const f=$('[data-gw-form="dropoff"]');out.drop=f.querySelectorAll('[data-gw-drop-item]').length;f.querySelector('[data-gw-act="dropoff-all"]').click();f.requestSubmit?f.requestSubmit():f.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
       out.received=G.campaignDonations(c.id).filter(d=>d.status==="RECEIVED").length;click('[data-gw-fcatchip="PSU"]');out.psuOnly=$$('.gw-catgroup').map(g=>g.getAttribute('data-gw-cat')).join(",");click('[data-gw-fcatchip=""]');
       click('[data-gw-tab="overview"]');click('[data-gw-act="post"]');out.post=$('[data-gw-post]')?.value||'';return out})()`);
-    check("Fill this rig shows a preview, writes nothing, then assigns in one click",wf.preview>=3&&wf.written===0&&wf.after===wf.preview&&/assigned/.test(wf.ok)&&/Next up/.test(wf.next),JSON.stringify(wf).slice(0,400));
+    check("Fill this rig shows a preview, writes nothing, then assigns in one click",wf.preview>=3&&wf.single===wf.preview&&wf.written===0&&wf.after===wf.preview&&/assigned/.test(wf.ok)&&/Next up/.test(wf.next),JSON.stringify(wf).slice(0,400));
     check("Next up opens the exact slot and selects an arrival without saving it",wf.slotLinks>0&&wf.slotFocused&&wf.arrivalLinks>0&&wf.arrivalSelected&&wf.arrivalUnchanged,JSON.stringify({slots:wf.slotLinks,focused:wf.slotFocused,arrivals:wf.arrivalLinks,selected:wf.arrivalSelected,unchanged:wf.arrivalUnchanged}));
     check("Pass on a rig row marks the part tested and the row says so",/s-have/.test(wf.cpu)&&wf.cpuTest==="PASSED"&&/Tested/.test(wf.cpuSub),JSON.stringify({cpu:wf.cpu,t:wf.cpuTest,s:wf.cpuSub}));
     check("rig readiness distinguishes paper, here, tested and delivery",/On paper/.test(wf.readiness)&&/Here/.test(wf.readiness)&&/Tested/.test(wf.readiness)&&/Delivery\s+Blocked/.test(wf.readiness),wf.readiness);
@@ -191,6 +192,13 @@ async function main(){
       out.art=typeof PN_GOODWILL_ART==="object"&&/^<svg xmlns/.test(PN_GOODWILL_ART.pcSvg(r.id));
       click('[data-gw-tab="delivered"]');out.dlEmpty=!!$('.gw-dl-empty .gw-pc.is-ghost');return out})()`);
     check("empty goal tiles plan a rig and open it; the legend is have / on its way / missing; Assembled lights the screen once",pol.empty===2&&/Have it.*On its way.*Missing/.test(pol.legend)&&pol.tab==="rigs"&&pol.rigs===1&&pol.stage==="ASSEMBLED"&&pol.party&&pol.lit&&pol.mini===1&&pol.art&&pol.dlEmpty,JSON.stringify(pol));
+    const handover=await ev(`(()=>{${H}const G=PN_GOODWILL,r=G.rig(PN_GOODWILL_UI.state.rigId);
+      G.TESTLIST.forEach(([k])=>G.setCheck(r.id,"tests",k,"PASS"));G.setRigStatus(r.id,"READY_DELIVERY");
+      click('[data-gw-tab="overview"]');const hint=$(".gw-next").textContent;
+      const colours=["received","tested"].map(k=>getComputedStyle($(".gw-legend .d-"+k)).backgroundColor);
+      click('[data-gw-tab="rigs"]');$('[data-gw-form="deliver"]').requestSubmit();
+      return {hint,colours,delivered:G.rig(r.id).status,heart:!!$(".gw-party-done .gw-rays")}})()`);
+    check("ready prompts handover, delivery lights the screen and tested colours differ",handover.hint.includes("Confirm the handover")&&handover.delivered==="DELIVERED"&&handover.heart&&handover.colours[0]!==handover.colours[1],JSON.stringify(handover));
     const fold=await ev(`(()=>{const U=PN_GOODWILL_UI.state,G=PN_GOODWILL;document.querySelector('[data-gw-tab="donations"]').click();const camp=G.campaigns().find(c=>c.id===U.campaignId)||G.campaigns()[0];
       const tmp=G.createDonation({campaignId:camp.id,donorId:G.donors()[0].id,category:'FAN',model:'Date check fan',notes:'Đorđe iz Čačka',status:'PLEDGED',qty:1}).value;
       U.filter={status:'ALL',cat:'',q:'djordje iz cacka'};render();const n=document.querySelectorAll('[data-gw-donation]').length;U.filter.q='ĐORĐE IZ ČAČKA';render();const m=document.querySelectorAll('[data-gw-donation]').length;U.filter.q='';render();
@@ -265,8 +273,13 @@ async function main(){
     shots.push(await shot("balanced-builds-1920"));await size(390,844,false);
     const balanceMobile=await ev(`(()=>{const p=document.querySelector('.pn-gw'),off=[...p.querySelectorAll('*')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>innerWidth+2}).slice(0,3).map(e=>e.className);return {w:innerWidth,sw:document.documentElement.scrollWidth,off}})()`);
     check("suggested builds fit a phone",balanceMobile.sw<=balanceMobile.w+1&&balanceMobile.off.length===0,JSON.stringify(balanceMobile));shots.push(await shot("balanced-builds-390"));await size(1920,1080);
+    const partial=await ev(`(()=>{const boxes=[...document.querySelectorAll('[data-gw-include]')];boxes[1].click();
+      const apply=document.querySelector('[data-gw-act="balance-apply"]'),label=apply.textContent;
+      apply.click();const counts=PN_GOODWILL.campaignDonations(${JSON.stringify(balanceUi.cid)}).map(d=>d.allocations.length);
+      document.querySelector('[data-gw-act="balance-preview"]').click();return {label,counts}})()`);
+    check("one unchecked suggestion remains free",partial.counts.join(",")==="1,0"&&/Assign 1 suggested part/.test(partial.label),JSON.stringify(partial));
     const balanceApplied=await ev(`(()=>{document.querySelector('[data-gw-act="balance-apply"]').click();const d=PN_GOODWILL.campaignDonations(${JSON.stringify(balanceUi.cid)});return {assigned:d.map(x=>x.allocations.length),message:document.querySelector('.gw-okmsg')?.textContent||'',preview:!!document.querySelector('[data-gw-balance-preview]')}})()`);
-    check("applying suggested builds assigns once and closes the preview",balanceApplied.assigned.join(',')==='1,1'&&/2 suggested parts assigned/.test(balanceApplied.message)&&!balanceApplied.preview,JSON.stringify(balanceApplied));
+    check("applying suggested builds assigns once and closes the preview",balanceApplied.assigned.join(',')==='1,1'&&/1 suggested part assigned/.test(balanceApplied.message)&&!balanceApplied.preview,JSON.stringify(balanceApplied));
     const balanceFinance=await ev("JSON.stringify({d:dashboardStats('RSD'),inv:Store.load().inventory,sales:Store.load().sales,t:Store.load().treasury})");
     check("suggested builds do not change commercial finances",balanceFinance===base);
     const nameIt=await ev(`(async()=>{const G=PN_GOODWILL,v=x=>{if(!x.ok)throw Error(x.reason);return x.value};const c=v(G.createCampaign({name:'Fictional name-it drive',goalPrimary:1,goalStretch:1}));const dn=v(G.createDonor({name:'Fictional Namer'}));

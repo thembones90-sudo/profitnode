@@ -75,13 +75,30 @@
   function cached(key,fn){if(!memo)return fn();if(memo.has(key))return memo.get(key);const v=fn();memo.set(key,v);return v}
   const donorIndex=()=>cached("donorIndex",()=>new Map(donors().filter(Boolean).map(d=>[d.id,d])));
   const campaign=id=>byId(campaigns(),id),donor=id=>memo?(donorIndex().get(id)||null):byId(donors(),id),donation=id=>byId(donations(),id),rig=id=>byId(rigs(),id);
+  // History is private. Keep structured changes and allocation IDs, never copies of freeform notes.
+  function journalDonations(L,previous){
+    const old=new Map(previous.map(x=>[x.id,x]));
+    const fields=["campaignId","donorId","helperIds","category","manufacturer","model","specs","qty","qtyNote","ramSticks","ramStickGb","ramTotalGb","ramType","condition","conditionNote","status","receivedQty","test","repair","method","dispatchDate","dispatchedDate","collectionDate","receivedDate","notes","allocations","splitFrom"];
+    const values=new Set(["category","qty","ramSticks","ramStickGb","ramType","status","test","repair","method","condition","receivedQty","collectionDate","receivedDate","dispatchDate","dispatchedDate","donorId","helperIds","allocations","splitFrom"]);
+    for(const d of L.goodwillDonations){
+      const prev=old.get(d.id);old.delete(d.id);
+      const changes=fields.filter(k=>JSON.stringify(prev?.[k])!==JSON.stringify(d[k]));
+      if(prev&&!changes.length)continue;
+      const deltas=changes.map(k=>values.has(k)?{k,from:prev?.[k],to:clone(d[k]??null)}:{k});
+      d.history=(prev?.history||[]).concat({at:now(),kind:prev?"Updated":d.splitFrom?"Split":"Added",changes:deltas});
+    }
+    for(const d of old.values()){
+      const c=byId(L.goodwillCampaigns,d.campaignId);
+      if(c){c.removedParts=(c.removedParts||[]).concat({id:d.id,category:d.category,history:(d.history||[]).concat({at:now(),kind:"Removed",changes:[]})});c.updatedAt=now()}
+    }
+  }
   let lastError="";
   function commit(fn){
     if(memo)memo.clear();
     if(hasStore()&&Store._writeLocked)return fail("The ledger is locked, so nothing can be saved.");
     const L=ledger(),before=KEYS.map(k=>JSON.stringify(L[k]));
     let result;
-    try{result=fn(L)}catch(e){KEYS.forEach((k,i)=>{L[k]=JSON.parse(before[i])});return fail(String(e&&e.message||e))}
+    try{result=fn(L);if(result?.ok!==false)journalDonations(L,JSON.parse(before[KEYS.indexOf("goodwillDonations")]))}catch(e){KEYS.forEach((k,i)=>{L[k]=JSON.parse(before[i])});return fail(String(e&&e.message||e))}
     if(result&&result.ok===false){KEYS.forEach((k,i)=>{L[k]=JSON.parse(before[i])});return result}
     if(KEYS.every((k,i)=>JSON.stringify(L[k])===before[i]))return result&&result.ok!==undefined?result:{ok:true,value:result};
     if(hasStore()&&!Store.persist()){KEYS.forEach((k,i)=>{L[k]=JSON.parse(before[i])});lastError=Store.error&&Store.error.message||"Not saved.";return fail(lastError)}
@@ -93,7 +110,7 @@
     const goalPrimary=intOrNull(x.goalPrimary!==undefined?x.goalPrimary:p.goalPrimary)||3;
     const goalStretch=Math.max(goalPrimary,intOrNull(x.goalStretch!==undefined?x.goalStretch:p.goalStretch)||goalPrimary);
     const links=(Array.isArray(x.links)?x.links:Array.isArray(p.links)?p.links:[]).map(l=>({label:str(l&&l.label,80),url:str(l&&l.url,400)})).filter(l=>/^https:\/\//i.test(l.url)).slice(0,8);
-    return {id:p.id||x.id||uid("gwc"),name:str(x.name!==undefined?x.name:p.name,120)||"Goodwill campaign",startedAt:dateOrEmpty(x.startedAt!==undefined?x.startedAt:p.startedAt)||today(),goalPrimary,goalStretch,status:pick(x.status!==undefined?x.status:p.status,CAMPAIGN_STATUSES,"ACTIVE"),links,notes:str(x.notes!==undefined?x.notes:p.notes,2000),seedKey:p.seedKey||x.seedKey||undefined,createdAt:p.createdAt||now(),updatedAt:now()};
+    return {removedParts:p.removedParts,id:p.id||x.id||uid("gwc"),name:str(x.name!==undefined?x.name:p.name,120)||"Goodwill campaign",startedAt:dateOrEmpty(x.startedAt!==undefined?x.startedAt:p.startedAt)||today(),goalPrimary,goalStretch,status:pick(x.status!==undefined?x.status:p.status,CAMPAIGN_STATUSES,"ACTIVE"),links,notes:str(x.notes!==undefined?x.notes:p.notes,2000),seedKey:p.seedKey||x.seedKey||undefined,createdAt:p.createdAt||now(),updatedAt:now()};
   }
   function normDonor(d,prev){
     const p=prev||{},x=d||{},g=k=>x[k]!==undefined?x[k]:p[k];
@@ -104,7 +121,7 @@
   function normDonation(d,prev){
     const p=prev||{},x=d||{},g=k=>x[k]!==undefined?x[k]:p[k];
     const category=pick(g("category"),CATEGORIES,"OTHER"),ram=category==="RAM";
-    const out={id:p.id||x.id||uid("gwi"),campaignId:str(g("campaignId"),80),donorId:str(g("donorId"),80),helperIds:(Array.isArray(g("helperIds"))?g("helperIds"):[]).map(v=>str(v,80)).filter(Boolean),
+    const out={history:p.history,id:p.id||x.id||uid("gwi"),campaignId:str(g("campaignId"),80),donorId:str(g("donorId"),80),helperIds:(Array.isArray(g("helperIds"))?g("helperIds"):[]).map(v=>str(v,80)).filter(Boolean),
       category,manufacturer:str(g("manufacturer"),80),model:str(g("model"),160),specs:str(g("specs"),400),
       qty:ram?intOrNull(g("ramSticks")):intOrNull(g("qty")),qtyNote:str(g("qtyNote"),120),
       ramSticks:ram?intOrNull(g("ramSticks")):null,ramStickGb:ram?numOrNull(g("ramStickGb")):null,ramTotalGb:ram?numOrNull(g("ramTotalGb")):null,ramType:ram?str(g("ramType"),12).toUpperCase():"",
@@ -153,7 +170,7 @@
     return brokenReason(d);
   }
   const allocatable=d=>!blockReason(d);
-  function functional(d){return !!d&&d.test==="PASSED"&&!brokenReason(d)}
+  function functional(d){return !!d&&d.condition!=="PARTIAL"&&d.test==="PASSED"&&!brokenReason(d)}
   function label(d){if(!d)return "Missing part";const name=[d.manufacturer,d.model].filter(Boolean).join(" ")||CAT_LABEL[d.category];return name}
   function ramLabel(d){
     if(!d||d.category!=="RAM")return "";
@@ -193,9 +210,13 @@
   }
   function boardInfo(d){
     if(!d)return null;const t=N(label(d)+" "+d.specs),m=t.match(/\b(H110|B150|H170|Z170|Q150|Q170|B250|H270|Z270|Q270|H310|B360|B365|H370|Z370|Z390|H61|H67|P67|Z68|B75|H77|Z77|Q77|H81|B85|H87|Z87|H97|Z97|A320|B350|X370|B450|X470|A520|B550|X570|H410|B460|H470|Z490|H510|B560|Z590|G41|G31|P45)M?\b/);
-    if(!m)return null;const c=m[1];
+    if(!m){
+      const socket=(t.match(/\b(AM[45]|LGA ?(?:115[015]|1200|1700))\b/)||[])[1]?.replace(" ","");
+      const platform=/\b(A620|B650|X670|X870|B850)[ME]?\b/.test(t)?"AM5":/\b([BH]6[167]0|Z690|B760|H770|Z790)M?\b/.test(t)?"LGA1700":socket;
+      return platform||ramType(d)?{socket:platform,ddr:ramType(d)||(platform==="AM5"?"DDR5":platform==="AM4"?"DDR4":null),chipset:""}:null;
+    }const c=m[1];
     const socket=/^(H110|B150|H170|Z170|Q150|Q170|B250|H270|Z270|Q270)$/.test(c)?"LGA1151":/^(H310|B360|B365|H370|Z370|Z390)$/.test(c)?"LGA1151-2":/^(H61|H67|P67|Z68|B75|H77|Z77|Q77)$/.test(c)?"LGA1155":/^(H81|B85|H87|Z87|H97|Z97)$/.test(c)?"LGA1150":/^(H410|B460|H470|Z490|H510|B560|Z590)$/.test(c)?"LGA1200":/^(G41|G31|P45)$/.test(c)?"LGA775":"AM4";
-    const ddr=socket==="LGA775"?null:/^LGA115[05]$/.test(socket)?"DDR3":"DDR4";
+    const ddr=ramType(d)||(socket==="LGA775"?null:/^LGA115[05]$/.test(socket)?"DDR3":"DDR4");
     return {chipset:c,socket,ddr,series:c.slice(0,2),name:label(d)};
   }
   function ramType(d){if(!d)return null;if(d.ramType&&/DDR[2-5]/.test(d.ramType))return d.ramType.match(/DDR[2-5]/)[0];const m=N(label(d)+" "+d.specs).match(/\bDDR ?([2-5])\b/);return m?"DDR"+m[1]:null}
@@ -247,7 +268,7 @@
     const warnings=compat(r,slots,allocs,ig);
     if(rank>=RIG_ORDER.indexOf("READY_ASSEMBLY")&&r.status!=="DELIVERED"&&!partsHere)warnings.unshift({level:"fail",text:"Marked "+RIG_STATUS_LABEL[r.status].toLowerCase()+", but "+(missing.length?missing.map(s=>s.l).join(", ")+" missing":pledged.map(s=>s.l).join(", ")+" not received yet")+"."});
     return {rig:r,slots,required,missing,pledged,untested,partsHere,partsTested,testItems,asmItems,testsDone,testsFailed,asmDone,igpu:ig,warnings,allocs,
-      canDeliver:r.status!=="DELIVERED"&&rank>=RIG_ORDER.indexOf("ASSEMBLED")&&partsTested&&testsDone};
+      canDeliver:r.status!=="DELIVERED"&&rank>=RIG_ORDER.indexOf("ASSEMBLED")&&partsTested&&asmDone&&testsDone&&!warnings.some(x=>x.level==="fail")};
   }
   function compat(r,slots,allocs,ig){
     const out=[],one=k=>{const x=allocs.find(y=>y.a.slot===k&&y.st.stage!=="blocked");return x?x.d:null};
@@ -276,6 +297,7 @@
       else out.push({level:"info",text:"Power needs of "+label(gpu)+" are not in the catalogue. Check the card's connectors against the PSU."});
     }
     if(cooler&&ci){const cs=coolerSocket(cooler);if(cs&&cs!==ci.vendor)out.push({level:"fail",text:label(cooler)+" is for "+(cs==="AMD"?"AMD":"Intel")+" sockets, the CPU is "+(ci.vendor==="AMD"?"AMD":"Intel")+"."})}
+    if(one("CASE")){const reason=fitIssue("CASE",one("CASE"),one);if(reason)out.push({level:"fail",text:reason})}
     if(drive&&drive.category==="HDD")out.push({level:"info",text:"A hard disk as the system drive works, but an SSD is preferred."});
     allocs.forEach(x=>{if(x.st.stage!=="blocked"&&x.d.condition==="PARTIAL")out.push({level:"warn",text:label(x.d)+" only partly works"+(x.d.conditionNote?": "+x.d.conditionNote:"")+"."})});
     allocs.forEach(x=>{if(x.st.stage==="blocked")out.push({level:"fail",text:label(x.d)+" is assigned but "+x.st.why+". Release it or fix the record."})});
@@ -337,12 +359,12 @@
   }
   function campaignRigs(cid){return rigs().filter(r=>r.campaignId===cid).sort((a,b)=>(a.number||99)-(b.number||99)||String(a.createdAt).localeCompare(String(b.createdAt)))}
   function campaignDonations(cid){return donations().filter(d=>d.campaignId===cid)}
-  function campaignModel(cid){return cached("camp:"+cid,()=>campaignModelRaw(cid))}
+  function campaignModel(cid){return withCache(()=>cached("camp:"+cid,()=>campaignModelRaw(cid)))}
   function campaignModelRaw(cid){
     const c=campaign(cid);if(!c)return null;
     const rs=campaignRigs(cid),ds=campaignDonations(cid),models=rs.map(rigModel);
     const at=s=>RIG_ORDER.indexOf(s);
-    const counts={planned:rs.length,assembled:rs.filter(r=>at(r.status)>=at("ASSEMBLED")).length,tested:rs.filter(r=>at(r.status)>=at("READY_DELIVERY")).length,delivered:rs.filter(r=>r.status==="DELIVERED").length};
+    const counts={planned:rs.length,active:rs.filter(r=>r.status!=="DELIVERED").length,assembled:rs.filter(r=>at(r.status)>=at("ASSEMBLED")).length,tested:rs.filter(r=>at(r.status)>=at("READY_DELIVERY")).length,delivered:rs.filter(r=>r.status==="DELIVERED").length};
     const donorIds=new Set(ds.filter(d=>d.status!=="DECLINED").map(d=>d.donorId).filter(Boolean));
     const helperIds=new Set(ds.filter(d=>d.status!=="DECLINED").flatMap(d=>d.helperIds||[]).filter(id=>!donorIds.has(id)));
     const coverage=CATEGORIES.map(([k,l])=>{
@@ -352,16 +374,39 @@
     });
     const active=models.filter(m=>m.rig.status!=="DELIVERED");
     active.forEach(m=>m.required.forEach(s=>{const cat=s.cats[0],row=coverage.find(x=>x.k===cat);if(row)row.need+=s.k==="RAM"?m.rig.ramTargetGb:1}));
-    const short={};
-    active.forEach(m=>m.missing.forEach(s=>{const e=short[s.k]||(short[s.k]={k:s.k,l:s.l,cats:s.cats,rigs:[],gb:0});e.rigs.push(m.rig.name);if(s.k==="RAM")e.gb+=Math.max(0,m.rig.ramTargetGb-(s.gb||0))}));
+    const short={},plan=balancedPlan(cid);
+    for(const m of active){
+      const row=plan.rows.find(x=>x.rigId===m.rig.id);
+      const part=k=>m.allocs.find(x=>x.a.slot===k&&x.st.stage!=="blocked")?.d||donation(row.moves.find(x=>x.slot===k)?.donationId);
+      for(const s of m.missing){
+        const moves=row.moves.filter(x=>x.slot===s.k);
+        if(!moves.length&&!row.skipped.some(x=>x.slot===s.k)){
+          // A proposed CPU with integrated graphics removes the automatic GPU requirement.
+          if(s.k==="GPU")coverage.find(x=>x.k==="GPU").need--;
+          continue;
+        }
+        const e=short[s.k]||(short[s.k]={k:s.k,l:s.l,cats:s.cats,rigs:[],open:[],needed:0,gap:0,ids:new Set(),requests:new Map()});
+        e.rigs.push(m.rig.name);moves.forEach(x=>e.ids.add(x.donationId));
+        const ram=s.k==="RAM",need=ram?Math.max(0,m.rig.ramTargetGb-(s.gb||0)):1;
+        const used=ram?moves.reduce((n,x)=>n+x.qty*stickGb(donation(x.donationId)),0):moves.length;
+        const gap=Math.max(0,need-used);e.needed+=need;e.gap+=gap;
+        if(!gap)continue;
+        e.open.push(m.rig.name);
+        const spec=ram?(boardInfo(part("MOBO"))?.ddr||ramType(part("RAM"))||""):
+          s.k==="MOBO"?cpuInfo(part("CPU"))?.socket:s.k==="CPU"?boardInfo(part("MOBO"))?.socket:
+          s.k==="PSU"&&gpuNeeds(part("GPU"))?.min?gpuNeeds(part("GPU")).min+"W+":null;
+        const key=(ram?gap+" GB":"")+(spec?" "+spec:"");
+        e.requests.set(key,(e.requests.get(key)||0)+1);
+      }
+    }
     const shortages=Object.values(short).map(e=>{
       const pool=ds.filter(d=>e.cats.includes(d.category));
-      const cands=pool.filter(d=>allocatable(d)&&free(d)>0);
-      let candUnits=0,unknown=false;cands.forEach(d=>{if(e.k==="RAM"){const g=stickGb(d);if(g)candUnits+=g*free(d)}else{candUnits+=free(d);if(units(d)==null)unknown=true}});
+      const cands=pool.filter(d=>e.ids.has(d.id)),unknown=cands.some(d=>units(d)==null);
       const unresolved=e.k==="RAM"?pool.filter(d=>ALLOCATABLE.has(d.status)&&!units(d)):[];
       const deferred=pool.filter(d=>d.status==="DEFERRED"),potential=pool.filter(d=>d.status==="POTENTIAL"),repair=pool.filter(d=>brokenReason(d)&&d.status!=="DECLINED");
-      const needed=e.k==="RAM"?e.gb:e.rigs.length,cover=Math.min(needed,candUnits),gap=Math.max(0,needed-candUnits);
-      return {k:e.k,l:e.l,rigs:e.rigs,needed,ram:e.k==="RAM",covered:cover,gap,unknownQty:unknown,candidates:cands.map(d=>({id:d.id,label:label(d),stage:d.status==="RECEIVED"?(functional(d)?"tested":"received"):"pledged",free:units(d)==null?null:free(d)})),
+      const {needed,gap}=e,cover=needed-gap;
+      const detail=[...e.requests].filter(([key])=>key).map(([key,n])=>n+" × "+key.trim()).join(" · ");
+      return {k:e.k,l:e.l,rigs:gap?e.open:e.rigs,detail,needed,ram:e.k==="RAM",covered:cover,gap,unknownQty:unknown,candidates:cands.map(d=>({id:d.id,label:label(d),stage:d.status==="RECEIVED"?(functional(d)?"tested":"received"):"pledged",free:units(d)==null?null:free(d)})),
         unresolved:unresolved.map(d=>({id:d.id,label:label(d)+(d.ramTotalGb?" ("+d.ramTotalGb+"GB in total)":"")})),deferred:deferred.map(d=>({id:d.id,label:label(d)})),potential:potential.map(d=>({id:d.id,label:label(d)})),repair:repair.map(d=>({id:d.id,label:label(d)}))};
     }).sort((a,b)=>b.gap-a.gap||SLOTS.findIndex(s=>s.k===a.k)-SLOTS.findIndex(s=>s.k===b.k));
     const unallocated=ds.filter(d=>allocatable(d)&&free(d)>0).map(d=>({d,free:units(d)==null?null:free(d)}));
@@ -369,7 +414,13 @@
     const collections=ds.filter(d=>(INCOMING.has(d.status)||d.status==="POTENTIAL")&&d.collectionDate).sort((a,b)=>a.collectionDate.localeCompare(b.collectionDate));
     const awaitingTest=ds.filter(d=>received(d)>0&&(d.test==="NOT_TESTED"||d.test==="PENDING")&&!brokenReason(d)&&d.status!=="DECLINED");
     const repair=ds.filter(d=>d.status!=="DECLINED"&&(d.test==="REPAIR"||d.repair==="NEEDED"||d.repair==="IN_REPAIR"||d.repair==="REPAIRED"||d.test==="FAILED"));
-    return {campaign:c,rigs:models,counts,donorCount:donorIds.size,helperCount:helperIds.size,coverage:coverage.filter(r=>r.need||r.potential||r.pledged||r.received||r.allocated||r.faulty||r.unknown.potential||r.unknown.pledged),shortages,unallocated,incoming,collections,awaitingTest,repair};
+    const overdue=ds.filter(d=>["PLEDGED","ARRANGED"].includes(d.status)&&!d.dispatchedDate&&
+      (d.method==="LOCAL_PICKUP"?d.collectionDate:d.dispatchDate||d.collectionDate)&&
+      (d.method==="LOCAL_PICKUP"?d.collectionDate:d.dispatchDate||d.collectionDate)<today());
+    const ready=active.filter(m=>m.canDeliver).length;
+    const priority=plan.rows.map(row=>row.skipped).filter(a=>a.length).sort((a,b)=>a.length-b.length)[0];
+    const impact=priority&&shortages.filter(x=>x.gap&&priority.some(s=>s.slot===x.k)).sort((a,b)=>b.rigs.length-a.rigs.length)[0];
+    return {ready,overdue,impact,buildable:plan.moves.some(x=>x.stage==="pledged")?balancedPlan(cid,true).here:plan.here,campaign:c,rigs:models,counts,donorCount:donorIds.size,helperCount:helperIds.size,coverage:coverage.filter(r=>r.need||r.potential||r.pledged||r.received||r.allocated||r.faulty||r.unknown.potential||r.unknown.pledged),shortages,unallocated,incoming,collections,awaitingTest,repair};
   }
 
   function createCampaign(input){
@@ -412,11 +463,11 @@
     if(!d.model&&!d.manufacturer&&!d.specs&&!d.notes)return "Describe the part: a model, a maker or a note.";
     return "";
   }
-  const nameKey=d=>N([d.manufacturer,d.model].filter(Boolean).join(" ")||d.specs||d.notes);
+  const nameKey=d=>N([d.manufacturer,d.model].filter(Boolean).join(" ")||d.specs||d.notes).replace(/ /g,"");
   /* The same person, part type and name in one campaign is almost always the same offer entered twice. */
-  function findDuplicate(input){
+  function findDuplicate(input,exceptId){
     const d=normDonation(Object.assign({},input,{allocations:[]})),k=nameKey(d);if(!k)return null;
-    return donations().find(x=>x.campaignId===d.campaignId&&x.donorId===d.donorId&&x.category===d.category&&x.status!=="DECLINED"&&nameKey(x)===k)||null;
+    return donations().find(x=>x.id!==exceptId&&x.campaignId===d.campaignId&&x.donorId===d.donorId&&x.category===d.category&&x.status!=="DECLINED"&&nameKey(x)===k)||null;
   }
   function createDonation(input){
     const d=normDonation(Object.assign({},input,{allocations:[]}));const bad=checkDonation(d);if(bad)return fail(bad);
@@ -428,6 +479,9 @@
     const p=donation(id);if(!p)return fail("Donation not found.");
     const x=Object.assign({},input);delete x.allocations;delete x.id;
     const d=normDonation(x,p);const bad=checkDonation(d);if(bad)return fail(bad);
+    if(!x.allowDuplicate&&(nameKey(d)!==nameKey(p)||d.donorId!==p.donorId||d.category!==p.category||d.campaignId!==p.campaignId)&&findDuplicate(d,id)){
+      return {...fail("This donor already has the same part. Confirm a separate donation to save."),code:"DUPLICATE",duplicateOf:findDuplicate(d,id).id};
+    }
     if(frozen(p)&&["category","manufacturer","model","specs","qty","ramSticks","ramStickGb","donorId","campaignId"].some(k=>JSON.stringify(d[k])!==JSON.stringify(p[k])))return fail("This part is in a delivered rig. Its record is kept as delivered.");
     if(allocated(p)){
       if(d.category!==p.category)return fail("It is assigned to a rig. Release it before changing its category.");
@@ -471,7 +525,7 @@
   function slotAccepts(slotKey,d){const s=SLOT[slotKey];return !!s&&!!d&&s.cats.includes(d.category)}
   function candidatesFor(rigId,slotKey){
     const r=rig(rigId);if(!r)return [];
-    return campaignDonations(r.campaignId).filter(d=>slotAccepts(slotKey,d)&&allocatable(d)&&free(d)>0).map(d=>({d,free:free(d),known:units(d)!=null}));
+    return cached("stock:"+r.campaignId+":"+slotKey,()=>campaignDonations(r.campaignId).filter(d=>slotAccepts(slotKey,d)&&allocatable(d)&&free(d)>0).map(d=>({d,free:free(d),known:units(d)!=null})));
   }
   function allocCheck(d,r,slotKey,qty){
     if(!d||!r)return "Part or rig not found.";
@@ -569,7 +623,7 @@
     const m=rigModel(p),at=RIG_ORDER.indexOf(status);
     if(at>=RIG_ORDER.indexOf("READY_ASSEMBLY")&&!m.partsHere)return fail("Not yet: "+(m.missing.length?m.missing.map(s=>s.l).join(", ")+" missing":m.pledged.map(s=>s.l).join(", ")+" pledged but not received")+".");
     if(at>=RIG_ORDER.indexOf("ASSEMBLED")&&RIG_ORDER.indexOf(p.status)<RIG_ORDER.indexOf("ASSEMBLED")&&!m.asmDone)return fail("Finish the assembly checklist first.");
-    if(status==="READY_DELIVERY"){if(!m.partsTested)return fail("Every required part must pass its own test first: "+m.untested.map(s=>s.l).join(", ")+".");if(!m.testsDone)return fail("Finish the testing checklist first"+(m.testsFailed?": "+m.testsFailed+" check failed":"")+".");if(RIG_ORDER.indexOf(p.status)<RIG_ORDER.indexOf("ASSEMBLED"))return fail("Assemble it first.")}
+    if(status==="READY_DELIVERY"){if(!m.asmDone||m.warnings.some(x=>x.level==="fail"))return fail("Resolve assembly or compatibility problems first.");if(!m.partsTested)return fail("Every required part must pass its own test first: "+m.untested.map(s=>s.l).join(", ")+".");if(!m.testsDone)return fail("Finish the testing checklist first"+(m.testsFailed?": "+m.testsFailed+" check failed":"")+".");if(RIG_ORDER.indexOf(p.status)<RIG_ORDER.indexOf("ASSEMBLED"))return fail("Assemble it first.")}
     return commit(L=>{const r=byId(L.goodwillRigs,id);r.status=status;if(at>=RIG_ORDER.indexOf("ASSEMBLED")&&!r.assembledAt)r.assembledAt=today();if(status==="READY_DELIVERY"&&!r.testedAt)r.testedAt=today();r.updatedAt=now();return {ok:true,value:r}});
   }
   function snapshotOf(r,m,date){
@@ -582,6 +636,7 @@
     const p=rig(id);if(!p)return fail("Rig not found.");
     if(p.status==="DELIVERED")return fail(p.name+" is already delivered.");
     const m=rigModel(p);
+    const conflict=m.warnings.find(x=>x.level==="fail");if(conflict)return fail(conflict.text);
     if(!m.canDeliver)return fail(!m.partsTested?"Every required part must be received and pass its test.":!m.testsDone?"Finish the testing checklist first.":"Assemble and test it first.");
     const day=dateOrEmpty(date)||today();
     return commit(L=>{const r=byId(L.goodwillRigs,id);r.snapshot=snapshotOf(r,m,day);r.status="DELIVERED";r.deliveredAt=day;r.updatedAt=now();return {ok:true,value:r}});
@@ -610,7 +665,7 @@
   function delivered(cid){return rigs().filter(r=>r.status==="DELIVERED"&&r.snapshot&&(!cid||r.campaignId===cid)).sort((a,b)=>String(b.deliveredAt).localeCompare(String(a.deliveredAt)))}
   function publicSummary(cid){
     const c=campaign(cid);if(!c)return null;const m=campaignModel(cid);
-    const lines=[c.name,"Goal: "+c.goalPrimary+" computers (stretch "+c.goalStretch+"). Delivered: "+m.counts.delivered+". In progress: "+(m.counts.planned-m.counts.delivered)+".",""];
+    const lines=[c.name,"Goal: "+c.goalPrimary+" computers (stretch "+c.goalStretch+"). Delivered: "+m.counts.delivered+". In progress: "+m.counts.active+".",""];
     delivered(cid).slice().reverse().forEach(r=>{const s=r.snapshot;lines.push(s.name+" · delivered "+s.deliveredAt);s.parts.forEach(p=>lines.push("  "+p.slotLabel+": "+([p.manufacturer,p.model].filter(Boolean).join(" ")||CAT_LABEL[p.category])+(p.ram?" "+p.ram:"")+" · "+p.donor.name));(r.photos||[]).filter(ph=>ph.consent).forEach(ph=>lines.push("  Photo: "+ph.url));lines.push("")});
     lines.push("Thank you to everyone who gave parts, time or a lift:");
     honour(cid).forEach(h=>lines.push("  "+h.name));
@@ -624,18 +679,81 @@
      the rating adds at most 4 points, less than the gap between two readiness steps. */
   let rater=null;
   function setRater(fn){rater=typeof fn==="function"?fn:null}
-  function ratingOf(d){if(!rater)return null;try{const v=rater(d);return v==null||!Number.isFinite(Number(v))?null:Number(v)}catch(_){return null}}
+  function ratingOf(d){if(!rater)return null;return cached("rating:"+d.id,()=>{try{const v=rater(d);return v==null||!Number.isFinite(Number(v))?null:Number(v)}catch(_){return null}})}
   function partScore(d){const q=ratingOf(d);return (d.status==="RECEIVED"?(functional(d)?40:30):STATUS_SCORE[d.status]*10||0)+(units(d)!=null?2:0)+(d.condition==="PARTIAL"?-15:0)+(q==null?0:Math.min(4,Math.max(0,q/25)))}
   function stageOfDonation(d){return d.status==="RECEIVED"?(functional(d)?"tested":"received"):"pledged"}
   /* Plan, never write: for each required slot that is not satisfied, the best free part of the campaign that fits.
      Order CPU, board, RAM, cooler first, so later picks are checked against earlier ones. */
+  // Only compare explicit dimensions or known platform limits. Unknowns remain for review.
+  function fitIssue(k,d,one){
+    const get=s=>s===k?d:one(s);
+    const cpu=cpuInfo(get("CPU")),board=boardInfo(get("MOBO")),gpu=get("GPU");
+    if(["CPU","MOBO"].includes(k)&&cpu&&board){
+      if(cpu.socket&&board.socket&&cpu.socket!==board.socket)return cpu.socket+" does not fit "+board.socket;
+      if(cpu.vendor==="AMD"&&cpu.series<=2&&/^(A520|B550)$/.test(board.chipset))return "Unsupported Ryzen generation";
+    }
+    if(["RAM","MOBO"].includes(k)){
+      const t=ramType(get("RAM")),have=ramType(one("RAM"));
+      if(t&&board?.ddr&&t!==board.ddr)return t+" but the board takes "+board.ddr;
+      if(k==="RAM"&&have&&t&&have!==t)return "Would mix memory generations";
+    }
+    if(["COOLER","CPU"].includes(k)){
+      const vendor=coolerSocket(get("COOLER"));
+      if(cpu&&vendor&&vendor!==cpu.vendor)return "Wrong cooler mount";
+    }
+    if(["GPU","PSU"].includes(k)){
+      const w=psuWatts(get("PSU")),min=gpuNeeds(gpu)?.min;
+      if(min&&w&&w<min)return "Needs a "+min+"W supply";
+    }
+    const spec=x=>x?N(label(x)+" "+(x.specs||"")):"";
+    const box=spec(get("CASE"));
+    if(box&&["CASE","MOBO"].includes(k)){
+      const sizes=t=>[...t.replace(/\b(?:MICRO|M) ATX\b/g,"MATX").replace(/\b(?:MINI )?ITX\b/g,"ITX").matchAll(/\b(ITX|MATX|ATX)\b/g)].map(m=>["ITX","MATX","ATX"].indexOf(m[1]));
+      const limit=sizes(box),b=sizes(spec(get("MOBO")));
+      if(limit.length&&b.length===1&&Math.max(...limit)<b[0])return "Board too large for this case";
+    }
+    if(box&&["CASE","GPU","COOLER"].includes(k)){
+      for(const [slot,re] of [["GPU",/(?:GPU|VGA)(?: MAX| LENGTH| CLEARANCE)* (\d{2,3}) ?MM/],["COOLER",/COOLER(?: MAX| HEIGHT| CLEARANCE)* (\d{2,3}) ?MM/]]){
+        if(k!==slot&&k!=="CASE")continue;
+        const text=spec(get(slot)),max=box.match(re);
+        const size=text.match(slot==="GPU"?/\bLENGTH (\d{2,3}) ?MM\b/:/\bHEIGHT (\d{2,3}) ?MM\b/)||
+          (!/\b(?:FAN|FANS|RADIATOR)\b/.test(text)&&text.match(/\b(\d{2,3}) ?MM\b/));
+        if(max&&size&&+size[1]>+max[1])return slot+" exceeds case clearance";
+      }
+    }
+    return "";
+  }
+  // Whole sticks only. Compare packs of one generation, preferring stock on hand and little waste.
+  function memoryPack(options,available,need,limit){
+    const kinds=new Set(options.map(ramType).filter(Boolean));if(!kinds.size)kinds.add(null);
+    let best=null;
+    const cost=p=>[Math.max(0,need-p.gb),p.pending,Math.max(0,p.gb-need),p.count,-p.quality];
+    for(const type of kinds){
+      const dp=new Map([[0,{gb:0,count:0,pending:0,quality:0,picks:[]}]]);
+      for(const d of options){
+        if(ramType(d)&&ramType(d)!==type)continue;
+        const g=stickGb(d),max=Math.min(available(d),Math.ceil(need/g),limit);
+        for(const p of [...dp.values()]){
+          for(let n=1;n<=max&&n+p.count<=limit&&p.gb+(n-1)*g<need;n++){
+            const q={gb:p.gb+n*g,count:p.count+n,pending:p.pending+Number(d.status!=="RECEIVED"),quality:p.quality+partScore(d),picks:p.picks.concat({d,n})};
+            const key=q.gb+":"+q.count;
+            if(!dp.has(key)||better(cost(q),cost(dp.get(key))))dp.set(key,q);
+          }
+        }
+      }
+      for(const p of dp.values())if(!best||better(cost(p),cost(best)))best=p;
+    }
+    return best;
+  }
+  function better(a,b){for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]<b[i];return false}
+
   function fillPlan(rigId,options){
     const opt=options||{},prior=opt.planned||[],reserved=opt.reserved||new Map();
     const r=rig(rigId);if(!r)return {ok:false,reason:"Rig not found.",moves:[],skipped:[]};
     if(r.status==="DELIVERED")return {ok:false,reason:r.name+" is delivered.",moves:[],skipped:[]};
     const m=rigModel(r),taken=new Map(),moves=[],skipped=[];
     const one=k=>{const pm=moves.concat(prior).find(x=>x.slot===k);if(pm)return donation(pm.donationId);const x=m.allocs.find(y=>y.a.slot===k&&y.st.stage!=="blocked");return x?x.d:null};
-    const freeNow=d=>free(d)-(reserved.get(d.id)||0)-(taken.get(d.id)||0);
+    const freeNow=d=>Math.min(free(d),opt.hereOnly?Math.max(0,received(d)-allocated(d)):Infinity)-(reserved.get(d.id)||0)-(taken.get(d.id)||0);
     const order=["CPU","MOBO","RAM","COOLER"].concat(SLOTS.map(x=>x.k).filter(k=>!["CPU","MOBO","RAM","COOLER"].includes(k)));
     order.forEach(k=>{
       if(opt.onlySlot&&opt.onlySlot!==k)return;
@@ -643,21 +761,33 @@
       const proposedCpu=one("CPU"),proposedInfo=cpuInfo(proposedCpu);
       const effectiveMode=k==="GPU"&&(!r.modes||!r.modes.GPU||r.modes.GPU==="AUTO")&&proposedInfo?modeOf(r,SLOT.GPU,{igpu:r.igpu==="YES"?true:r.igpu==="NO"?false:proposedInfo.igpu}):s.mode;
       if(effectiveMode!=="REQUIRED")return;
-      const cpu=one("CPU"),mobo=one("MOBO"),ci=cpuInfo(cpu),bi=boardInfo(mobo);
-      const fits=d=>{
-        if(k==="CPU"&&bi&&bi.socket){const c=cpuInfo(d);if(c&&c.socket&&c.socket!==bi.socket)return "socket "+c.socket+" does not fit the "+bi.socket+" board"}
-        if(k==="MOBO"&&ci&&ci.socket){const b=boardInfo(d);if(b&&b.socket&&b.socket!==ci.socket)return "board is "+b.socket+", CPU is "+ci.socket;if(b&&ci.vendor==="AMD"&&ci.series<=2&&/^(A520|B550)$/.test(b.chipset))return b.chipset+" does not support this Ryzen"}
-        if(k==="RAM"){const t=ramType(d),want=bi&&bi.ddr;if(t&&want&&t!==want)return t+" but the board takes "+want;const have=m.allocs.filter(x=>x.a.slot==="RAM").map(x=>ramType(x.d)).filter(Boolean)[0];if(t&&have&&t!==have)return "would mix "+t+" with "+have}
-        if(k==="COOLER"&&ci){const cs=coolerSocket(d);if(cs&&cs!==ci.vendor)return "made for "+(cs==="AMD"?"AMD":"Intel")+" sockets"}
-        return null};
+      const bi=boardInfo(one("MOBO"));
+      const fits=d=>fitIssue(k,d,one);
+      if(!s.multi&&s.items.length){skipped.push({slot:k,l:s.l,reason:"Release the blocked assignment first"});return}
       const all=candidatesFor(r.id,k).map(x=>x.d).filter(d=>freeNow(d)>0&&!(k==="RAM"&&!stickGb(d)));
-      const ok=all.filter(d=>!fits(d)).sort((a,b)=>partScore(b)-partScore(a)||label(a).localeCompare(label(b)));
+      const candidates=all.filter(d=>!fits(d));
+      const pool=slot=>candidatesFor(r.id,slot).map(x=>x.d).filter(x=>freeNow(x)>0);
+      // Avoid picking a CPU with no matching board or a GPU with no suitable supply.
+      const peers={CPU:"MOBO",GPU:"PSU",MOBO:"RAM"};
+      const peer=peers[k],choices=peer&&candidates.length>1&&!one(peer)&&m.required.some(s=>s.k===peer)?pool(peer):[];
+      const noCard=k==="CPU"&&!one("GPU")&&r.igpu==="AUTO"&&!pool("GPU").length;
+      const scores=new Map(candidates.map(d=>{
+        const hasMate=!choices.length||choices.some(x=>!fitIssue(peer,x,s=>s===k?d:one(s)));
+        const integrated=noCard&&cpuInfo(d)?.igpu;
+        return [d,partScore(d)+(hasMate?100:0)+(integrated?50:0)];
+      }));
+      const ok=candidates.sort((a,b)=>scores.get(b)-scores.get(a)||label(a).localeCompare(label(b)));
       const refused=all.filter(d=>fits(d)).map(d=>label(d)+": "+fits(d));
       if(k==="RAM"){
-        let need=Math.max(0,r.ramTargetGb-(s.gb||0));const picks=[];
-        for(const d of ok){if(need<=0)break;const g=stickGb(d),n=Math.min(freeNow(d),Math.ceil(need/g));if(n>0){picks.push({d,n});taken.set(d.id,(taken.get(d.id)||0)+n);need-=n*g}}
-        if(need>0){picks.forEach(p=>taken.set(p.d.id,(taken.get(p.d.id)||0)-p.n));skipped.push({slot:k,l:s.l,reason:(ok.length?"not enough free memory to reach "+r.ramTargetGb+"GB":"no free memory with a known stick layout")+(refused.length?" ("+refused.join("; ")+")":"")});return}
-        picks.forEach(p=>moves.push({slot:k,l:s.l,donationId:p.d.id,label:label(p.d)+" "+ramLabel(p.d),donor:donorName(donor(p.d.donorId)),stage:stageOfDonation(p.d),status:p.d.status,qty:p.n}));return;
+        const need=Math.max(0,r.ramTargetGb-(s.gb||0));
+        const max=N(one("MOBO")?.specs).match(/\b([1248]) (?:X )?(?:DIMM|RAM SLOTS)/);
+        const limit=max?Math.max(0,+max[1]-s.items.reduce((n,x)=>n+x.a.qty,0)):32;
+        const pack=memoryPack(ok,freeNow,need,limit);
+        if(pack.gb<need){
+          skipped.push({slot:k,l:s.l,reason:(ok.length?"not enough free memory to reach "+r.ramTargetGb+"GB":"no free memory with a known stick layout")+(refused.length?" ("+refused.join("; ")+")":"")});
+          if(!opt.partial)return;
+        }
+        pack.picks.forEach(({d,n})=>moves.push({slot:k,l:s.l,donationId:d.id,label:label(d)+" "+ramLabel(d),donor:donorName(donor(d.donorId)),stage:stageOfDonation(d),status:d.status,qty:n}));return;
       }
       const best=ok[0];
       if(!best){skipped.push({slot:k,l:s.l,reason:refused.length?"nothing that fits ("+refused.join("; ")+")":"nothing free in this campaign"});return}
@@ -666,39 +796,110 @@
     });
     return {ok:true,rigId,rigName:r.name,moves,skipped};
   }
-  /* Suggest across existing rigs, weakest first for each slot. A preview never reserves stock. */
-  function balancedPlan(cid){
-    const rs=campaignRigs(cid).filter(r=>r.status!=="DELIVERED"),reserved=new Map();
-    const rows=rs.map(r=>({rigId:r.id,name:r.name,moves:[],skipped:[]}));
-    const strength=row=>{const m=rigModel(rig(row.rigId));return m.allocs.filter(x=>x.st.stage!=="blocked").reduce((n,x)=>n+(ratingOf(x.d)||0),0)+row.moves.reduce((n,x)=>n+(ratingOf(donation(x.donationId))||0),0)};
-    const order=["CPU","MOBO","RAM","COOLER"].concat(SLOTS.map(x=>x.k).filter(k=>!["CPU","MOBO","RAM","COOLER"].includes(k)));
-    for(const slot of order){
-      for(const row of rows.slice().sort((a,b)=>strength(a)-strength(b)||a.name.localeCompare(b.name))){
-        const p=fillPlan(row.rigId,{onlySlot:slot,planned:row.moves,reserved});
-        for(const mv of p.moves){row.moves.push(mv);reserved.set(mv.donationId,(reserved.get(mv.donationId)||0)+mv.qty)}
-        row.skipped.push(...p.skipped);
+  // Compare weakest-first with completion-first plans. Each trial owns one stock pool.
+  function balancedPlan(cid,hereOnly=false){
+    return withCache(()=>cached("balance:"+cid+":"+hereOnly,()=>{
+      const active=campaignRigs(cid).filter(r=>r.status!=="DELIVERED").map(rigModel);
+      const rows=active.map(m=>({rigId:m.rig.id,name:m.rig.name,m,moves:[],skipped:[]}));
+      const strength=row=>row.m.allocs.filter(x=>x.st.stage!=="blocked").reduce((n,x)=>n+(ratingOf(x.d)||0),0)+row.moves.reduce((n,x)=>n+(ratingOf(donation(x.donationId))||0),0);
+      const weak=(a,b)=>strength(a)-strength(b)||a.name.localeCompare(b.name);
+      const order=["CPU","MOBO","RAM","COOLER"].concat(SLOTS.map(x=>x.k).filter(k=>!["CPU","MOBO","RAM","COOLER"].includes(k)));
+      function trial(priority){
+        const reserved=new Map(),work=rows.map(x=>({...x,moves:[],skipped:[]}));
+        function take(row,onlySlot){
+          const p=fillPlan(row.rigId,{onlySlot,planned:row.moves,reserved,partial:true,hereOnly});
+          for(const mv of p.moves){
+            const d=donation(mv.donationId),used=reserved.get(d.id)||0;
+            mv.stage=received(d)>=allocated(d)+used+mv.qty?(functional(d)?"tested":"received"):"pledged";
+            mv.rigId=row.rigId;mv.rigName=row.name;
+            row.moves.push(mv);reserved.set(d.id,used+mv.qty);
+          }
+          row.skipped.push(...p.skipped);
+        }
+        for(const id of priority)take(work.find(r=>r.rigId===id));
+        const rest=work.filter(x=>!priority.includes(x.rigId));
+        for(const slot of order)for(const row of rest.slice().sort(weak))take(row,slot);
+        let here=0,complete=0,missing=0,waiting=0;
+        for(const row of work){
+          const pending=row.m.pledged.length+row.moves.filter(x=>x.stage==="pledged").length;
+          row.covered=!row.skipped.length&&!row.m.warnings.some(x=>x.level==="fail");
+          row.here=row.covered&&!pending;
+          complete+=Number(row.covered);here+=Number(row.here);missing+=row.skipped.length;waiting+=pending;
+        }
+        const scores=work.map(strength),spread=work.length?Math.max(...scores)-Math.min(...scores):0;
+        return {work,here,rank:[-here,-complete,missing,waiting,spread]};
       }
-    }
-    return {ok:true,rows,moves:rows.flatMap(row=>row.moves.map(mv=>({...mv,rigId:row.rigId,rigName:row.name}))),skipped:rows.flatMap(row=>row.skipped.map(x=>({...x,rigName:row.name})))};
+      let best=trial([]);
+      if(rows.length>1&&best.here<rows.length&&best.work.some(x=>x.moves.length)){
+        const near=rows.slice().sort((a,b)=>a.m.pledged.length-b.m.pledged.length||a.m.missing.length-b.m.missing.length||weak(a,b)).map(x=>x.rigId);
+        for(const id of near.slice(0,12)){
+          const next=trial([id,...near.filter(k=>k!==id)]);
+          if(better(next.rank,best.rank))best=next;
+        }
+      }
+      const result=best.work.map(({m,...row})=>row);
+      return {ok:true,rows:result,here:best.here,moves:result.flatMap(row=>row.moves),skipped:result.flatMap(row=>row.skipped.map(x=>({...x,rigName:row.name})))};
+    }));
   }
-  function applyBalanced(cid,moves){
-    if(!Array.isArray(moves)||!moves.length)return fail("Nothing to assign.");
+  function applyBalanced(cid,moves,selected=moves){
+    if(!Array.isArray(moves)||!Array.isArray(selected)||!selected.length)return fail("Select a part first.");
     const fresh=balancedPlan(cid).moves;
-    const same=(a,b)=>a.rigId===b.rigId&&a.slot===b.slot&&a.donationId===b.donationId&&a.qty===b.qty;
+    const same=(a,b)=>b&&a.rigId===b.rigId&&a.slot===b.slot&&a.donationId===b.donationId&&a.qty===b.qty&&a.label===b.label&&a.stage===b.stage;
     if(fresh.length!==moves.length||fresh.some((x,i)=>!same(x,moves[i])))return fail("The available parts changed. Review the new suggestion before assigning.");
+    const chosen=fresh.filter(a=>selected.some(b=>same(a,b)));
+    if(chosen.length!==selected.length)return fail("Selection changed. Review the plan again.");
     return commit(L=>{
-      for(const mv of fresh){
+      for(const mv of chosen){
         const d=byId(L.goodwillDonations,mv.donationId),r=byId(L.goodwillRigs,mv.rigId);
         if(!d||!r||allocCheck(d,r,mv.slot,mv.qty))return fail("The available parts changed. Nothing was assigned.");
+        const one=k=>rigAllocations(r).find(x=>x.a.slot===k&&x.st.stage!=="blocked")?.d;
+        const reason=fitIssue(mv.slot,d,one);
+        if(reason)return fail(reason);
         pushAlloc(L,d.id,r.id,mv.slot,mv.qty);
       }
-      return {ok:true,value:fresh.length};
+      return {ok:true,value:chosen.length};
+    });
+  }
+
+  // Swaps are separate opt-in operations. Never disturb an assembled or delivered computer.
+  function exchanges(cid){
+    const rows=campaignRigs(cid).filter(r=>["COLLECTING","PLANNED"].includes(r.status)).map(rigModel);
+    const score=m=>m.allocs.reduce((n,x)=>n+(ratingOf(x.d)||0),0),out=[];
+    for(const [i,a] of rows.entries())for(const b of rows.slice(i+1)){
+      for(const slot of ["GPU","MOBO","PSU","CASE","COOLER"]){
+        const item=m=>m.allocs.find(x=>x.a.slot===slot&&x.st.stage!=="blocked"&&x.a.qty===1);
+        const x=item(a),y=item(b);if(!x||!y||x.d.id===y.d.id||x.st.stage!==y.st.stage)continue;
+        const issue=(m,d)=>fitIssue(slot,d,k=>m.allocs.find(t=>t.a.slot===k&&t.st.stage!=="blocked")?.d);
+        if(issue(a,y.d)||issue(b,x.d))continue;
+        const fixes=issue(a,x.d)||issue(b,y.d);
+        const delta=score(a)-score(b),diff=(ratingOf(x.d)||0)-(ratingOf(y.d)||0);
+        const gain=Math.abs(delta)-Math.abs(delta-2*diff);
+        if(!fixes&&(!(gain>0)||ratingOf(x.d)==null||ratingOf(y.d)==null))continue;
+        out.push({slot,left:x.a.id,right:y.a.id,a:a.rig.id,b:b.rig.id,
+          label:a.rig.name+" · "+label(x.d)+" ↔ "+b.rig.name+" · "+label(y.d),
+          reason:fixes?"Resolve a compatibility conflict":"Narrow the performance gap"});
+      }
+    }
+    return out;
+  }
+  function applyExchange(cid,offer){
+    const swap=exchanges(cid).find(x=>offer&&x.left===offer.left&&x.right===offer.right&&x.a===offer.a&&x.b===offer.b&&x.label===offer.label);
+    if(!swap)return fail("Parts changed. Preview the exchange again.");
+    return commit(L=>{
+      for(const [key,from,to] of [[swap.left,swap.a,swap.b],[swap.right,swap.b,swap.a]]){
+        const d=L.goodwillDonations.find(d=>d.campaignId===cid&&d.allocations.some(a=>a.id===key&&a.rigId===from));
+        if(!d)return fail("Assignment changed.");
+        d.allocations.find(a=>a.id===key&&a.rigId===from).rigId=to;d.updatedAt=now();
+      }
+      return {ok:true};
     });
   }
   /* Apply a plan as one save: every move is re-checked against the live data, and if any fails nothing is saved. */
   function applyFill(rigId,moves){
     const r=rig(rigId);if(!r)return fail("Rig not found.");
     if(!Array.isArray(moves)||!moves.length)return fail("Nothing to assign.");
+    const current=fillPlan(rigId).moves;
+    if(moves.some(m=>!current.some(x=>x.donationId===m.donationId&&x.slot===m.slot&&x.qty===m.qty)))return fail("Available parts changed. Review this rig again.");
     return commit(L=>{
       const rr=byId(L.goodwillRigs,rigId);let n=0;
       for(const mv of moves){const d=byId(L.goodwillDonations,mv.donationId);if(!d)return fail("A planned part no longer exists. Nothing was assigned.");
@@ -710,14 +911,20 @@
   function daysSince(iso){const t=Date.parse(iso||"");return Number.isFinite(t)?Math.max(0,Math.floor((Date.now()-t)/864e5)):null}
   /* Which rig to finish first, and what blocks each one. */
   function finishPlan(cid){
+    const shared=balancedPlan(cid);
     const active=campaignRigs(cid).filter(r=>r.status!=="DELIVERED").map(rigModel);
     const rows=active.map(m=>{
-      const plan=fillPlan(m.rig.id),fillable=new Set(plan.moves.map(x=>x.slot));
-      const missing=m.missing.map(s=>({slot:s.k,l:s.l,fill:fillable.has(s.k),move:plan.moves.find(x=>x.slot===s.k)||null}));
+      const plan=shared.rows.find(x=>x.rigId===m.rig.id);
+      const missing=m.missing.flatMap(s=>{
+        const move=plan.moves.find(x=>x.slot===s.k),skip=plan.skipped.find(x=>x.slot===s.k);
+        return move||skip?[{slot:s.k,l:s.l,fill:!!move&&!skip,move}]:[];
+      });
       const pending=m.required.filter(s=>s.satisfied&&s.stage==="pledged").map(s=>({slot:s.k,l:s.l,items:s.items.filter(x=>x.st.stage==="pledged").map(x=>({donationId:x.d.id,label:label(x.d),donor:donorName(donor(x.d.donorId)),status:x.d.status,days:daysSince(x.d.createdAt)}))}));
       const untested=m.required.filter(s=>s.satisfied&&s.stage==="received").map(s=>({slot:s.k,l:s.l}));
       const hard=missing.filter(x=>!x.fill).length;
-      return {rigId:m.rig.id,name:m.rig.name,status:m.rig.status,required:m.required.length,missing,pending,untested,fillCount:plan.moves.length,score:hard*10+missing.filter(x=>x.fill).length*2+pending.length*3+untested.length};
+      const issue=m.warnings.find(x=>x.level==="fail");
+      const action=issue?issue.text:m.canDeliver?"Ready for delivery. Confirm the handover.":hard?"Find the missing parts below.":plan.moves.length?"Review the available parts below.":pending.length?"Confirm the outstanding arrivals.":untested.length?"Test the received parts.":!m.asmDone?"Finish the assembly checklist.":RIG_ORDER.indexOf(m.rig.status)<RIG_ORDER.indexOf("ASSEMBLED")?"Mark the computer assembled.":m.testsFailed?"Resolve the failed tests.":"Finish the testing checklist.";
+      return {action,rigId:m.rig.id,name:m.rig.name,status:m.rig.status,required:m.required.length,missing,pending,untested,fillCount:plan.moves.length,score:issue?1000:m.canDeliver?-10:hard*10+missing.filter(x=>x.fill).length*2+pending.length*3+untested.length};
     }).sort((a,b)=>a.score-b.score||String(a.name).localeCompare(String(b.name)));
     return {rows,first:rows[0]||null};
   }
@@ -793,11 +1000,11 @@
     const c=campaign(cid);if(!c)return "";const m=campaignModel(cid),gaps=m.shortages.filter(x=>x.gap>0);
     const link=(c.links||[])[0];
     if(lang==="sr"){
-      const lines=gaps.map(x=>x.ram?"• "+x.gap+"GB RAM memorije":"• "+x.gap+" × "+(SR[x.k]?SR[x.k][x.gap>1?1:0]:x.l.toLowerCase()));
-      return [c.name+": sklapamo računare za decu čije porodice ne mogu da ih priušte.","Do sada: "+m.counts.planned+" u izradi, "+m.counts.delivered+" isporučeno (cilj "+c.goalPrimary+")."].concat(gaps.length?["","Još nam treba:"].concat(lines,["","Polovni delovi su sasvim u redu. Ako imate nešto od ovoga u fioci, javite se. Hvala!"]):["","Trenutno imamo sve delove za planirane računare. Hvala svima!"]).concat(link?[link.url]:[]).join("\n");
+      const lines=gaps.map(x=>x.detail?"• "+(x.ram?"RAM":SR[x.k]?.[0]||x.l)+" — "+x.detail:"• "+x.gap+" × "+(SR[x.k]?SR[x.k][x.gap>1?1:0]:x.l.toLowerCase()));
+      return [c.name+": sklapamo računare za decu čije porodice ne mogu da ih priušte.","Do sada: "+m.counts.active+" u izradi, "+m.counts.delivered+" isporučeno (cilj "+c.goalPrimary+")."].concat(gaps.length?["","Još nam treba:"].concat(lines,["","Polovni delovi su sasvim u redu. Ako imate nešto od ovoga u fioci, javite se. Hvala!"]):["","Trenutno imamo sve delove za planirane računare. Hvala svima!"]).concat(link?[link.url]:[]).join("\n");
     }
-    const lines=gaps.map(x=>x.ram?"• "+x.gap+"GB of RAM":"• "+x.gap+" "+(x.gap>1?(PLURAL[x.k]||x.l.toLowerCase()):(SINGULAR[x.k]||x.l.toLowerCase())));
-    return [c.name+": we build computers for children whose families cannot afford one.","So far: "+m.counts.planned+" in progress, "+m.counts.delivered+" delivered (goal "+c.goalPrimary+")."].concat(gaps.length?["","We still need:"].concat(lines,["","Used parts are perfectly fine. If any of this is sitting in a drawer, get in touch. Thank you!"]):["","Right now we have every part for the planned computers. Thank you all!"]).concat(link?[link.url]:[]).join("\n");
+    const lines=gaps.map(x=>x.detail?"• "+x.l+" — "+x.detail:"• "+x.gap+" "+(x.gap>1?(PLURAL[x.k]||x.l.toLowerCase()):(SINGULAR[x.k]||x.l.toLowerCase())));
+    return [c.name+": we build computers for children whose families cannot afford one.","So far: "+m.counts.active+" in progress, "+m.counts.delivered+" delivered (goal "+c.goalPrimary+")."].concat(gaps.length?["","We still need:"].concat(lines,["","Used parts are perfectly fine. If any of this is sitting in a drawer, get in touch. Thank you!"]):["","Right now we have every part for the planned computers. Thank you all!"]).concat(link?[link.url]:[]).join("\n");
   }
   /* Thank-you drafts for one delivered rig: one per named contributor (anonymous donors are skipped, we have no name to write to). */
   function thankYous(rigId,lang){
@@ -955,7 +1162,7 @@
     roman,units,cap,allocated,free,received,allocatable,functional,blockReason,label,ramLabel,cpuInfo,boardInfo,ramType,psuWatts,gpuNeeds,donorName,
     campaigns,donors,donations,rigs,campaign,donor,donation,rig,campaignRigs,campaignDonations,activeCampaign,
     createCampaign,updateCampaign,removeCampaign,createDonor,updateDonor,removeDonor,createDonation,updateDonation,removeDonation,receive,split,
-    candidatesFor,allocate,release,reassign,swapPart,unreceive,fillPlan,applyFill,balancedPlan,applyBalanced,finishPlan,setRater,receiveMany,incomingByDonor,outstandingByDonor,receiveDropoff,findDuplicate,qtyStats,logistics,upcoming,UPDATE_KIND,previewUpdate,applyUpdate,setTest,chaseList,needsPost,thankYous,createRig,updateRig,removeRig,setCheck,setRigStatus,deliver,
+    candidatesFor,allocate,release,reassign,swapPart,unreceive,fillPlan,applyFill,balancedPlan,applyBalanced,exchanges,applyExchange,finishPlan,setRater,receiveMany,incomingByDonor,outstandingByDonor,receiveDropoff,findDuplicate,qtyStats,logistics,upcoming,UPDATE_KIND,previewUpdate,applyUpdate,setTest,chaseList,needsPost,thankYous,createRig,updateRig,removeRig,setCheck,setRigStatus,deliver,
     rigModel,campaignModel,withCache,honour,delivered,publicSummary,previewSeed,applySeed,normalizeLedger,lastError:()=>lastError});
   root.PN_GOODWILL=api;if(typeof window!=="undefined"&&window!==root)window.PN_GOODWILL=api;
 })();

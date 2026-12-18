@@ -114,7 +114,9 @@
     const prev=candidate(id);if(!prev)return fail("Candidate not found.");
     if(!STATUS_LABEL[status])return fail("Unknown status.");
     if(prev.status===status)return {ok:true,value:prev};
-    if(status==="DELIVERED"&&!prev.rigId)return fail("Assign the rig they received before marking it delivered.");
+    const handed=rigOf(prev.rigId)?.status==="DELIVERED";
+    if(status==="DELIVERED"&&!handed)return fail("Record delivery in Rigs first, then confirm it here.");
+    if(handed&&status!=="DELIVERED")return fail("This rig has been delivered. Confirm delivery in the candidate profile.");
     if(HOLDS.has(status)&&prev.rigId){const other=holder(prev.rigId,id);if(other)return fail((rigOf(prev.rigId)||{}).name+" already goes to "+other.code+". Release it there first.")}
     return commit(L=>{
       const c=L[KEY].find(x=>x.id===id),from=c.status;
@@ -131,7 +133,7 @@
     const c=candidate(id);if(!c)return fail("Candidate not found.");
     if(!rigId)return releaseRig(id);
     if(c.status==="DECLINED"||c.status==="WITHDRAWN")return fail("Reopen this candidate before assigning a rig.");
-    if(c.status==="DELIVERED")return fail("This computer is already delivered. Change the status first to correct it.");
+    if(c.status==="DELIVERED"||rigOf(c.rigId)?.status==="DELIVERED")return fail("This computer has been delivered. Its assignment is final.");
     const r=rigOf(rigId);if(!r)return fail("Rig not found.");
     if(c.rigId===rigId)return {ok:true,value:c};
     const other=holder(rigId,id);if(other)return fail(r.name+" already goes to "+other.code+". Release it there first.","TAKEN");
@@ -145,7 +147,7 @@
   function releaseRig(id){
     const c=candidate(id);if(!c)return fail("Candidate not found.");
     if(!c.rigId)return {ok:true,value:c};
-    if(c.status==="DELIVERED")return fail("This computer is already delivered. Change the status first to correct it.");
+    if(c.status==="DELIVERED"||rigOf(c.rigId)?.status==="DELIVERED")return fail("This computer has been delivered. Its assignment is final.");
     return commit(L=>{const x=L[KEY].find(y=>y.id===id),r=rigOf(x.rigId);x.history=x.history.concat(logEntry("RIG",(r?r.name:"Rig")+" released."));x.rigId="";x.updatedAt=now();return {ok:true,value:x}});
   }
   /* Whether the referrer's story has been checked, how and when. Shown before any approval; never decides anything. */

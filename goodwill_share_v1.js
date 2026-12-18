@@ -34,7 +34,7 @@
     });
     const rigs=g.campaignRigs(cid).map(r=>{const M=g.rigModel(r),req=M.required.length,paper=M.required.filter(s=>s.satisfied).length,here=M.required.filter(s=>s.satisfied&&(s.stage==="received"||s.stage==="tested")).length,tested=M.required.filter(s=>s.satisfied&&s.stage==="tested").length;
       return {name:r.name,status:r.status,statusLabel:g.RIG_STATUS_LABEL[r.status],req,paper,here,tested,missing:M.missing.map(s=>s.l)}});
-    const needed=m.shortages.filter(s=>s.gap>0).map(s=>({l:s.l,n:s.gap,ram:s.ram}));
+    const needed=m.shortages.filter(s=>s.gap>0).map(s=>({l:s.l,n:s.gap,ram:s.ram,detail:s.detail}));
     const thanks=g.honour(cid).map(h=>({name:h.name,anon:h.anonymous,roles:h.roles.filter(r=>r!=="DONOR").map(r=>g.ROLE_LABEL[r]),credit:h.credit,parts:h.gave.filter(x=>x.status!=="DECLINED").length}));
     const cats=g.CATEGORIES.filter(([k])=>items.some(i=>i.cat===k)).map(([k,l])=>({k,l}));
     return {campaign:{name:c.name,goal:c.goalPrimary,stretch:c.goalStretch,links:(c.links||[]).filter(l=>/^https:\/\//.test(l.url||"")).map(l=>({label:l.label||l.url,url:l.url}))},
@@ -69,7 +69,7 @@
       document.getElementById("lang").onclick=()=>{lang=lang==="sr"?"en":"sr";save();all()};
     }
     function need(){
-      document.getElementById("need").innerHTML='<div class="wrap"><h2>'+esc(T("Still needed"))+"</h2>"+(D.needed.length?'<ul class="need">'+D.needed.map(n=>'<li><b>'+n.n+(n.ram?"<small>GB</small>":"")+"</b>"+esc(T(n.l))+"</li>").join("")+'</ul><p class="dim">'+esc(T("Anyone who can help with these, write in the group."))+"</p>":'<p class="dim">'+esc(T("Nothing missing right now."))+"</p>")+"</div>";
+      document.getElementById("need").innerHTML='<div class="wrap"><h2>'+esc(T("Still needed"))+"</h2>"+(D.needed.length?'<ul class="need">'+D.needed.map(n=>'<li><b>'+n.n+(n.ram?"<small>GB</small>":"")+"</b>"+esc(T(n.l)+(n.detail?" · "+n.detail:""))+"</li>").join("")+'</ul><p class="dim">'+esc(T("Anyone who can help with these, write in the group."))+"</p>":'<p class="dim">'+esc(T("Nothing missing right now."))+"</p>")+"</div>";
     }
     function controls(){
       const chip=(k,l)=>'<button type="button" class="chip'+(S.state===k?" on":"")+'" data-st="'+k+'" aria-pressed="'+(S.state===k)+'">'+esc(T(l))+" <span>"+counts(k)+"</span></button>";
@@ -285,7 +285,7 @@ footer{padding:18px 0 34px;color:var(--dim);font-size:13px;border-top:1px solid 
     const rows=[];let y=PAD+26+80+52+30;
     if(!secs.length){rows.push({type:"ok",y});y+=90}
     secs.forEach(([title,list],i)=>{if(i)y+=22;const top=y;rows.push({type:"h",y,t:title});y+=78;
-      list.forEach(s=>{const sub=s.rigs&&s.rigs.length?wrap(T("Missing in")+": "+s.rigs.join(", "),"400 22px "+F1,TEXTW,2):[];const h=Math.max(66,40+sub.length*28+14);rows.push({type:"r",y,h,s,sub});y+=h});
+      list.forEach(s=>{const sub=s.rigs&&s.rigs.length?wrap((s.detail?s.detail+" · ":"")+T("Missing in")+": "+s.rigs.join(", "),"400 22px "+F1,TEXTW,2):[];const h=Math.max(66,40+sub.length*28+14);rows.push({type:"r",y,h,s,sub});y+=h});
       y+=14;rows.push({type:"box",top,bottom:y});y+=26});
     const H=y+110;k.start(H);
     let yy=PAD+26;text(c.name,PAD,yy,"400 24px "+F1,C.dim);
