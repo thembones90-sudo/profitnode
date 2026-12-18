@@ -59,5 +59,75 @@ function check(name,ok,detail){console.log((ok?"PASS":"FAIL")+" - "+name+(detail
   check("sold project uses actual sale date and frozen cost basis",out.saleDate==="2026-09-20"&&out.before===10000&&out.after===10000&&out.profitBefore===10000&&out.profitAfter===10000,JSON.stringify(out));
 }
 
+{
+  const sb=boot(null);
+  const cases=run(sb,`(()=>{
+    const results=[],test=(name,ok)=>results.push([name,!!ok]);
+    const part=(category,price=700)=>Actions.addInventory({category,model:"Test "+category,manufacturer:"Fixture",currency:"RSD",purchasePrice:price,condition:"WORKING",status:"IN_STORAGE",source:"OTHER",purchaseDate:todayISO()});
+    const put=(family,status,slots)=>Store.insert("rigs",{family,status,variantName:status,currency:"RSD",slots:Object.assign(emptyRigSlots(),slots),expectedSalePrice:12000});
+    const vault=item=>({kind:"INVENTORY",inventoryItemId:item.id});
+    const kit=(...items)=>({...vault(items[0]),ramInventoryItemIds:items.map(i=>i.id),ramModuleCount:items.length});
+    const get=r=>Store.get("rigs",r.id),inv=i=>Store.get("inventory",i.id);
+    const money=()=>JSON.stringify(Store.load().treasury);
+    const sticks=[part("RAM"),part("RAM"),part("RAM"),part("RAM")];
+    const plan=put("Pair","PLANNED",{RAM:kit(...sticks)});
+    Actions.removeInventory(sticks[1].id);
+    test("removing a secondary DIMM preserves three identities",rigInventoryItemIds(get(plan).slots.RAM).join()===[sticks[0],sticks[2],sticks[3]].map(i=>i.id).join());
+    Actions.removeInventory(sticks[0].id);
+    const remaining=get(plan).slots.RAM;
+    test("first DIMM deletion promotes the next physical ID and updates the count",remaining&&remaining.inventoryItemId===sticks[2].id&&remaining.ramModuleCount===2&&rigInventoryItemIds(remaining).length===2);
+    const a=sticks[2],b=sticks[3];
+    test("slot identity reads nested project sticks and deduplicates primary aliases",Actions.projectSlotInventoryIds({...vault(a),sticks:[vault(a),vault(b)]}).join()===[a.id,b.id].join());
+    const rig=put("Pair","PLANNED",{RAM:kit(a,b)});
+    test("assembly claims both DIMMs",Actions.assembleRig(rig.id).ok&&[a,b].every(i=>inv(i).assignedRigId===rig.id));
+    const before=money(),held=Actions.removeInventory(b.id);
+    test("deleting installed RAM is rejected before any refund",held&&held.ok===false&&inv(b)&&money()===before);
+    const p=Actions.addProject({name:"Fixture",status:"PLANNING",currency:"RSD",componentIds:[]});
+    test("MY RIG and BUILDS cannot take an installed secondary stick",!MyRig.setSlot("RAM",{label:"Fixture",vaultId:b.id}).ok&&!Actions.setProjectSlot(p.id,"RAM","INVENTORY",vault(b)).ok);
+    test("hybrid project checks run before releasing any stick",!Actions.checkProjectRam(p,[a.id,b.id]).ok&&inv(a).assignedRigId===rig.id);
+    Actions.disassembleRig(rig.id);
+    test("disassembly releases both sticks without changing money",!inv(a).assignedRigId&&!inv(b).assignedRigId&&money()===before);
+    const dupRam=put("Duplicate","PLANNED",{RAM:kit(a,a)});
+    test("duplicate DIMM in a single slot cannot assemble",!Actions.assembleRig(dupRam.id).ok&&!inv(a).assignedRigId);
+    const source=put("Family","PLANNED",{RAM:kit(a,b)});
+    const editable=put("Family","PLANNED",{}),protectedRows=["ASSEMBLED","TESTING","READY","LISTED","SOLD"].map(status=>put("Family",status,{RAM:{kind:"PLANNED",label:status}}));
+    const original=JSON.stringify(protectedRows);
+    const copy=Actions.copySlotToFamily(source.id,"RAM");
+    test("copy only updates eligible planning variants",copy.ok&&copy.count===1&&rigInventoryItemIds(get(editable).slots.RAM).length===2&&original===JSON.stringify(protectedRows.map(get)));
+    test("planning copies never reserve parts or spend money",!inv(a).assignedRigId&&!inv(b).assignedRigId&&money()===before);
+    const sold=protectedRows[4];Actions.removeRig(sold.id);
+    test("ordinary delete cannot erase sold rig history",!!get(sold));
+    const one=part("STORAGE"),two=part("STORAGE"),gpu=part("GPU");
+    const wrong=put("Disk","PLANNED",{STORAGE:vault(one),STORAGE8:vault(gpu)});
+    test("wrong category in last drive slot rejects whole assembly",!Actions.assembleRig(wrong.id).ok&&!inv(one).assignedRigId);
+    const drives=put("Array","PLANNED",{STORAGE:vault(one),STORAGE8:vault(two)});
+    test("the eighth drive is claimed independently",Actions.assembleRig(drives.id).ok&&inv(two).assignedRigId===drives.id);
+    const bad=put("Array","PLANNED",{STORAGE2:vault(two)});
+    test("second drive cannot be assembled into a different machine",!Actions.assembleRig(bad.id).ok);
+    const saleCount=Store.all("sales").length;
+    Store.update("inventory",two.id,{assignedRigId:bad.id});
+    test("sale rechecks every physical owner before retiring any drive",!Actions.markRigSold(drives.id).ok&&inv(one).status==="IN_RIG"&&Store.all("sales").length===saleCount);
+    Store.update("inventory",two.id,{assignedRigId:drives.id});
+    Store.update("rigs",drives.id,{slots:{STORAGE:vault(one)}});
+    Actions.disassembleRig(drives.id);
+    test("disassembly releases even an orphaned backlink for that rig",!inv(two).assignedRigId&&inv(two).status==="IN_STORAGE");
+    const personal=part("RAM");
+    MyRig.setSlot("RAM",{label:"Personal",vaultId:personal.id});
+    test("MY RIG prevents both deletion and project assignment",!Actions.removeInventory(personal.id).ok&&inv(personal)&&!Actions.checkProjectRam(p,[a.id,personal.id]).ok);
+    const pc=Store.get("projects",p.id);
+    Actions.setProjectSlot(pc.id,"RAM","INVENTORY",vault(a));
+    test("an extra cannot duplicate an installed project part",!Actions.addProjectExtra(pc.id,{inventoryItemId:a.id}).ok);
+    test("unavailable RAM cannot be copied into sibling plans",!Actions.copySlotToFamily(source.id,"RAM").ok);
+    const total=(price,count,cur)=>Array.from({length:count},(_,i)=>inventoryKitShare(price,count,i,cur));
+    test("kit splitting preserves odd RSD and EUR cents",total(3001,2,"RSD").join()==="1501,1500"&&total(10.01,4,"EUR").join()==="2.51,2.5,2.5,2.5");
+    const disk=(label)=>({kind:"PLANNED",label});
+    const cfg={slots:{MOBO:disk("unknown"),STORAGE:disk("SATA SSD"),STORAGE8:disk("NVMe SSD")}};
+    const checks=rigIntegrity(cfg).checks.filter(c=>c.id.startsWith("STORAGE_INTERFACE"));
+    test("each drive keeps its own unknown-board finding",checks.length===2&&checks.every(c=>c.status==="UNVERIFIED")&&checks[0].id!==checks[1].id);
+    return results;
+  })()`);
+  cases.forEach(([name,ok])=>check(name,ok));
+}
+
 console.log("\n"+pass+" PASSED, "+fail+" FAILED");
 if(fail)process.exit(1);

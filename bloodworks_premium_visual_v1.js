@@ -367,6 +367,7 @@
   const LEVEL_WORD = {FAIL:"FAIL", WARN:"WARNING", UNVERIFIED:"UNVERIFIED", PASS:"VERIFIED"};
 
   function slotsForFinding(id){
+    if (/^STORAGE_INTERFACE[2-8]$/.test(id)) return ["STORAGE"+id.slice(-1),"MOBO"];
     if (FINDING_SLOTS[id]) return FINDING_SLOTS[id];
     if (/^PSU_/.test(id)) return ["PSU"];
     return SLOT_WORDS.filter(([, re]) => re.test(id)).map(([slot]) => slot);

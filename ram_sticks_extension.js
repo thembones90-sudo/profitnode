@@ -86,8 +86,12 @@
 
   const applySticks = (p, sticks) => {
     if (p.buildLocked) return { ok: false, error: "Completed build is locked." };
+    if (Actions.projectSlotInventoryIds(slotOf(p)).length > 2)
+      return {ok:false,error:"Edit this set in paired mode to preserve all installed sticks."};
     const oldIds = Actions.projectSlotInventoryIds(slotOf(p));
     const ownedIds = sticks.filter(st => st && st.kind === "INVENTORY").map(st => st.inventoryItemId);
+    const check = Actions.checkProjectRam(p, ownedIds);
+    if (!check.ok) return check;
     const planned = sticks.filter(st => st && st.kind === "PLANNED");
     oldIds.filter(id => !ownedIds.includes(id)).forEach(id => {
       const it = Store.get("inventory", id);
@@ -144,7 +148,7 @@
   const availableSticks = (p, idx) => {
     const other = sticksOf(p)[1 - idx];
     const otherId = other && other.kind === "INVENTORY" ? other.inventoryItemId : null;
-    return pbAvailableVaultItems(p, "RAM").filter(v => v.id !== otherId && !(v.assignedProjectId && v.assignedProjectId !== p.id));
+    return pbAvailableVaultItems(p, "RAM").filter(v => v.id !== otherId && Actions.checkProjectRam(p, [v.id]).ok);
   };
   const share = (p, amount) => Number(p.budget) > 0 ? '<span class="pn-lo-share">' + (Math.round(amount / Number(p.budget) * 1000) / 10) + "% OF BUDGET</span>" : "";
 
@@ -253,6 +257,8 @@
     const entryCur = (curSel && curSel.value) || p.currency;
     const num = v => { const n = Math.max(0, Number(String(v || "0").replace(",", ".")) || 0); return entryCur === "RSD" ? Math.round(n) : Math.round(n * 100) / 100; };
     if (UI.price && cur){
+      const check = Actions.checkProjectRam(p, Actions.projectSlotInventoryIds(slotOf(p)));
+      if (!check.ok){ pbSetNotice("err", check.error); return render(); }
       const val = num((document.querySelector('[data-pb-stick-price-input="' + idx + '"]') || {}).value);
       if (cur.kind === "INVENTORY"){ Actions.updateInventory(cur.inventoryItemId, { purchasePrice: val, currency: entryCur }); next = cur; }
       else next = Object.assign({}, cur, { cost: val, currency: entryCur });

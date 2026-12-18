@@ -7,12 +7,7 @@
   }
   window.__PN_RAM_HYBRID_V3__=true;
 
-  function idsOf(slot){
-    if(!slot)return[];
-    if(Array.isArray(slot.ramVaultItemIds)&&slot.ramVaultItemIds.length)return Array.from(new Set(slot.ramVaultItemIds.filter(Boolean)));
-    if(slot.kind==="INVENTORY"&&slot.inventoryItemId)return[slot.inventoryItemId];
-    return[];
-  }
+  function idsOf(slot){return Actions.projectSlotInventoryIds(slot)}
   function itemDetails(item){
     if(!item)return null;
     let d=null;try{d=typeof inventoryRamDetails==="function"?inventoryRamDetails(item):null}catch(_){ }
@@ -39,9 +34,8 @@
     ids=Array.from(new Set((ids||[]).filter(Boolean)));
     if(ids.length<2)return{ok:false,error:"Select at least two RAM items for a hybrid set."};
     const items=ids.map(id=>Store.get("inventory",id));
-    if(items.some(x=>!x))return{ok:false,error:"One selected RAM item no longer exists."};
-    const conflict=items.find(x=>x.category!=="RAM"||x.status==="SOLD"||(x.assignedProjectId&&x.assignedProjectId!==project.id));
-    if(conflict)return{ok:false,error:pbPartLabel(conflict)+" is unavailable for this build."};
+    const check=Actions.checkProjectRam(project,ids);
+    if(!check.ok)return check;
     const groups=items.map(itemDetails);
     if(groups.some(g=>!g))return{ok:false,error:"A selected RAM stick has no readable capacity. Add its RAM size/specs in Parts Vault first."};
     const gens=Array.from(new Set(groups.map(g=>g.technology).filter(Boolean)));

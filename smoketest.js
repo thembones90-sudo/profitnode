@@ -980,7 +980,8 @@ const rigProbe = `
   out.push(['suggestedSalePrice(30000, 25) == 40000', Math.abs(suggestedSalePrice(30000, 25) - 40000) < 0.001]);
   out.push(['suggestedSalePrice(10000, 50) == 20000', Math.abs(suggestedSalePrice(10000, 50) - 20000) < 0.001]);
 
-  const bulkA = newRigDraft('BULKFAM'); bulkA.variantName = 'A'; bulkA.slots.PSU = {kind:'INVENTORY', inventoryItemId: psuItem.id};
+  const availablePsu = Actions.addInventory({category:'PSU',manufacturer:'Test',model:'Available',purchasePrice:500,currency:'RSD',status:'IN_STORAGE',condition:'WORKING'});
+  const bulkA = newRigDraft('BULKFAM'); bulkA.variantName = 'A'; bulkA.slots.PSU = {kind:'INVENTORY', inventoryItemId: availablePsu.id};
   state.rigDraft = bulkA; const bulkAId = saveRigDraft();
   const bulkB = newRigDraft('BULKFAM'); bulkB.variantName = 'B';
   state.rigDraft = bulkB; const bulkBId = saveRigDraft();
@@ -989,9 +990,9 @@ const rigProbe = `
   const copyRes = Actions.copySlotToFamily(bulkAId, 'PSU');
   out.push(['copySlotToFamily reports ok and count of 2 other variants', copyRes.ok === true && copyRes.count === 2]);
   const bulkBAfter = Store.get('rigs', bulkBId);
-  out.push(['copySlotToFamily copied INVENTORY slot value onto sibling B', bulkBAfter.slots.PSU && bulkBAfter.slots.PSU.kind === 'INVENTORY' && bulkBAfter.slots.PSU.inventoryItemId === psuItem.id]);
+  out.push(['copySlotToFamily copied INVENTORY slot value onto sibling B', bulkBAfter.slots.PSU && bulkBAfter.slots.PSU.kind === 'INVENTORY' && bulkBAfter.slots.PSU.inventoryItemId === availablePsu.id]);
   const bulkCAfter = Store.get('rigs', bulkCId);
-  out.push(['copySlotToFamily overwrote sibling C prior PLANNED slot value', bulkCAfter.slots.PSU && bulkCAfter.slots.PSU.kind === 'INVENTORY' && bulkCAfter.slots.PSU.inventoryItemId === psuItem.id]);
+  out.push(['copySlotToFamily overwrote sibling C prior PLANNED slot value', bulkCAfter.slots.PSU && bulkCAfter.slots.PSU.kind === 'INVENTORY' && bulkCAfter.slots.PSU.inventoryItemId === availablePsu.id]);
   out.push(['copySlotToFamily does not touch unrelated families', !!Store.get('rigs', rigXId) && Store.get('rigs', rigXId).slots.PSU == null]);
   const copyResNoFamily = Actions.copySlotToFamily(rigWId, 'RAM');
   out.push(['copySlotToFamily returns count 0 when no siblings exist', copyResNoFamily.ok === true && copyResNoFamily.count === 0]);

@@ -23,6 +23,7 @@
     if (draft && !draft.id && B.rigRequiresBudget(draft) && !B.isValid(draft.budget)) return null;
     if (Store._writeLocked) { setRigNotice("err", "Rig not saved. " + (Store.error && Store.error.message || "Ledger writes are locked. Reload this tab before editing.")); return null; }
     const id = baseSaveRigDraft.apply(this, arguments);
+    if (!id && state.rigNotice && state.rigNotice.tone === "err") return null;
     if (!id || Store.error || !Store.get("rigs", id)) { setRigNotice("err", "Rig not saved. " + (Store.error && Store.error.message || "The rig record could not be found. Reload and try again.")); return null; }
     return id;
   };

@@ -393,6 +393,40 @@ function rigEnclosureScope(rig){
   return !!(slots.CASE||slots.COOLER||slots.PSU);
 }
 
+function driveInterfaceChecks(slots,currency,mobo,push){
+  const board=mobo&&(mobo.catalogEntry||mobo.pn?.data);
+  const used={sata:0,m2:0};
+  for(const key of STORAGE_SLOT_KEYS){
+    const slot=slots[key];
+    if(!slot)continue;
+    const drive=rigSlotResolved(slot,currency,key);
+    const entry=drive&&(drive.catalogEntry||drive.pn?.data);
+    const desc=[entry?.interface,entry?.form_factor,drive?.label,slot.label].filter(Boolean).join(" ").toUpperCase();
+    const sata=/\bSATA\b/.test(desc),nvme=/NVME|NVM EXPRESS/.test(desc),m2=/\bM\.?2\b/.test(desc);
+    const id="STORAGE_INTERFACE"+key.slice(7),label=RIG_SLOT_LABELS[key];
+    const result=(status,detail)=>push(id,status,label+" interface",label+" — "+detail);
+    if(slot.kind==="INVENTORY"&&(!drive||drive.missing||!drive.item||drive.item.category!=="STORAGE")){
+      result("FAIL","Select an existing storage drive from the Vault.");continue;
+    }
+    if((sata&&nvme)||(!sata&&!nvme&&!(m2&&/PCIE/.test(desc)))){
+      result("UNVERIFIED","Drive interface not confirmed.");continue;
+    }
+    if(nvme&&!m2){result("UNVERIFIED","Confirm the NVMe drive form factor and matching board connection.");continue}
+    const type=m2?"m2":"sata",position=++used[type],raw=m2?board?.m2_slots:board?.sata_ports;
+    const count=raw==null||raw===""?NaN:Number(raw),port=m2?"M.2":"SATA";
+    if(!Number.isInteger(count)||count<0){
+      result("UNVERIFIED","Confirm "+port+" port "+position+" on this motherboard.");continue;
+    }
+    if(position>count){result("FAIL","Needs "+port+" port "+position+" but only "+count+" recorded.");continue}
+    if(m2){
+      const details=String(board.m2_details||"").toUpperCase();
+      const links=details.split(/[,;]+/).filter(row=>sata?/\bSATA\b/.test(row):/PCIE|NVME/.test(row));
+      const supported=links.reduce((sum,row)=>sum+Number((row.match(/^\s*(\d+)\s*X\b/)||[])[1]||1),0);
+      if(supported<position){result("UNVERIFIED","Confirm "+(sata?"SATA":"PCIe")+" support for this M.2 connection.");continue}
+    }
+    result("PASS",port+" connection "+position+" of "+count+" recorded on this board.");
+  }
+}
 function rigIntegrity(rig){
   const out={state:"UNVERIFIED",checks:[],warnings:[]};
   if(!rig||!rig.slots) return out;
@@ -405,7 +439,6 @@ function rigIntegrity(rig){
   const psu=rigSlotResolved(s.PSU,currency,"PSU");
   const caseResolved=rigSlotResolved(s.CASE,currency,"CASE");
   const coolerResolved=rigSlotResolved(s.COOLER,currency,"COOLER");
-  const storage=rigSlotResolved(s.STORAGE,currency,"STORAGE");
   const caseCap=caseCapabilities(s.CASE,caseResolved&&caseResolved.label);
   const coolerCap=coolerCapabilities(s.COOLER,coolerResolved&&coolerResolved.label);
   const checks=[];
@@ -449,16 +482,7 @@ function rigIntegrity(rig){
     }
   }
 
-  if(s.MOBO&&s.STORAGE){
-    const iface=storage&&storage.pn&&storage.pn.data&&String(storage.pn.data.interface||"").toUpperCase();
-    const labelI=pnNorm(String(s.STORAGE.label||""));
-    const known=iface||(/SATA/.test(labelI)?"SATA":/NVME|NVM EXPRESS|PCIE/.test(labelI)?"PCIE":null);
-    if(!known){
-      push("STORAGE_INTERFACE","UNVERIFIED","Storage interface","STORAGE INTERFACE UNVERIFIED — no interface data for the primary storage drive.");
-    }else{
-      push("STORAGE_INTERFACE","PASS","Storage interface","Primary storage uses "+known+" — supported by this motherboard.");
-    }
-  }
+  driveInterfaceChecks(s,currency,mobo,push);
 
   if(s.CASE&&s.MOBO){
     const moboFF=motherboardCatalogFormFactor(mobo);

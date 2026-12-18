@@ -19,10 +19,32 @@
     const myRigSlot=myRigOwns(item.id);if(myRigSlot&&myRigSlot!==target.myRigSlot)return{ok:false,error:name+" is installed in MY RIG."};
     if(item.assignedProjectId&&item.assignedProjectId!==target.projectId)return{ok:false,error:name+" is already reserved on another build."};
     if(item.assignedRigId&&item.assignedRigId!==target.rigId)return{ok:false,error:name+" is already physically assembled in another rig."};
+    const rig=Store.all("rigs").find(r=>r.id!==target.rigId&&physicalRig(r)&&Object.values(r.slots||{}).some(s=>rigInventoryItemIds(s).includes(item.id)));
+    if(rig)return{ok:false,error:name+" is already physically assembled in another rig."};
+    const project=Store.all("projects").find(p=>p.id!==target.projectId&&!["SOLD","GIFTED","ABANDONED"].includes(p.status)&&projectPartIds(p).includes(item.id));
+    if(project)return{ok:false,error:name+" is already reserved on another build."};
     return{ok:true};
   }
   window.inventoryAvailability=inventoryAvailability;
   Actions.partAvailability=function(item,targetType,targetId){return inventoryAvailability(item,{projectId:targetType==="project"?targetId:null,rigId:targetType==="rig"?targetId:null,myRigSlot:targetType==="myrig"?targetId:null})};
+
+  const removeInventory=Actions.removeInventory.bind(Actions);
+  Actions.removeInventory=function(id){
+    const item=Store.get("inventory",id);
+    if(!item)return{ok:false,error:"Part not found."};
+    if(item.assignedRigId||item.assignedProjectId||myRigOwns(id)||
+      Store.all("projects").some(p=>projectPartIds(p).includes(id)||(p.componentIds||[]).includes(id))||
+      Store.all("rigs").some(r=>(physicalRig(r)||r.status==="SOLD")&&Object.values(r.slots||{}).some(s=>rigInventoryItemIds(s).includes(id))))
+      return{ok:false,error:"Release this part from its build before deleting it. Sold loadouts are protected."};
+    return removeInventory(id);
+  };
+  const markSold=Actions.markInventorySold.bind(Actions);
+  Actions.markInventorySold=function(id,data){
+    const item=Store.get("inventory",id);
+    if(item&&(item.assignedRigId||item.assignedProjectId||myRigOwns(id)))
+      return{ok:false,error:"Release this part from its build before selling it separately."};
+    return markSold(id,data);
+  };
 
   const removeSale=Actions.removeSale.bind(Actions);
   Actions.removeSale=function(id){

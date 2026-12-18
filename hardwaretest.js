@@ -448,7 +448,20 @@ const results = env.run(sandbox, `(() => {
   dec.slots.PSU = {kind:'PLANNED',label:'Corsair 750W',cost:0,originalPrice:0,currency:'RSD'};
   out.push(['MARGINAL enclosure profile never changes the CPU/GPU/MOBO performance score', rigHardwareProfile(dec).performance === perfBefore && rigIntegrity(dec).state === 'MARGINAL']);
   out.push(['integrity findings no longer duplicate into rigWarnings', !rigWarnings(oversized).some(w => w.includes('GPU EXCEEDS CASE CLEARANCE'))]);
-  const passModel=buildCheckModel(goodRig());
+  const checkBoard=catalogFind('MOBO','ASRock B450M-HDV');
+  const originalBoard={...checkBoard};
+  const withoutPorts=buildCheckModel(goodRig());
+  out.push(['an NVMe label alone cannot verify a board connection',withoutPorts.findings.some(f=>f.id==='STORAGE_INTERFACE'&&f.status==='UNVERIFIED')]);
+  const passRig=goodRig();passRig.slots.STORAGE.label='M.2 NVMe SSD 1TB';
+  // Supply explicit port evidence only for this synthetic fit test.
+  Object.assign(checkBoard,{m2_slots:1,m2_details:'1x PCIe 3.0 x4 M.2',sata_ports:1});
+  const passModel=buildCheckModel(passRig);
+  const full=goodRig();full.slots.STORAGE={kind:'PLANNED',label:'SATA SSD'};
+  full.slots.STORAGE2={kind:'PLANNED',label:'SATA HDD'};
+  full.slots.STORAGE8={kind:'PLANNED',label:'M.2 NVMe SSD'};
+  const fits=buildCheckModel(full).findings;
+  out.push(['storage ports are consumed independently across all eight positions',fits.some(x=>x.id==='STORAGE_INTERFACE'&&x.status==='PASS')&&fits.some(x=>x.id==='STORAGE_INTERFACE2'&&x.status==='FAIL')&&fits.some(x=>x.id==='STORAGE_INTERFACE8'&&x.status==='PASS')]);
+  for(const k of ['m2_slots','m2_details','sata_ports']){if(k in originalBoard)checkBoard[k]=originalBoard[k];else delete checkBoard[k]}
   out.push(['Build Check PASS-only build resolves compatible and completely verified', passModel.verdict==='PASS'&&passModel.compatibility==='PASS'&&passModel.verification==='COMPLETE'&&passModel.counts.PASS>0&&passModel.counts.UNVERIFIED===0&&passModel.counts.WARN===0&&passModel.counts.FAIL===0]);
   const unverifiedModel=buildCheckModel(plain);
   out.push(['Build Check PASS + UNVERIFIED remains compatible but partial', unverifiedModel.verdict==='PASS'&&unverifiedModel.compatibility==='PASS'&&unverifiedModel.verification==='PARTIAL'&&unverifiedModel.counts.PASS>0&&unverifiedModel.counts.UNVERIFIED>0&&unverifiedModel.counts.WARN===0&&unverifiedModel.counts.FAIL===0]);
@@ -505,8 +518,8 @@ const results = env.run(sandbox, `(() => {
   sanity.expectedSalePrice=65000;
   const sanityModel=buildCheckModel(sanity),sanityRead=rigOperatorRead(sanity,rigDerived(sanity),sanityModel);
   out.push(['Ryzen5-3600 / B450M / GTX-1070 / 550W Gold reference build resolves PASS with no warnings and no failures', sanityModel.verdict==='PASS'&&sanityModel.counts.FAIL===0&&sanityModel.counts.WARN===0&&sanityModel.counts.PASS>0]);
-  out.push(['the same reference build keeps only unavailable connector inventory unverified', sanityModel.counts.UNVERIFIED===1&&sanityModel.findings.some(f=>f.id==='PSU_CONNECTORS'&&f.status==='UNVERIFIED')]);
-  out.push(['uncataloged planned parts complete the platform without breaking compatibility', sanityModel.findings.some(f=>f.id==='CPU_PLATFORM'&&f.status==='PASS')&&sanityModel.findings.some(f=>f.id==='RAM_PLATFORM'&&f.status==='PASS')&&sanityModel.findings.some(f=>f.id==='GPU_PLATFORM'&&f.status==='PASS')&&sanityModel.findings.some(f=>f.id==='STORAGE_INTERFACE'&&f.status==='PASS')]);
+  out.push(['missing board ports and connector inventory are both unverified', sanityModel.counts.UNVERIFIED===2&&sanityModel.findings.some(f=>f.id==='PSU_CONNECTORS'&&f.status==='UNVERIFIED')]);
+  out.push(['uncataloged planned parts complete the platform without breaking compatibility', sanityModel.findings.some(f=>f.id==='CPU_PLATFORM'&&f.status==='PASS')&&sanityModel.findings.some(f=>f.id==='RAM_PLATFORM'&&f.status==='PASS')&&sanityModel.findings.some(f=>f.id==='GPU_PLATFORM'&&f.status==='PASS')&&sanityModel.findings.some(f=>f.id==='STORAGE_INTERFACE'&&f.status==='UNVERIFIED')]);
   out.push(['canonical B450M form factor fits the case without name parsing', sanityModel.findings.some(f=>f.id==='MOBO_FORM_FACTOR'&&f.status==='PASS')]);
   out.push(['bundled AMD stock cooling is positively verified, not treated as unknown', sanityModel.findings.some(f=>f.id==='COOLER_SUFFICIENCY'&&f.status==='PASS'&&f.detail.includes('OEM STOCK COOLING'))&&sanityModel.findings.some(f=>f.id==='COOLER_OPERATING_NOTE'&&f.status==='INFO')]);
   out.push(['reference build PSU wattage grades against the real GPU requirement', sanityModel.findings.some(f=>f.id==='PSU_WATTAGE'&&f.status==='PASS'&&f.detail.includes('RECOMMENDED'))]);

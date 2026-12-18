@@ -1554,76 +1554,27 @@ const Store = {
         r
       );
     },
-    removeInventory(e) {
-      Store.get("inventory", e) &&
-        (Store.all("projects").forEach((t) => {
-          const patch = {};
-          let changed = !1;
-          if (t.componentIds && t.componentIds.includes(e)) {
-            patch.componentIds = t.componentIds.filter((t) => t !== e);
-            changed = !0;
-          }
-          if (t.slots && "object" == typeof t.slots) {
-            const slots = Object.assign({}, t.slots);
-            Object.keys(slots).forEach((k) => {
-              const s = slots[k];
-              if (
-                s &&
-                "INVENTORY" === s.kind &&
-                (s.inventoryItemId === e ||
-                  (Array.isArray(s.ramVaultItemIds) &&
-                    s.ramVaultItemIds.includes(e)))
-              ) {
-                if (s.inventoryItemId === e) slots[k] = null;
-                else
-                  slots[k] = Object.assign({}, s, {
-                    ramVaultItemIds: s.ramVaultItemIds.filter((id) => id !== e),
-                  });
-                changed = !0;
-              }
-            });
-            patch.slots = slots;
-          }
-          if (Array.isArray(t.extras)) {
-            const next = t.extras.filter((x) => x && x.inventoryItemId !== e);
-            if (next.length !== t.extras.length) {
-              patch.extras = next;
-              changed = !0;
-            }
-          }
-          changed && Store.update("projects", t.id, patch);
-        }),
-        Store.all("rigs").forEach((r) => {
-          if (!r.slots) return;
-          let changed = !1;
-          const slots = Object.assign({}, r.slots);
-          Object.keys(slots).forEach((k) => {
-            const s = slots[k];
-            if (s && s.kind === "INVENTORY" && s.inventoryItemId === e) {
-              slots[k] = null;
-              changed = !0;
-            }
-          });
-          changed && Store.update("rigs", r.id, { slots: slots });
-        }),
-        (() => {
-          const ledger = Store.load(),
-            m = ledger.myRig;
-          if (m && m.slots) {
-            let changed = !1;
-            Object.keys(m.slots).forEach((k) => {
-              const s = m.slots[k];
-              if (s && s.vaultId === e) {
-                s.vaultId = null;
-                s.dataSource =
-                  s.dataSource === "VAULT" ? "MANUAL" : s.dataSource;
-                changed = !0;
-              }
-            });
-            changed && ((m.updatedAt = nowISO()), Store.persist());
-          }
-        })(),
-        Store.remove("inventory", e));
+    removeInventory(id) {
+      if (!Store.get("inventory", id)) return {ok:false, error:"Part not found."};
+      for (const rig of Store.all("rigs")) {
+        if (rig.status === "SOLD" || !rig.slots) continue;
+        const slots = Object.assign({}, rig.slots);
+        let changed = false;
+        for (const [key, slot] of Object.entries(slots)) {
+          const ids = rigInventoryItemIds(slot);
+          if (!ids.includes(id)) continue;
+          const left = ids.filter(x => x !== id);
+          if (key === "RAM" && left.length) {
+            const next = {...slot, inventoryItemId:left[0], ramInventoryItemIds:left, ramModuleCount:left.length};
+            for (const k of ["ramVaultItemIds","sticks","ram","hybridOwned","label"]) delete next[k];
+            slots[key] = next;
+          } else slots[key] = null;
+          changed = true;
+        }
+        if (changed) Store.update("rigs", rig.id, {slots, rigRating:null, benchTest:null});
+      }
+      Store.remove("inventory", id);
+      return {ok:true};
     },
     addRepair(e) {
       const t = Store.insert("repairs", e),
@@ -1664,7 +1615,8 @@ const Store = {
           "project",
           t.id,
         ),
-        this.syncProjectComponents(t.id, e.componentIds || []),
+        t.componentIds = this.syncProjectComponents(t.id, e.componentIds || []),
+        Store.persist(),
         t
       );
     },
@@ -1684,7 +1636,7 @@ const Store = {
         delete t.buildRating;
         delete t.buildSnapshot;
       }
-      t.componentIds && this.syncProjectComponents(e, t.componentIds);
+      if (t.componentIds) t.componentIds = this.syncProjectComponents(e, t.componentIds);
       const r = Store.update("projects", e, t);
       "SOLD" === a.status &&
         "SOLD" === r.status &&
@@ -1708,6 +1660,21 @@ const Store = {
           "SOLD" === r.status && this.finalizeProjectSale(r)),
         r
       );
+    },
+    checkProjectRam(project, ids) {
+      const current = project && Store.get("projects", project.id);
+      if (!current || current.buildLocked || ["SOLD","GIFTED"].includes(current.status))
+        return {ok:false,error:"This build is missing or locked."};
+      if (new Set(ids).size !== ids.length) return {ok:false,error:"Choose a different Vault stick for each position."};
+      const other = projectPartIds({...current,slots:{...current.slots,RAM:null}});
+      for (const id of ids) {
+        const item = Store.get("inventory", id);
+        if (!item || item.category !== "RAM" || other.includes(id))
+          return {ok:false,error:"Select a distinct RAM item from Parts Vault."};
+        const check = this.partAvailability(item, "project", current.id);
+        if (!check.ok) return check;
+      }
+      return {ok:true};
     },
     partAvailability(e, t, a) {
       if (!e) return { ok: !1, error: "Inventory item not found." };
@@ -1742,10 +1709,14 @@ const Store = {
         : { ok: !0 };
     },
     syncProjectComponents(e, t) {
+      const project = Store.get("projects", e);
+      const requested = new Set([...t, ...projectPartIds(project || {})]);
+      const accepted = [];
       Store.all("inventory").forEach((a) => {
-        const r = t.includes(a.id),
-          n = a.assignedProjectId === e;
-        r && !n && this.partAvailability(a, "project", e).ok
+        const r = requested.has(a.id), n = a.assignedProjectId === e;
+        const allowed = r && (n || this.partAvailability(a, "project", e).ok);
+        if (allowed) accepted.push(a.id);
+        allowed && !n
           ? Store.update("inventory", a.id, {
               assignedProjectId: e,
               status: "SOLD" === a.status ? a.status : "IN_BUILD",
@@ -1757,6 +1728,7 @@ const Store = {
               status: "SOLD" === a.status ? a.status : "IN_STORAGE",
             });
       });
+      return accepted;
     },
     projectInventoryCostBasis(e) {
       const cur = e.currency || "RSD";
@@ -1814,14 +1786,7 @@ const Store = {
       );
     },
     projectSlotInventoryIds(slot) {
-      if (!slot || "INVENTORY" !== slot.kind) return [];
-      const ids = [];
-      slot.inventoryItemId && ids.push(slot.inventoryItemId);
-      Array.isArray(slot.ramVaultItemIds) &&
-        slot.ramVaultItemIds.forEach(
-          (id) => id && !ids.includes(id) && ids.push(id),
-        );
-      return ids;
+      return rigInventoryItemIds(slot);
     },
     inventoryAvailability(item, ctx) {
       ctx = ctx || {};
@@ -1962,6 +1927,7 @@ const Store = {
         l = Store.get("inventory", r.inventoryItemId);
         if (!l)
           return { ok: !1, error: "Selected inventory item no longer exists." };
+        if (l.category !== RIG_SLOT_CATEGORY[t]) return {ok:false, error:"Choose the correct category for this slot."};
         const avail = this.partAvailability(l, "project", e);
         if (!avail.ok) return avail;
         if (
@@ -1970,7 +1936,7 @@ const Store = {
               a !== t &&
               n.slots &&
               n.slots[a] &&
-              n.slots[a].inventoryItemId === l.id,
+              rigInventoryItemIds(n.slots[a]).includes(l.id),
           ) ||
           (n.extras || []).some((e) => e.inventoryItemId === l.id)
         )
@@ -2058,6 +2024,7 @@ const Store = {
           return { ok: !1, error: "Selected inventory item no longer exists." };
         const avail = this.partAvailability(l, "project", e);
         if (!avail.ok) return avail;
+        if (projectPartIds(a).includes(l.id)) return {ok:false,error:"This part is already used on the build."};
         ((r = l.id),
           (s = s || l.manufacturer + " " + l.model),
           (n = Math.round(Number(l.purchasePrice) || 0)),
@@ -2458,20 +2425,10 @@ const Store = {
     },
     removeRig(e) {
       const t = Store.get("rigs", e);
-      if (!t) return;
-      (RIG_SLOTS.forEach((a) => {
-        const r = t.slots[a];
-        rigInventoryItemIds(r).forEach((id) => {
-          const item = Store.get("inventory", id);
-          item &&
-            item.assignedRigId === e &&
-            Store.update("inventory", item.id, {
-              assignedRigId: null,
-              status: "SOLD" === item.status ? item.status : "IN_STORAGE",
-            });
-        });
-      }),
-        Store.remove("rigs", e));
+      if (!t || t.status === "SOLD") return {ok:false, error:"Sold or missing rigs cannot be deleted."};
+      releaseRigParts(e);
+      Store.remove("rigs", e);
+      return {ok:true};
     },
     assembleRig(e) {
       const t = Store.get("rigs", e);
@@ -2480,43 +2437,10 @@ const Store = {
         return { ok: !1, error: "Rig is already assembled." };
       if (t.status === "SOLD")
         return { ok: !1, error: "Sold rigs cannot be assembled." };
-      const a = RIG_SLOTS.filter(
-        (e) => t.slots[e] && "INVENTORY" === t.slots[e].kind,
-      );
-      const twice = rigRepeatedVaultSlots(t)[0];
-      if (twice)
-        return {
-          ok: !1,
-          error:
-            "The same Vault part is used twice (" +
-            (RIG_SLOT_LABELS[twice.slot] || twice.slot) +
-            "). Pick another part before assembling.",
-        };
-      for (const r of a) {
-        const slot = t.slots[r],
-          ids = rigInventoryItemIds(slot);
-        if (!ids.length)
-          return { ok: !1, error: "No inventory item selected (" + r + ")." };
-        for (const id of ids) {
-          const n = Store.get("inventory", id);
-          if (!n)
-            return {
-              ok: !1,
-              error: "A selected inventory item no longer exists (" + r + ").",
-            };
-          const avail = this.partAvailability(n, "rig", e);
-          if (!avail.ok) return avail;
-        }
-      }
+      const check = validateRigVault(t);
+      if (!check.ok) return check;
       return (
-        a.forEach((a) => {
-          rigInventoryItemIds(t.slots[a]).forEach((id) =>
-            Store.update("inventory", id, {
-              assignedRigId: e,
-              status: "IN_RIG",
-            }),
-          );
-        }),
+        bindRigParts(e, check.ids),
         Store.update("rigs", e, {
           status: "ASSEMBLED",
           assembledAt: nowISO(),
@@ -2542,17 +2466,7 @@ const Store = {
       if (t.status === "SOLD")
         return { ok: !1, error: "Sold rigs cannot be disassembled." };
       return (
-        RIG_SLOTS.forEach((a) => {
-          rigInventoryItemIds(t.slots[a]).forEach((id) => {
-            const item = Store.get("inventory", id);
-            item &&
-              item.assignedRigId === e &&
-              Store.update("inventory", item.id, {
-                assignedRigId: null,
-                status: "IN_STORAGE",
-              });
-          });
-        }),
+        releaseRigParts(e),
         Store.update("rigs", e, {
           status: "DISASSEMBLED",
           disassembledAt: nowISO(),
@@ -2584,46 +2498,10 @@ const Store = {
           error:
             "Enter the price it sold for in Expected Sale Price first. A sale is recorded at that price.",
         };
-      for (const k of RIG_SLOTS) {
-        const slot = t.slots[k];
-        if (slot && slot.kind === "INVENTORY") {
-          for (const id of rigInventoryItemIds(slot)) {
-            const item = Store.get("inventory", id);
-            if (!item)
-              return {
-                ok: !1,
-                error: "A rig component no longer exists (" + k + ").",
-              };
-            if (["SOLD", "SOLD_IN_TRANSIT", "GIFTED"].includes(item.status))
-              return {
-                ok: !1,
-                error:
-                  (
-                    (item.manufacturer || "") +
-                    " " +
-                    (item.model || "")
-                  ).trim() + " is already retired and cannot be sold again.",
-              };
-            const linkedSale = Store.all("sales").some(
-              (s) =>
-                s &&
-                s.inventoryItemId === item.id &&
-                String(s.saleState || "COMPLETED").toUpperCase() !==
-                  "CANCELLED",
-            );
-            if (linkedSale)
-              return {
-                ok: !1,
-                error:
-                  (
-                    (item.manufacturer || "") +
-                    " " +
-                    (item.model || "")
-                  ).trim() + " already has a sale record.",
-              };
-          }
-        }
-      }
+      const check = validateRigVault(t, true);
+      if (!check.ok) return check;
+      if (Store.all("sales").some(s => s.rigId === e && s.saleState !== "CANCELLED"))
+        return {ok:false,error:"This rig already has a sale record."};
       const a = rigDerived(t),
         r = t.expectedSalePrice || 0,
         n = todayISO();
@@ -2659,20 +2537,25 @@ const Store = {
       );
     },
     copySlotToFamily(e, t) {
-      const a = Store.get("rigs", e);
-      if (!a) return { ok: !1, error: "Rig not found." };
-      const r = a.slots[t] ? JSON.parse(JSON.stringify(a.slots[t])) : null,
-        n = Store.all("rigs").filter(
-          (r) => r.id !== e && r.family === a.family,
-        );
-      return (
-        n.forEach((e) =>
-          Store.update("rigs", e.id, {
-            slots: Object.assign({}, e.slots, { [t]: r }),
-          }),
-        ),
-        { ok: !0, count: n.length }
-      );
+      const src = Store.get("rigs", e);
+      if (!src || !RIG_SLOTS.includes(t)) return {ok:false,error:"Rig or slot not found."};
+      const siblings = Store.all("rigs").filter(r => r.id !== e && r.family === src.family);
+      const targets = siblings.filter(r => ["PLANNED","BUILDING","TEST_BUILD","DISASSEMBLED"].includes(r.status) &&
+        !Store.all("inventory").some(i => i.assignedRigId === r.id));
+      if (!targets.length) return {ok:true, count:0, skipped:siblings.length};
+      const slot = src.slots[t] || null;
+      const check = validateRigVault(src, false, [t]);
+      if (!check.ok) return check;
+      for (const r of targets) {
+        const ids = new Set(rigInventoryItemIds(slot));
+        if (RIG_SLOTS.some(k => k !== t && rigInventoryItemIds(r.slots[k]).some(id => ids.has(id))))
+          return {ok:false, error:"Copy cancelled. A sibling already uses this part in another slot."};
+      }
+      for (const r of targets) {
+        const slots = {...r.slots, [t]:JSON.parse(JSON.stringify(slot))};
+        Store.update("rigs", r.id, {slots, rigRating:null, benchTest:null});
+      }
+      return {ok:true, count:targets.length, skipped:siblings.length-targets.length};
     },
   };
 function repairCostForItem(e, currency) {
@@ -2746,16 +2629,79 @@ function rigPriceField(e) {
   return ["cost", "originalPrice"].includes(e);
 }
 function rigInventoryItemIds(slot) {
-  if (!slot || "INVENTORY" !== slot.kind) return [];
-  const ids = [];
-  if (Array.isArray(slot.ramInventoryItemIds))
-    slot.ramInventoryItemIds.forEach(
-      (id) => id && !ids.includes(id) && ids.push(id),
-    );
-  slot.inventoryItemId &&
-    !ids.includes(slot.inventoryItemId) &&
-    ids.push(slot.inventoryItemId);
+  if (!slot || slot.kind !== "INVENTORY") return [];
+  const ids = new Set(), add = id => { if (id) ids.add(id); };
+  for (const list of [slot.ramInventoryItemIds, slot.ramVaultItemIds])
+    if (Array.isArray(list)) list.forEach(add);
+  if (Array.isArray(slot.sticks))
+    slot.sticks.forEach(st => { if (st && st.kind === "INVENTORY") add(st.inventoryItemId); });
+  add(slot.inventoryItemId);
+  return [...ids];
+}
+function rigRamChoices(slot) {
+  const list = slot && slot.ramInventoryItemIds;
+  if (!Array.isArray(list) || !list.length) return rigInventoryItemIds(slot);
+  const ids = list.slice();
+  if (slot.inventoryItemId && !ids.includes(slot.inventoryItemId)) ids.unshift(slot.inventoryItemId);
   return ids;
+}
+function physicalRig(rig) {
+  return !!rig && ["ASSEMBLED", "TESTING", "READY", "LISTED"].includes(rig.status);
+}
+function projectPartIds(p) {
+  const ids = Object.values(p.slots || {}).flatMap(rigInventoryItemIds);
+  return [...new Set(ids.concat((p.extras || []).map(x => x.inventoryItemId)).filter(Boolean))];
+}
+function validateRigVault(rig, selling = false, keys = RIG_SLOTS) {
+  const seen = new Set();
+  for (const key of keys) {
+    const slot = rig.slots[key];
+    if (!slot || slot.kind !== "INVENTORY") continue;
+    const ids = rigInventoryItemIds(slot), label = RIG_SLOT_LABELS[key] || key;
+    if (!ids.length) return {ok:false, error:"No inventory item selected (" + label + ")."};
+    if (key === "RAM") {
+      const raw = rigRamChoices(slot).filter(Boolean);
+      if (new Set(raw).size !== raw.length) return {ok:false, error:"The same Vault stick is used twice."};
+      if (ids.length > 4 || (slot.ramModuleCount && ids.length !== Number(slot.ramModuleCount)))
+        return {ok:false, error:"Choose one physical stick per RAM position."};
+    } else if (ids.length !== 1) return {ok:false, error:"Choose one part for " + label + "."};
+    for (const id of ids) {
+      if (seen.has(id)) return {ok:false, error:"The same Vault part is used twice (" + label + "). Pick another part before assembling."};
+      seen.add(id);
+      const item = Store.get("inventory", id);
+      if (!item) return {ok:false, error:"A selected inventory item no longer exists (" + label + ")."};
+      if (item.category !== RIG_SLOT_CATEGORY[key]) return {ok:false, error:"Wrong Vault category for " + label + "."};
+      const available = Actions.partAvailability(item, "rig", rig.id);
+      if (!available.ok) return available;
+      if (selling && item.assignedRigId !== rig.id)
+        return {ok:false, error:"Verify ownership of " + label + " before selling."};
+    }
+  }
+  if (selling && Store.all("inventory").some(i => i.assignedRigId === rig.id && !seen.has(i.id)))
+    return {ok:false, error:"This rig has an unlisted Vault part. Reconcile its loadout before selling."};
+  return {ok:true, ids:seen};
+}
+function releaseRigParts(id, keep = new Set()) {
+  if (!id) return;
+  for (const item of Store.all("inventory")) {
+    if (item.assignedRigId !== id || keep.has(item.id)) continue;
+    const terminal = ["SOLD", "SOLD_IN_TRANSIT", "GIFTED", "RETIRED"].includes(item.status);
+    Store.update("inventory", item.id, {assignedRigId:null,
+      status:terminal || item.assignedProjectId ? item.status : "IN_STORAGE"});
+  }
+}
+function bindRigParts(id, ids) {
+  releaseRigParts(id, ids);
+  for (const key of ids) {
+    const item = Store.get("inventory", key);
+    if (item.assignedRigId !== id || item.status !== "IN_RIG")
+      Store.update("inventory", key, {assignedRigId:id, status:"IN_RIG"});
+  }
+}
+function inventoryKitShare(total, count, index, currency) {
+  const scale = currency === "EUR" || !Number.isInteger(total) ? 100 : 1;
+  const units = Math.round(total * scale), share = Math.floor(units / count);
+  return (share + (index < units - share * count ? 1 : 0)) / scale;
 }
 function rigPnFor(slotKey, entry) {
   if (!entry) return null;
@@ -4066,6 +4012,18 @@ function setRigNotice(e, t) {
 }
 function saveRigDraft() {
   const e = state.rigDraft;
+  const current = e.id && Store.get("rigs", e.id);
+  const reject = message => { setRigNotice("err", message); return null; };
+  if (e.id && !current) return reject("Rig no longer exists. Reopen the workshop.");
+  if (e.status === "SOLD" || current && current.status === "SOLD")
+    return reject("Sold hardware is preserved in Sales.");
+  if (physicalRig(current) && !physicalRig(e))
+    return reject("Disassemble this rig before returning to planning.");
+  const check = physicalRig(e) && validateRigVault(e);
+  if (check && !check.ok) return reject(check.error);
+  if (physicalRig(current) && RIG_SLOTS.some(k =>
+      JSON.stringify(rigInventoryItemIds(current.slots[k])) !== JSON.stringify(rigInventoryItemIds(e.slots[k]))))
+    return reject("Disassemble this rig before replacing installed parts.");
   ((e.family && e.family.trim()) || (e.family = "UNTITLED RIG"),
     (e.variantName && e.variantName.trim()) || (e.variantName = "MAIN"));
   if (e.id) Store.update("rigs", e.id, e);
@@ -4075,6 +4033,7 @@ function saveRigDraft() {
     const a = Store.insert("rigs", t);
     ((e.id = a.id), (e.createdAt = a.createdAt));
   }
+  if (check) bindRigParts(e.id, check.ids);
   return e.id;
 }
 function dashboardStats(e) {
@@ -5938,7 +5897,7 @@ function renderComponentsField(e) {
   const t = e ? e.id : null,
     a = new Set((e && e.componentIds) || []),
     r = Store.all("inventory").filter(
-      (e) => !e.assignedProjectId || e.assignedProjectId === t || a.has(e.id),
+      (e) => a.has(e.id) || Actions.partAvailability(e, "project", t).ok,
     );
   if (!r.length)
     return '<label class="field"><span>Components</span></label><p class="hint">No unassigned inventory items yet — add some on the Inventory page first.</p>';
@@ -6126,8 +6085,8 @@ function handleFormSubmit(e) {
             totalCapacity: each,
             moduleCount: 1,
             moduleCapacity: each,
-            purchasePrice: Math.round(totalPrice / count),
-            estimatedMarketValue: Math.round(totalValue / count),
+            purchasePrice: inventoryKitShare(totalPrice, count, i, s.currency),
+            estimatedMarketValue: inventoryKitShare(totalValue, count, i, s.currency),
             matchedKit: count > 1,
             notes: (
               String(s.notes || "").trim() +
@@ -8452,7 +8411,7 @@ function renderRigSlotRow(e, t) {
   let o;
   if ("INVENTORY" === n) {
     if ("RAM" === e) {
-      const ids = rigInventoryItemIds(a),
+      const ids = rigRamChoices(a),
         count = Math.max(
           1,
           Math.min(4, Number(a && a.ramModuleCount) || ids.length || 1),
@@ -9769,10 +9728,13 @@ function setDeep(e, t) {
   setDeepOn(state.filters, e, t);
 }
 function performDelete(e, t) {
+  if (e === "inventory") {
+    const result = Actions.removeInventory(t);
+    if (result && !result.ok) return void alert(result.error);
+    return void closeModal();
+  }
   ("project" === e
     ? Actions.removeProject(t)
-    : "inventory" === e
-      ? Actions.removeInventory(t)
       : "sale" === e
         ? Actions.removeSale(t)
         : "repair" === e
@@ -9990,8 +9952,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const ram = e.target.closest("[data-assemble-rig]");
     if (ram) {
-      const id = saveRigDraft(),
-        res = Actions.assembleRig(id);
+      const id = saveRigDraft();
+      if (!id) return;
+      const res = Actions.assembleRig(id);
       return (
         (state.rigDraft = JSON.parse(JSON.stringify(Store.get("rigs", id)))),
         void setRigNotice(
@@ -10002,8 +9965,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const rds = e.target.closest("[data-disassemble-rig]");
     if (rds) {
-      const id = saveRigDraft(),
-        res = Actions.disassembleRig(id);
+      const id = saveRigDraft();
+      if (!id) return;
+      const res = Actions.disassembleRig(id);
       return (
         (state.rigDraft = JSON.parse(JSON.stringify(Store.get("rigs", id)))),
         void setRigNotice(
@@ -10014,8 +9978,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const rms = e.target.closest("[data-mark-rig-sold]");
     if (rms) {
-      const id = saveRigDraft(),
-        res = Actions.markRigSold(id);
+      const id = saveRigDraft();
+      if (!id) return;
+      const res = Actions.markRigSold(id);
       return (
         (state.rigDraft = JSON.parse(JSON.stringify(Store.get("rigs", id)))),
         void setRigNotice(
@@ -10070,7 +10035,7 @@ document.addEventListener("DOMContentLoaded", () => {
               " in " +
               draft.family +
               "."
-            : "No other variants in this family yet."
+            : res.skipped ? "No editable planning variants. Protected rigs were left unchanged." : "No other variants in this family yet."
           : res.error,
       );
     }
@@ -10374,26 +10339,21 @@ document.addEventListener("DOMContentLoaded", () => {
         const slot = state.rigDraft.slots.RAM,
           count = Math.max(1, Math.min(4, Number(rrc.value) || 1));
         slot.ramModuleCount = count;
-        slot.ramInventoryItemIds = (slot.ramInventoryItemIds || []).slice(
-          0,
-          count,
-        );
-        slot.inventoryItemId = slot.ramInventoryItemIds[0] || "";
+        slot.ramInventoryItemIds = rigRamChoices(slot).slice(0, count);
+        slot.inventoryItemId = slot.ramInventoryItemIds.find(Boolean) || "";
         return void render();
       }
       const rri = e.target.closest("select[data-rig-ram-item]");
       if (rri && state.rigDraft && state.rigDraft.slots.RAM) {
         const slot = state.rigDraft.slots.RAM,
           idx = Number(rri.dataset.rigRamItem) || 0,
-          ids = (slot.ramInventoryItemIds || []).slice(),
+          ids = rigRamChoices(slot),
           value = rri.value;
         if (value && ids.some((id, i) => i !== idx && id === value))
           return void render();
         ids[idx] = value;
-        slot.ramInventoryItemIds = ids.filter(
-          (id, i) => i < (slot.ramModuleCount || 1),
-        );
-        slot.inventoryItemId = slot.ramInventoryItemIds[0] || "";
+        slot.ramInventoryItemIds = ids.slice(0, slot.ramModuleCount || 1);
+        slot.inventoryItemId = slot.ramInventoryItemIds.find(Boolean) || "";
         return void render();
       }
       const rsi = e.target.closest("select[data-rig-slot-item]");
