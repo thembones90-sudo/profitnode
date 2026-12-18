@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 620 156" fill="none">
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2=".9" y2="1">
+      <stop stop-color="#6b7489"/><stop offset=".34" stop-color="#333848"/><stop offset=".64" stop-color="#161722"/><stop offset="1" stop-color="#535563"/>
+    </linearGradient>
+    <linearGradient id="rim"><stop stop-color="#d8e0ee"/><stop offset=".47" stop-color="#575c74"/><stop offset=".5" stop-color="#afb3c4"/><stop offset="1" stop-color="#ff4565"/></linearGradient>
+    <linearGradient id="bus"><stop stop-color="#ed294a" stop-opacity="0"/><stop offset=".65" stop-color="#cc3255"/><stop offset="1" stop-color="#ff4865"/></linearGradient>
+    <radialGradient id="heat"><stop stop-color="#ff254e" stop-opacity=".56"/><stop offset="1" stop-color="#d51040" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="32" height="16" patternUnits="userSpaceOnUse"><path d="M0 8 16 0 32 8 16 16Z" stroke="#bec8ef" stroke-width=".45" opacity=".21"/></pattern>
+    <pattern id="die" width="16" height="16" patternUnits="userSpaceOnUse">
+      <rect width="16" height="16" fill="#181826"/><rect x="1" y="1" width="9" height="14" fill="#563044"/>
+      <path d="M2 4h7M2 7h7M2 10h7M2 13h7M12 1v14m2-14v14" stroke="#f67489" stroke-width=".65" opacity=".65"/>
+    </pattern>
+    <g id="wires" stroke-width="1">
+      <path stroke="#b8bfd9" opacity=".26" d="M0 51h102l17 9h66l63 32m-134 50h44l48-25 14 7 66-34M10 24h80l48 25h48l67 34M94 0l73 37h40l44 23M5 116h93l47-23h52l44 18"/>
+      <path stroke="url(#bus)" d="M0 78h135l18-9h30l64 32M47 142l76-38h69l34 17M124 0l60 30h31l46 23M31 82h97l-18 9H70"/>
+      <g fill="#f14c69"><circle cx="183" cy="69" r="2"/><circle cx="192" cy="104" r="2"/><circle cx="215" cy="30" r="2"/><circle cx="70" cy="91" r="1.6"/></g>
+      <g stroke="#a0a3b6"><circle cx="167" cy="37" r="2"/><circle cx="158" cy="142" r="2"/><circle cx="119" cy="60" r="2"/></g>
+    </g>
+    <path id="plate" d="m310 0 90 45-90 45-90-45Z"/>
+    <g id="pads" stroke="#e3ad87" stroke-width="3" stroke-dasharray="2 2"><path d="m225 50 81 40m8 0 81-40"/></g>
+  </defs>
+  <path fill="url(#grid)" d="M0 0h620v156H0z"/>
+  <ellipse cx="310" cy="91" rx="197" ry="65" fill="url(#heat)"/>
+  <use xlink:href="#wires"/><use xlink:href="#wires" transform="translate(620 0) scale(-1 1)"/>
+  <use xlink:href="#plate" y="58" fill="#191520" stroke="#df395b"/>
+  <use xlink:href="#plate" y="52" fill="url(#metal)" stroke="url(#rim)"/>
+  <use xlink:href="#pads" y="52"/>
+  <use xlink:href="#plate" y="44" fill="#220c19" stroke="#fa254d" stroke-width="2"/>
+  <use xlink:href="#plate" y="38" fill="url(#grid)" stroke="#ff607a"/>
+  <use xlink:href="#plate" y="31" fill="#181822" stroke="#c11d44"/>
+  <use xlink:href="#pads" y="27"/>
+  <use xlink:href="#plate" y="25" fill="#2c2638" stroke="url(#rim)"/>
+  <path d="M220 70v-6l90 45 90-45v6l-90 45Z" fill="#080b15" stroke="#76778a"/>
+  <use xlink:href="#plate" y="19" fill="url(#metal)" stroke="url(#rim)"/>
+  <path d="m310 26 76 38-76 38-76-38Z" fill="#10101a" stroke="#898b9f"/>
+  <g transform="matrix(.85 .425 -.85 .425 310 13)">
+    <rect x="17" y="17" width="86" height="86" rx="5" fill="url(#metal)" stroke="#c2c5d1"/>
+    <rect x="22" y="22" width="76" height="76" rx="3" fill="#0c0d16" stroke="#15131f" stroke-width="2"/>
+    <rect x="26" y="26" width="68" height="68" fill="url(#die)" stroke="#ee5673"/>
+    <rect x="46" y="46" width="28" height="28" fill="#1e0d1d" stroke="#ff8199"/>
+    <path d="M52 60h16m-8-8v16" stroke="#ff4465" stroke-width="2"/>
+  </g>
+  <path d="M207 64l103-52 103 52M310 6v10m-108 48h12m192 0h12M310 104v43" stroke="#dbb7c7" stroke-dasharray="3 4" opacity=".65"/>
+</svg>

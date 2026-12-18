@@ -312,6 +312,69 @@ async function main() {
     check("WAR CHEST renders a valid 1920x1080 frame",!!warChestShot.data&&warChestShot.data.length>10000);
     await cdp.send("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"no-preference"}]});
 
+    // Render a standalone inventory view with synthetic parts, without persisting a purchase.
+    const vaultData=await evaluate(`(()=>{
+      const before=Store.load(), filters=state.filters.inventory;
+      const root=document.createElement('section');root.id='pv-probe';
+      root.style.cssText='position:fixed;inset:0 0 0 216px;z-index:10001;display:flex;flex-direction:column;background:#101019;overflow:auto';
+      const part=(id,category,manufacturer,model,age,purchasePrice,estimatedMarketValue,extras={})=>({
+        id,category,manufacturer,model,purchasePrice,estimatedMarketValue,
+        purchaseDate:new Date(Date.parse(todayISO())-age*86400000).toISOString().slice(0,10),
+        currency:"RSD",condition:"WORKING",source:"KP",status:"IN_STORAGE",...extras});
+      const inventory=[
+        part("chip1","CPU","AMD","Ryzen 7 5800X3D",11,18400,22800),
+        part("chip2","CPU","Intel","Core i5-12400F",42,8900,10500,{source:"OTHER",condition:"UNTESTED"}),
+        part("video","GPU","NVIDIA","GeForce RTX 4070 SUPER 12GB",91,58500,55800),
+        part("video2","GPU","AMD","Radeon RX 6600 8GB",60,14000,16200),
+        part("board","MOTHERBOARD","MSI","MAG B550 TOMAHAWK",71,9000,11900,{sourceDetail:"Seller <A>"}),
+        part("ssd","STORAGE","Samsung","970 EVO Plus 1TB",30,5000,6800,{driveHealthPercent:87}),
+        part("gone","GPU","Test","Sold reference",100,4000,5000,{status:"SOLD"})];
+      try {
+        Store._data={...before,inventory,repairs:[],projects:[]};
+        state.filters.inventory={q:"",category:"ALL",status:"ACTIVE",sort:"QUALITY"};
+        const route=ROUTES.find(r=>r.key==='inventory');
+        root.innerHTML=route.render();
+        document.body.appendChild(root);
+        const get=s=>root.querySelector(s);
+        const held=id=>get('[data-id="'+id+'"] [data-bw-age]')?.dataset.bwAge;
+        const data={
+          ready:!!get('[data-bw-pv]'),groups:root.querySelectorAll('.pn-inv-group-toggle svg').length,
+          rows:root.querySelectorAll('tr.clickable').length,bands:[...root.querySelectorAll('.pv-meter i')].map(s=>s.style.flexGrow),
+          ages:['ssd','video2','board','video'].map(held),counts:[...root.querySelectorAll('[data-inventory-count] b')].map(b=>b.textContent),
+          safe:root.textContent.includes("Seller <A>"),health:root.textContent.includes('87%'),negative:root.textContent.includes('-2.700 RSD'),
+          name:!!get('.pv-edit [data-pn-part-tier]'),repair:!!get('[data-open-form="repair"][data-prefill-item="chip1"]'),
+          unchanged:JSON.stringify(inventory)===JSON.stringify(Store.all("inventory"))
+        };
+        state.filters.inventory.q="xx-no-match";
+        const none=route.render();
+        data.empty=none.includes("No matching parts")&&none.includes('data-clear-inventory-filters');
+        return data;
+      } finally {Store._data=before;state.filters.inventory=filters}
+    })()`);
+    check("Vault uses the original components, counts, health, tier, repair actions and signed amounts",vaultData?.ready&&vaultData.groups===8&&vaultData.rows===6&&vaultData.counts.join()==='6,1,7'&&vaultData.safe&&vaultData.negative&&vaultData.health&&vaultData.name&&vaultData.repair&&vaultData.unchanged&&vaultData.empty,JSON.stringify(vaultData));
+    check("Vault aging segments match day boundaries and exclude sold stock",vaultData?.bands.join()==="2,2,1,1"&&vaultData.ages.join()==="fresh,watch,stale,dead",JSON.stringify(vaultData));
+    for(const width of [1920,1440,1280,1024,760,390,320]){
+      await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:width<=760});
+      const layout=await evaluate(`(async()=>{
+        const box=document.querySelector('#pv-probe');box.style.left=innerWidth>760?'216px':'0';
+        await document.fonts.ready;
+        const rect=e=>e.getBoundingClientRect(),get=s=>box.querySelector(s),row=get('tr.clickable'),content=get('.content');
+        const style=getComputedStyle(row),pan=get('.table-scroll'),top=rect(get('h1')),action=rect(get('.topbar-actions'));
+        const spill=[...box.querySelectorAll('.pv-age,.search-bar,.pn-inv-group-head-inner,.clickable,.pv-results,.topbar,.pv-edit')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>e.className);
+        return {spill,mode:style.display,scroll:pan.scrollWidth-pan.clientWidth,overlap:top.right>action.left&&top.bottom>action.top,
+          accessible:get('[data-filter="inventory.q"]').hasAttribute("aria-label"),
+          inside:content.scrollWidth<=content.clientWidth+1&&rect(get('[data-open-form="inventory"]')).right<=innerWidth};
+      })()`);
+      if([1440,390].includes(width)){
+        await delay(240);
+        const x=width>760?216:0;
+        const shot=await cdp.send("Page.captureScreenshot",{format:"jpeg",quality:84,clip:{x,y:0,width:width-x,height:900,scale:1}});
+        for(const chunk of shot.data.match(/.{1,4096}/g)) console.log("VAULT_"+width+" "+chunk);
+      }
+      check("Vault controls and item rows fit at "+width+"px",layout&&layout.inside&&layout.accessible&&!layout.overlap&&!layout.spill.length&&layout.scroll<3&&layout.mode===(width>=1440?'table-row':'grid'),JSON.stringify(layout));
+    }
+    await evaluate("document.getElementById('pv-probe')?.remove()");
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
     await evaluate(`document.querySelector('[data-route="inventory"]').click();document.querySelector('[data-open-form="inventory"]').click()`);
     let modal=await evaluate(`(()=>{const health=document.querySelector('.pn-storage-only');return {open:!!document.querySelector('form[data-entity-form="inventory"]'),healthHidden:health.hidden,healthDisplay:getComputedStyle(health).display,inspector:!!document.querySelector('[data-pn-tier-inspector]')}})()`);
     check("new inventory opens with the tier inspector",modal.open&&modal.inspector);

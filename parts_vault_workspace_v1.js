@@ -1,137 +1,29 @@
 "use strict";
 
-/* PARTS VAULT workspace v1 — the inventory page in the same calm style as the
- * BLOODWORKS assembly workspace (bloodworks_workspace_v1.js / _lists_v1.js).
- *
- * Final layer for the "inventory" route. Display only: no data, handler, filter
- * or hook changes. It
- *  - drops the circuit-board ground, chamfers, monospace and letter-spaced capitals,
- *  - lays the aging summary out as five quiet tiles with a status dot,
- *  - sets labels, headers, pills and filter options in sentence case (part names stay as written),
- *  - tints "days held" by the same age bands the aging tiles use.
- */
+// Presentation layer for the inventory route. Keep the existing filtered rows,
+// landed costs, aging bands and action targets supplied by the other modules.
 (function installPartsVaultWorkspaceV1(){
   if (typeof ROUTES === "undefined") return;
   const route = ROUTES.find(r => r && r.key === "inventory");
   if (!route || route.__pnPartsVaultWorkspaceV1) return;
 
-  const V = '.content[data-bw-pv]';
-  const TOP = '.topbar:has(+ .content[data-bw-pv])';
-  const SANS = "'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif";
-
-  const style = document.createElement("style");
-  style.id = "pn-parts-vault-workspace-v1";
-  style.textContent = `
-    ${V}{
-      --ws-card:#181320;--ws-field:rgba(255,255,255,.035);--ws-line:rgba(255,255,255,.075);--ws-line-2:rgba(255,255,255,.12);
-      --ws-text:#f4f0f8;--ws-mute:#9b92a6;--ws-dim:#c9c1d2;--ws-accent:#ff2349;--ws-ok:#3ecf7e;--ws-warn:#f2c94c;--ws-orange:#ff9a4d;--ws-bad:#ff6b6b;--ws-info:#5ac8f2;
-      padding:20px clamp(16px,2.2vw,32px) 48px!important;max-width:none!important;min-height:calc(100vh - 82px);background:#100c16!important;color:var(--ws-text);font-family:${SANS}}
-    ${V}>*{max-width:1600px;margin-left:auto!important;margin-right:auto!important}
-
-    /* ---------- header ---------- */
-    ${TOP}{display:flex!important;align-items:center;justify-content:space-between;gap:12px 20px;min-height:0!important;padding:14px clamp(16px,2.2vw,32px)!important;
-      background:#120e18!important;border-bottom:1px solid rgba(255,255,255,.075)!important;box-shadow:none!important}
-    ${TOP}:before,${TOP}:after{content:none!important;display:none!important}
-    ${TOP} h1{margin:0!important;font:600 24px/1.15 ${SANS}!important;letter-spacing:0!important;word-spacing:normal!important;text-transform:none!important;color:#f4f0f8!important;text-shadow:none!important}
-    ${TOP} h1:before{content:none!important;display:none!important}
-    ${TOP} .sub{margin:4px 0 0!important;font:400 13px/1.3 ${SANS}!important;letter-spacing:0!important;word-spacing:normal!important;text-transform:none!important;color:#9b92a6!important}
-
-    /* ---------- aging summary ---------- */
-    ${V} .pn-section-kicker{margin:0 0 10px!important;padding:0!important;border:0!important;background:none!important;font:600 13px/1.2 ${SANS}!important;letter-spacing:0!important;word-spacing:normal!important;text-transform:none!important;color:var(--ws-dim)!important}
-    ${V} .pn-section-kicker:before,${V} .pn-section-kicker:after{content:none!important;display:none!important}
-    ${V} .pn-aging-strip{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px!important;margin:0 auto 18px!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}
-    ${V} .pn-aging-strip .pn-intel-cell{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;padding:14px 16px!important;border:1px solid var(--ws-line)!important;border-radius:8px!important;
-      background:var(--ws-card)!important;clip-path:none!important;box-shadow:none!important}
-    ${V} .pn-aging-strip .pn-intel-cell:before,${V} .pn-aging-strip .pn-intel-cell:after{content:none!important;display:none!important}
-    ${V} .pn-aging-strip .pn-intel-cell span{display:flex;align-items:center;gap:8px;font:500 12.5px/1.3 ${SANS}!important;letter-spacing:0!important;word-spacing:normal!important;text-transform:none!important;color:var(--ws-mute)!important}
-    ${V} .pn-aging-strip .pn-intel-cell span:before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.22)}
-    ${V} .pn-aging-strip .pn-age-fresh span:before{background:var(--ws-ok)}
-    ${V} .pn-aging-strip .pn-age-watch span:before{background:var(--ws-warn)}
-    ${V} .pn-aging-strip .pn-age-stale span:before{background:var(--ws-orange)}
-    ${V} .pn-aging-strip .pn-age-dead span:before{background:var(--ws-bad)}
-    ${V} .pn-aging-strip .pn-intel-cell b{font:600 24px/1.1 ${SANS}!important;letter-spacing:0!important;font-variant-numeric:tabular-nums;color:var(--ws-text)!important}
-    ${V} .pn-aging-strip .pn-intel-cell b.pn-money-neg{color:var(--ws-bad)!important}
-
-    /* ---------- toolbar ---------- */
-    ${V} .search-bar{display:flex!important;flex-wrap:wrap;align-items:center;gap:10px!important;margin:0 auto 14px!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}
-    ${V} .search-bar input[type=text],${V} .search-bar select{min-height:38px;padding:0 12px!important;border:1px solid var(--ws-line-2)!important;border-radius:6px!important;background-color:var(--ws-field)!important;box-shadow:none!important;
-      font:400 14px/1 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;color:var(--ws-text)!important;color-scheme:dark}
-    ${V} .search-bar input[type=text]{flex:1 1 260px;max-width:340px}
-    ${V} .search-bar input::placeholder{color:#7d7589}
-    ${V} .search-bar input:focus-visible,${V} .search-bar select:focus-visible{outline:2px solid #ff5f79;outline-offset:1px}
-    ${V} .search-bar select option{background:#1b1623;color:#f4f0f8;text-transform:none}
-    ${V} .pn-inventory-counts{display:flex!important;align-items:center;gap:6px!important;margin-left:8px}
-    ${V} .search-bar .search-bar-cta{min-height:38px!important;padding:0 18px!important;border:1px solid #ff2349!important;border-radius:6px!important;background:#e11d3f!important;box-shadow:none!important;clip-path:none!important;
-      font:600 13px/1 ${SANS}!important;letter-spacing:.01em!important;word-spacing:normal!important;text-transform:none!important;color:#fff!important}
-    ${V} .search-bar .search-bar-cta:hover{background:#f12a4c!important;border-color:#ff5f79!important}
-
-    /* ---------- card + table ---------- */
-    ${V} .panel{position:relative;overflow:hidden;clip-path:none!important;border:1px solid var(--ws-line)!important;border-radius:8px!important;background:var(--ws-card)!important;box-shadow:none!important}
-    ${V} .panel:before,${V} .panel:after{content:none!important;display:none!important}
-    ${V} .table-scroll{overflow-x:auto}
-    ${V} table{width:100%;border-collapse:collapse!important;border-spacing:0!important;background:none!important;font-family:${SANS}}
-    ${V} thead th{padding:11px 14px!important;border:0!important;border-bottom:1px solid var(--ws-line)!important;background:transparent!important;
-      font:500 12px/1.3 ${SANS}!important;letter-spacing:.01em!important;word-spacing:normal!important;text-transform:none!important;color:var(--ws-mute)!important;white-space:nowrap}
-    ${V} thead th.num,${V} tbody td.num{text-align:right}
-    ${V} tbody tr{background:none!important;transition:background-color .15s ease}
-    ${V} tbody td{padding:12px 14px!important;border:0!important;border-top:1px solid var(--ws-line)!important;background:transparent!important;vertical-align:middle;
-      font:400 14px/1.4 ${SANS}!important;letter-spacing:0!important;color:var(--ws-dim);box-shadow:none!important}
-    ${V} tbody td.num,${V} tbody td.mono{font-family:${SANS}!important;font-weight:500!important;font-size:13.5px!important;font-variant-numeric:tabular-nums;letter-spacing:0!important}
-    ${V} tbody td.mono{color:var(--ws-dim)}
-    ${V} tbody td.num{white-space:nowrap}
-    ${V} tbody td.num[style*="--green"]{color:var(--ws-ok)!important}
-    ${V} tbody td.num[style*="--red"]{color:var(--ws-bad)!important}
-    ${V} tbody td.num[style*="--amber"]{color:var(--ws-mute)!important}
-    ${V} tbody td.num[data-bw-age="watch"]{color:var(--ws-warn)!important}
-    ${V} tbody td.num[data-bw-age="stale"]{color:var(--ws-orange)!important}
-    ${V} tbody td.num[data-bw-age="dead"]{color:var(--ws-bad)!important}
-    ${V} tbody tr.clickable:hover{background:rgba(255,255,255,.03)!important;cursor:pointer}
-    ${V} tbody .kind-tag{display:block;margin-top:2px;padding:0!important;border:0!important;background:none!important;font:400 12px/1.4 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;color:var(--ws-mute)!important}
-    ${V} .pn-part-name{font-family:${SANS}!important;font-weight:600!important;font-size:14px!important;letter-spacing:0!important;text-shadow:none!important;filter:saturate(.9)}
-
-    /* group header rows */
-    ${V} tbody.pn-inv-group tr.pn-inv-group-head td{padding:9px 14px!important;border-top:1px solid var(--ws-line)!important;border-bottom:1px solid var(--ws-line)!important;background:rgba(255,255,255,.035)!important}
-    ${V} tbody.pn-inv-group:first-of-type tr.pn-inv-group-head td{border-top-color:transparent!important}
-    ${V} .pn-inv-group-head-inner{display:flex;align-items:center;gap:10px;min-width:0}
-    ${V} .pn-inv-group-toggle{display:inline-grid;place-items:center;width:26px;height:26px;padding:0!important;border:1px solid var(--ws-line-2)!important;border-radius:6px!important;background:transparent!important;
-      clip-path:none!important;box-shadow:none!important;font:400 12px/1 ${SANS}!important;color:var(--ws-dim)!important;cursor:pointer}
-    ${V} .pn-inv-group-toggle:hover{background:rgba(255,255,255,.06)!important;color:var(--ws-text)!important}
-    ${V} .pn-inv-group-count{font:500 12.5px/1.3 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;color:var(--ws-mute)!important}
-    ${V} .pn-inv-group-val{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 14px;font:500 12.5px/1.4 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;font-variant-numeric:tabular-nums;color:var(--ws-dim)!important}
-    ${V} .pn-inv-group-sub{font:400 12.5px/1.4 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;color:var(--ws-mute)!important}
-
-    /* ---------- pills ---------- */
-    ${V} .chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px!important;border:1px solid rgba(255,255,255,.12)!important;border-radius:999px!important;background:rgba(255,255,255,.035)!important;
-      clip-path:none!important;box-shadow:none!important;color:var(--ws-dim)!important;font:500 11.5px/1.5 ${SANS}!important;letter-spacing:.01em!important;word-spacing:normal!important;text-transform:none!important;white-space:nowrap;text-shadow:none!important}
-    ${V} .chip b{font:600 11.5px ${SANS}!important;color:var(--ws-text)!important;font-variant-numeric:tabular-nums}
-    ${V} .chip-green,${V} .chip-green-outline{border-color:rgba(62,207,126,.35)!important;background:rgba(62,207,126,.09)!important;color:#58d890!important}
-    ${V} .chip-red,${V} .chip-red-outline{border-color:rgba(255,107,107,.4)!important;background:rgba(255,107,107,.09)!important;color:#ff8585!important}
-    ${V} .chip-amber,${V} .chip-amber-outline{border-color:rgba(242,201,76,.35)!important;background:rgba(242,201,76,.08)!important;color:#f2c94c!important}
-    ${V} .chip-blue,${V} .chip-blue-outline{border-color:rgba(90,200,242,.35)!important;background:rgba(90,200,242,.09)!important;color:#7fd6f6!important}
-    ${V} .chip-muted{color:var(--ws-dim)!important}
-    ${V} .pn-cat-chip{min-width:0;padding:2px 10px!important;font-weight:600!important;filter:saturate(.8) brightness(.97);
-      border-color:color-mix(in srgb,currentColor 38%,transparent)!important;background:color-mix(in srgb,currentColor 11%,transparent)!important}
-
-    ${V} .btn{font-family:${SANS}!important;letter-spacing:.01em!important;word-spacing:normal!important;text-transform:none!important;clip-path:none!important;border-radius:6px!important}
-    ${V} .btn-sm{min-height:28px;padding:0 10px!important;border:1px solid transparent!important;background:transparent!important;box-shadow:none!important;font-size:12.5px!important;font-weight:500!important;color:var(--ws-mute)!important}
-    ${V} .btn-sm:hover{background:rgba(255,255,255,.06)!important;border-color:rgba(255,255,255,.14)!important;color:var(--ws-text)!important}
-    ${V} .btn:focus-visible{outline:2px solid #ff5f79;outline-offset:2px}
-    ${V} .empty-row td,${V} .hint{color:var(--ws-mute)!important;font:400 14px/1.5 ${SANS}!important;text-align:center}
-
-    @media (max-width:1100px){${V} .pn-aging-strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
-    @media (max-width:760px){${V}{padding-inline:12px!important}${V} .pn-aging-strip{grid-template-columns:repeat(2,minmax(0,1fr))}${V} .search-bar input[type=text]{max-width:none;flex-basis:100%}${V} .search-bar .search-bar-cta{width:100%}${V} .pn-inventory-counts{margin-left:0}}
-    @media (prefers-reduced-motion:reduce){${V} *{transition:none!important}}
-  `;
-  try {
-    if (typeof CATEGORY_META !== "undefined") {
-      style.textContent += Object.keys(CATEGORY_META).map(k => {
-        const c = CATEGORY_META[k] && CATEGORY_META[k][0];
-        return /^#[0-9a-f]{3,8}$/i.test(c || "") ? V + " .chip.pn-cat-chip.pn-cat-" + String(k).replace(/[^A-Za-z0-9_-]/g, "") + "{color:" + c + "!important}" : "";
-      }).join("\n");
-    }
-  } catch (_e) {}
-  document.head.appendChild(style);
-
+  const symbols = {
+    CPU:'<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z"/>',
+    GPU:'<path d="M2 4v15m0-13h19v11H2m5 0v2h7v-2"/><circle cx="8" cy="11.5" r="3"/><circle cx="16" cy="11.5" r="3"/>',
+    MOTHERBOARD:'<rect x="3" y="2" width="18" height="20" rx="2"/><path d="M6 5h7v7H6zm11 0v7M6 16h12M6 19h7"/>',
+    RAM:'<path d="M2 6h20v11H2zm3 11v2m3-2v2m3-2v2m5-2v2m3-2v2M6 9v4m4-4v4m4-4v4m4-4v4"/>',
+    STORAGE:'<rect x="4" y="2.5" width="16" height="19" rx="2"/><circle cx="12" cy="10" r="4.5"/><path d="m12 10 5 4M7 18h5m4 0h1"/>',
+    PSU:'<path d="M14 2 4 14h7l-1 8 10-13h-7z"/>',
+    COOLING:'<circle cx="12" cy="12" r="2"/><path d="M10 11C2 12 2 6 6 4s6 3 6 6m2 1c4-7 10-2 7 3-1 2-5 1-8-1m-1 1c4 7-2 10-6 6-2-3 1-6 4-7"/>',
+    CASE:'<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M5 8h14M9 5h1m4 0h1"/><circle cx="12" cy="15" r="4"/>',
+    OTHER:'<path d="m12 2 10 5-10 5L2 7zm10 5v10l-10 5-10-5V7m10 5v10"/>',
+    search:'<circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>',
+    time:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
+    toggle:'<path d="m6 9 6 6 6-6"/>'
+  };
+  function icon(key) {
+    return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (symbols[key] || symbols.OTHER) + '</svg>';
+  }
   // ---- sentence case (only for labels that are shouting or Title Case; user-typed names are not touched)
   const KEEP = new Set(["ROI", "RAM", "CPU", "GPU", "PSU", "SSD", "HDD", "NVME", "RGB", "RSD", "EUR", "USD", "PC", "ATX", "OEM"]);
   function sentence(text){
@@ -158,39 +50,141 @@
     });
   }
 
-  function restyle(html){
-    if (html.indexOf('data-filter="inventory.q"') < 0) return html;
-    const tpl = document.createElement("template");
-    tpl.innerHTML = html;
-    const frag = tpl.content;
-    const root = frag.querySelector(".content");
-    if (!root) return html;
-    root.setAttribute("data-bw-pv", "1");
-    const top = frag.querySelector(".topbar");
-    if (top) top.setAttribute("data-bw-pv-top", "1");
 
-    if (top) top.querySelectorAll(".sub").forEach(retitleText);
-    root.querySelectorAll(".pn-section-kicker, .pn-intel-cell span, thead th, .chip, .btn, .pn-cat-chip, .pn-inv-group-count, .pn-inv-group-val, .pn-inv-group-sub, select option").forEach(retitleText);
+  function header(top, root) {
+    const bar = root.querySelector(".search-bar");
+    const input = bar.querySelector('[data-filter="inventory.q"]');
+    const counts = bar.querySelector(".pn-inventory-counts");
+    const add = bar.querySelector('[data-open-form="inventory"]');
+    const actions = top.querySelector(".topbar-actions");
+    const title = top.querySelector("h1");
+    const result = top.querySelector(".sub");
+    title.textContent = "Parts Vault";
+    top.setAttribute("data-bw-pv-top", "2");
+    title.insertAdjacentHTML("beforebegin",'<span class="pv-eyebrow">Workshop <i></i> Inventory</span>');
+    title.parentElement.append(counts);
+    actions.append(add);
+    add.textContent = "+ New item";
 
-    // Source column: first text of the cell is the source label ("OTHER"), the rest is the user's own note.
-    const heads = Array.from(root.querySelectorAll("thead th")).map(t => t.textContent.trim().toLowerCase());
-    const srcIdx = heads.indexOf("source");
-    if (srcIdx >= 0) root.querySelectorAll("tbody tr.clickable").forEach(tr => { retitleText(tr.children[srcIdx]); });
-
-    // Days held: same age bands as the aging tiles.
-    const heldIdx = heads.indexOf("held");
-    if (heldIdx >= 0) root.querySelectorAll("tbody tr.clickable").forEach(tr => {
-      const td = tr.children[heldIdx]; const d = td && parseInt(td.textContent, 10);
-      if (!isFinite(d)) return;
-      td.setAttribute("data-bw-age", d > 90 ? "dead" : d > 60 ? "stale" : d > 30 ? "watch" : "fresh");
-    });
-    return tpl.innerHTML;
+    input.placeholder = "Search parts, sources or notes";
+    input.setAttribute("aria-label", "Search parts, sources or notes");
+    input.insertAdjacentHTML("beforebegin",'<label class="pv-find">' + icon("search") + '</label>');
+    bar.querySelector(".pv-find").append(input);
+    for (const [key, label] of [["category","Category"],["status","Status"],["sort","Sort by"]]) {
+      const select = bar.querySelector('[data-filter="inventory.' + key + '"]');
+      select.setAttribute("aria-label", label);
+      const field = document.createElement("label");
+      field.textContent = label;
+      select.before(field);
+      field.append(select);
+    }
+    const filters = state.filters.inventory;
+    const filtered = filters.q || filters.category !== "ALL" || filters.status !== "ACTIVE" || (filters.sort && filters.sort !== "QUALITY");
+    const line = document.createElement("div");
+    line.className = "pv-results";
+    line.innerHTML = '<h2>Components</h2>';
+    result.setAttribute("role","status");
+    line.append(result);
+    if (filtered) line.insertAdjacentHTML("beforeend",'<button type="button" data-clear-inventory-filters>Reset filters</button>');
+    bar.after(line);
   }
 
-  const prevRender = route.render;
-  route.render = function(){
-    const html = String(prevRender.apply(this, arguments));
-    try { return restyle(html); } catch (_e) { return html; }
+  function aging(root) {
+    const strip = root.querySelector(".pn-aging-strip");
+    if (!strip) return;
+    const section = document.createElement("section");
+    section.className = "pv-age";
+    section.setAttribute("aria-label","Inventory aging across all categories");
+    const heading = root.querySelector(".pn-section-kicker");
+    strip.before(section);
+    if (heading) {
+      heading.innerHTML = icon("time") + '<h2>Inventory aging</h2><small>All categories</small>';
+      section.append(heading);
+    }
+    section.append(strip);
+    const meter = document.createElement("div");
+    meter.className = "pv-meter";
+    meter.setAttribute("aria-hidden","true");
+    const bands = [["Fresh","0–30d"],["Watch","31–60d"],["Stale","61–90d"],["Dead stock","91d+"]];
+    strip.querySelectorAll(".pn-intel-cell").forEach((cell,i) => {
+      const label = cell.querySelector("span");
+      if (!bands[i]) { label.textContent="Dead stock cost";return; }
+      label.innerHTML = bands[i][0] + '<small>' + bands[i][1] + '</small>';
+      const n = Number(cell.querySelector("b").textContent);
+      if (n > 0) {
+        const segment = document.createElement("i");
+        segment.className = cell.classList[1];
+        segment.style.flexGrow = String(n);
+        meter.append(segment);
+      }
+    });
+    section.append(meter);
+  }
+
+  function rows(root) {
+    const headers = Array.from(root.querySelectorAll("thead th"));
+    const labels = ["Category","Part","Purchased","Price","Est. value","Est. profit","Held","Condition","Status","Source","Project","Repairs"];
+    headers.forEach((th,i) => { th.textContent = labels[i]; th.scope = "col"; });
+    root.querySelectorAll("tbody.pn-inv-group").forEach(group => {
+      const toggle = group.querySelector("[data-inv-group-toggle]");
+      const key = toggle.dataset.invGroupToggle;
+      group.classList.add(categoryColorClass(key));
+      toggle.innerHTML = icon("toggle");
+      const chip = group.querySelector(".pn-cat-chip");
+      chip.insertAdjacentHTML("afterbegin", icon(key));
+      const count = group.querySelector(".pn-inv-group-count");
+      toggle.append(chip,count);
+      toggle.setAttribute("aria-label",toggle.title + " " + key + " · " + count.textContent);
+      group.querySelectorAll("tr.clickable").forEach(tr => {
+        const cells = Array.from(tr.cells);
+        cells.forEach((td,i) => td.setAttribute("data-pv-label",labels[i]));
+        retitleText(cells[9]);
+        const held = parseInt(cells[6].textContent,10);
+        if (Number.isFinite(held)) cells[6].dataset.bwAge = held>90?"dead":held>60?"stale":held>30?"watch":"fresh";
+        const name = cells[1].querySelector(".pn-part-name");
+        if (name) {
+          const edit = document.createElement("button");
+          edit.type = "button";
+          edit.className = "pv-edit";
+          edit.title = "Open part details";
+          name.before(edit);
+          edit.append(name);
+        }
+        const repair = cells[11].querySelector("[data-prefill-item]");
+        if (repair) repair.textContent = "+ Repair";
+      });
+    });
+    const empty = root.querySelector(".empty-row td");
+    if (empty) {
+      const clear = empty.querySelector("[data-clear-inventory-filters]");
+      const hasParts = Store.all("inventory").length > 0;
+      empty.innerHTML = icon(hasParts?"search":"OTHER") + '<strong>' +
+        (hasParts?"No matching parts":"Your vault is empty") + '</strong>';
+      if (hasParts && clear) { clear.textContent = "Clear filters"; empty.append(clear); }
+      else empty.insertAdjacentHTML("beforeend","<span>Use New item to record your first component.</span>");
+    }
+  }
+
+  const previous = route.render;
+  route.render = function() {
+    const html = String(previous.apply(this, arguments));
+    if (!html.includes('data-filter="inventory.q"')) return html;
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    if (!tpl.content) return html;
+    const root = tpl.content.querySelector(".content"),top = tpl.content.querySelector(".topbar");
+    if (!root || !top) return html;
+    try {
+      root.setAttribute("data-bw-pv", "2");
+      root.querySelectorAll(".chip,.pn-inv-group-count,.pn-inv-group-val,.pn-inv-group-sub,select option").forEach(retitleText);
+      header(top,root);
+      aging(root);
+      rows(root);
+      return tpl.innerHTML;
+    } catch (_) {
+      // A legacy layout can still use all native inventory controls.
+      return html;
+    }
   };
   route.__pnPartsVaultWorkspaceV1 = true;
 })();
