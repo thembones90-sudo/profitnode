@@ -168,19 +168,10 @@ async function main() {
         const mail=box.querySelector('[data-route="mail"]').title;
         PN_RADAR_UI.tracks={};pnRefreshRadarNav();
         const cleared=!document.querySelector('[data-route="radar"] .pn-nav-badge').textContent;
-        const preview=document.querySelector('.sidebar').cloneNode(true);
-        preview.id="fixture-preview";
-        preview.querySelector('.mainnav').innerHTML=pnNavigationHtml('rigbuild');
-        preview.style.cssText="position:fixed;left:0;top:0;z-index:10001";
-        document.body.appendChild(preview);
         return {values,mail,cleared};
       } finally { Store._data=snapshot; PN_RADAR_UI.tracks=tracks; pnRefreshRadarNav(); }
     })()`);
     check("counts use new ads, open work, free stock and active shipments only",counts?.values.join()==='1,1,1,1,1'&&counts.mail.includes('active shipment')&&counts.cleared,JSON.stringify(counts));
-    await delay(230);
-    const navCrop=await cdp.send("Page.captureScreenshot",{format:"png",clip:{x:0,y:0,width:216,height:1080,scale:1}});
-    for(const chunk of navCrop.data.match(/.{1,4096}/g)) console.log("NAV_CROP "+chunk);
-    await evaluate("document.getElementById('fixture-preview')?.remove()");
     const specialRails={},specialRailExpected={rigbuild:'rgb(255, 35, 73)',mail:'rgb(255, 119, 140)',roulette:'rgb(195, 145, 228)',backup:'rgb(148, 161, 181)'};
     for(const key of Object.keys(specialRailExpected)){await evaluate(`document.querySelector('[data-route="${key}"]').click()`);specialRails[key]=await evaluate(`(()=>{const s=getComputedStyle(document.querySelector('[data-route="${key}"]'));return{rail:s.borderLeftColor,background:s.backgroundImage,shadow:s.boxShadow}})()`)}
     check("sidebar special tabs retain their accent rails in active state",Object.keys(specialRailExpected).every(key=>specialRails[key].rail===specialRailExpected[key]&&specialRails[key].background.includes('gradient')&&specialRails[key].shadow!=='none'),JSON.stringify(specialRails));
