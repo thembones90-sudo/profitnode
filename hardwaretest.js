@@ -16,6 +16,7 @@ const coolers = JSON.parse(fs.readFileSync(path.join(DIR, 'profitnode_cooler_cat
 const gpuPsu = JSON.parse(fs.readFileSync(path.join(DIR, 'profitnode_gpu_psu_requirements_v1.json'), 'utf8'));
 const nvmeRegistry = JSON.parse(fs.readFileSync(path.join(DIR, 'profitnode_nvme_registry_v1.json'), 'utf8'));
 
+sandbox.firmware = JSON.parse(fs.readFileSync(path.join(DIR, 'genesis_am4_v1.json'), 'utf8'));
 sandbox.canonicalHardware = hardware;
 sandbox.canonicalGpuMaster = gpuMaster;
 sandbox.canonicalBoards = motherboards;
@@ -389,11 +390,14 @@ const results = env.run(sandbox, `(() => {
   out.push(['uncataloged coolers say Not in catalog with no tier pill', (function(){const r=goodRig();r.slots.COOLER={kind:'CATALOG',catalogType:'COOLER',label:'Mystery Frost XT-900',cost:0,originalPrice:0,currency:'RSD'};const h=renderRigSlotRow('COOLER',r);return !(/\bTier\b/.test(h))&&h.includes('data-rating-state="missing"')&&h.includes('Not in catalog')})()]);
 
   function cat2(type,label){ return {kind:'CATALOG',catalogType:type,label,cost:0,originalPrice:0,currency:'RSD'}; }
+  // Keep the existing catalog fixture and supply real BIOS evidence for the reference rigs.
+  PN_GENESIS.install({cpus:{},boards:{},matrix:firmware.matrix,links:firmware.links});
   function goodRig(){
     const r = newRigDraft('INTG');
     r.slots.CPU = cat2('CPU','AMD Ryzen 5 3600');
     r.slots.GPU = cat2('GPU','NVIDIA GTX 1650 4GB GDDR5 280mm');
     r.slots.MOBO = cat2('MOBO','ASRock B450M-HDV');
+    r.genesisBios={version:'P3.10',stamp:PN_GENESIS.evaluateRig(r,null,{label:r.slots.MOBO.label}).stamp};
     r.slots.RAM = {kind:'PLANNED',catalogType:'RAM',label:'DDR4 test kit',cost:0,originalPrice:0,currency:'RSD',ram:{moduleCount:2,perModuleCapacity:8,totalCapacity:16,speed:3200,casLatency:16}};
     r.slots.CASE = {kind:'CATALOG',catalogType:'CASE',label:'Fractal Design Meshify 2',cost:0,originalPrice:0,currency:'RSD'};
     r.slots.COOLER = {kind:'PLANNED',catalogType:'COOLER',label:'Noctua NH-D15',cost:0,originalPrice:0,currency:'RSD',caps:{type:'DUAL TOWER',radiator:null,heightMm:160,sockets:['AM4','AM5','LGA1200','LGA1700'],coolingClass:'EXTREME',fanCount:2,noiseClass:'NORMAL',tdpClass:'EXTREME',ramClearance:'NO',notes:''}};
