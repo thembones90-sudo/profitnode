@@ -4029,6 +4029,7 @@ function saveRigDraft() {
   ((e.family && e.family.trim()) || (e.family = "UNTITLED RIG"),
     (e.variantName && e.variantName.trim()) || (e.variantName = "MAIN"));
   const snapshot = JSON.parse(JSON.stringify(e));
+  if (current?.marketDesk) snapshot.marketDesk = current.marketDesk;
   if (e.id) Store.update("rigs", e.id, snapshot);
   else {
     const t = snapshot;
@@ -6072,6 +6073,8 @@ function handleFormSubmit(e) {
       });
   }
   if ("inventory" === t) {
+    if (!a && (state.modal?.prefill?.radarIntake || e.dataset.radarOrder) &&
+        !globalThis.PN_FLIP?.attach(e,s)) return;
     if (a) Actions.updateInventory(a, s);
     else if (
       "RAM" === s.category &&
@@ -6085,6 +6088,7 @@ function handleFormSubmit(e) {
       for (let i = 0; i < count; i++)
         Actions.addInventory(
           Object.assign({}, s, {
+            ...(s.radarIntake && i ? {id:s.id+"-stick-"+(i+1)} : {}),
             totalCapacity: each,
             moduleCount: 1,
             moduleCapacity: each,
