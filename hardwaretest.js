@@ -16,6 +16,7 @@ const coolers = JSON.parse(fs.readFileSync(path.join(DIR, 'profitnode_cooler_cat
 const gpuPsu = JSON.parse(fs.readFileSync(path.join(DIR, 'profitnode_gpu_psu_requirements_v1.json'), 'utf8'));
 const nvmeRegistry = JSON.parse(fs.readFileSync(path.join(DIR, 'profitnode_nvme_registry_v1.json'), 'utf8'));
 
+sandbox.firmware = JSON.parse(fs.readFileSync(path.join(DIR, 'genesis_am4_v1.json'), 'utf8'));
 sandbox.canonicalHardware = hardware;
 sandbox.canonicalGpuMaster = gpuMaster;
 sandbox.canonicalBoards = motherboards;
@@ -389,11 +390,14 @@ const results = env.run(sandbox, `(() => {
   out.push(['uncataloged coolers say Not in catalog with no tier pill', (function(){const r=goodRig();r.slots.COOLER={kind:'CATALOG',catalogType:'COOLER',label:'Mystery Frost XT-900',cost:0,originalPrice:0,currency:'RSD'};const h=renderRigSlotRow('COOLER',r);return !(/\bTier\b/.test(h))&&h.includes('data-rating-state="missing"')&&h.includes('Not in catalog')})()]);
 
   function cat2(type,label){ return {kind:'CATALOG',catalogType:type,label,cost:0,originalPrice:0,currency:'RSD'}; }
+  // Keep the existing catalog fixture and supply real BIOS evidence for the reference rigs.
+  PN_GENESIS.install({cpus:{},boards:{},matrix:firmware.matrix,links:firmware.links});
   function goodRig(){
     const r = newRigDraft('INTG');
     r.slots.CPU = cat2('CPU','AMD Ryzen 5 3600');
     r.slots.GPU = cat2('GPU','NVIDIA GTX 1650 4GB GDDR5 280mm');
     r.slots.MOBO = cat2('MOBO','ASRock B450M-HDV');
+    r.genesisBios={version:'P3.10',stamp:PN_GENESIS.evaluateRig(r,null,{label:r.slots.MOBO.label}).stamp};
     r.slots.RAM = {kind:'PLANNED',catalogType:'RAM',label:'DDR4 test kit',cost:0,originalPrice:0,currency:'RSD',ram:{moduleCount:2,perModuleCapacity:8,totalCapacity:16,speed:3200,casLatency:16}};
     r.slots.CASE = {kind:'CATALOG',catalogType:'CASE',label:'Fractal Design Meshify 2',cost:0,originalPrice:0,currency:'RSD'};
     r.slots.COOLER = {kind:'PLANNED',catalogType:'COOLER',label:'Noctua NH-D15',cost:0,originalPrice:0,currency:'RSD',caps:{type:'DUAL TOWER',radiator:null,heightMm:160,sockets:['AM4','AM5','LGA1200','LGA1700'],coolingClass:'EXTREME',fanCount:2,noiseClass:'NORMAL',tdpClass:'EXTREME',ramClearance:'NO',notes:''}};
@@ -527,7 +531,7 @@ const results = env.run(sandbox, `(() => {
   out.push(['generic GTX 1070 envelope verifies comfortable clearance without pretending to know an exact card length', sanityModel.findings.some(f=>f.id==='GPU_CLEARANCE'&&f.status==='PASS'&&f.detail.includes('generic envelope'))]);
   out.push(['uncataloged planned parts are clear work notes, never operational warnings', sanityModel.counts.WARN===0&&sanityRead.title==='READY TO ASSEMBLE'&&sanityRead.detail.includes('remain unverified')&&sanityRead.tone==='pass'&&rigReadChip(sanity).includes('READY')]);
   state.rigDraft=sanity;const sanityHtml=renderBuildCheck();state.rigDraft=null;
-  out.push(['reference build renders a calm Build Check dashboard', sanityHtml.includes('data-build-check-verdict="PASS"')&&!/data-bc-level="(WARN|FAIL)"/.test(sanityHtml)&&sanityHtml.includes('NOTES <b>3</b>')&&!/<details class="pn-bc-details" open/.test(sanityHtml)]);
+  out.push(['reference build renders a calm Build Check dashboard', sanityHtml.includes('data-build-check-verdict="PASS"')&&!/data-bc-level="(WARN|FAIL)"/.test(sanityHtml)&&sanityHtml.includes('NOTES <b>2</b>')&&sanityModel.findings.some(f=>f.id==='CPU_BIOS'&&f.status==='PASS')&&!/<details class="pn-bc-details" open/.test(sanityHtml)]);
   out.push(['PSU tile exposes six verified sub-checks and its one honest unknown', sanityHtml.includes('data-bc-tile="psu" data-bc-pass="6" data-bc-unverified="1"')&&sanityHtml.includes('6 PASS / 1 UNVERIFIED')&&sanityHtml.includes('data-bc-finding="PSU_WATTAGE" data-bc-level="PASS"')&&sanityHtml.includes('data-bc-finding="PSU_CONNECTORS" data-bc-level="UNVERIFIED"')]);
   const genericCase=JSON.parse(JSON.stringify(sanity));genericCase.slots.CASE={kind:'PLANNED',catalogType:'CASE',label:'Generic ATX Airflow Case',genericId:'generic-atx-airflow',cost:0,originalPrice:0,currency:'RSD'};
   const genericCaseModel=buildCheckModel(genericCase);state.rigDraft=genericCase;const genericCaseHtml=renderBuildCheck();state.rigDraft=null;

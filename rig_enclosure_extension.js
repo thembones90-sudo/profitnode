@@ -447,9 +447,12 @@ function rigIntegrity(rig){
   if(s.CPU&&s.MOBO){
     const cs=detectCpuSocket(pnNorm(cpu&&cpu.label||"")),ms=detectMoboSocket(pnNorm(mobo&&mobo.label||""));
     if(cs&&ms&&cs===ms){
-      push("CPU_PLATFORM","PASS","CPU platform",cs+" CPU on a "+ms+" motherboard — verified compatible.");
+      push("CPU_PLATFORM","PASS","CPU platform",cs+" CPU and motherboard use the same socket.");
       const chip=(pnNorm(mobo.label||"").match(/(B\d{3}|A\d{3}|X\d{3})/)||[])[1];
-      if(chip&&/B350|B450|A320|X370|X470/.test(chip)&&/(^|[^0-9])3\d{3}/.test(pnNorm(cpu.label||""))){
+      if(cs==="AM4"&&globalThis.PN_GENESIS){
+        const result=PN_GENESIS.evaluateRig(rig,cpu,mobo);
+        push("CPU_BIOS",result.status,"CPU support & BIOS",result.detail);
+      }else if(chip&&/B350|B450|A320|X370|X470/.test(chip)&&/(^|[^0-9])3\d{3}/.test(pnNorm(cpu.label||""))){
         push("CPU_BIOS","INFO","BIOS note","A "+chip+"-class board may need a BIOS update to boot a Zen 2 CPU — confirm the installed BIOS before assembly.");
       }
     }else if(cs&&ms&&cs!==ms){
@@ -462,7 +465,7 @@ function rigIntegrity(rig){
   if(s.RAM&&s.MOBO){
     const cfg=s.RAM.ram||null,ramLabel=pnNorm(s.RAM.label||""),moboLabel=pnNorm(mobo&&mobo.label||"");
     const ramDdr=/DDR3/.test(ramLabel)?"DDR3":/DDR4/.test(ramLabel)?"DDR4":/DDR5/.test(ramLabel)?"DDR5":cfg?"DDR4"===(cfg.technology||"")||/DDR4/.test(String(cfg.notes||"").toUpperCase())?"DDR4":"DDR5"===(cfg.technology||"")||/DDR5/.test(String(cfg.notes||"").toUpperCase())?"DDR5":null:null;
-    const cpuT=pnNorm(cpu&&cpu.label||""),moboDdr=/DDR3/.test(moboLabel)?"DDR3":/DDR4/.test(moboLabel)?"DDR4":/DDR5/.test(moboLabel)?"DDR5":detectCpuSocket(cpuT)==="AM5"?"DDR5":detectCpuSocket(cpuT)==="AM4"?"DDR4":null;
+    const cpuT=pnNorm(cpu&&cpu.label||""),moboDdr=detectMoboSocket(moboLabel)==="AM4"?"DDR4":/DDR3/.test(moboLabel)?"DDR3":/DDR4/.test(moboLabel)?"DDR4":/DDR5/.test(moboLabel)?"DDR5":detectCpuSocket(cpuT)==="AM5"?"DDR5":detectCpuSocket(cpuT)==="AM4"?"DDR4":null;
     if(!ramDdr||!moboDdr){
       push("RAM_PLATFORM","UNVERIFIED","RAM platform","RAM/MOTHERBOARD PLATFORM UNVERIFIED — could not read a memory generation.");
     }else if(ramDdr!==moboDdr){
