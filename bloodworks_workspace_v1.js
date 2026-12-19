@@ -410,6 +410,7 @@
     if (!rig || !rig.slots) return [];
     return LISTING_ORDER.map(k => ({k, text: slotText(rig, k)})).filter(x => x.text);
   }
+  globalThis.pnFlipListing = listingText;
   function listingText(rig, lang){
     const L = LISTING[lang] || LISTING.en, lines = listingLines(rig);
     if (!lines.length) return "";
