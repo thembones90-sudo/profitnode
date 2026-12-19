@@ -545,6 +545,61 @@ async function main() {
     // own page too (not just the Dashboard widget), so .pn-roadto-feat is
     // expected here for the just-created ACTIVE quest.
     check("ROAD TO route opens a premium primary-target campaign with five milestones",/^road to$/i.test(quest.h1||'')&&quest.form&&quest.feat&&quest.premium&&quest.milestones===5,JSON.stringify(quest));
+    // Exercise both views with synthetic savings goals and restore the test store immediately.
+    const roadViews=await evaluate(`(()=>{
+      const before=Store.load(),savedUI={...RoadToUI},g=Store.all('roadTo')[0];
+      const route=ROUTES.find(r=>r.key==='roadto');
+      const probe=document.createElement('section');probe.id='rt-probe';
+      probe.style.cssText='position:fixed;inset:0 0 0 216px;z-index:10001;display:flex;flex-direction:column;background:#100c16;overflow:auto';
+      try {
+        Store._data={...before,roadTo:[]};
+        RoadToUI.focusId=null;RoadToUI.newQuestOpen=false;RoadToUI.notice=null;
+        probe.innerHTML=route.render();
+        const empty=!!probe.querySelector('.pn-rt-empty h2');
+        const goals=[{...g,name:'GeForce RTX 5090',primary:true},
+          {...g,id:'cpu-goal',name:'Ryzen 7 9800X3D',category:'CPU',target:48000,saved:32000,primary:false},
+          {...g,id:'ram-goal',name:'G.Skill Trident Z5 Neo 64GB DDR5',category:'RAM',target:28000,saved:7000,status:'PAUSED',primary:false},
+          {...g,id:'drive-goal',name:'Samsung 990 PRO 4TB',category:'STORAGE',target:36000,saved:36000,primary:false}];
+        Store._data={...before,roadTo:goals};
+        const original=JSON.stringify(goals);
+        RoadToUI.newQuestOpen=true;
+        probe.innerHTML=route.render();
+        const form=!!probe.querySelector('.rt-new-btn[aria-expanded="true"]')&&!!probe.querySelector('#rt-create[open] [data-roadto-create]');
+        RoadToUI.newQuestOpen=false;probe.innerHTML=route.render();
+        const overview=probe.innerHTML;
+        const metrics=probe.querySelector('.rt-overview')?.textContent;
+        const pct=probe.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow');
+        const cards=probe.querySelectorAll('.pn-roadto-card').length;
+        RoadToUI.focusId=g.id;
+        const detail=route.render();
+        document.body.append(probe);
+        probe.views={overview,detail};
+        return {empty,form,metrics,pct,cards,intact:original===JSON.stringify(goals)};
+      } finally {Store._data=before;Object.assign(RoadToUI,savedUI)}
+    })()`);
+    check("ROAD TO presents new, paused and funded goals with matching balances",roadViews.empty&&roadViews.form&&roadViews.intact&&roadViews.cards===3&&roadViews.pct==='37.5'&&['75.000 RSD','125.000 RSD','200.000 RSD'].every(t=>roadViews.metrics?.includes(t)),JSON.stringify(roadViews));
+    for(const view of ["overview","detail"]){
+      await evaluate(`(()=>{const p=document.getElementById('rt-probe');p.innerHTML=p.views['${view}'];})()`);
+      for(const width of [1440,1024,640,390,320,1920]){
+        await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
+        const bounds=await evaluate(`(()=>{
+          const probe=document.getElementById('rt-probe');probe.style.left=innerWidth>760?'216px':'0';
+          const r=probe.querySelector('[data-bw-rt]');
+          if(!r)return {};
+          const spill=[...probe.querySelectorAll('.topbar,.rt-scenery,.pn-rt-finance,.pn-roadto-card,.pn-rt-fund-form,.pn-rt-command,.pn-rt-presets,.pn-roadto-hist-row,.pn-rt-intel')].filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>el.className);
+          return {inside:r.scrollWidth<=r.clientWidth+1,spill,detail:!!r.querySelector('.rt-body [data-roadto-add]'),art:getComputedStyle(r.querySelector('.rt-scenery')).backgroundImage.includes("road-summit.svg")};
+        })()`);
+        if(width===1440||width===390&&view==="overview"){
+          await delay(300);
+          const x=width>760?216:0;
+          const shot=await cdp.send("Page.captureScreenshot",{format:"jpeg",quality:81,clip:{x,y:0,width:width-x,height:900,scale:1}});
+          for(const chunk of shot.data.match(/.{1,4096}/g)) console.log("ROAD_"+(view==="overview"?width:1441)+" "+chunk);
+        }
+        check("ROAD TO "+view+" fits at "+width+"px",bounds.inside&&bounds.art&&!bounds.spill.length&&bounds.detail===(view==="detail"),JSON.stringify(bounds));
+      }
+    }
+    await evaluate("document.getElementById('rt-probe')?.remove()");
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
     const questDetail=await evaluate(`(()=>{RoadToUI.focusId=Store.all('roadTo')[0].id;render();const hero=document.querySelector('.pn-rt-hero');return {add:!!document.querySelector('[data-roadto-add]'),remove:!!document.querySelector('[data-roadto-remove-premium]'),target:!!document.querySelector('[data-roadto-save-strategy]'),history:document.body.textContent.includes('+75.000 RSD'),open:hero&&hero.querySelector('h2')&&hero.querySelector('h2').textContent,finance:document.querySelectorAll('.pn-rt-finance>div').length,intel:document.querySelectorAll('.pn-rt-intel>div').length,milestones:document.querySelectorAll('.pn-rt-track>span').length,settings:!!document.querySelector('.pn-rt-settings'),acquire:!!document.querySelector('[data-roadto-purchase]')}})()`);
     check("ROAD TO dossier shows finance, intelligence, milestones, compact funding and advanced settings",questDetail.add&&questDetail.remove&&questDetail.target&&questDetail.history&&questDetail.open.includes('Browser RTX 5090')&&questDetail.finance===3&&questDetail.intel>=4&&questDetail.milestones===5&&questDetail.settings&&questDetail.acquire,JSON.stringify(questDetail));
     const roadWs=await evaluate(`(()=>{const r=document.querySelector('.content.pn-rt-page[data-bw-rt]');if(!r)return {root:false};const cs=getComputedStyle(r),h=document.querySelector('.pn-rt-hero h2'),lab=document.querySelector('.pn-rt-finance span'),btn=document.querySelector('.pn-rt-command .btn-primary'),fill=document.querySelector('.pn-rt-track > i');return {root:true,bg:cs.backgroundColor,labelTransform:getComputedStyle(lab).textTransform,labelFont:getComputedStyle(lab).fontFamily.slice(0,10),label:lab.textContent,next:/next milestone/i.test((document.querySelector('.pn-rt-next')||{}).textContent||''),setdate:!!document.querySelector('[data-rt-setdate]'),btnBg:getComputedStyle(btn).backgroundImage,light:fill?getComputedStyle(fill,'::after').content:null}})()`);

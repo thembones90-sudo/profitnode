@@ -1,16 +1,6 @@
 "use strict";
 
-/* ROAD TO workspace v1 — the savings-quest page in the same calm style as War Chest,
- * COMMAND, BLOODWORKS and PARTS VAULT.
- *
- * Final layer for the "roadto" route. Display only: no figures, handlers or data change
- * (data-roadto-* hooks stay exactly as rendered). It
- *  - drops the glow, sheen, gradient buttons, mono caps and shadow stacks,
- *  - keeps the purple as this page's accent, the ship marker and the travelling light on the progress bar,
- *  - sets labels, pills and buttons in sentence case (quest names keep the wording you typed),
- *  - adds a "next milestone" line, a one-click "Set a date" prompt and Enter-to-add-funds,
- *  - brings the bar, figures and milestones to life (all skipped for reduced motion).
- */
+/* ROAD TO — Goal overview and funding details. Reuse the original controls and route data. */
 (function installRoadToWorkspaceV1(){
   if (typeof ROUTES === "undefined") return;
   const route = ROUTES.find(r => r && r.key === "roadto");
@@ -25,13 +15,12 @@
   style.textContent = `
     ${R}{
       --ws-card:#181320;--ws-field:rgba(255,255,255,.035);--ws-line:rgba(255,255,255,.075);--ws-line-2:rgba(255,255,255,.12);
-      --ws-text:#f4f0f8;--ws-mute:#9b92a6;--ws-dim:#c9c1d2;--ws-ok:#3ecf7e;--ws-warn:#f2c94c;--ws-bad:#ff6b6b;
-      --rt-acc:#a78bfa;--rt-acc-2:#7c5cf0;--rt-acc-soft:rgba(167,139,250,.14);
-      padding:20px clamp(16px,2.2vw,32px) 48px!important;max-width:none!important;min-height:calc(100vh - 82px);background:#100c16!important;color:var(--ws-text);font-family:${SANS}}
+      --ws-text:#f4f0f8;--ws-mute:#b5a9bd;--ws-dim:#c9c1d2;--ws-ok:#3ecf7e;--ws-warn:#f2c94c;--ws-bad:#ff6b6b;
+      --rt-acc:#ffad6f;--rt-acc-2:#ffac69;--rt-acc-soft:rgba(255,167,104,.14);
+      padding:20px clamp(16px,2.2vw,32px) 48px!important;max-width:none!important;min-height:0!important;--inset:clamp(22px,2.2vw,36px);background:#100c16!important;color:var(--ws-text);font-family:${SANS}}
     ${R}{display:flex!important;flex-direction:column;gap:16px;align-items:stretch}
     ${R}>*{flex:none;width:100%;max-width:1600px;margin:0 auto!important;box-sizing:border-box}
-    ${R}>.pn-rt-dossier{max-width:1280px}
-    ${R}>.pn-rt-back{width:fit-content;max-width:none;margin:0 auto 0 max(0px,calc((100% - 1280px) / 2))!important}
+
     ${R} *{font-family:${SANS}!important;letter-spacing:0!important;word-spacing:normal!important;text-transform:none!important;text-shadow:none!important}
     ${R} .pn-roadto-feat{animation:none!important}
     ${R} *::before,${R} *::after{content:none!important;display:none!important}
@@ -47,78 +36,72 @@
     /* ---------- cards ---------- */
     ${R} .pn-rt-feature,${R} .pn-rt-dossier,${R} .pn-roadto-card,${R} .pn-roadto-new,${R} .pn-rt-empty{border:1px solid var(--ws-line)!important;border-radius:8px!important;background:var(--ws-card)!important;
       box-shadow:none!important;clip-path:none!important;filter:none!important;overflow:visible}
-    ${R} .pn-rt-dossier{margin:0 auto!important;overflow:hidden}
-    ${R} .pn-roadto-card{transition:border-color .18s ease,transform .18s ease}
-    ${R} .pn-roadto-card:hover{border-color:var(--ws-line-2)!important;transform:translateY(-1px)}
-    ${R} .pn-roadto-card .panel-body{padding:18px 20px!important;background:none!important}
-    ${R} .pn-roadto-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;margin:0 auto!important}
-    ${R} .pn-rt-list-head{display:flex;justify-content:space-between;margin:4px auto 0!important;padding:0 2px;font:500 14px/1.2 ${SANS}!important;color:var(--ws-mute)!important}
-    ${R} .pn-rt-list-head b{font-weight:600;color:var(--ws-dim)}
-    ${R} .pn-rt-empty{padding:28px;text-align:center;font:400 14px/1.4 ${SANS}!important;color:var(--ws-mute)!important}
-    ${R} .pn-rt-empty .panel-body{background:none!important}
 
-    /* primary quest card */
-    ${R} .pn-rt-feature{position:relative;padding:22px 24px!important;cursor:pointer;transition:border-color .18s ease}
-    ${R} .pn-rt-feature:hover{border-color:var(--ws-line-2)!important}
-    ${R} .pn-rt-feature h2,${R} .pn-rt-hero h2{margin:4px 0 10px!important;font:600 26px/1.2 ${SANS}!important;color:var(--ws-text)!important}
-    ${R} .pn-rt-kicker{font:500 13px/1.3 ${SANS}!important;color:var(--ws-mute)!important}
-    ${R} .pn-rt-feature-copy>div,${R} .pn-rt-identity>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-    ${R} .pn-rt-feature-figure b,${R} .pn-rt-percent strong{display:block;font:600 36px/1.1 ${SANS}!important;font-variant-numeric:tabular-nums;color:var(--ws-text)!important}
-    ${R} .pn-rt-feature-figure span,${R} .pn-rt-percent span{font:400 13px/1.4 ${SANS}!important;color:var(--ws-mute)!important}
-    ${R} .pn-rt-feature-end{font:400 13.5px/1.3 ${SANS}!important;color:var(--ws-mute)!important}
-    ${R} .pn-rt-feature-end span{font:500 14px/1.3 ${SANS}!important;color:var(--ws-dim)!important;font-variant-numeric:tabular-nums}
 
-    /* dossier */
-    ${R} .pn-rt-hero{min-height:0!important;padding:24px 28px!important;border:0!important;border-bottom:1px solid var(--ws-line)!important;background:none!important;box-shadow:none!important}
-    ${R} .pn-rt-scan{display:none!important}
-    ${R} .pn-rt-finance{border-top:0!important;border-bottom:1px solid var(--ws-line)!important;background:none!important}
-    ${R} .pn-rt-finance>div{padding:18px 28px!important;border-right:1px solid var(--ws-line)!important;background:none!important}
-    ${R} .pn-rt-finance>div:last-child{border-right:0!important}
-    ${R} .pn-rt-finance span,${R} .pn-rt-intel span{font:400 13px/1.3 ${SANS}!important;color:var(--ws-mute)!important}
-    ${R} .pn-rt-finance b{display:block;margin-top:4px!important;font:600 24px/1.2 ${SANS}!important;font-variant-numeric:tabular-nums;color:var(--ws-text)!important}
-    ${R} .pn-rt-finance .saved b{font-size:30px!important;color:#fff!important}
-    ${R} .pn-rt-finance .remaining b{color:var(--rt-acc)!important}
+    ${TOP}>div:first-child{display:grid;grid-template-columns:auto auto;align-items:center;column-gap:12px}
+    ${TOP}>div:first-child>svg{grid-row:1/3;box-sizing:content-box;padding:10px;border:1px solid #73452f;border-radius:12px;background:#302029;color:#ffb474}
+    ${TOP} .sub{grid-column:2}
+    ${TOP} .btn:is(.rt-new-btn,.pn-rt-back),${R} .pn-rt-feature-end button{
+      height:38px;padding:0 17px!important;font:600 14px/1 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;
+      border-radius:9px!important;border:1px solid #ffc08d!important;box-shadow:none!important;clip-path:none!important;
+      color:#241612!important;background:#ffac69!important;text-shadow:none!important}
+    ${TOP} .btn.pn-rt-back{color:#ffd1ad!important;border-color:#724737!important;background:#2b1d23!important}
+    ${TOP} .btn:is(.rt-new-btn,.pn-rt-back):hover,${R} .pn-rt-feature-end button:hover{color:#241612!important;background:#ffca96!important}
+    ${TOP} .btn:focus-visible,${R} button:focus-visible{outline:2px solid #ffc592;outline-offset:3px}
+    ${R} :is(.pn-rt-feature,.pn-rt-dossier,.pn-rt-empty){display:block!important;padding:0!important;overflow:hidden!important;border-color:#49303a!important;border-radius:18px!important}
+    ${R} .pn-rt-feature{cursor:pointer;transition:border-color .2s}
+    ${R} .pn-rt-feature:hover{border-color:#aa7050!important}
+    ${R} .rt-scenery,${R} .pn-rt-empty .panel-body{
+      box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:20px;
+      min-height:clamp(236px,19vw,300px);padding:24px var(--inset)!important;text-align:left;
+      background:linear-gradient(90deg,#16121e 7%,#16121edb 28%,transparent 64%),url("assets/road-summit.svg") right center / auto 100% no-repeat,#16121e!important}
+    ${R} .pn-rt-scan{display:none}
+    ${R} :is(.pn-rt-feature-copy,.pn-rt-identity,.pn-rt-empty .panel-body>*){max-width:57%;min-width:0}
+    ${R} .pn-rt-kicker,${R} .pn-rt-section-head span{font:600 11px/1.4 ${SANS}!important;letter-spacing:.15em!important;text-transform:uppercase!important;color:#ffba80!important}
+    ${R} :is(.rt-scenery,.pn-rt-empty) h2{margin:7px 0 12px!important;font:650 clamp(28px,2.6vw,44px)/1.12 ${SANS}!important;letter-spacing:-.035em!important;color:#fff8f3!important;overflow-wrap:anywhere}
+    ${R} .pn-rt-empty .panel-body{gap:0}
+    ${R} .pn-rt-empty p{margin:0;color:var(--ws-dim);font-size:15px}
+    ${R} .pn-rt-feature-copy>div,${R} .pn-rt-identity>div{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+    ${R} :is(.pn-rt-feature-figure,.pn-rt-percent){display:flex;align-items:baseline;gap:11px}
+    ${R} :is(.pn-rt-feature-figure b,.pn-rt-percent strong){font:600 clamp(38px,3.8vw,62px)/1 ${SANS}!important;letter-spacing:-.05em!important;color:#ffb16e!important;font-variant-numeric:tabular-nums}
+    ${R} :is(.pn-rt-feature-figure,.pn-rt-percent) span{font:500 15px/1 ${SANS}!important;color:#ebd9cf!important}
+    ${R} .pn-rt-finance{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#211924;border-block:1px solid var(--ws-line)!important}
+    ${R} .pn-rt-finance>div{min-width:0;padding:18px var(--inset);overflow-wrap:anywhere;border-color:var(--ws-line)}
+    ${R} :is(.pn-rt-finance,.pn-rt-intel) span{font:500 13px/1.4 ${SANS}!important;color:var(--ws-mute)!important}
+    ${R} .pn-rt-finance b{display:block;margin-top:4px;font:600 clamp(19px,1.72vw,28px)/1.2 ${SANS}!important;letter-spacing:-.022em!important;color:#f9f3f8!important;font-variant-numeric:tabular-nums}
+    ${R} .pn-rt-finance .saved b{color:#79e4b1!important}
+    ${R} .pn-rt-finance .remaining b{color:#ffbf87!important}
+    ${R} .pn-rt-feature-end{padding:0 var(--inset) 20px;gap:12px;flex-wrap:wrap}
+    ${R} .pn-rt-next{color:var(--ws-mute);font:400 14px/1.6 ${SANS}!important}
+    ${R} .pn-rt-next b{color:var(--ws-text);font-weight:600}
+    ${R} .pn-rt-next b:first-child{color:var(--rt-acc)}
+    ${R} .pn-rt-dossier>.pn-rt-next{padding:0 var(--inset) 18px}
+
     ${R} .pn-roadto-breakdown{display:block;margin-top:4px;font:400 12.5px/1.3 ${SANS}!important;color:var(--ws-mute)!important}
 
-    /* progress bar: slim track, solid fill, ship marker, travelling light */
-    ${R} .pn-rt-route{padding:22px 28px 38px!important}
-    ${R} .pn-rt-feature .pn-rt-route{padding:14px 16px 34px!important}
-    ${R} .pn-roadto-card .pn-rt-route{padding:18px 22px 32px!important}
-    ${R} .pn-rt-track{height:10px!important;border:0!important;border-radius:999px!important;background:rgba(255,255,255,.07)!important;box-shadow:none!important;overflow:visible}
-    ${R} .pn-rt-track>i{left:0!important;top:0!important;bottom:0!important;width:var(--rt-pct);border-radius:999px!important;background:var(--rt-acc)!important;background-image:none!important;box-shadow:none!important;overflow:hidden;transition:width .6s cubic-bezier(.2,.7,.2,1)}
+    /* progress bar: slim track, solid fill, compass, travelling light */
+    ${R} .pn-rt-route{padding:28px calc(var(--inset) + 10px) 44px!important}
+    ${R} .pn-roadto-card .pn-rt-route{padding:23px 14px 39px!important}
+    ${R} .pn-rt-track{height:7px!important;border:0!important;border-radius:999px!important;background:rgba(255,255,255,.07)!important;box-shadow:none!important;overflow:visible}
+    ${R} .pn-rt-track>i{left:0!important;top:0!important;bottom:0!important;width:var(--rt-pct);border-radius:999px!important;background:linear-gradient(90deg,#e87a44,#ffc27c)!important;box-shadow:none!important;overflow:hidden;transition:width .6s cubic-bezier(.2,.7,.2,1)}
     ${R} .pn-rt-route.reached .pn-rt-track>i{background:var(--ws-ok)!important}
     ${R} .pn-rt-track>i::after{content:""!important;display:block!important;position:absolute;top:0;bottom:0;left:-30%;width:28%;transform:skewX(-17deg);pointer-events:none;opacity:0;
       background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.75),rgba(255,255,255,0));animation:rtLight 2.8s linear infinite}
-    ${R} .pn-rt-marker{width:22px!important;height:22px!important;color:#ece6ff!important;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))!important;transform:translate(-50%,-72%)}
+    ${R} .pn-rt-marker{width:22px!important;height:22px!important;color:#ffd29b!important;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))!important;transform:translate(-50%,-50%)}
     ${R} .pn-rt-route.reached .pn-rt-marker{color:#dcffe8!important}
     ${R} .pn-rt-track>span em{display:block!important;width:2px!important;height:14px!important;border-radius:2px;background:rgba(255,255,255,.2)!important;box-shadow:none!important}
     ${R} .pn-rt-track>span.lit em{background:rgba(255,255,255,.45)!important}
     ${R} .pn-rt-track>span small{top:15px!important;font:400 12px/1 ${SANS}!important;color:var(--ws-mute)!important;font-variant-numeric:tabular-nums}
     ${R} .pn-rt-track>span.lit small{color:var(--ws-dim)!important}
-    ${R} .pn-rt-next{padding:0 28px 18px;margin-top:-14px;font:400 13.5px/1.3 ${SANS}!important;color:var(--ws-mute)!important;font-variant-numeric:tabular-nums}
-    ${R} .pn-rt-next b{font-weight:600;color:var(--ws-dim)!important}
-    ${R} .pn-rt-feature>.pn-rt-next{grid-column:1/-1;padding:0 16px 8px;margin-top:-18px}
 
-    /* intelligence strip */
-    ${R} .pn-rt-intel{border-top:1px solid var(--ws-line)!important;border-bottom:0!important;background:none!important}
-    ${R} .pn-rt-intel>div{padding:14px 28px!important;border-right:1px solid var(--ws-line)!important;background:none!important}
-    ${R} .pn-rt-intel>div:last-child{border-right:0!important}
-    ${R} .pn-rt-intel b{display:block;margin-top:4px!important;font:600 15px/1.3 ${SANS}!important;font-variant-numeric:tabular-nums;color:var(--ws-text)!important}
     ${R} .pn-rt-setdate{height:26px;padding:0 12px!important;border:1px solid var(--rt-acc)!important;border-radius:999px!important;background:var(--rt-acc-soft)!important;color:var(--rt-acc)!important;font:500 13px/1 ${SANS}!important;cursor:pointer;transition:background .15s ease}
-    ${R} .pn-rt-setdate:hover{background:rgba(167,139,250,.24)!important}
+    ${R} .pn-rt-setdate:hover{background:rgba(255,167,104,.24)!important}
 
-    /* sections inside the dossier */
-    ${R} .pn-rt-funding,${R} .pn-rt-acquire,${R} .pn-roadto-hist{border:1px solid var(--ws-line)!important;border-radius:8px!important;background:rgba(255,255,255,.02)!important;box-shadow:none!important;padding:18px 20px!important}
-    ${R} .pn-rt-acquire{border-color:rgba(62,207,126,.4)!important}
-    ${R} .pn-rt-section-head span{font:400 13px/1.3 ${SANS}!important;color:var(--ws-mute)!important}
-    ${R} .pn-rt-section-head h3{margin:2px 0 0!important;font:600 16px/1.25 ${SANS}!important;color:var(--ws-text)!important}
-    ${R} .pn-rt-settings{border-top:1px solid var(--ws-line)!important;border-bottom:1px solid var(--ws-line)!important}
-    ${R} .pn-rt-command{border-top:0!important}
 
     /* fields */
     ${R} input:not([type=checkbox]):not([type=radio]),${R} select{box-sizing:border-box;height:36px!important;min-width:0;padding:0 10px!important;border:1px solid var(--ws-line-2)!important;border-radius:6px!important;
       background:var(--ws-field)!important;color:var(--ws-text)!important;font:400 14px/1 ${SANS}!important;box-shadow:none!important;color-scheme:dark}
-    ${R} input::placeholder{color:#6f6779!important;opacity:1}
+    ${R} input::placeholder{color:#a29aaf!important;opacity:1}
     ${R} select{padding-right:6px!important}
     ${R} select option,${R} select optgroup{background:#181320!important;color:#f4f0f8!important}
     ${R} select option:checked,${R} select option:hover{background:#3a2f4b!important;color:#fff!important}
@@ -132,8 +115,8 @@
       color:var(--ws-dim)!important;font:500 13px/1 ${SANS}!important;box-shadow:none!important;transform:none;clip-path:none!important;transition:background .15s ease,border-color .15s ease,color .15s ease}
     ${R} .btn:hover{background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.2)!important;color:var(--ws-text)!important;transform:none;box-shadow:none!important}
     ${R} .btn-sm{min-height:30px;padding:0 12px!important}
-    ${R} .btn-primary{border-color:var(--rt-acc-2)!important;background:var(--rt-acc-2)!important;color:#fff!important;font-weight:600!important}
-    ${R} .btn-primary:hover{background:#8d70f5!important;border-color:#a58bff!important;color:#fff!important}
+    ${R} .btn-primary{border-color:var(--rt-acc-2)!important;background:var(--rt-acc-2)!important;color:#281409!important;font-weight:600!important}
+    ${R} .btn-primary:hover{background:#ffc38a!important;border-color:#ffc38a!important;color:#281409!important}
     ${R} .btn-primary.is-purchase{border-color:#f2c94c!important;background:#f2c94c!important;color:#241a05!important}
     ${R} .btn-primary.is-purchase:hover{background:#f7d66e!important;border-color:#f7d66e!important;color:#241a05!important}
     ${R} .btn:focus-visible,${R} summary:focus-visible{outline:2px solid var(--rt-acc);outline-offset:2px}
@@ -146,7 +129,7 @@
     ${R} .chip,${R} .pn-roadto-ref,${R} .pn-rt-primary{display:inline-flex;align-items:center;padding:3px 10px!important;border:1px solid rgba(255,255,255,.12)!important;border-radius:999px!important;background:rgba(255,255,255,.035)!important;
       font:500 12.5px/1.3 ${SANS}!important;color:var(--ws-dim)!important;box-shadow:none!important;clip-path:none!important}
     ${R} .chip-green,${R} .chip-green-outline{border-color:rgba(62,207,126,.4)!important;background:rgba(62,207,126,.09)!important;color:#3ecf7e!important}
-    ${R} .pn-rt-primary{border-color:rgba(167,139,250,.45)!important;background:var(--rt-acc-soft)!important;color:var(--rt-acc)!important}
+    ${R} .pn-rt-primary{border-color:rgba(255,167,104,.45)!important;background:var(--rt-acc-soft)!important;color:var(--rt-acc)!important}
     ${R} .pn-cat-label{font:500 13px/1.3 ${SANS}!important}
 
     /* chronicle */
@@ -164,10 +147,7 @@
     ${R} details[open]>summary::before{transform:rotate(45deg)}
     ${R} .pn-roadto-closed{margin-top:4px}
 
-    /* new quest */
-    ${R} .pn-roadto-new>summary{justify-content:space-between;padding:14px 20px;font:600 15px/1.3 ${SANS}!important;color:var(--ws-text)!important}
-    ${R} .pn-roadto-new>summary::after{content:"Open"!important;display:block!important;font:400 13px/1 ${SANS}!important;letter-spacing:0!important;text-transform:none!important;color:var(--ws-mute)!important}
-    ${R} .pn-roadto-new[open]>summary::after{content:"Close"!important}
+
     ${R} .pn-roadto-form{padding:6px 20px 20px!important}
     ${R} .pn-roadto-frow .field span{font:400 13px/1.3 ${SANS}!important;color:var(--ws-mute)!important}
 
@@ -176,12 +156,53 @@
     ${R} .pn-roadto-notice.ok{border-color:rgba(62,207,126,.4);background:rgba(62,207,126,.09);color:#6fe0a3!important}
     ${R} .pn-roadto-closednote{padding:14px 28px;font:400 14px/1.4 ${SANS}!important;color:var(--ws-mute)!important}
 
-    /* cards: type */
-    ${R} .pn-roadto-card h3{margin:8px 0 6px!important;font:600 16px/1.3 ${SANS}!important;color:var(--ws-text)!important}
-    ${R} .pn-roadto-funds{font:400 13px/1.3 ${SANS}!important;color:var(--ws-mute)!important;font-variant-numeric:tabular-nums}
-    ${R} .pn-roadto-end{font:400 13px/1.3 ${SANS}!important}
-    ${R} .pn-roadto-end b{font-weight:600;color:var(--ws-text)}
-    ${R} .pn-roadto-card .pn-roadto-end span{font:400 13px/1.3 ${SANS}!important;color:var(--ws-mute)!important;font-variant-numeric:tabular-nums}
+
+    /* Goal details */
+    ${R} .pn-rt-intel{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);background:#14101b;border-color:var(--ws-line)}
+    ${R} .pn-rt-intel>div{min-width:0;overflow-wrap:anywhere;padding:18px var(--inset);border-color:var(--ws-line)}
+    ${R} .pn-rt-intel svg{display:block;color:#ffaf78;margin-bottom:9px}
+    ${R} .pn-rt-intel b{display:block;margin-top:4px;font:600 16px/1.3 ${SANS}!important;font-variant-numeric:tabular-nums;color:var(--ws-text)!important}
+    ${R} .rt-body{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;padding:var(--inset);align-items:start}
+    ${R} .rt-controls{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+    ${R} :is(.pn-rt-funding,.pn-rt-acquire,.pn-roadto-hist,.pn-rt-settings){
+      box-sizing:border-box;min-width:0;margin:0!important;padding:20px!important;border:1px solid var(--ws-line)!important;border-radius:13px!important;background:#1e1826!important;box-shadow:none!important}
+    ${R} .pn-rt-dossier>.pn-roadto-hist{margin:0 var(--inset) var(--inset)!important}
+    ${R} .pn-rt-section-head h3,${R} .pn-roadto-new h2{margin:5px 0 0;font:600 19px/1.25 ${SANS}!important;color:var(--ws-text)!important}
+    ${R} .pn-rt-fund-form{display:grid;grid-template-columns:minmax(115px,1fr) 84px minmax(130px,1.3fr) auto;gap:8px}
+    ${R} .pn-rt-presets,${R} .pn-rt-command,${R} .pn-rt-command>div,${R} .pn-rt-adjust>div,${R} .pn-rt-settings>div{display:flex;flex-wrap:wrap}
+    ${R} .pn-rt-presets{align-items:center;margin:15px 0}
+    ${R} .pn-rt-adjust{padding-top:14px;border-top:1px solid var(--ws-line)}
+    ${R} .pn-rt-command{margin:0!important;border:0;padding:0;align-items:center}
+    ${R} .pn-rt-acquire-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    ${R} .pn-rt-settings label,${R} .pn-rt-acquire label,${R} .field{min-width:0;flex:1 1 145px}
+    ${R} .pn-rt-acquire .pn-rt-vault-check{flex-direction:row;align-items:center}
+    ${R} :is(.pn-rt-settings,.pn-rt-acquire,.field,.pn-rt-fund-form) :is(input:not([type=checkbox]),select){width:100%;max-width:100%}
+    ${R} .pn-roadto-hist-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:5px 10px;overflow-wrap:anywhere}
+    ${R} .pn-roadto-hist-row>span{min-width:0;white-space:normal!important}
+    ${R} .pn-roadto-hist-row>span:last-child{grid-area:1 / 2;text-align:right}
+    ${R} .pn-roadto-hist-row>span:nth-child(2){grid-area:2 / 1}
+    ${R} .pn-roadto-hist-row>span:nth-child(3){grid-area:2 / 2;text-align:right}
+    ${R} .pn-roadto-new:not([open]),${R} .pn-roadto-new>summary{display:none!important}
+    ${R} .pn-roadto-new h2{padding:14px 20px 8px}
+    ${R} .pn-roadto-form .pn-roadto-frow{display:flex;flex-wrap:wrap;gap:12px}
+    ${R} .pn-roadto-frow .field{flex:1 1 180px!important}
+
+    /* Secondary and past goals */
+    ${R} .pn-rt-list-head{display:flex;align-items:center;gap:10px;justify-content:flex-start;padding:8px 0 0;font:600 19px/1.2 ${SANS}!important;color:var(--ws-text)}
+    ${R} .pn-rt-list-head b{font:500 13px/1 ${SANS}!important;color:var(--ws-dim);background:#292231;padding:5px 8px;border-radius:7px}
+    ${R} .pn-roadto-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))!important;gap:16px;margin:0 auto!important}
+    ${R} .pn-roadto-card{min-width:0;cursor:pointer;--card-accent:#ffad6e;border-radius:14px!important;overflow:hidden;transition:border-color .18s ease,transform .18s ease}
+    ${R} .pn-roadto-card:hover{border-color:var(--card-accent)!important;transform:translateY(-2px)}
+    ${R} .pn-roadto-card .panel-body{display:flex;flex-direction:column;height:100%;box-sizing:border-box;padding:20px!important;background:radial-gradient(ellipse at top right,color-mix(in srgb,var(--card-accent) 10%,transparent),transparent 65%)!important}
+    ${R} .pn-roadto-meta,${R} .pn-roadto-end{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    ${R} .pn-roadto-meta .pn-cat-label{margin-right:auto;color:color-mix(in srgb,var(--card-accent) 76%,white)!important}
+    ${R} .pn-roadto-card h3{margin:14px 0 6px!important;font:600 20px/1.25 ${SANS}!important;color:var(--ws-text)!important;overflow-wrap:anywhere}
+    ${R} .pn-roadto-funds,${R} .pn-roadto-end span{font:400 13.5px/1.4 ${SANS}!important;color:var(--ws-mute)!important;overflow-wrap:anywhere}
+    ${R} .pn-roadto-funds{margin-bottom:auto}
+    ${R} .pn-roadto-end{padding-top:12px;border-top:1px solid var(--ws-line)}
+    ${R} .pn-roadto-end b{font:600 18px/1.2 ${SANS}!important;color:var(--rt-acc)!important}
+    ${R} .pn-roadto-end button{margin-left:auto}
+    ${R} .pn-roadto-closed>summary{padding:14px 0}
 
     /* ---------- life ---------- */
     @keyframes rtLight{0%{left:-30%;opacity:0}8%{opacity:1}62%{opacity:1}92%{left:106%;opacity:0}100%{left:106%;opacity:0}}
@@ -200,25 +221,62 @@
     ${R} .pn-rt-track>span.rt-crossed em{animation:rtPop .8s ease-out .5s both;background:var(--rt-acc)!important}
     ${R} .pn-rt-track>span.rt-crossed small{color:var(--rt-acc)!important}
 
-    /* ---------- responsive (the page's own breakpoints keep their layout rules) ---------- */
-    @media (max-width:980px){
-      ${R} .pn-rt-intel>div{border-bottom:1px solid var(--ws-line)!important}
+
+
+    @media(max-width:1250px){
+      ${R} .rt-body{grid-template-columns:minmax(0,1fr)}
+      ${R} .pn-rt-intel{grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+      ${R} .pn-rt-intel>div{padding:15px}
     }
-    @media (max-width:680px){
-      ${R}{padding-inline:12px!important}
-      ${R} .pn-rt-hero{padding:20px!important}
-      ${R} .pn-rt-finance>div{padding:16px 20px!important;border-right:0!important;border-bottom:1px solid var(--ws-line)!important}
-      ${R} .pn-rt-intel>div{padding:12px 20px!important}
-      ${R} .pn-rt-route{padding:20px 30px 36px!important}
-      ${R} .pn-rt-next{padding:0 30px 16px}
-      ${R} .pn-roadto-hist-row>span:nth-child(4){grid-column:2;grid-row:1}
-      ${R} .pn-roadto-hist-row>span:nth-child(1){grid-column:1;grid-row:1}
-      ${R} .pn-roadto-hist-row>span:nth-child(2){grid-column:1/-1;grid-row:2}
-      ${R} .pn-roadto-hist-row>span:nth-child(3){grid-column:1/-1;grid-row:3}
-      ${R} .pn-rt-feature{padding:18px!important}
-      ${R} .pn-roadto-grid{grid-template-columns:minmax(0,1fr)}
-      ${R} .pn-rt-feature h2,${R} .pn-rt-hero h2{font-size:22px!important}
+    @media(max-width:990px){
+      ${R} .pn-rt-fund-form{grid-template-columns:minmax(0,1fr) 100px}
+      ${R} .pn-rt-fund-form button{padding:0 6px!important}
+      ${R} .rt-scenery,${R} .pn-rt-empty .panel-body{background-size:auto,auto 220px,auto!important;background-position:center,right top,center!important}
+      ${R} .pn-rt-finance>div{padding:15px}
     }
+    @media(max-width:760px){
+      ${TOP}{padding:12px 14px!important;gap:8px}
+      ${TOP} h1{font-size:20px!important}
+      ${TOP} .btn:is(.rt-new-btn,.pn-rt-back){padding:0 12px!important;font-size:13px!important}
+      ${R}{padding:14px 12px 80px!important;--inset:17px;gap:12px}
+      ${R} .pn-rt-finance{grid-template-columns:minmax(0,1fr)!important;padding:6px var(--inset)}
+      ${R} .pn-rt-finance>div{padding:10px 0;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;justify-content:space-between;border:0}
+      ${R} .pn-rt-finance>div+div{border-top:1px solid var(--ws-line)}
+      ${R} .pn-rt-finance b{margin:0;font-size:18px!important}
+      ${R} .pn-roadto-breakdown{flex-basis:100%}
+      ${R} .pn-rt-intel{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+      ${R} .pn-rt-intel b{font-size:14px!important}
+      ${R} :is(.pn-rt-funding,.pn-rt-acquire,.pn-roadto-hist,.pn-rt-settings){padding:14px!important}
+      ${R} .rt-body{gap:14px;padding:12px}
+      ${R} .pn-rt-feature-end{align-items:stretch;flex-direction:column}
+      ${R} .pn-rt-feature-end button{width:100%}
+      ${R} .pn-rt-presets button{padding:0 8px!important;min-height:34px}
+      ${R} .pn-rt-presets span{width:100%}
+      ${R} .pn-rt-presets{gap:6px}
+      ${R} .btn{min-height:38px}
+    }
+    @media(max-width:600px){
+      ${R} .rt-scenery,${R} .pn-rt-empty .panel-body{
+        background:linear-gradient(0deg,#15121d 0 calc(100% - 167px),transparent calc(100% - 68px)),url("assets/road-summit.svg") right top / auto 160px no-repeat,#15121d!important;
+        gap:15px;padding:129px var(--inset) 18px!important;min-height:0}
+      ${R} .pn-rt-empty .panel-body{gap:0}
+      ${R} :is(.pn-rt-feature-copy,.pn-rt-identity,.pn-rt-empty .panel-body>*){max-width:100%}
+      ${R} .pn-rt-feature-figure b,${R} .pn-rt-percent strong{font-size:34px!important}
+      ${R} .pn-rt-route{padding:22px 28px 38px!important}
+      ${R} .pn-roadto-card .panel-body{padding:16px!important}
+      ${R} .pn-rt-acquire-grid{grid-template-columns:minmax(0,1fr)}
+      ${R} .pn-rt-adjust>div>*{width:100%}
+      ${R} .pn-rt-settings>div{flex-direction:column;align-items:stretch}
+      ${R} .pn-rt-settings label{flex:auto}
+      ${R} .pn-rt-next{font-size:13px!important}
+    }
+    @media(max-width:450px){
+      ${TOP}>div:first-child>svg{display:none}
+      ${TOP}>div:first-child{display:block}
+      ${R} .pn-rt-fund-form [data-roadto-reason],${R} .pn-rt-fund-form button{grid-column:1/-1}
+      ${R} .pn-rt-fund-form{grid-template-columns:minmax(0,1fr) 80px}
+    }
+
     @media (prefers-reduced-motion:reduce){
       ${R} *,${R} *::after{animation:none!important;transition:none!important}
       ${R} .pn-rt-track>i::after{opacity:0!important}
@@ -291,6 +349,128 @@
     } catch (_e) { return ""; }
   }
 
+  const artwork = {
+    peak:'<path d="m2 20 7-13 4 8 3-5 6 10H2ZM9 7V2l6 2-6 2"/>',
+    pace:'<path d="m2 12 5 0 3-8 4 16 3-8h5"/>',
+    clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+    date:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/>',
+    cover:'<path d="m12 2 8 3v6c0 6-8 11-8 11S4 17 4 11V5Zm-4 9 3 3 5-5"/>',
+    goal:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    compass:'<circle cx="12" cy="12" r="10" fill="#241924"/><path d="m16.8 7.2-3.1 6.5-6.5 3.1 3.1-6.5Z" fill="currentColor"/>'
+  };
+  function glyph(name) {
+    return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true">' + artwork[name] + '</svg>';
+  }
+  function setText(parent,selector,value) {
+    const el = parent.querySelector(selector);
+    if (el) el.textContent = value;
+  }
+
+  function composeRoad(top,root,feat,dossier) {
+    const actions = top.querySelector(".topbar-actions");
+    top.classList.add("rt-top");
+    top.querySelector("h1").insertAdjacentHTML("beforebegin",glyph("peak"));
+    const subtitle = top.querySelector(".sub");
+    subtitle.textContent = dossier ? "Goal details" : "Hardware goals";
+    const form = root.querySelector(".pn-roadto-new");
+    if (form) {
+      form.id = "rt-create";
+      const trigger = document.createElement("button");
+      trigger.type = "button";
+      trigger.className = "btn rt-new-btn";
+      trigger.setAttribute("data-roadto-new-toggle","");
+      trigger.setAttribute("aria-controls",form.id);
+      trigger.setAttribute("aria-expanded",String(form.open));
+      trigger.textContent = form.open ? "Close form" : "+ New goal";
+      actions.append(trigger);
+      form.querySelector("summary").hidden = true;
+      setText(form,"[data-roadto-create]","Start goal");
+      form.querySelector(".pn-roadto-form").insertAdjacentHTML("beforebegin","<h2>New hardware goal</h2>");
+      if (feat) feat.before(form);
+    }
+    const back = root.querySelector(".pn-rt-back");
+    if (back) { back.textContent = "← All goals"; actions.append(back); }
+    const empty = root.querySelector(".pn-rt-empty .panel-body");
+    if (empty) {
+      empty.innerHTML = '<span class="pn-rt-kicker">Your first milestone</span><h2>Choose your next upgrade</h2><p>Set a price and track what you save toward it.</p>';
+    }
+    if (feat) {
+      const goal = roadToGoal(feat.dataset.roadtoOpenCard);
+      const copy = feat.querySelector(".pn-rt-feature-copy");
+      const figure = feat.querySelector(".pn-rt-feature-figure");
+      const end = feat.querySelector(".pn-rt-feature-end");
+      const scene = document.createElement("header");
+      scene.className = "rt-scenery";
+      feat.prepend(scene);
+      scene.append(copy,figure);
+      setText(copy,".pn-rt-kicker","Primary goal  /  " + (ROAD_TO_CAT_LABEL[goal.category] || goal.category));
+      setText(figure,"span","Secured");
+      const metrics = document.createElement("div");
+      metrics.className = "pn-rt-finance rt-overview";
+      for (const [key,label,amount] of [["saved","Secured",goal.saved],["remaining","Remaining",roadToRemaining(goal)],["price","Target price",goal.target]]) {
+        const cell = document.createElement("div");
+        cell.className = key;
+        cell.innerHTML = "<span>" + label + "</span><b>" + money(Math.max(0,Number(amount)||0),"RSD") + "</b>";
+        metrics.append(cell);
+      }
+      scene.after(metrics);
+      end.querySelector("span").remove();
+      const next = feat.querySelector(".pn-rt-next");
+      if (next) end.prepend(next);
+      else end.insertAdjacentHTML("afterbegin",'<div class="pn-rt-next">' + (roadToReached(goal) ? "Goal fully funded" : "Funding progress") + '</div>');
+      setText(end,"button","Open goal →");
+    }
+    if (dossier) {
+      const goal = roadToGoal(RoadToUI.focusId);
+      dossier.querySelector(".pn-rt-hero").classList.add("rt-scenery");
+      setText(dossier,".pn-rt-kicker","Hardware goal  /  " + (ROAD_TO_CAT_LABEL[goal.category] || goal.category));
+      setText(dossier,".pn-rt-funding .pn-rt-section-head h3","Add a contribution");
+      setText(dossier,".pn-rt-funding .pn-rt-section-head span","Funding");
+      setText(dossier,".pn-roadto-hist .pn-rt-section-head h3","Funding history");
+      setText(dossier,".pn-roadto-hist .pn-rt-section-head span","Activity");
+      setText(dossier,".pn-rt-adjust summary","Adjust balance");
+      setText(dossier,".pn-rt-settings summary","Target price & date");
+      setText(dossier,".pn-rt-presets span","Quick amounts");
+      const intel = dossier.querySelector(".pn-rt-intel");
+      intel.querySelectorAll(":scope > div").forEach((el,i) => {
+        el.insertAdjacentHTML("afterbegin",glyph(["pace","clock","date","cover"][i] || "goal"));
+      });
+      const funding = dossier.querySelector(".pn-rt-funding");
+      if (funding) {
+        for (const [key,label] of [["amt","Contribution amount"],["fund-currency","Contribution currency"],["reason","Reason or source"],["remove-amt","Amount to remove"]]) {
+          funding.querySelector("[data-roadto-"+key+"]")?.setAttribute("aria-label",label);
+        }
+        funding.querySelector("[data-roadto-reason]").placeholder = "Reason or source";
+        const controls = document.createElement("div");
+        controls.className = "rt-controls";
+        funding.before(controls);
+        for (const el of dossier.querySelectorAll(".pn-rt-funding,.pn-rt-settings,.pn-rt-command,.pn-rt-acquire")) controls.append(el);
+        const body = document.createElement("div");
+        body.className = "rt-body";
+        controls.before(body);
+        body.append(controls,dossier.querySelector(".pn-roadto-hist"));
+      }
+    }
+    setText(root,".pn-rt-list-head span",feat ? "Other goals" : "Goals");
+    const closed = root.querySelector(".pn-roadto-closed");
+    if (closed) setText(closed,"summary","Past goals · " + closed.querySelectorAll(".pn-roadto-card").length);
+    root.querySelectorAll(".pn-rt-track").forEach(track => {
+      const percent = parseFloat(track.parentElement.style.getPropertyValue("--rt-pct"));
+      track.setAttribute("role","progressbar");
+      track.setAttribute("aria-label","Goal funding");
+      track.setAttribute("aria-valuenow",String(Math.min(100,Math.max(0,percent || 0))));
+      track.querySelector(".pn-rt-marker").innerHTML = glyph("compass");
+      setText(track,"span:last-child small","100%");
+      setText(track,"span:first-of-type small","0%");
+    });
+    root.querySelectorAll(".pn-roadto-card").forEach(card => {
+      const goal = roadToGoal(card.dataset.roadtoOpenCard);
+      if (goal && typeof CATEGORY_META !== "undefined" && CATEGORY_META[goal.category]) card.style.setProperty("--card-accent",CATEGORY_META[goal.category][0]);
+      const button = card.querySelector("[data-roadto-open]");
+      if (button) {button.textContent="Open →"; button.setAttribute("aria-label","Open " + goal.name);}
+    });
+  }
+
   function restyle(html){
     if (html.indexOf("pn-rt-page") < 0) return html;
     const tpl = document.createElement("template");
@@ -331,6 +511,7 @@
       const s = sentence(p);
       if (s !== p) i.setAttribute("placeholder", s);
     });
+    composeRoad(tpl.content.querySelector(".topbar"),root,feat,dossier);
     return tpl.innerHTML;
   }
 
