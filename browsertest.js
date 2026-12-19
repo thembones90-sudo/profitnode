@@ -545,6 +545,18 @@ async function main() {
     // own page too (not just the Dashboard widget), so .pn-roadto-feat is
     // expected here for the just-created ACTIVE quest.
     check("ROAD TO route opens a premium primary-target campaign with five milestones",/^road to$/i.test(quest.h1||'')&&quest.form&&quest.feat&&quest.premium&&quest.milestones===5,JSON.stringify(quest));
+    const roadNavigation=await evaluate(`(()=>{
+      const get=s=>document.querySelector(s);
+      get('.rt-new-btn').click();
+      const opened=get('#rt-create').open&&get('.rt-new-btn').getAttribute('aria-expanded')==='true';
+      get('.rt-new-btn').click();
+      const closed=!get('#rt-create').open;
+      get('.pn-rt-feature [data-roadto-open]').click();
+      const detail=!!get('.rt-body [data-roadto-add]');
+      get('.pn-rt-back').click();
+      return {opened,closed,detail,back:!!get('.pn-rt-feature')};
+    })()`);
+    check("ROAD TO header toggles the goal form and returns from funding details",Object.values(roadNavigation).every(Boolean),JSON.stringify(roadNavigation));
     // Exercise both views with synthetic savings goals and restore the test store immediately.
     const roadViews=await evaluate(`(()=>{
       const before=Store.load(),savedUI={...RoadToUI},g=Store.all('roadTo')[0];
@@ -564,6 +576,7 @@ async function main() {
         const original=JSON.stringify(goals);
         RoadToUI.newQuestOpen=true;
         probe.innerHTML=route.render();
+        const create=probe.innerHTML;
         const form=!!probe.querySelector('.rt-new-btn[aria-expanded="true"]')&&!!probe.querySelector('#rt-create[open] [data-roadto-create]');
         RoadToUI.newQuestOpen=false;probe.innerHTML=route.render();
         const overview=probe.innerHTML;
@@ -573,12 +586,12 @@ async function main() {
         RoadToUI.focusId=g.id;
         const detail=route.render();
         document.body.append(probe);
-        probe.views={overview,detail};
+        probe.views={overview,detail,create};
         return {empty,form,metrics,pct,cards,intact:original===JSON.stringify(goals)};
       } finally {Store._data=before;Object.assign(RoadToUI,savedUI)}
     })()`);
     check("ROAD TO presents new, paused and funded goals with matching balances",roadViews.empty&&roadViews.form&&roadViews.intact&&roadViews.cards===3&&roadViews.pct==='37.5'&&['75.000 RSD','125.000 RSD','200.000 RSD'].every(t=>roadViews.metrics?.includes(t)),JSON.stringify(roadViews));
-    for(const view of ["overview","detail"]){
+    for(const view of ["overview","detail","create"]){
       await evaluate(`(()=>{const p=document.getElementById('rt-probe');p.innerHTML=p.views['${view}'];})()`);
       for(const width of [1440,1024,640,390,320,1920]){
         await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
@@ -586,16 +599,20 @@ async function main() {
           const probe=document.getElementById('rt-probe');probe.style.left=innerWidth>760?'216px':'0';
           const r=probe.querySelector('[data-bw-rt]');
           if(!r)return {};
-          const spill=[...probe.querySelectorAll('.topbar,.rt-scenery,.pn-rt-finance,.pn-roadto-card,.pn-rt-fund-form,.pn-rt-command,.pn-rt-presets,.pn-roadto-hist-row,.pn-rt-intel')].filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>el.className);
-          return {inside:r.scrollWidth<=r.clientWidth+1,spill,detail:!!r.querySelector('.rt-body [data-roadto-add]'),art:getComputedStyle(r.querySelector('.rt-scenery')).backgroundImage.includes("road-summit.svg")};
+          const spill=[...probe.querySelectorAll('.topbar,.rt-scenery,.pn-rt-finance,.pn-roadto-card,.pn-rt-fund-form,.pn-rt-command,.pn-rt-presets,.pn-roadto-hist-row,.pn-rt-intel,.pn-roadto-form,.pn-roadto-frow')].filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>el.className);
+          const rect=el=>el.getBoundingClientRect();
+          const header=probe.querySelector('.topbar');
+          const clear=rect(header).bottom<=rect(r).top+1&&[...header.children].every(el=>rect(el).bottom<=rect(header).bottom+1);
+          const separated=[...r.querySelectorAll('.pn-rt-marker')].every(el=>rect(el).bottom<rect(el.parentElement.querySelector('small')).top);
+          return {clear,separated,inside:r.scrollWidth<=r.clientWidth+1,spill,detail:!!r.querySelector('.rt-body [data-roadto-add]'),art:getComputedStyle(r.querySelector('.rt-scenery')).backgroundImage.includes("road-summit.svg")};
         })()`);
-        if(width===1440||width===390&&view==="overview"){
+        if(width===1440&&view==="overview"||width===390&&view!=="overview"||width===320&&view==="overview"){
           await delay(300);
           const x=width>760?216:0;
           const shot=await cdp.send("Page.captureScreenshot",{format:"jpeg",quality:81,clip:{x,y:0,width:width-x,height:900,scale:1}});
-          for(const chunk of shot.data.match(/.{1,4096}/g)) console.log("ROAD_"+(view==="overview"?width:1441)+" "+chunk);
+          for(const chunk of shot.data.match(/.{1,4096}/g)) console.log("ROAD_"+(view==="overview"?width:view==="detail"?1441:390)+" "+chunk);
         }
-        check("ROAD TO "+view+" fits at "+width+"px",bounds.inside&&bounds.art&&!bounds.spill.length&&bounds.detail===(view==="detail"),JSON.stringify(bounds));
+        check("ROAD TO "+view+" fits at "+width+"px",bounds.clear&&bounds.separated&&bounds.inside&&bounds.art&&!bounds.spill.length&&bounds.detail===(view==="detail"),JSON.stringify(bounds));
       }
     }
     await evaluate("document.getElementById('rt-probe')?.remove()");

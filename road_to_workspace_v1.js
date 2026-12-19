@@ -38,6 +38,7 @@
       box-shadow:none!important;clip-path:none!important;filter:none!important;overflow:visible}
 
 
+    ${TOP}{flex:none!important;height:auto!important}
     ${TOP}>div:first-child{display:grid;grid-template-columns:auto auto;align-items:center;column-gap:12px}
     ${TOP}>div:first-child>svg{grid-row:1/3;box-sizing:content-box;padding:10px;border:1px solid #73452f;border-radius:12px;background:#302029;color:#ffb474}
     ${TOP} .sub{grid-column:2}
@@ -81,7 +82,7 @@
 
     /* progress bar: slim track, solid fill, compass, travelling light */
     ${R} .pn-rt-route{padding:28px calc(var(--inset) + 10px) 44px!important}
-    ${R} .pn-roadto-card .pn-rt-route{padding:23px 14px 39px!important}
+    ${R} .pn-roadto-card .pn-rt-route{padding:23px 14px 42px!important}
     ${R} .pn-rt-track{height:7px!important;border:0!important;border-radius:999px!important;background:rgba(255,255,255,.07)!important;box-shadow:none!important;overflow:visible}
     ${R} .pn-rt-track>i{left:0!important;top:0!important;bottom:0!important;width:var(--rt-pct);border-radius:999px!important;background:linear-gradient(90deg,#e87a44,#ffc27c)!important;box-shadow:none!important;overflow:hidden;transition:width .6s cubic-bezier(.2,.7,.2,1)}
     ${R} .pn-rt-route.reached .pn-rt-track>i{background:var(--ws-ok)!important}
@@ -91,7 +92,7 @@
     ${R} .pn-rt-route.reached .pn-rt-marker{color:#dcffe8!important}
     ${R} .pn-rt-track>span em{display:block!important;width:2px!important;height:14px!important;border-radius:2px;background:rgba(255,255,255,.2)!important;box-shadow:none!important}
     ${R} .pn-rt-track>span.lit em{background:rgba(255,255,255,.45)!important}
-    ${R} .pn-rt-track>span small{top:15px!important;font:400 12px/1 ${SANS}!important;color:var(--ws-mute)!important;font-variant-numeric:tabular-nums}
+    ${R} .pn-rt-track>span small{top:23px!important;font:400 12px/1 ${SANS}!important;color:var(--ws-mute)!important;font-variant-numeric:tabular-nums}
     ${R} .pn-rt-track>span.lit small{color:var(--ws-dim)!important}
 
     ${R} .pn-rt-setdate{height:26px;padding:0 12px!important;border:1px solid var(--rt-acc)!important;border-radius:999px!important;background:var(--rt-acc-soft)!important;color:var(--rt-acc)!important;font:500 13px/1 ${SANS}!important;cursor:pointer;transition:background .15s ease}
@@ -198,7 +199,12 @@
     ${R} .pn-roadto-meta .pn-cat-label{margin-right:auto;color:color-mix(in srgb,var(--card-accent) 76%,white)!important}
     ${R} .pn-roadto-card h3{margin:14px 0 6px!important;font:600 20px/1.25 ${SANS}!important;color:var(--ws-text)!important;overflow-wrap:anywhere}
     ${R} .pn-roadto-funds,${R} .pn-roadto-end span{font:400 13.5px/1.4 ${SANS}!important;color:var(--ws-mute)!important;overflow-wrap:anywhere}
-    ${R} .pn-roadto-funds{margin-bottom:auto}
+    ${R} .pn-roadto-funds{margin:0 0 auto!important;text-align:left!important}
+    ${R} .pn-roadto-card:has(.reached) .pn-roadto-end b{color:#79e4b1!important}
+    ${R} .pn-roadto-card .pn-roadto-end .funded{color:#79e4b1!important}
+    ${R} .pn-roadto-card .pn-roadto-end{margin-top:6px!important}
+    ${R} .pn-roadto-frow{min-width:0}
+    ${R} .pn-roadto-frow>*{max-width:100%}
     ${R} .pn-roadto-end{padding-top:12px;border-top:1px solid var(--ws-line)}
     ${R} .pn-roadto-end b{font:600 18px/1.2 ${SANS}!important;color:var(--rt-acc)!important}
     ${R} .pn-roadto-end button{margin-left:auto}
@@ -345,7 +351,7 @@
       if (!step || !(target > 0)) return "";
       const need = Math.max(0, Math.ceil(target * step / 100 - saved));
       const label = step === 100 ? "Target reached" : step + "%";
-      return '<div class="pn-rt-next">Next milestone · <b>' + label + "</b> in <b>" + money(need, "RSD") + "</b></div>";
+      return '<div class="pn-rt-next">Next milestone · <b>' + label + "</b> · <b>" + money(need, "RSD") + "</b> to go</div>";
     } catch (_e) { return ""; }
   }
 
@@ -368,7 +374,6 @@
 
   function composeRoad(top,root,feat,dossier) {
     const actions = top.querySelector(".topbar-actions");
-    top.classList.add("rt-top");
     top.querySelector("h1").insertAdjacentHTML("beforebegin",glyph("peak"));
     const subtitle = top.querySelector(".sub");
     subtitle.textContent = dossier ? "Goal details" : "Hardware goals";
@@ -466,6 +471,11 @@
     root.querySelectorAll(".pn-roadto-card").forEach(card => {
       const goal = roadToGoal(card.dataset.roadtoOpenCard);
       if (goal && typeof CATEGORY_META !== "undefined" && CATEGORY_META[goal.category]) card.style.setProperty("--card-accent",CATEGORY_META[goal.category][0]);
+      if (goal && roadToReached(goal) && (goal.status === "ACTIVE" || goal.status === "PAUSED")) {
+        const caption = card.querySelector(".pn-roadto-end span");
+        caption.textContent = "Fully funded";
+        caption.classList.add("funded");
+      }
       const button = card.querySelector("[data-roadto-open]");
       if (button) {button.textContent="Open →"; button.setAttribute("aria-label","Open " + goal.name);}
     });
