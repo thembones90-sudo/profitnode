@@ -370,6 +370,59 @@ async function main() {
     }
     await evaluate("document.getElementById('pv-probe')?.remove()");
     await cdp.send("Emulation.setDeviceMetricsOverride",{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
+    // Exercise the editor without creating inventory or performing a sale.
+    const editorView=await evaluate(`(()=>{
+      const before=Store.load(),modal=state.modal;
+      const item={id:"editor-probe",category:"GPU",manufacturer:"Gigabyte",model:"Radeon RX 460 Windforce OC 2GB",
+        purchaseDate:"2026-10-02",purchasePrice:500,currency:"RSD",estimatedMarketValue:900,source:"OTHER",sourceDetail:"Existing stock",
+        status:"REPAIR",condition:"FAULTY",notes:"No display. Keep for donor parts & board repair."};
+      const probe=document.createElement("section");probe.id="ve-probe";
+      probe.style.cssText="position:fixed;inset:0;z-index:10001;background:#0c0a12";
+      try{
+        Store._data={...before,inventory:[item]};
+        state.modal={entityType:"inventory",id:item.id};
+        probe.innerHTML=renderModal();
+        document.body.append(probe);
+        const form=probe.querySelector("form"),get=s=>probe.querySelector(s);
+        const values=()=>Object.fromEntries(new FormData(form)),first=values();
+        const populated=Object.keys(item).filter(k=>k!=="id"&&String(item[k])!==first[k]);
+        const normal=!get(".pve-lookup").open&&get(".pve-notes").open;
+        get(".pve-lookup").open=true;get(".pve-notes").open=false;
+        const intact=JSON.stringify(first)===JSON.stringify(values());
+        get(".pve-lookup").open=false;get(".pve-notes").open=true;
+        return {normal,populated,intact,valid:form.checkValidity(),controls:!!get("[data-confirm-delete]")&&!!get("[data-mark-inventory-sold]")&&!!get("[type=submit]")};
+      } finally {Store._data=before;state.modal=modal}
+    })()`);
+    check("Vault editor preserves the record, native validation and transaction actions",editorView.normal&&!editorView.populated.length&&editorView.intact&&editorView.valid&&editorView.controls,JSON.stringify(editorView));
+    for(const expanded of [false,true]){
+      if(expanded)await evaluate(`(()=>{
+        const form=document.querySelector('#ve-probe form');
+        form.querySelector('[data-pn-postage-toggle]').click();
+        form.elements.category.value="RAM";syncInventoryFormIntel(form);
+        form.querySelector('.pn-catalog-override').open=true;
+      })()`);
+      for(const [width,height] of [[1366,768],[1024,700],[780,900],[595,975],[390,844],[320,568]]){
+        await cdp.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+        const bounds=await evaluate(`(()=>{
+          const get=s=>document.querySelector('#ve-probe '+s),rect=s=>get(s).getBoundingClientRect();
+          const body=get('.modal-body');body.scrollTop=0;
+          const spill=[...get('form').querySelectorAll('.pve-group,.modal-foot,.modal-body,.pn-pg-grid,.pn-ram-details-grid,.field-row-wrap')].filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>el.className);
+          const pos=rect('[type=submit]').bottom,scroll=body.scrollHeight-body.clientHeight;
+          body.scrollTop=body.scrollHeight;
+          const fixed=rect('[type=submit]').bottom===pos;body.scrollTop=0;
+          return {spill,scroll,fixed,visible:pos<=innerHeight&&rect('.modal').top>=0&&rect('.modal-body').height>100,
+            expanded:!!get('[data-pn-postage-body]').offsetHeight&&!!get('[data-inventory-ram-details]').offsetHeight};
+        })()`);
+        if((!expanded&&[1366,595,390].includes(width))||expanded&&width===1024){
+          await delay(120);
+          const shot=await cdp.send("Page.captureScreenshot",{format:"jpeg",quality:83,clip:{x:0,y:0,width,height,scale:1}});
+          for(const chunk of shot.data.match(/.{1,4096}/g)) console.log("EDITOR_"+width+" "+chunk);
+        }
+        check("Vault editor "+(expanded?"with RAM and postage":"with notes")+" fits at "+width+"px",!bounds.spill.length&&bounds.fixed&&bounds.visible&&bounds.expanded===expanded&&(expanded||width<1366||bounds.scroll<3),JSON.stringify(bounds));
+      }
+    }
+    await evaluate("document.getElementById('ve-probe')?.remove()");
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
     await evaluate(`document.querySelector('[data-route="inventory"]').click();document.querySelector('[data-open-form="inventory"]').click()`);
     let modal=await evaluate(`(()=>{const health=document.querySelector('.pn-storage-only');return {open:!!document.querySelector('form[data-entity-form="inventory"]'),healthHidden:health.hidden,healthDisplay:getComputedStyle(health).display,inspector:!!document.querySelector('[data-pn-tier-inspector]')}})()`);
     check("new inventory opens with the tier inspector",modal.open&&modal.inspector);
