@@ -92,7 +92,7 @@ const meta = env.run(sandbox, `(() => ({
 
 const routes = meta.routes.map(r => r.split('|'));
 const routeKeys = routes.map(r => r[0]);
-checks.push(['ROUTES has 19 entries including QUESTS, GOODWILL and the hidden build workspace', routes.length === 19]);
+checks.push(['ROUTES has 20 entries including GENESIS, QUESTS, GOODWILL and the hidden build workspace', routes.length === 20]);
 checks.push(['no Build Planner route', !routeKeys.includes('planner')]);
 checks.push(['roulette route present', routeKeys.includes('roulette')]);
 checks.push(['road-to route present', routeKeys.includes('roadto')]);
@@ -100,7 +100,7 @@ checks.push(['mail route present', routeKeys.includes('mail')]);
 checks.push(['backup route still present', routeKeys.includes('backup')]);
 const expectedSeq = [
   ['dashboard','COMMAND'], ['hall','HALL OF LEGENDS'], ['treasury','WAR CHEST'], ['analytics','INTEL'], ['rigbuild','BLOODWORKS'], ['radar','RADAR'], ['myrig','MY RIG'],
-  ['projects','BUILDS'], ['inventory','PARTS VAULT'], ['repairs','REPAIR BAY'],
+  ['projects','BUILDS'], ['inventory','PARTS VAULT'], ['genesis','GENESIS'], ['repairs','REPAIR BAY'],
   ['roadto','ROAD TO'], ['quests','QUESTS'], ['goodwill','GOODWILL'], ['sales','LEDGER'], ['mail','MAIL'], ['history','ARCHIVE'],
   ['roulette','THE ROULETTE'], ['backup','BLACKBOX'], ['projectbuild','Build Workspace']
 ];

@@ -25,3 +25,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+## Additional profiles
+
+Memory part numbers, module size, rating, rank, timings and voltage are transcribed from the [Gigabyte B550 AORUS ELITE Cezanne QVL](https://download.gigabyte.com/FileList/Memory/mb_memory_b550-aorus-elite_cezanne.pdf?v=13ba53a7fb77b26e42c6454c6c344ffb). Check the individual kit before using it on a different motherboard. Case and GPU measurements are from the PC Part Dataset above. Distinct names include chip and VRAM where necessary. Rows with conflicting lengths were excluded.
+
+AM4 mounting support comes from the [Cooler Master compatibility list](https://www.coolermaster.com/en-global/cpu-compatibility.html) and the individual Thermalright, ARCTIC and DeepCool URLs in genesis_parts_v1.json. Confirm included brackets on used units. These records supply identities and specifications only. They do not establish thermal capacity, benchmark scores or physical clearance.

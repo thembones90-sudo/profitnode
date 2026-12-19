@@ -479,6 +479,7 @@
     if (head) {
       const h2 = head.querySelector("h2");
       if (h2) h2.textContent = "Components";
+      if (h2 && globalThis.PN_GENESIS_DESK) h2.insertAdjacentHTML("afterend", '<button type="button" data-g-action="inspect" title="Check component coverage and installed BIOS">GENESIS</button>');
       const count = head.querySelector(".pn-bw-bay-count");
       if (count) {
         const m = (count.textContent || "").match(/(\d+)\s*\/\s*(\d+)/);
