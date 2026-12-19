@@ -933,6 +933,7 @@ function pnPartTierExplanationHtml(item){
 
     html = pnPatchCommandFinancialCells(html,currency);
 
+    if (globalThis.PN_FLIP) return html.replace('<div class="content pn-command-content">', s=>s+globalThis.PN_FLIP.launcher());
     const block = pnBuildOpportunitiesHtml(currency);
     const latestMarker =
       '<div class="pn-command-grid">'+
