@@ -413,11 +413,6 @@ async function main() {
           return {spill,scroll,fixed,visible:pos<=innerHeight&&rect('.modal').top>=0&&rect('.modal-body').height>100,
             expanded:!!get('[data-pn-postage-body]').offsetHeight&&!!get('[data-inventory-ram-details]').offsetHeight};
         })()`);
-        if(!expanded&&[1366,595,390].includes(width)){
-          await delay(120);
-          const shot=await cdp.send("Page.captureScreenshot",{format:"jpeg",quality:83,clip:{x:0,y:0,width,height,scale:1}});
-          for(const chunk of shot.data.match(/.{1,4096}/g)) console.log("EDITOR_"+width+" "+chunk);
-        }
         check("Vault editor "+(expanded?"with RAM and postage":"with notes")+" fits at "+width+"px",!bounds.spill.length&&bounds.fixed&&bounds.visible&&bounds.expanded===expanded&&(expanded||width!==1366&&width!==595||bounds.scroll<3),JSON.stringify(bounds));
       }
     }
