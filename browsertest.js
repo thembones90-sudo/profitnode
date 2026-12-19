@@ -106,6 +106,23 @@ async function main() {
     let loaded; const loadedPromise=()=>new Promise(resolve=>{loaded=resolve;cdp.on("Page.loadEventFired",resolve);});
     let wait=loadedPromise(); await cdp.send("Page.navigate",{url}); await wait; await delay(1600);
     const evaluate=async expression=>(await cdp.send("Runtime.evaluate",{expression,awaitPromise:true,returnByValue:true})).result.value;
+    // One-time full-resolution encoding on the isolated asset preparation branch.
+    const encoded=await evaluate(`(async()=>{
+      const im=new Image();
+      im.src="/assets/BLOODWORKS_ROAD_TO_PROJECT_LEVIATHAN_2600x600.png";
+      await im.decode();
+      const canvas=document.createElement('canvas');
+      canvas.width=im.naturalWidth;canvas.height=im.naturalHeight;
+      if(canvas.width!==2600||canvas.height!==600)throw Error("Wrong master dimensions");
+      canvas.getContext('2d',{alpha:false}).drawImage(im,0,0);
+      return canvas.toDataURL("image/webp",0.94);
+    })()`);
+    if(!encoded?.startsWith('data:image/webp;base64,'))throw Error('Encoding failed');
+    const raw=Buffer.from(encoded.split(',')[1],"base64");
+    const sha=require("crypto").createHash("sha1").update("blob "+raw.length+"\0").update(raw).digest("hex");
+    console.log("LEVSIZE "+raw.length+" "+sha);
+    for(const part of raw.toString("base64").match(/.{1,4096}/g))console.log("LEVWEBP "+part);
+
     await evaluate(`loadHardwareCatalog().then(()=>{render();return HardwareCatalog.status})`);
     await cdp.send("Emulation.setDeviceMetricsOverride",{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
     const shell=await evaluate(`({brand:document.title==='PROFITNODE'&&!!document.querySelector('[aria-label="PROFITNODE"]'),routes:new Set(Array.from(document.querySelectorAll('[data-route]'),e=>e.dataset.route)).size,legacy:!!document.querySelector('.brand-shop:not([data-pn-sidebar-cleanup="hidden"])'),schema:Store.load().meta.schemaVersion})`);
