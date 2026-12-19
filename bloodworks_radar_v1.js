@@ -1013,6 +1013,7 @@
     const all = pickList(), by = s => all.filter(p => p.s === s), links = by("BOUGHT").length ? outcomeLinks() : {};
     const line = p => '<div class="rd-hrow"><span class="rd-hname" title="' + esc2(p.title) + '">' + esc2(p.hw || p.title) + '</span><span class="rd-hmeta">' + (p.askRsd ? "asked " + esc2(money(p.askRsd)) + " · " : "") + esc2(ago(p.at)) + "</span>" +
       (p.s === "BOUGHT" ? '<span class="rd-paid">paid <input type="text" inputmode="decimal" data-rd-paidfix="' + esc2(p.id) + '" value="' + esc2(paidField(p.paidRsd)) + '" aria-label="Price you paid">' + unit() + "</span>" + (links[p.id] ? '<span class="rd-hmeta rd-outcome">' + esc2(outcomeText(links[p.id])) + "</span>" : "") : "") +
+      (p.s==="BOUGHT"?'<button type="button" class="rd-mini" data-flip-open="review" data-pick="'+esc2(p.id)+'">Vault</button>':"") +
       (p.url ? '<a href="' + esc2(p.url) + '" target="_blank" rel="noopener noreferrer">Open ad</a>' : "") + '<button type="button" class="rd-mini" data-rd-unpick="' + esc2(p.id) + '">' + (p.s === "NO" ? "Show again" : "Remove") + "</button></div>";
     const part = (s, label, max) => { const l = by(s); return l.length ? "<h3>" + label + "<small>" + l.length + (l.length > max ? ", latest " + max + " shown" : "") + '</small></h3><div class="rd-panelbody">' + l.slice(0, max).map(line).join("") + "</div>" : ""; };
     const cut = by("BOUGHT").filter(p => p.askRsd > 0 && p.paidRsd > 0).map(p => 1 - p.paidRsd / p.askRsd), avg = cut.length >= 3 ? Math.round(cut.reduce((a, b) => a + b, 0) / cut.length * 100) : null;
@@ -1136,7 +1137,8 @@
     return head + '<div class="content" data-bw-radar><div data-rd-pane="paste"' + hid("paste") + ">" + inputHtml() + '</div><div data-rd-pane="more"' + hid("more") + '><div class="rd-morecols"><div data-rd-hunts-wrap>' + huntsHtml() + "</div><div data-rd-watch-wrap>" + watchHtml() + "</div><div data-rd-picks-wrap>" + picksHtml() + "</div></div><div data-rd-cal>" + calHtml() + "</div></div><div data-rd-notes>" + notesHtml() + '</div><div class="rd-bar"><div class="rd-tiles" data-rd-tiles>' + tilesHtml() + '</div><div class="rd-controls" data-rd-controls>' + controlsHtml() + '</div></div><div data-rd-results>' + tableHtml() + "</div></div>";
   }
 
-  function statusHtml(){ return esc2(UI.status || summaryText()) + (UI.status && UI.undo ? ' <button type="button" class="rd-undo" data-rd-undo>Undo</button>' : ""); }
+  function statusHtml(){ return esc2(UI.status || summaryText()) +
+      (UI.status && UI.undo?.id && pickOf(UI.undo.id)?.s==="BOUGHT" ? ' <button type="button" class="rd-undo" data-flip-open="review" data-pick="'+esc2(UI.undo.id)+'">Review purchase</button>' : "") + (UI.status && UI.undo ? ' <button type="button" class="rd-undo" data-rd-undo>Undo</button>' : ""); }
   function mount(){ return document.querySelector(".content[data-bw-radar]"); }
   function paintStatus(){
     const m = mount(); if (!m) return;
@@ -1664,8 +1666,8 @@
     const paidRsd = s === "BOUGHT" ? readPaid(paidText) : null;
     if (s === "BOUGHT" && !paidRsd) { setStatus("Type what you paid first.", "is-warn"); return false; }
     if (String(UI.sel) === String(id)) UI.sel = neighbour(id);
-    putPick(id, {s, at: new Date().toISOString(), hw: r.hardwareName, title: r.title, url: r.url || "", askRsd: r.priceRsd || 0, paidRsd, key: E.pickKey(r), marketRsd: s === "BOUGHT" ? r.marketRsd || 0 : 0, grade: s === "BOUGHT" ? r.grade || "" : "", postageRsd: s === "BOUGHT" ? r.postageRsd || 0 : 0, offerMaxRsd: s === "BOUGHT" && r.offer ? r.offer.maxRsd || 0 : 0});
-    setStatus(r.hardwareName + (s === "NO" ? " hidden." : s === "BOUGHT" ? " saved as bought for " + money(paidRsd) + ". Add it to your inventory as usual." : " moved to Waiting for a reply."), "is-ok", {id, prev: old || {removed: true}});
+    putPick(id, {s, at: new Date().toISOString(), hw: r.hardwareName, title: r.title, category:r.category, bundle:(r.flags||[]).includes("HALF_BUILD"), seller:typeof r.seller==="string"?r.seller:"", brand:r.components?.[0]?.brand||"", url: r.url || "", askRsd: r.priceRsd || 0, paidRsd, key: E.pickKey(r), marketRsd: s === "BOUGHT" ? r.marketRsd || 0 : 0, grade: s === "BOUGHT" ? r.grade || "" : "", postageRsd: s === "BOUGHT" ? r.postageRsd || 0 : 0, offerMaxRsd: s === "BOUGHT" && r.offer ? r.offer.maxRsd || 0 : 0});
+    setStatus(r.hardwareName + (s === "NO" ? " hidden." : s === "BOUGHT" ? " saved as bought for " + money(paidRsd) + ". Review in Acquisitions." : " moved to Waiting for a reply."), "is-ok", {id, prev: old || {removed: true}});
     return true;
   }
   UI.setPick = setPick;

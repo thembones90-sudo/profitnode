@@ -275,6 +275,16 @@
     }
     body.prepend(specs,cost);
     if (search) body.prepend(lookup);
+    const order = state.modal?.prefill?.radarIntake;
+    if (!editing && order) {
+      form.dataset.radarOrder = order.id;
+      const review=document.createElement("div");
+      review.className="pf-review";
+      review.textContent="RADAR · KP #"+order.id+" · Paid "+money(order.paidRsd,"RSD")+" · Verify identity, date, value and postage before recording.";
+      body.prepend(review);
+      if (save) save.textContent="Record purchase";
+      lookup.open=false;
+    }
     return tpl.innerHTML;
   }
 
