@@ -291,6 +291,26 @@ async function main() {
     })()`);
     check("COMMAND keeps the quest link, profit series, negative step and hover values on a populated dashboard",cmdDemo?.daily&&cmdDemo.match&&cmdDemo.loss&&cmdDemo.hover,JSON.stringify(cmdDemo));
     await evaluate(`(()=>{Store._data=__cmd.data;Store.persist=__cmd.save;delete window.__cmd;render()})()`);
+    const genesis=await evaluate(`(()=>{
+      const api=PN_GENESIS,d=api.data,by=(k,n)=>catalogFind(k,n);
+      const cpu=by("CPU","AMD Ryzen 7 5800X3D"),mb=by("MOBO","ASUS PRIME A320M-K"),early=by("CPU","AMD A12-9800");
+      const am=HardwareCatalog.cpus.filter(i=>i.platform==="AM4"),boards=HardwareCatalog.boards.filter(i=>i.socket==="AM4");
+      const r=newRigDraft("BIOS CHECK");
+      for(const [k,label] of [["CPU","AMD Ryzen 7 5800X3D"],["MOBO","ASUS PRIME A320M-K"]])r.slots[k]={kind:"PLANNED",catalogType:k,label};
+      const match=api.evaluateRig(r,rigSlotResolved(r.slots.CPU,"CPU"),rigSlotResolved(r.slots.MOBO,"MOBO"));
+      r.genesisBios={stamp:match.stamp,version:"5861"};
+      const missing=buildCheckModel(r).findings.some(x=>x.id==="CPU_BIOS"&&x.status==="FAIL");
+      r.slots.MOBO.label="ASUS PRIME A520M-K";
+      return {cpus:am.length,boards:boards.length,exact:!!d&&api.exact("CPU","Ryzen 5 5600GT")?.platform==="AM4",
+        hold:!!early&&catalogPerformance("CPU",early)===null&&catalogPerformance("MOBO",by("MOBO","MSI B450M-A PRO MAX"))===null&&by("MOBO","MSI B450M-A PRO MAX")?.genesisOnly,
+        pro:detectCpuSocket("RYZEN 5 PRO 4650G")==="AM4"&&detectMoboSocket("ASUS PRIME A520M-K")==="AM4"&&detectMoboSocket("ROG CROSSHAIR VIII HERO")==="AM4",
+        graphics:cpuLikelyHasIGPU("RYZEN 5 5600GT")&&cpuLikelyHasIGPU("RYZEN 7 PRO 5750GE")&&!cpuLikelyHasIGPU("RYZEN 5 5600X")&&!cpuLikelyHasIGPU("ATHLON X4 950"),
+        firmware:match.min==="5862"&&missing&&api.bios(cpu,mb,"5862").status==="PASS"&&api.bios(early,mb,"5862").status==="FAIL"&&api.bios(cpu,mb,"beta").status==="UNVERIFIED"&&!buildCheckModel(r).findings.some(x=>x.id==="CPU_BIOS"&&x.status==="FAIL"),
+        rated:am.filter(i=>catalogPerformance("CPU",i)!=null).length};
+    })()`);
+    check("GENESIS expands AM4 identities and preserves supported CPU scores",genesis?.cpus>=144&&genesis.boards>=600&&genesis.rated===111&&genesis.hold&&genesis.exact,JSON.stringify(genesis));
+    check("GENESIS handles PRO, A520, Crosshair, GT, GE and Athlon X4",genesis?.pro&&genesis.graphics,JSON.stringify(genesis));
+    check("GENESIS separates socket fit from BIOS minimums, removals and board changes",genesis?.firmware,JSON.stringify(genesis));
     const commandShot=await cdp.send("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});
     fs.writeFileSync(path.join(os.tmpdir(),"profitnode-command-1920.png"),Buffer.from(commandShot.data,"base64"));
     check("COMMAND renders a valid 1920x1080 frame",!!commandShot.data&&commandShot.data.length>10000);

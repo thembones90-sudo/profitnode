@@ -13,7 +13,7 @@ window.__PN_SCRIPTS = [
   "psu_top10_data_2.js?v=top10-psu-skynet-v1",
   "psu_top10_data_3.js?v=top10-psu-skynet-v1",
   "psu_top10_extension.js?v=top10-psu-skynet-v1",
-  "rig_enclosure_extension.js?v=physical-inventory-20261218c",
+  "rig_enclosure_extension.js?v=genesis-am4b",
   "component_rating_v1.js?v=component-rating-v1-20261203",
   "sale_type_extension.js?v=rig-sale-undo-20261213",
   "command_center_extension.js?v=bloodworks-audit-20261213",
@@ -114,5 +114,6 @@ window.__PN_SCRIPTS = [
   "goodwill_candidates_page_v1.js?v=gw-service-20261218",
   "goodwill_page_v1.js?v=gw-balance-20261218",
   "workshop_v1.js?v=command-orbit-20261219b",
+  "genesis_v1.js?v=genesis-am4b",
   "route_memory_v1.js?v=route-memory-v1-20261205"
 ];
