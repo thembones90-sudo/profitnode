@@ -18,6 +18,7 @@
     CASE:'<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M5 8h14M9 5h1m4 0h1"/><circle cx="12" cy="15" r="4"/>',
     OTHER:'<path d="m12 2 10 5-10 5L2 7zm10 5v10l-10 5-10-5V7m10 5v10"/>',
     search:'<circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/>',
+    wallet:'<path d="M20 8V6H5a2 2 0 0 1 0-4h12v4M3 4v14a2 2 0 0 0 2 2h15v-5M21 9h-5a3 3 0 1 0 0 6h5z"/>',
     time:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
     toggle:'<path d="m6 9 6 6 6-6"/>'
   };
@@ -232,7 +233,7 @@
     }
 
     const specs = group("Part details","CPU");
-    const cost = group("Purchase & value","time");
+    const cost = group("Purchase &amp; value","wallet");
     add(specs,field("category"));
     add(specs,field("manufacturer"));
     add(specs,field("model"),true);
@@ -241,10 +242,23 @@
     add(specs,field("driveHealthPercent"),true);
     const tier = body.querySelector("[data-pn-tier-inspector]");
     const advanced = tier?.querySelector(".pn-catalog-override summary");
-    if (advanced) advanced.textContent = "Catalog override";
+    const read = tier?.querySelector(".pn-part-tier-read");
+    if (advanced && read) {
+      // Keep the live rating in the summary. The full explanation and override
+      // are available on expansion, even when the category changes in place.
+      const score = document.createElement("span");
+      score.className = "pn-part-tier-read";
+      score.append(...read.childNodes);
+      read.remove();
+      advanced.innerHTML = "Tier &amp; catalog"+icon("toggle");
+      advanced.prepend(score);
+    }
     add(specs,tier,true);
     for (const key of ["purchasePrice","currency","estimatedMarketValue","purchaseDate","source","sourceDetail"]) add(cost,field(key));
-    add(cost,body.querySelector("[data-pn-postage]"),true);
+    const shipping = body.querySelector("[data-pn-postage]");
+    const toggle = shipping?.querySelector(".pn-pg-toggle span");
+    if (toggle) toggle.textContent = "Include shipping";
+    add(cost,shipping,true);
     const notes = field("notes");
     const ram = body.querySelector("[data-inventory-ram-details]");
     if (ram) body.append(ram);
