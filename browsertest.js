@@ -606,12 +606,6 @@ async function main() {
           const separated=[...r.querySelectorAll('.pn-rt-marker')].every(el=>rect(el).bottom<rect(el.parentElement.querySelector('small')).top);
           return {clear,separated,inside:r.scrollWidth<=r.clientWidth+1,spill,detail:!!r.querySelector('.rt-body [data-roadto-add]'),art:getComputedStyle(r.querySelector('.rt-scenery')).backgroundImage.includes("road-summit.svg")};
         })()`);
-        if(width===1440&&view==="overview"||width===390&&view!=="overview"||width===320&&view==="overview"){
-          await delay(300);
-          const x=width>760?216:0;
-          const shot=await cdp.send("Page.captureScreenshot",{format:"jpeg",quality:81,clip:{x,y:0,width:width-x,height:900,scale:1}});
-          for(const chunk of shot.data.match(/.{1,4096}/g)) console.log("ROAD_"+(view==="overview"?width:view==="detail"?1441:390)+" "+chunk);
-        }
         check("ROAD TO "+view+" fits at "+width+"px",bounds.clear&&bounds.separated&&bounds.inside&&bounds.art&&!bounds.spill.length&&bounds.detail===(view==="detail"),JSON.stringify(bounds));
       }
     }
