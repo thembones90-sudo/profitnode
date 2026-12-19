@@ -91,6 +91,8 @@
         slot:{kind:"PLANNED",catalogType:key,label:r.hardwareName,cost:Number(r.priceRsd)+Number(r.postageRsd),currency:"RSD",originalPrice:0}}))
       .filter(x=>x.cost>0).sort((a,b)=>a.cost-b.cost);
   }
+  const strategies={balanced:"Balanced",profit:"Max profit",roi:"Max ROI",speed:"Rapid turnover",age:"Clear old stock",stock:"No extra spending"};
+  let mode="balanced";
   function checkPlan(chosen,history){
     const rig=newRigDraft("Foundry"),ids=[],gaps=[];
     let cash=0,age=0,known=true;
@@ -110,23 +112,43 @@
     const total=known?d.totalCost:null;
     const profit=total!=null&&sale!=null?sale-total:null;
     const notes=[...new Set([...check.findings.filter(x=>["WARN","UNVERIFIED"].includes(x.status)).map(x=>x.label),...(hw.warnings||[])])];
-    return {rig,ids,chosen,gaps,age,cash:gaps.some(k=>!chosen[k])?null:cash,total,profit,sale,samples:comp.length,
+    const dated=comp.map(x=>x.listed).filter(x=>Number.isFinite(x)&&x>=0);
+    const days=midpoint(dated),roi=profit!=null&&total>0?100*profit/total:null;
+    return {rig,ids,chosen,gaps,age,days,dated:dated.length,roi,cash:gaps.some(k=>!chosen[k])?null:cash,total,profit,sale,samples:comp.length,
       notes,perf:hw.complete?hw.performance:null,combo:hw.complete?hw.comboScore:null,tier:hw.complete?hw.tier:"Unrated"};
   }
 
 
-  function comparePlans(a,b){
+  // Full builds and known non-losses lead. Use only comparable sales for turnover.
+  function priority(x,goal){
+    switch(goal){
+      case "profit":return x.profit;
+      case "roi":return x.roi;
+      case "speed":return x.dated>=2?-x.days:null;
+      case "age":return x.age;
+      default:return 0;
+    }
+  }
+  function comparePlans(a,b,goal){
+    const av=priority(a,goal),bv=priority(b,goal);
     return a.gaps.length-b.gaps.length||Number(a.profit<0)-Number(b.profit<0)||
-      Number(a.profit==null)-Number(b.profit==null)||a.notes.length-b.notes.length||
+      Number(a.profit==null)-Number(b.profit==null)||Number(av==null)-Number(bv==null)||(bv??0)-(av??0)||a.notes.length-b.notes.length||
       (b.profit||0)-(a.profit||0)||(a.cash??Infinity)-(b.cash??Infinity)||
       (b.combo||0)-(a.combo||0)||b.age-a.age;
   }
-  function pack(candidates){
-    const sorted=candidates.slice().sort(comparePlans);
+  function pack(candidates,goal="balanced"){
+    const compare=(a,b)=>comparePlans(a,b,goal);
+    const sorted=candidates.filter(x=>goal!=="stock"||(!x.gaps.length&&x.cash===0)).sort(compare);
+    const objective=list=>{
+      const measured=list.filter(x=>priority(x,goal)!=null);
+      const value=goal==="roi"&&measured.length?100*measured.reduce((n,x)=>n+x.profit,0)/measured.reduce((n,x)=>n+x.total,0):
+        measured.reduce((n,x)=>n+priority(x,goal),0);
+      return [measured.length,value];
+    };
     let best=[];
     const rank=list=>[list.filter(x=>!x.gaps.length).length,list.length,
       -list.reduce((s,x)=>s+x.gaps.length,0),-list.filter(x=>x.profit<0).length,
-      list.filter(x=>x.profit!=null).length,-list.reduce((s,x)=>s+x.notes.length,0),
+      list.filter(x=>x.profit!=null).length,...objective(list),-list.reduce((s,x)=>s+x.notes.length,0),
       list.reduce((s,x)=>s+(x.profit||0),0),-list.reduce((s,x)=>s+(x.cash??1e9),0),
       list.reduce((s,x)=>s+(x.combo||0)+x.age/12,0)];
     let bestRank=rank(best);
@@ -140,13 +162,13 @@
       const score=rank(list),index=score.findIndex((x,i)=>x!==bestRank[i]);
       if(index>=0&&score[index]>bestRank[index]){bestRank=score;best=list}
     }
-    return best.sort(comparePlans);
+    return best.sort(compare);
   }
-  function plan(){
+  function plan(goal="balanced"){
     const stock=available(),pools={},history=salesHistory();
     for(const k of slots){
       const choices=stockOptions(stock,k);
-      pools[k]=choices.length>=3?choices:choices.concat(offers(k).slice(0,4));
+      pools[k]=goal==="stock"||choices.length>=3?choices:choices.concat(offers(k).slice(0,4));
     }
     const empty=slots.filter(k=>!pools[k].length);
     const best=[],seen=new Set();
@@ -169,12 +191,14 @@
         if(candidate)best.push(candidate);
       }
     }
-    return {rows:pack(best),empty,count:stock.length,tried:seen.size};
+    return {rows:pack(best,goal),empty,count:stock.length,tried:seen.size};
   }
   const names={CPU:"CPU",MOBO:"Motherboard",RAM:"Memory",STORAGE:"Storage",GPU:"Graphics card",PSU:"Power supply",CASE:"Case",COOLER:"CPU cooler"};
   const keywords={CPU:"procesor",MOBO:"matična ploča",RAM:"RAM",STORAGE:"NVMe SSD",GPU:"GeForce GTX",PSU:"napajanje",CASE:"kućište",COOLER:"CPU kuler"};
   function planner(){
-    const p=plan();plans=p.rows;
+    const p=plan(mode);plans=p.rows;
+    const picker='<label class="pf-row">Build priority <select id="g-strategy">'+Object.entries(strategies).map(([k,t])=>'<option value="'+k+'"'+(mode===k?' selected':'')+'>'+t+'</option>').join("")+'</select></label>';
+    const hint=mode==="speed"?"Turnover uses median listing days from at least two dated same-tier sales. Other builds use balanced ranking.":mode==="stock"?"Only complete Vault combinations with no purchases.":mode==="age"?"Priority uses total part-days held, capped at 180 per item.":"Full sets and estimated non-losses come first. Estimates require prior same-tier sales.";
     const ready=plans.filter(x=>!x.gaps.length);
     const value=ready.every(x=>x.total!=null)?ready.reduce((s,x)=>s+x.total,0):null;
     const hero=`<div class="pf-metrics">${metric("Eligible parts",p.count)}${metric("All slots covered",ready.length,"good")}${metric("Stock cost in full plans",rs(value))}${metric("Combinations checked",p.tried)}</div>`;
@@ -184,13 +208,14 @@
       return `<article class="pf-card"><header><div>${tag("Plan 0"+(i+1))} ${tag(gap?gap+" to source":"In stock",gap?"warm":"good")} ${tag(x.tier)} ${x.notes.length?tag("Review "+x.notes.length,"warm"):""}</div>
         ${btn("draft","Open in BLOODWORKS →",i,"hot")}</header>
         <h3>${E(name)}</h3><div class="pf-metrics">${metric("Cash needed",rs(x.cash))}${metric("Build cost",rs(x.total))}${metric("Est. sale · "+x.samples+(x.samples===1?" comp":" comps"),rs(x.sale))}${metric("Est. profit",rs(x.profit),x.profit<0?"bad":x.profit>0?"good":"")}</div>
+        <p>Est. ROI ${x.roi==null?"—":x.roi.toFixed(1)+"%"} · Median days listed ${x.days==null?"—":x.days} (${x.dated} dated) · ${x.age} part-days held</p>
         <details${gap||x.notes.length?" open":""}><summary>Parts & checks · ${x.perf==null?"Unrated":x.perf+"/100 performance"}${x.combo==null?"":" · "+x.combo+"/100 balance"}</summary>
         ${slots.map(k=>{
           const part=parts[k];
           return `<div class="pf-line"><small>${names[k]}</small><span>${E(part?.name||"Missing")}${part?.ad?" · KP estimate":""}</span><b>${rs(part?.cost)}</b>${!part?btn("hunt","Hunt",k+"|"+i):part.ad?btn("ad","Review ad",part.ad):tag(part.age+" days held")}</div>`;
         }).join("")}${x.notes.map(n=>`<p class="warm">${E(n)}</p>`).join("")}</details></article>`;
     }).join("");
-    return hero+(body||blank("No eligible combination yet",p.tried?"Build Check rejected the combinations examined. Review compatible parts or search for alternatives.":"Start with tested, unassigned Vault items in at least two categories."))+(!body?`<div class="pf-row">${(p.empty.length?p.empty:slots).map(k=>btn("hunt","Hunt "+names[k],k)).join("")}</div>`:"")+
+    return picker+"<p>"+E(hint)+"</p>"+hero+(body||blank("No eligible combination yet",mode==="stock"?"No complete set found in tested stock. Try Balanced for purchase options.":p.tried?"Build Check rejected the combinations examined. Review compatible parts or search for alternatives.":"Start with tested, unassigned Vault items in at least two categories."))+(!body?`<div class="pf-row">${(p.empty.length?p.empty:slots).map(k=>btn("hunt","Hunt "+names[k],k)).join("")}</div>`:"")+
       `<p>Up to three separate builds from a bounded search. Full sets come first. Failed checks are excluded. Stock age breaks ties. KP prices include estimated delivery and require verification. Sale estimates use your median completed sale in the same gear tier. Missing evidence stays blank. Drafts reserve nothing.</p>`;
   }
   function draft(ix){
@@ -489,6 +514,9 @@
         const b=event.target.closest("[data-pf]");if(!b)return;
         event.preventDefault();event.stopPropagation();
         run(b.dataset.pf,b.dataset.val);
+      });
+      box.addEventListener("change",e=>{
+        if(e.target.id==="g-strategy"&&Object.hasOwn(strategies,e.target.value)){mode=e.target.value;show("foundry");box.querySelector("#g-strategy")?.focus()}
       });
       box.addEventListener("input",e=>{if(e.target.form?.id==="pf-listing")preview(e.target.form)});
       box.addEventListener("submit",e=>{e.preventDefault();e.stopPropagation();if(e.target.id==="pf-listing")saveListing(e.target)});

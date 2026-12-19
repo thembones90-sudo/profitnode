@@ -109,7 +109,7 @@ async function main() {
     await evaluate(`loadHardwareCatalog().then(()=>{render();return HardwareCatalog.status})`);
     await cdp.send("Emulation.setDeviceMetricsOverride",{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
     const shell=await evaluate(`({brand:document.title==='PROFITNODE'&&!!document.querySelector('[aria-label="PROFITNODE"]'),routes:new Set(Array.from(document.querySelectorAll('[data-route]'),e=>e.dataset.route)).size,legacy:!!document.querySelector('.brand-shop:not([data-pn-sidebar-cleanup="hidden"])'),schema:Store.load().meta.schemaVersion})`);
-    check("app loads its complete visible navigation in a real browser",shell.brand&&shell.routes===16,JSON.stringify(shell));
+    check("app loads its complete visible navigation in a real browser",shell.brand&&shell.routes===17,JSON.stringify(shell));
     check("sidebar cleanup runs in the real DOM",!shell.legacy);
     const hallNav=await evaluate(`(()=>{const item=document.querySelector('[data-route="hall"]'),nav=document.querySelector(".mainnav"),rect=item&&item.getBoundingClientRect();return{label:item&&item.textContent.trim(),position:Array.from(nav.querySelectorAll('.navlink')).indexOf(item),top:rect&&rect.top,viewport:window.innerHeight,icon:item&&item.querySelector("img")?.getAttribute("src"),gold:item&&getComputedStyle(item).color}})()`);
     check("HALL OF LEGENDS is the second visible sidebar item with its own trophy icon",hallNav.label==="HALL OF LEGENDS"&&hallNav.position===1&&hallNav.top>0&&hallNav.top<hallNav.viewport*.48&&hallNav.icon==="assets/nav/hall-of-legends.svg"&&hallNav.gold!=="rgb(197, 203, 210)",JSON.stringify(hallNav));
@@ -149,8 +149,8 @@ async function main() {
         highlight:rows.filter(x=>css(x).borderLeftColor!=='rgba(0, 0, 0, 0)').length
       };
     })()`);
-    check("all 16 routes retain their order and fit at 1080p in five named groups",sidebarVisual.width===216&&sidebarVisual.fits&&sidebarVisual.groups==='Headquarters|Operations|Workshop|Records|Tools'&&sidebarVisual.keys==='dashboard|hall|treasury|rigbuild|radar|quests|goodwill|myrig|projects|inventory|roadto|sales|mail|history|roulette|backup',JSON.stringify(sidebarVisual));
-    check("distinct 20px left icons and a real condensed BLOODWORKS label",sidebarVisual.icons&&sidebarVisual.faces===16&&sidebarVisual.rig==='BLOODWORKS'&&sidebarVisual.label.includes('Oswald'),JSON.stringify(sidebarVisual));
+    check("all 17 routes retain their order and fit at 1080p in five named groups",sidebarVisual.width===216&&sidebarVisual.fits&&sidebarVisual.groups==='Headquarters|Operations|Workshop|Records|Tools'&&sidebarVisual.keys==='dashboard|hall|treasury|rigbuild|radar|quests|goodwill|myrig|projects|inventory|genesis|roadto|sales|mail|history|roulette|backup',JSON.stringify(sidebarVisual));
+    check("distinct 20px left icons and a real condensed BLOODWORKS label",sidebarVisual.icons&&sidebarVisual.faces===17&&sidebarVisual.rig==='BLOODWORKS'&&sidebarVisual.label.includes('Oswald'),JSON.stringify(sidebarVisual));
     check("only the active destination receives a lit rail, dot and gradient",sidebarVisual.active==='dashboard'&&sidebarVisual.glow&&sidebarVisual.highlight===1&&sidebarVisual.dot==='5px'&&sidebarVisual.rail==='3px',JSON.stringify(sidebarVisual));
     const counts=await evaluate(`(()=>{
       const snapshot=Store._data, tracks=PN_RADAR_UI.tracks,fixture={...Store.load(),
@@ -311,6 +311,43 @@ async function main() {
     check("GENESIS expands AM4 identities and preserves supported CPU scores",genesis?.cpus>=144&&genesis.boards>=600&&genesis.rated===111&&genesis.hold&&genesis.exact,JSON.stringify(genesis));
     check("GENESIS handles PRO, A520, Crosshair, GT, GE and Athlon X4",genesis?.pro&&genesis.graphics,JSON.stringify(genesis));
     check("GENESIS separates socket fit from BIOS minimums, removals and board changes",genesis?.firmware,JSON.stringify(genesis));
+    const gUI=await evaluate(`(()=>{
+      const desk=PN_GENESIS_DESK,rec=desk.records,orig=state.rigDraft,q=s=>document.querySelector(s);
+      const ans={keys:Object.fromEntries(Object.keys(rec).map(k=>[k,rec[k].length]))};
+      try{
+        state.route="genesis";render();
+        const input=q("#g-search");input.value="100-000000651";input.dispatchEvent(new Event("input",{bubbles:true}));
+        ans.search=q(".g-line")?.textContent.includes("5800X3D");
+        q("[data-g-action=pin]").click();q("[data-g-action=boards]").click();
+        ans.boards=!!q(".g-grid article")&&!!q(".g-line .g-alert");
+        q("[data-g-value=RAM]").click();q("[data-g-action=vault]").click();
+        ans.vault=state.modal?.prefill?.category==="RAM"&&!!state.modal.prefill.model;state.modal=null;
+        state.route="rigbuild";const r=state.rigDraft=newRigDraft("GENESIS");
+        r.slots.CPU={kind:"PLANNED",catalogType:"CPU",label:"AMD Ryzen 7 5800X3D",cost:100};
+        r.slots.MOBO={kind:"PLANNED",catalogType:"MOBO",label:"ASUS PRIME A320M-K",cost:200};render();
+        q("[data-g-action=inspect]").click();q("#g-version").value="5862";q("[data-g-action=apply]").click();
+        ans.draft=!!q("dialog.g-report[open]")&&r.genesisBios?.version==="5862"&&buildCheckModel(r).findings.some(x=>x.id==="CPU_BIOS"&&x.status==="PASS")&&rigDerived(r).totalCost===300;
+        q("[data-g-action=close]").click();
+        const a={ids:["same"],gaps:[],profit:200,total:1000,roi:20,days:10,dated:3,cash:0,notes:[],age:4};
+        const b={...a,profit:100,total:200,roi:50,days:3,age:60};
+        const best=goal=>PN_FLIP.pack([a,b],goal)[0];
+        ans.strategies=best("profit")===a&&best("roi")===b&&best("speed")===b&&best("age")===b&&!PN_FLIP.pack([{...b,gaps:["GPU"],cash:50}],"stock").length;
+      }catch(e){ans.error=e.stack?.slice(0,310)}
+      finally{q("dialog.g-report[open]")?.close();state.modal=null;state.rigDraft=orig;state.route="dashboard";render()}
+      return ans;
+    })()`);
+    check("GENESIS indexes all eight categories with physical models and RAM part numbers",gUI?.keys&&Object.keys(gUI.keys).length===8&&Object.values(gUI.keys).every(n=>n>0)&&gUI.keys.COOLER>=150&&gUI.keys.RAM>=1000&&gUI.keys.GPU>=1000&&gUI.keys.CASE>=365,JSON.stringify(gUI));
+    check("GENESIS searches by OPN, compares, shows listed boards and prepares an unsaved Vault item",gUI?.search&&gUI.boards&&gUI.vault,JSON.stringify(gUI));
+    check("Assembly report applies BIOS to the draft without changing cost",gUI?.draft,JSON.stringify(gUI));
+    check("Foundry ranks conflicting plans by profit, ROI, dated turnover and stock age and excludes spending",gUI?.strategies,JSON.stringify(gUI));
+    await evaluate("state.route='genesis';render()");
+    for(const width of [1920,768,390]){
+      await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
+      const gSize=await evaluate(`(()=>{const el=document.querySelector(".g-desk"),r=el.getBoundingClientRect();return {width:r.width,clip:el.scrollWidth-el.clientWidth,edge:r.right-innerWidth,rows:el.querySelectorAll(".g-line").length}})()`);
+      check("GENESIS registry fits at "+width,gSize.width>200&&gSize.clip<=2&&gSize.edge<=2&&gSize.rows>0,JSON.stringify(gSize));
+    }
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
+    await evaluate("state.route='dashboard';render()");
     const commandShot=await cdp.send("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});
     fs.writeFileSync(path.join(os.tmpdir(),"profitnode-command-1920.png"),Buffer.from(commandShot.data,"base64"));
     check("COMMAND renders a valid 1920x1080 frame",!!commandShot.data&&commandShot.data.length>10000);
