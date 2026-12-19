@@ -30,7 +30,7 @@ function browserPath() {
 }
 
 function staticServer() {
-  const mime = {".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".json":"application/json; charset=utf-8",".css":"text/css; charset=utf-8",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg",".woff2":"font/woff2"};
+  const mime = {".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".json":"application/json; charset=utf-8",".css":"text/css; charset=utf-8",".svg":"image/svg+xml",".webp":"image/webp",".png":"image/png",".jpg":"image/jpeg",".woff2":"font/woff2"};
   return http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, "http://local").pathname);
     const relative = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
@@ -606,6 +606,13 @@ async function main() {
     })()`);
     check("ROAD TO header toggles the goal form and returns from funding details",Object.values(roadNavigation).every(Boolean),JSON.stringify(roadNavigation));
     // Exercise both views with synthetic savings goals and restore the test store immediately.
+    const dock=await evaluate(`(async()=>{
+      const art=new Image();
+      art.src="assets/road-to-leviathan.webp";
+      try {await art.decode()} catch (_) {return false}
+      return art.naturalWidth===2600&&art.naturalHeight===600;
+    })()`);
+    check("ROAD TO decodes the full resolution Project Leviathan WebP",dock);
     const roadViews=await evaluate(`(()=>{
       const before=Store.load(),savedUI={...RoadToUI},g=Store.all('roadTo')[0];
       const route=ROUTES.find(r=>r.key==='roadto');
@@ -641,7 +648,7 @@ async function main() {
     check("ROAD TO presents new, paused and funded goals with matching balances",roadViews.empty&&roadViews.form&&roadViews.intact&&roadViews.cards===3&&roadViews.pct==='37.5'&&['75.000 RSD','125.000 RSD','200.000 RSD'].every(t=>roadViews.metrics?.includes(t)),JSON.stringify(roadViews));
     for(const view of ["overview","detail","create"]){
       await evaluate(`(()=>{const p=document.getElementById('rt-probe');p.innerHTML=p.views['${view}'];})()`);
-      for(const width of [1440,1024,640,390,320,1920]){
+      for(const width of [1440,1024,768,640,390,320,1920]){
         await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
         const bounds=await evaluate(`(()=>{
           const probe=document.getElementById('rt-probe');probe.style.left=innerWidth>760?'216px':'0';
@@ -652,7 +659,7 @@ async function main() {
           const header=probe.querySelector('.topbar');
           const clear=rect(header).bottom<=rect(r).top+1&&[...header.children].every(el=>rect(el).bottom<=rect(header).bottom+1);
           const separated=[...r.querySelectorAll('.pn-rt-marker')].every(el=>rect(el).bottom<rect(el.parentElement.querySelector('small')).top);
-          return {clear,separated,inside:r.scrollWidth<=r.clientWidth+1,spill,detail:!!r.querySelector('.rt-body [data-roadto-add]'),art:getComputedStyle(r.querySelector('.rt-scenery')).backgroundImage.includes("road-summit.svg")};
+          return {clear,separated,inside:r.scrollWidth<=r.clientWidth+1,spill,detail:!!r.querySelector('.rt-body [data-roadto-add]'),art:getComputedStyle(r.querySelector('.rt-scenery')).backgroundImage.includes("road-to-leviathan.webp")};
         })()`);
         check("ROAD TO "+view+" fits at "+width+"px",bounds.clear&&bounds.separated&&bounds.inside&&bounds.art&&!bounds.spill.length&&bounds.detail===(view==="detail"),JSON.stringify(bounds));
       }
