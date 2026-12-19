@@ -86,7 +86,7 @@ window.__PN_SCRIPTS = [
   "quests_v1.js?v=quest-lifetime-reps-20261212",
   "rig_vault_price_edit_v1.js?v=rig-vault-price-edit-v4-ram-20261208",
   "parts_vault_workspace_v1.js?v=workshop-20261219c",
-  "command_workspace_v1.js?v=command-workspace-v1-20261128",
+  "command_workspace_v1.js?v=command-orbit-20261219a",
   "war_chest_workspace_v1.js?v=war-chest-select-v1-20261129",
   "road_to_workspace_v1.js?v=project-leviathan-20261219b",
   "my_rig_workspace_v1.js?v=my-rig-workspace-v1-20261129",
@@ -113,6 +113,6 @@ window.__PN_SCRIPTS = [
   "goodwill_styles_v1.js?v=gw-balance-20261218",
   "goodwill_candidates_page_v1.js?v=gw-service-20261218",
   "goodwill_page_v1.js?v=gw-balance-20261218",
-  "workshop_v1.js?v=workshop-20261219c",
+  "workshop_v1.js?v=command-orbit-20261219a",
   "route_memory_v1.js?v=route-memory-v1-20261205"
 ];
