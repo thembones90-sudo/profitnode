@@ -83,6 +83,11 @@ async function waitForJson(url, timeout=12000) {
   throw last || new Error("Browser debugging endpoint was not reachable");
 }
 
+for(const name of ["radarreliabilitytest.js","radarrealtest.js","radaroutcomestest.js"]){
+  const r=require("node:child_process").spawnSync(process.execPath,[name],{encoding:"utf8"});
+  if(r.status!==0)throw Error(name+" failed "+r.stderr.slice(-500)+r.stdout.slice(-600));
+  console.log("EXTRA PASSED "+name);
+}
 async function main() {
   const executable=browserPath();
   if (!executable) throw new Error("Chrome or Edge was not found");
