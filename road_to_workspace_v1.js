@@ -55,7 +55,9 @@
     ${R} .rt-scenery,${R} .pn-rt-empty .panel-body{
       box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:20px;
       min-height:clamp(236px,19vw,300px);padding:24px var(--inset)!important;text-align:left;
-      background:linear-gradient(90deg,#16121e 7%,#16121edb 28%,transparent 64%),url("assets/road-summit.svg") right center / auto 100% no-repeat,#16121e!important}
+      --rt-dock:url("assets/road-to-leviathan.webp");
+      --rt-shade:linear-gradient(90deg,#100c164d 26%,#100c1640 42%,transparent 62%);
+      background:var(--rt-shade),var(--rt-dock) 75% center / cover no-repeat,#16121e!important}
     ${R} .pn-rt-scan{display:none}
     ${R} :is(.pn-rt-feature-copy,.pn-rt-identity,.pn-rt-empty .panel-body>*){max-width:57%;min-width:0}
     ${R} .pn-rt-kicker,${R} .pn-rt-section-head span{font:600 11px/1.4 ${SANS}!important;letter-spacing:.15em!important;text-transform:uppercase!important;color:#ffba80!important}
@@ -234,10 +236,15 @@
       ${R} .pn-rt-intel{grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
       ${R} .pn-rt-intel>div{padding:15px}
     }
+    /* Keep the illuminated dock clear of the title as the sidebar narrows the scene. */
+    @media(min-width:601px) and (max-width:1150px){
+      ${R} .rt-scenery,${R} .pn-rt-empty .panel-body{
+        --rt-shade:linear-gradient(90deg,#100c16bf 0%,#100c1699 36%,transparent 68%);
+        background-position:center,44% center,center!important}
+    }
     @media(max-width:990px){
       ${R} .pn-rt-fund-form{grid-template-columns:minmax(0,1fr) 100px}
       ${R} .pn-rt-fund-form button{padding:0 6px!important}
-      ${R} .rt-scenery,${R} .pn-rt-empty .panel-body{background-size:auto,auto 220px,auto!important;background-position:center,right top,center!important}
       ${R} .pn-rt-finance>div{padding:15px}
     }
     @media(max-width:760px){
@@ -263,7 +270,10 @@
     }
     @media(max-width:600px){
       ${R} .rt-scenery,${R} .pn-rt-empty .panel-body{
-        background:linear-gradient(0deg,#15121d 0 calc(100% - 167px),transparent calc(100% - 68px)),url("assets/road-summit.svg") right top / auto 160px no-repeat,#15121d!important;
+        /* Keep the hull in frame above the copy without stretching the master. */
+        --rt-art-height:clamp(102px,35vw,160px);
+        background:linear-gradient(180deg,transparent calc(var(--rt-art-height) * .62),#16121e var(--rt-art-height)),
+          var(--rt-dock) 84% top / auto var(--rt-art-height) no-repeat,#16121e!important;
         gap:15px;padding:129px var(--inset) 18px!important;min-height:0}
       ${R} .pn-rt-empty .panel-body{gap:0}
       ${R} :is(.pn-rt-feature-copy,.pn-rt-identity,.pn-rt-empty .panel-body>*){max-width:100%}
