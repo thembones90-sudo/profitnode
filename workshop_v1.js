@@ -452,11 +452,23 @@
   };
   const tabs={foundry:"The Foundry",market:"Market Command",intake:"Acquisitions"};
   const icon=k=>`<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[k]}</svg>`;
+  function illustration(key){
+    const block=(x,y,w,h,d)=>`<g transform="translate(${x} ${y})"><path fill="currentColor" fill-opacity=".14" d="M0 0l${w} ${w/2}v${h}l${-w} ${-w/2}z"/><path fill="#131222" d="M${w} ${w/2}l${d} ${-d/2}v${h}l${-d} ${d/2}z"/><path fill="currentColor" fill-opacity=".54" d="M0 0l${d} ${-d/2} ${w} ${w/2} ${-d} ${d/2}z"/></g>`;
+    const shapes={
+      foundry:block(17,47,26,5,26)+block(17,37,26,5,26)+block(17,27,26,5,26)+
+        '<path d="M30 27l13-6.5L56 27l-13 6.5z" fill="#1a1422"/><path d="M23 33v-4m6 7v-4m6 7v-4m16 4v-4m6 1v-4m6 1v-4" stroke="white"/>',
+      market:block(15,49,22,3,39)+block(20,38,10,13,10)+block(33,22,10,23,10)+block(46,5,10,33,10)+
+        '<path d="M34 53l31-16m-31 21 31-16m-31 21 31-16" opacity=".6"/>',
+      intake:block(17,26,26,26,26)+
+        '<path fill="#151223" d="M26 22l26 13v10l7-3.5v-10l-26-13z"/><path d="M23 47l12 6m-12-10 7 3.5M46 24l7 3.5" stroke-width="2.4" stroke="white"/>'
+    };
+    return `<svg class="cmd-art" aria-hidden="true" viewBox="0 0 86 74" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"><path d="M1 49l42 21 42-21-42-21zM3 26l73 37M8 62l72-36M2 35l69 34M13 69l71-36" opacity=".25" stroke-width=".8"/><g>${shapes[key]}</g></svg>`;
+  }
   function launcher(){
     const bought=purchased(),ids=new Set(Store.all("inventory").map(i=>i.radarIntake?.id).filter(Boolean));
     const backlog=bought.filter(p=>!ids.has(p.id)).length;
     const descriptions={foundry:"Plan builds from stock",market:"Track listings & offers",intake:backlog?backlog+(backlog===1?" purchase":" purchases")+" to review":"RADAR → Parts Vault"};
-    return `<div class="pf-launch">${Object.keys(tabs).map(k=>`<button type="button" class="pf-${k}" data-flip-open="${k}">${icon(k)}<span><b>${tabs[k]}</b><small>${E(descriptions[k])}</small></span><i>↗</i></button>`).join("")}</div>`;
+    return `<div class="pf-launch">${Object.keys(tabs).map(k=>`<button type="button" class="pf-${k}" data-flip-open="${k}">${illustration(k)}<span><b>${tabs[k]}</b><small>${E(descriptions[k])}</small></span><i>↗</i></button>`).join("")}</div>`;
   }
   let box=null,plans=[],marketRows=[];
   function note(msg){
@@ -524,7 +536,7 @@
     const renderCommand=dashboard.render;
     dashboard.render=function(){
       const html=renderCommand.apply(this,arguments);
-      return html.replace('<div class="pn-command-hero pn-command-hero-finance"',start=>launcher()+start);
+      return html.replace('<div class="pn-command-grid pn-command-grid-main"',start=>launcher()+start);
     };
   }
   globalThis.PN_FLIP=Object.freeze({launcher,show,plan,pack,velocity,floor,advise,attach,salesHistory,sellerSummary});

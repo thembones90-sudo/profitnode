@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 760 260" width="760" height="260">
+  <title>Crimson orbit</title>
+  <defs>
+    <linearGradient id="space" x2="1" y2=".25"><stop stop-color="#181320"/><stop offset=".44" stop-color="#191121"/><stop offset=".83" stop-color="#311932"/><stop offset="1" stop-color="#120f23"/></linearGradient>
+    <radialGradient id="sky"><stop stop-color="#ff665a"/><stop offset=".38" stop-color="#f32256" stop-opacity=".64"/><stop offset=".77" stop-color="#912580" stop-opacity=".24"/><stop offset="1" stop-color="#4e204c" stop-opacity="0"/></radialGradient>
+    <radialGradient id="mantle" cx=".25" cy=".17" r=".83">
+      <stop stop-color="#ff9a66"/><stop offset=".2" stop-color="#dc3752"/><stop offset=".44" stop-color="#a31e49"/><stop offset=".76" stop-color="#461740"/><stop offset="1" stop-color="#180e25"/>
+    </radialGradient>
+    <radialGradient id="night" cx=".78" cy=".78" r=".95">
+      <stop stop-color="#090918"/><stop offset=".49" stop-color="#0d0a19" stop-opacity=".98"/><stop offset=".78" stop-color="#160b20" stop-opacity=".92"/><stop offset=".92" stop-color="#2d1028" stop-opacity=".65"/><stop offset="1" stop-color="#401128" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="edge"><stop offset=".89" stop-color="#ff4f4a" stop-opacity="0"/><stop offset=".98" stop-color="#ff7658" stop-opacity=".5"/><stop offset="1" stop-color="#ffebc3"/></radialGradient>
+    <radialGradient id="flare"><stop stop-color="#fff"/><stop offset=".1" stop-color="#ffeebc"/><stop offset=".3" stop-color="#ff8963" stop-opacity=".85"/><stop offset="1" stop-color="#f44" stop-opacity="0"/></radialGradient>
+    <linearGradient id="dust"><stop stop-color="#ab408f" stop-opacity="0"/><stop offset=".25" stop-color="#f85577"/><stop offset=".42" stop-color="#ffbeb5"/><stop offset=".59" stop-color="#ff6266"/><stop offset=".79" stop-color="#aa5aff"/><stop offset="1" stop-color="#802eea" stop-opacity=".15"/></linearGradient>
+    <filter id="surface" color-interpolation-filters="sRGB"><feTurbulence baseFrequency=".045 .115" numOctaves="6" seed="22"/><feColorMatrix values="1 0 0 0 0  1 0 0 0 0  1 0 0 0 0  0 5 0 0 -2"/></filter>
+    <filter id="gas" color-interpolation-filters="sRGB"><feTurbulence baseFrequency=".012 .027" numOctaves="6" seed="93"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 .37  0 0 0 0 .5  0 0 2 0 -.78"/></filter>
+    <pattern id="stars" width="277" height="173" patternUnits="userSpaceOnUse">
+      <path fill="#ffeaed" d="M14 38h1v1h-1zM162 61h1v1h-1zM209 16h1v1h-1zM61 101h1v1h-1zM75 91h2v1h-2zM9 141h1v1H9zM202 155h1v1h-1zM110 35h1v1h-1zM137 93h1v1h-1zM152 87h1v1h-1zM180 168h1v1h-1zM263 114h1v1h-1z"/>
+      <circle cx="150" cy="118" r="1.15" fill="#ffd4b4"/><circle cx="65" cy="40" r=".9" fill="#e7bdff"/>
+    </pattern>
+    <clipPath id="planet"><circle cx="603" cy="163" r="125"/></clipPath>
+    <g id="rings" stroke="url(#dust)" fill="none">
+      <ellipse rx="229" ry="37" stroke-width=".55"/><ellipse rx="211" ry="34" stroke-width="1.1"/>
+      <ellipse rx="202" ry="32" stroke-width="3" opacity=".21"/><ellipse rx="194" ry="30" stroke-width=".7"/>
+      <ellipse rx="178" ry="27.8" stroke-width="1.8" opacity=".52"/><ellipse rx="173" ry="27" stroke-width=".7"/>
+      <ellipse rx="166" ry="25.7" stroke-width="2.7" opacity=".32"/><ellipse rx="157" ry="24" stroke-width=".5"/>
+    </g>
+    <clipPath id="front"><rect x="-245" y="0" width="490" height="45"/></clipPath>
+  </defs>
+  <path fill="url(#space)" d="M0 0h760v260H0z"/>
+  <ellipse cx="549" cy="98" rx="321" ry="210" fill="url(#sky)"/>
+  <path filter="url(#gas)" opacity=".44" d="M210 0h550v260H210z"/>
+  <path fill="url(#stars)" d="M0 0h760v260H0z"/>
+  <path fill="url(#stars)" opacity=".7" transform="rotate(17 500 130) scale(.64)" d="M250 -320h1200v970H250z"/>
+  <g fill="none" stroke="#ffbbaf" stroke-width=".65" opacity=".37" transform="translate(603 163)">
+    <circle r="149"/><circle r="152" stroke-dasharray="1 6"/><circle r="190" stroke-dasharray="57 7 2 5"/><circle r="233"/>
+    <circle r="237" stroke-dasharray="1 13" stroke-width="4"/>
+  </g>
+  <g transform="translate(603 163) rotate(-24)"><use xlink:href="#rings"/></g>
+  <g clip-path="url(#planet)">
+    <circle cx="603" cy="163" r="125" fill="url(#mantle)"/>
+    <path transform="rotate(-24 603 163)" filter="url(#surface)" opacity=".8" d="M470 30h270v270H470z" style="mix-blend-mode:overlay"/>
+    <circle cx="603" cy="163" r="125" fill="url(#edge)"/>
+    <circle cx="603" cy="163" r="125" fill="url(#night)"/>
+  </g>
+  <g transform="translate(603 163) rotate(-24)" clip-path="url(#front)"><use xlink:href="#rings"/></g>
+  <g transform="translate(522 68) rotate(-8)">
+    <circle r="63" fill="url(#flare)" opacity=".62"/><circle r="13" fill="url(#flare)"/>
+    <ellipse rx="128" ry="1.2" fill="url(#flare)"/><ellipse rx="85" ry="5" fill="url(#flare)" opacity=".6"/>
+  </g>
+  <circle cx="701" cy="29" r="10.5" fill="url(#mantle)"/><circle cx="701" cy="29" r="10.5" fill="url(#night)"/>
+  <g fill="#ffc1ae"><circle cx="443" cy="61" r="2.4"/><circle cx="379" cy="99" r="1.8"/><circle cx="717" cy="67" r="1.7"/></g>
+  <path stroke="#ffd7b9" stroke-width=".9" d="M390 134h10m-5-5v10M659 15h8m-4-4v8"/>
+</svg>

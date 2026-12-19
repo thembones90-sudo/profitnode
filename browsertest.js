@@ -260,6 +260,31 @@ async function main() {
     check("COMMAND REALIZED PROFIT stays the dominant figure; sans type on a solid ground with no glow or glitch",commandType.figure>=36&&commandType.figure>commandType.kpi*1.6&&/IBM Plex Sans/.test(commandType.font)&&commandType.bg==='rgb(16, 12, 22)'&&commandType.glow==='none'&&commandType.glitch==='none'&&commandType.anim==='none',JSON.stringify(commandType));
         const freshness=await evaluate(`(()=>{Store.setMeta({displayCurrency:Store.load().meta.displayCurrency});render();const el=document.querySelector('[data-pn-command-updated]');return {present:!!el,fresh:el&&el.classList.contains('is-fresh'),label:el&&el.textContent,stamp:localStorage.getItem('profitnode_last_updated_v1')}})()`);
     check("COMMAND reports and pulses on a saved data change",freshness.present&&freshness.fresh&&/last updated/i.test(freshness.label||'')&&/^\d{4}-\d{2}-\d{2}T/.test(freshness.stamp||''),JSON.stringify(freshness));
+    const face=await evaluate(`(()=>{
+      const hero=document.querySelector(".pn-profit-core"),tracker=document.querySelector(".q-cmd-daily");
+      return {scene:getComputedStyle(hero).backgroundImage.includes("crimson-orbit.svg"),art:document.querySelectorAll(".pf-launch .cmd-art").length,
+        axes:document.querySelectorAll("#profit-chart .cmd-axis").length,tracker:!tracker||!!tracker.closest(".topbar"),
+        sequence:!!document.querySelector(".pn-command-hero + .pn-command-priority + .pf-launch")};
+    })()`);
+    check("COMMAND leads with profit, keeps priority and all three illustrated Workshop controls",face.scene&&face.art===3&&face.tracker&&face.sequence&&face.axes>0,JSON.stringify(face));
+    await evaluate(`(()=>{
+      window.__cmd={data:Store.load(),save:Store.persist};Store.persist=()=>true;
+      const sales=[23450,17450,-3400,11450,22000,20800,13500].map((p,i)=>({
+        id:'sale'+i,saleType:'RIG',saleState:'COMPLETED',itemName:'Build '+i,originalInvestment:26500,buyerPrice:26500+p,currency:'RSD',saleDate:new Date(Date.now()-(77-11*i)*86400000).toISOString().slice(0,10)
+      }));
+      const inventory=Array.from({length:12},(_,i)=>({id:"i"+i,category:"GPU",model:"Test "+i,status:i<2?"REPAIR":"IN_STORAGE",purchasePrice:4920,estimatedMarketValue:3175,currency:"RSD",condition:i<2?"FAULTY":"WORKING",purchaseDate:sales[0].saleDate}));
+      Store._data={...JSON.parse(JSON.stringify(Store.load())),sales,inventory,quests:[{id:"q-demo",status:"ACTIVE",daily:true,title:"Review orders"}]};
+      render();
+    })()`);
+    for(const [width,height] of [[1650,1080],[390,1080],[1250,995],[1920,1080]]){
+      await cdp.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width===390});
+      await delay(190);
+      if(width===1920)break;
+      await evaluate(`(()=>{const gate=document.getElementById('pn-cloud-gate');if(gate)gate.style.display='none'})()`);
+      const shot=await cdp.send("Page.captureScreenshot",{format:"jpeg",quality:76});
+      for(const part of shot.data.match(/.{1,4096}/g))console.log("SHOT_cmd"+width+" "+part);
+    }
+    await evaluate(`(()=>{Store._data=__cmd.data;Store.persist=__cmd.save;delete window.__cmd;const gate=document.getElementById("pn-cloud-gate");if(gate)gate.style.display="";render()})()`);
     const commandShot=await cdp.send("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});
     fs.writeFileSync(path.join(os.tmpdir(),"profitnode-command-1920.png"),Buffer.from(commandShot.data,"base64"));
     check("COMMAND renders a valid 1920x1080 frame",!!commandShot.data&&commandShot.data.length>10000);
