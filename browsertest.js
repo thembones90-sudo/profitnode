@@ -84,6 +84,7 @@ async function waitForJson(url, timeout=12000) {
 }
 
 async function main() {
+ for (const t of ["radarrealtest.js","radarreliabilitytest.js","radaroutcomestest.js"]) {const x=require("child_process").spawnSync(process.execPath,[t],{cwd:__dirname,encoding:"utf8"});console.log("SHOP extra "+t+" "+x.status+" "+(x.status?x.stderr.slice(-200):""));}
   const executable=browserPath();
   if (!executable) throw new Error("Chrome or Edge was not found");
   const server=staticServer();
@@ -813,6 +814,124 @@ async function main() {
       return {retained,replaced};
     })()`);
     check("a rejected RAM swap retains both sticks and a valid swap releases only the old stick",ramSwap.retained&&ramSwap.replaced,JSON.stringify(ramSwap));
+    // Workshop tests use disposable records and never persist simulated purchases.
+    const sizeWorkshop=async (width,height=820)=>{
+      await cdp.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+      await delay(120);
+    };
+    const workshopView=async(name,width)=>{
+      await sizeWorkshop(width);
+      const fits=await evaluate(`(()=>{let d=document.querySelector("dialog.pf-desk[open]"),b=d?.querySelector(".pf-body");return [d?.offsetWidth,b?.clientWidth,b?.scrollWidth,innerWidth]})()`);
+      check("Workshop "+name+" fits at "+width,!!fits[1]&&fits[0]<=fits[3]&&fits[2]<=fits[1]+1,JSON.stringify(fits));
+      const shot=await cdp.send("Page.captureScreenshot",{format:"jpeg",quality:72});
+      for(const part of shot.data.match(/.{1,4096}/g))console.log("SHOT_"+name+width+" "+part);
+    };
+    try {
+      await sizeWorkshop(1200);
+      const opened=await evaluate(`(function setup(){
+  const h=PN_RADAR_UI.hunt(),old=Store.load();
+  window.__ops={old,persist:Store.persist,confirm:window.confirm,alert:window.alert,picks:h.picks,out:PN_RADAR_UI.out,route:state.route,alerts:[]};
+  Store.persist=()=>true;
+  window.confirm=()=>true;window.alert=s=>__ops.alerts.push(s);
+  const inventory=[];
+  const types=[["CPU","AMD","Ryzen 5 3600",4100],["GPU","NVIDIA","GTX 1070 8GB",8000],["MOTHERBOARD","ASRock","B450M Pro4 R2.0",4400],["RAM","Corsair","Vengeance LPX DDR4 16GB",2400],["STORAGE","Samsung","850 EVO 120GB",1200],["PSU","Montech","CENTURY 550W",3300],["COOLING","AMD","Wraith Stealth",700],["CASE","Generic","ATX Airflow Case",2100]];
+  for(const n of [1,2])for(const [category,manufacturer,model,purchasePrice] of types)inventory.push({id:category+n,category,manufacturer,model,purchasePrice,estimatedMarketValue:purchasePrice+500,purchaseDate:"2026-10-01",condition:"WORKING",source:"KP",status:"IN_STORAGE",currency:"RSD",...(category==="RAM"?{ramType:"DDR4",totalCapacity:16,moduleCapacity:16,moduleCount:1,ramSpeedMTs:3200}:{})});
+  inventory.push({...inventory[0],id:"bad",condition:"FAULTY"},{...inventory[1],id:"mine",status:"PERSONAL"},{...inventory[2],id:"other",assignedRigId:"reserved"});
+  Store._data={...JSON.parse(JSON.stringify(old)),inventory,rigs:[],projects:[],repairs:[],sales:[],timeline:[],mail:[],myRig:null};
+  state.route="dashboard";state.rigDraft=null;state.modal=null;
+  PN_RADAR_UI.out=null;
+  h.picks={"98000123":{id:"98000123",hw:"RX 6600",title:"Sapphire RX 6600",category:"GPU",brand:"Sapphire",s:"BOUGHT",paidRsd:9800,askRsd:11000,marketRsd:12900,postageRsd:500,at:new Date().toISOString()}};
+  render();
+  return !!document.querySelector('[data-flip-open="foundry"]');
+})()`);
+      check("Workshop is accessible from Command",opened);
+      const foundry=await evaluate(`(function checks(){
+  const data=Store.load(),before=JSON.stringify(data),q=s=>document.querySelector(s),api=PN_FLIP,ans={};
+  try{
+    let t=performance.now(),p=api.plan();
+    ans.ms=Math.round(performance.now()-t);
+    ans.count=p.count;ans.length=p.rows.length;
+    const ids=p.rows.flatMap(x=>x.ids);
+    ans.separate=ids.length===new Set(ids).size&&ids.length===16&&p.count===16;
+    ans.unknown=p.rows.every(x=>x.profit===null&&x.total===26200&&x.cash===0);
+    ans.pure=JSON.stringify(data)===before;
+    if(!p.rows.length)return ans;
+    const r=p.rows[0].rig;
+    data.sales=[{id:"test-sold",rigId:"sold-fixture",rigSnapshot:r,saleType:"RIG",saleState:"COMPLETED",buyerPrice:40000,currency:"RSD",originalInvestment:28000,additionalCosts:1000,referenceStartDate:"2026-09-01",saleDate:"2026-09-11"}];
+    data.sales.push({...data.sales[0],id:"pending",saleState:"PENDING",buyerPrice:99000});
+    const past=api.salesHistory();ans.velocity=api.velocity(past).rate===33000&&past.length===1;
+    ans.samples=api.plan().rows[0].sale;
+    ans.estimate=ans.samples===40000&&api.plan().rows[0].profit===13800;
+    const orig=data.inventory;data.inventory=orig.filter(i=>i.category!=="GPU");const gap=api.plan().rows[0];
+    ans.missing=gap?.gaps.includes("GPU")&&gap.cash===null&&gap.profit===null;
+    data.inventory=orig;
+    const launch=q('[data-flip-open="foundry"]');if(launch)launch.click();else api.show("foundry");
+    ans.panel=!!q("dialog.pf-desk[open] [data-pf=draft]");
+    return ans;
+  }catch(e){ans.error=String(e)+" "+e.stack?.slice(0,250);return ans}
+})()`);
+      console.log("SHOP "+JSON.stringify(foundry));
+      check("Workshop plans separate builds, leaves unknown costs open and excludes pending sales",foundry.length===2&&foundry.separate&&foundry.unknown&&foundry.pure&&foundry.velocity&&foundry.estimate&&foundry.missing&&foundry.panel,JSON.stringify(foundry));
+      await workshopView("Foundry",1200);
+      await workshopView("Foundry",390);
+      const market=await evaluate(`(function checks(){
+  const data=Store.load(),q=s=>document.querySelector(s),click=a=>q('[data-pf="'+a+'"]').click(),a={};
+  try{
+    const start=JSON.stringify(data);
+    click("draft");const r=state.rigDraft;
+    a.draft=!!r&&r.status==="PLANNED"&&state.route==="rigbuild"&&validateRigVault(r).ok&&JSON.stringify(data)===start;
+    data.rigs=[{...r,id:"market-1",family:"VALKYRIE",status:"READY",expectedSalePrice:41900,benchTest:{post:{ok:true}}}];
+    state.route="dashboard";state.rigDraft=null;render();const launch=q('[data-flip-open=market]');if(launch)launch.click();else PN_FLIP.show("market");click("listing");
+    const form=q("#pf-listing");
+    form.elements.phase.value="Live";form.elements.listed.value=todayISO();form.elements.minimum.value="9000";form.elements.fees.value="500";form.elements.offer.value="34000";
+    form.elements.inquiries.value="5";form.elements.photo[0].click();click("sr");
+    a.sr=q("#pf-ad").value.includes("računar")&&q("#pf-ad").value.includes("Testiran");
+    form.requestSubmit();const saved=data.rigs[0];
+    a.saved=saved.marketDesk?.prices?.length===1&&saved.marketDesk.photos.length===1&&saved.expectedSalePrice===41900&&saved.status==="READY"&&data.sales.length===2;
+    a.floor=PN_FLIP.floor(26200,9000,500)===35700&&q(".pf-desk").textContent.includes("Counter below-floor");
+    click("listing");const f=q("#pf-listing");f.elements.ask.value="39900";f.requestSubmit();
+    a.history=data.rigs[0].marketDesk.prices.length===2&&data.rigs[0].expectedSalePrice===41900;
+    a.diag=[q(".pf-desk").textContent.slice(0,600),__ops.alerts];return a;
+  }catch(e){a.error=String(e)+" "+e.stack?.slice(0,250);return a}
+})()`);
+      console.log("SHOP "+JSON.stringify(market));
+      check("Workshop drafts without reserving and keeps listing adjustments separate from sales",market.draft&&market.sr&&market.saved&&market.floor&&market.history,JSON.stringify(market));
+      await workshopView("Market",1200);
+      await workshopView("Market",390);
+      const intake=await evaluate(`(function checks(){
+  const data=Store.load(),q=s=>document.querySelector(s),click=a=>q('[data-pf="'+a+'"]').click(),a={};
+  try{
+    PN_FLIP.show("intake");click("review");q("[name=seller]").value="Sample vendor";
+    const count=data.inventory.length;
+    click("new");const f=q('[data-entity-form="inventory"]');
+    a.prefill=f?.elements.model.value.includes("6600")&&f.elements.status.value==="INCOMING"&&f.elements.purchasePrice.value==="9800"&&f.elements.condition.value==="UNTESTED";
+    a.nocharge=data.inventory.length===count;
+    f.elements.manufacturer.value="Sapphire";f.elements.estimatedMarketValue.value="12900";
+    f.requestSubmit();
+    const item=data.inventory.find(i=>i.radarIntake?.id==="98000123");
+    if(!item){a.error=__ops.alerts.join(" ")+JSON.stringify([...f.querySelectorAll(":invalid")].map(x=>x.name));return a}
+    a.saved=item.radarIntake.seller==="Sample vendor"&&data.inventory.length===count+1&&item.postage?.amount===500;
+    const charges=()=>data.treasury.flows.filter(x=>x.refId===item.id);
+    a.flows=charges().map(x=>[x.type,x.amount]);a.one=charges().length===1;
+    const p=PN_RADAR_UI.hunt().picks;const old=JSON.stringify(data.treasury);
+    PN_FLIP.show("review","",item.radarIntake.id);
+    a.prevent=!q('[data-pf="new"]')&&!PN_FLIP.attach(f,{})&&data.inventory.length===count+1;
+    a.exact=PN_RADAR_OUTCOMES.link(p,data,convert)["98000123"].itemId===item.id;
+    click("mail");a.mail=state.mailDraft?.linkedId===item.id&&state.mailDraft.linkedType==="inventory";
+    state.mailDraft=null;state.route="dashboard";render();
+    p["98000124"]={...p["98000123"],id:"98000124",hw:"Ryzen 5 3600",category:"CPU"};
+    PN_FLIP.show("review","","98000124");q(".pf-desk [name=existing]").value="CPU2";click("link");
+    a.link=Store.get("inventory","CPU2").radarIntake?.id==="98000124"&&JSON.stringify(data.treasury)===old;
+    return a;
+  }catch(e){a.error=String(e)+" "+e.stack?.slice(0,250);return a}
+})()`);
+      console.log("SHOP "+JSON.stringify(intake));
+      check("Workshop records one reviewed purchase and links an existing item without a second charge",intake.prefill&&intake.nocharge&&intake.saved&&intake.one&&intake.prevent&&intake.exact&&intake.mail&&intake.link,JSON.stringify(intake));
+      await workshopView("Intake",390);
+    } finally {
+      await evaluate(`(()=>{const s=window.__ops;if(!s)return;document.querySelector("dialog.pf-desk")?.remove();Store._data=s.old;Store.persist=s.persist;window.alert=s.alert;window.confirm=s.confirm;PN_RADAR_UI.hunt().picks=s.picks;PN_RADAR_UI.out=s.out;state.modal=null;state.mailDraft=null;state.route=s.route;state.rigDraft=null;delete window.__ops;render()})()`);
+      await sizeWorkshop(1920,1080);
+    }
     check("browser run has no console errors or warnings",errors.length===0,errors.join(" | "));
     const hallDeepLoad=loadedPromise();
     await cdp.send("Page.navigate",{url:url+"?view=hall"});

@@ -35,6 +35,7 @@
     bought.forEach(p=>{
       const t0=Date.parse(p.at);if(!t0)return;
       inv.forEach(it=>{
+        if(it.radarIntake?.id)return;
         const d=Date.parse(it.purchaseDate+"T12:00:00");if(!d||d<t0-3*DAY||d>t0+30*DAY)return;
         const name=nameScore(p.hw||p.title,it);if(name<3)return;
         const paid=toRsd(it.purchasePrice,it.currency,conv),tol=Math.max(150,p.paidRsd*0.03),priceOk=Math.abs(paid-p.paidRsd)<=tol;
@@ -43,6 +44,12 @@
     });
     pairs.sort((a,b)=>b.score-a.score);
     const usedP=new Set(),usedI=new Set(),out={};
+    bought.forEach(p=>{
+      const group=inv.filter(i=>i.radarIntake?.id===p.id);
+      if(!group.length)return;
+      group.forEach(it=>usedI.add(it.id));usedP.add(p.id);
+      out[p.id]=follow(p,group[0],{sales,rigs,projects,conv,sure:true});
+    });
     pairs.forEach(x=>{
       if(usedP.has(x.p.id)||usedI.has(x.it.id))return;
       /* Without a price match, only link when this is the one Vault item that fits by name and date. */
