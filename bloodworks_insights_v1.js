@@ -260,7 +260,8 @@
     Store.all("rigs").forEach(r => {
       if (!r || r.id === currentId || r.status !== "SOLD") return;
       const rec = sales.find(s => s && s.rigId === r.id && Number(s.buyerPrice) > 0);
-      let rsd = rec ? Number(rec.buyerPrice) : Number(r.salePrice);
+      if (!rec && r.bundleSale) return;
+      let rsd = rec ? (rec.bundle ? Number(rec.bundle.coreRevenue) : Number(rec.buyerPrice)) : Number(r.salePrice);
       if (!(rsd > 0)) return;
       if (rec) { try { rsd = convert(rsd, rec.currency || "RSD", "RSD"); } catch (_e) {} }
       const p = profile(r);

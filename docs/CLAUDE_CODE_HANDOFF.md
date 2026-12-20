@@ -65,6 +65,10 @@ At handoff every suite passed (smoke 473, render 74, hardware 371, browser 118, 
 
 ## 4. What was built in the last sessions (newest first)
 
+### BUNDLE PROTOCOL v1 (2026-12-20, branch `claude/bundle-protocol`, awaiting review)
+- `rig_bundle_protocol_v1.js` + `bundleprotocoltest.js` (63 checks, synthetic data only). Rules in `AGENTS.md`.
+- `rigassemblycompactbrowsertest.js` check "paid under its allocation…" already fails on `main` (146234d), unrelated to this work.
+
 ### MY RIG (personal PC page: LEVIATHAN)
 - `my_rig_v2.js`: full revamp layered over the old `my_rig_extension.js` / `my_rig_cleanup_v1.js` / `my_rig_workspace_v1.js` output.
   - Tier-lit hero, Rig power ring (average core tier), 11 part tiles (Core 8, Setup 3) with tier pills and performance bars, storage shown as "4 drives · ~2.5TB" with health squares.

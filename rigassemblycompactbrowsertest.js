@@ -223,6 +223,25 @@ async function main(){
     fs.writeFileSync(process.env.PN_RIG_SCREENSHOT || path.join(os.tmpdir(), "profitnode-rig-compact-1920.png"), Buffer.from(shot.data, "base64"));
     check("compact editor renders a valid 1920x1080 frame", !!shot.data && shot.data.length > 10000);
 
+    const bundle = await evaluate(`(async()=>{const keep=state.rigDraft,w=()=>new Promise(x=>setTimeout(x,150)),q=s=>document.querySelector(s);
+      const r=newRigDraft('BUNDLE BROWSER TEST');r.budget=50000;r.slots.CPU={kind:'PLANNED',label:'AMD Ryzen 5 5600',cost:10000,originalPrice:0,currency:'RSD'};state.rigDraft=r;render();await w();
+      const out={};let p=q('[data-bundle-panel]');out.present=!!p;out.collapsed=p&&!p.open;out.afterComponents=!!(p&&p.previousElementSibling&&p.previousElementSibling.matches('.panel')&&p.closest('.bw-ws-main'));
+      p.querySelector('summary').click();await w();p=q('[data-bundle-panel]');
+      const name=p.querySelector('[data-bundle-new-name]');name.value='24-inch test monitor';p.querySelector('[data-bundle-create]').click();await w();
+      p=q('[data-bundle-panel]');out.open=p&&p.open;out.rows=p.querySelectorAll('[data-bundle-row]').length;out.unknown=!!p.querySelector('[data-bundle-known="0"] .pn-bx-unknown');
+      const it=Store.all('inventory').find(i=>i.model==='24-inch test monitor');out.vault=!!it&&it.costUnknown===true&&it.peripheralType==='MONITOR';
+      const bp=p.querySelector('[data-bundle-bundleprice]');bp.value='55000 RSD';bp.dispatchEvent(new Event('change',{bubbles:true}));await w();
+      const pv=q('[data-bundle-preview]');out.revenue=pv&&pv.getAttribute('data-bundle-revenue');out.profit=pv&&pv.getAttribute('data-bundle-profit');out.provisional=/Provisional surplus/.test(pv?pv.textContent:'');
+      out.overflow=document.documentElement.scrollWidth>document.documentElement.clientWidth+1;
+      q('[data-bundle-panel]').scrollIntoView({block:'start'});out.hw=JSON.stringify(rigHardwareProfile(r));
+      window.__pnBundleKeep=keep;return out})()`);
+    check("Peripherals & extras sits under Components, collapsed while empty", bundle.present && bundle.collapsed && bundle.afterComponents, JSON.stringify(bundle));
+    check("creating an extra from the rig makes an unknown-cost Vault monitor and shows it", bundle.open && bundle.rows === 1 && bundle.unknown && bundle.vault, JSON.stringify(bundle));
+    check("bundle price entry feeds the sale preview as a provisional surplus", bundle.revenue === "55000" && bundle.profit === "45000" && bundle.provisional && !bundle.overflow, JSON.stringify(bundle));
+    const bundleShot = await cdp.send("Page.captureScreenshot", {format:"png", captureBeyondViewport:false});
+    fs.writeFileSync(path.join(os.tmpdir(), "profitnode-rig-bundle-1920.png"), Buffer.from(bundleShot.data, "base64"));
+    await evaluate(`(()=>{state.rigDraft=window.__pnBundleKeep;render();document.querySelector('.content').scrollTop=0;return true})()`);
+
     await evaluate(`(()=>{window.__pnKeepDraft=JSON.stringify(state.rigDraft);const part=(t,l,c,o)=>({kind:'PLANNED',catalogType:t,label:l,cost:c,originalPrice:o,currency:'RSD'}),r=newRigDraft('BLOODWORKS CONSOLE TEST');r.budget=90000;
       r.slots.CPU=part('CPU','AMD Ryzen 5 5600',10500,14000);r.slots.GPU=part('GPU','NVIDIA RTX 3060 12GB',26000,32000);r.slots.MOBO=part('MOBO','ASRock B450M Pro4 R2.0',7200,9000);
       r.slots.RAM=Object.assign(part('RAM','Corsair Vengeance LPX 16GB (2x8GB) DDR4 3200MHz',4200,5500),{ram:{technology:'DDR4',dimmType:'UDIMM',moduleCount:2,perModuleCapacity:8,totalCapacity:16,speed:3200,casLatency:16}});
