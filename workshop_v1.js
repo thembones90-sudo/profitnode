@@ -28,7 +28,7 @@
   function salesHistory(){
     const rows=[];
     for(const sale of Store.all("sales")){
-      if(!saleIsCompleted(sale)||saleDispositionResolved(sale)!=="SALE"||saleTypeResolved(sale)!=="RIG"||!(Number(sale.buyerPrice)>0))continue;
+      if(sale.bundle||!saleIsCompleted(sale)||saleDispositionResolved(sale)!=="SALE"||saleTypeResolved(sale)!=="RIG"||!(Number(sale.buyerPrice)>0))continue;
       const rig=sale.rigId&&Store.get("rigs",sale.rigId);
       const project=sale.projectId&&Store.get("projects",sale.projectId);
       const ref=sale.rigSnapshot||rig||project;
@@ -55,7 +55,7 @@
       if(["SOLD","ARCHIVED","ABANDONED","DISASSEMBLED","GIFTED"].includes(r.status))continue;
       for(const id of [...projectPartIds(r),...(r.componentIds||[])])held.add(id);
     }
-    return Store.all("inventory").filter(i=>i.status==="IN_STORAGE"&&["WORKING","REPAIRED"].includes(i.condition)&&
+    return Store.all("inventory").filter(i=>i.status==="IN_STORAGE"&&!globalThis.PN_BUNDLE?.reserved(i.id)&&["WORKING","REPAIRED"].includes(i.condition)&&
       !held.has(i.id)&&!i.assignedRigId&&!i.assignedProjectId&&Actions.partAvailability(i,"rig",null).ok);
   }
   function asSlot(parts,key){

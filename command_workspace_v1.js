@@ -419,6 +419,8 @@
       if(hero)hero.after(priority);
     }
     const value=root.querySelector(".pn-profit-value");
+    if(value && !root.querySelector("[data-bundle-status]") && Store.all("sales").some(s=>s.bundle?.unknownCount&&saleIsCompleted(s)))
+      value.insertAdjacentHTML("afterend",'<small data-bundle-status>Provisional · unknown bundle costs</small>');
     if(value){
       const unit=value.textContent.match(/\s+(RSD|EUR|€)$/);
       if(unit){

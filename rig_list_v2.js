@@ -53,7 +53,7 @@
   function variantStrip(fam, ranks, rec, shownId){
     if (fam.variants.length < 2) return "";
     const pills = fam.variants.map(v => {
-      const d = rigDerived(v), hasSale = Number(v.expectedSalePrice) > 0;
+      const d = rigDerived(v), hasSale = Number(d.bundle?.revenue ?? v.expectedSalePrice) > 0;
       const marks = [];
       if (v.id === ranks.bestMarginId) marks.push('<i class="rl-award is-margin" title="Best margin of this rig">Best margin</i>');
       if (v.id === ranks.fastestId) marks.push('<i class="rl-award is-perf" title="Fastest variant">Fastest</i>');
@@ -61,7 +61,7 @@
       return '<span class="rl-variant' + (v.id === shownId ? " is-shown" : "") + (rec && rec.id === v.id ? " is-rec" : "") + '">'
         + (rec && rec.id === v.id ? '<em class="rl-rec" title="Recommended variant">★</em>' : "")
         + "<strong>" + esc(v.variantName || "Variant") + "</strong>"
-        + '<small data-tone="' + (hasSale ? (d.profit >= 0 ? "ok" : "bad") : "") + '">' + (hasSale ? (d.profit >= 0 ? "+" : "") + rigMoney(d.profit) : "no target") + "</small>"
+        + '<small data-tone="' + (hasSale ? (d.profit >= 0 ? "ok" : "bad") : "") + '">' + (d.bundle?.provisional?"Provisional ":"") + (hasSale ? (d.profit >= 0 ? "+" : "") + rigMoney(d.profit) : "no target") + "</small>"
         + marks.join("") + "</span>";
     }).join("");
     return '<div class="rl-variants"><span class="rl-variants-label">' + fam.variants.length + " variants</span>" + pills + "</div>";
@@ -70,7 +70,7 @@
     const ranks = rigVariantRankings(fam.variants), rec = rigFamilyRecommendation(fam.variants);
     const rig = fam.variants.find(v => v.id === ranks.activeId) || fam.variants[0];
     const d = rigDerived(rig), stage = STAGE[rig.status] || STAGE.PLANNED, v = verdict(rig, d);
-    const sale = Number(rig.expectedSalePrice) || 0, hasSale = sale > 0;
+    const sale = Number(d.bundle?.revenue ?? rig.expectedSalePrice) || 0, hasSale = sale > 0;
     const filled = CORE.filter(k => part(rig, k)).length;
     const assembled = fam.variants.filter(x => x.status === "ASSEMBLED").length;
     const parts = KEY_SLOTS.map(([k, label]) => { const p = part(rig, k); return '<li' + (p ? "" : ' class="is-empty"') + "><span>" + label + "</span><b>" + (p ? esc(p) : "Not chosen") + "</b></li>"; }).join("");
@@ -84,10 +84,10 @@
       + ring(rt) + "</header>"
       + '<ul class="rl-parts">' + parts + "</ul>"
       + '<div class="rl-metrics">'
-      + metric("Total cost", rigMoneyTip(d.totalCost), "", d.postage > 0 ? "Includes " + rigMoney(d.postage) + " postage" : "")
+      + metric(d.bundle?.provisional?"Known investment":"Total cost", rigMoneyTip(d.totalCost), "", d.postage > 0 ? "Includes " + rigMoney(d.postage) + " postage" : "")
       + metric("Sale target", hasSale ? rigMoneyTip(sale) : "Not set", hasSale ? "" : "mute")
-      + metric("Profit", hasSale ? rigMoneyTip(d.profit) : "—", hasSale ? (d.profit >= 0 ? "ok" : "bad") : "mute")
-      + metric("Margin", hasSale && Number.isFinite(d.margin) ? pct(d.margin) : "—", hasSale ? (d.margin >= 0 ? "ok" : "bad") : "mute")
+      + metric(d.bundle?.provisional?"Provisional profit":"Profit", hasSale ? rigMoneyTip(d.profit) : "—", hasSale ? (d.profit >= 0 ? "ok" : "bad") : "mute")
+      + metric(d.bundle?.provisional?"Provisional margin":"Margin", hasSale && Number.isFinite(d.margin) ? pct(d.margin) : "—", hasSale ? (d.margin >= 0 ? "ok" : "bad") : "mute")
       + "</div>"
       + variantStrip(fam, ranks, rec, rig.id)
       + "</article>";

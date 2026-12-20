@@ -147,6 +147,7 @@
       unique("OWNERSHIP",key,sig(where));
       if(!item){flag("OWNERSHIP",key,where,"missing");return}
       claims.set(key,[kind,owner]);
+      if(kind==="peripheral" && item.status!=="IN_STORAGE")flag("OWNERSHIP",key,where,item.status);
       if((item.assignedRigId&&(kind!=="rig"||item.assignedRigId!==owner))||
          (item.assignedProjectId&&(kind!=="project"||item.assignedProjectId!==owner))||
          (kind==="rig"&&item.assignedRigId!==owner)||
@@ -154,18 +155,22 @@
         flag("OWNERSHIP",key,where,item.assignedRigId,item.assignedProjectId,item.status);
       }
     }
-    function slots(record,kind){
+    function slots(record,kind,checkOnly=false){
       const used=new Set();
       for(const [key,s] of Object.entries(record.slots||{})){
         if(!s||s.kind!=="INVENTORY")continue;
         const ids=new Set([s.inventoryItemId,...(s.ramInventoryItemIds||[]),...(s.ramVaultItemIds||[])]);
         for(const stick of rows(s.sticks))if(stick.kind==="INVENTORY")ids.add(stick.inventoryItemId);
-        for(const id of ids)if(id){used.add(id);claim(id,kind,record.id,key)}
+        for(const id of ids)if(id){used.add(id);if(!checkOnly)claim(id,kind,record.id,key)}
       }
       return used;
     }
     for(const r of rigs.values()){
       if(["ASSEMBLED","TESTING","READY","LISTED"].includes(r.status))slots(r,"rig");
+      if(r.status!=="SOLD")for(const x of rows(r.peripherals))claim(x.inventoryItemId,"peripheral",r.id,x.id);
+    }
+    for(const r of rigs.values())if(r.status!=="SOLD"){
+      for(const id of slots(r,"rig",true))if(claims.get(String(id))?.[0]==="peripheral")flag("OWNERSHIP",id,"peripheral and core",r.id);
     }
     for(const p of projects.values()){
       if(["SOLD","GIFTED","ABANDONED"].includes(p.status))continue;
@@ -177,6 +182,7 @@
     }
     for(const [key,s] of Object.entries(L.myRig?.slots||{}))if(s?.vaultId)claim(s.vaultId,"personal","myRig",key);
     for(const [id,item] of stock){
+      if(item.bundleSaleId&&!rows(L.sales).some(s=>s.id===item.bundleSaleId&&rows(s.bundle?.extras).some(x=>x.inventoryItemId===item.id)))flag("OWNERSHIP",id,"missing bundle");
       const rid=item.assignedRigId,pid=item.assignedProjectId;
       if(rid&&pid)flag("OWNERSHIP",id,rid,pid);
       if(pid&&!projects.has(String(pid)))flag("OWNERSHIP",id,"project",pid);
@@ -190,6 +196,16 @@
         const rig=rigs.get(String(s.rigId)),project=projects.get(String(s.projectId));
         if(s.rigId&&rig&&rig.status!=="SOLD")flag("SALE",s.id,"rig",rig.id,rig.status);
         if(s.projectId&&project&&project.status!=="SOLD")flag("SALE",s.id,"project",project.id,project.status);
+      }
+      if(s.bundle){
+        const r=rigs.get(String(s.rigId));
+        if(!r || r.bundleSale?.saleId!==s.id || r.bundleSale.extrasCost!==s.bundle.extrasCost || r.bundleSale.unknownCount!==s.bundle.unknownCount || r.bundleSale.revenue!==s.buyerPrice)flag("SALE",s.id,"bundle linkage");
+        for(const x of rows(s.bundle.extras)){
+          const item=stock.get(String(x.inventoryItemId));
+          unique("SALE",["inventoryItemId",x.inventoryItemId],s.id);
+          if(!item||item.bundleSaleId!==s.id||item.status!=="SOLD"||claims.has(String(x.inventoryItemId)))
+            flag("OWNERSHIP",x.inventoryItemId,"bundle",s.id);
+        }
       }
       if(s.inventoryItemId&&claims.has(String(s.inventoryItemId)))flag("OWNERSHIP",s.inventoryItemId,"sale",s.id);
     }
@@ -206,7 +222,7 @@
       }
       const amount=revenue?source.buyerPrice:source.purchasePrice;
       const expected=(revenue?1:-1)*Number(amount);
-      if((revenue&&String(source.saleState||"COMPLETED").toUpperCase()!=="COMPLETED")||
+      if((purchase&&source.acquisitionKind==="OWNED")||(revenue&&String(source.saleState||"COMPLETED").toUpperCase()!=="COMPLETED")||
          (source.currency&&f.currency&&source.currency!==f.currency)||
          (amount!=null&&f.signedDelta!=null&&Math.abs(expected-Number(f.signedDelta))>0.005)){
         flag("FLOW",f.id,f.refId,amount,source.currency,source.saleState,f.signedDelta,f.currency);
@@ -235,6 +251,7 @@
     for(const c of conflicts){
       if(/^ledger\.inventory\[.*\]\.assigned(Rig|Project)Id$/.test(c.path))return "OWNERSHIP";
       if(/^ledger\.(projects|rigs)\[.*\]\.status$/.test(c.path))return "OWNERSHIP";
+      if(/^ledger\.(rigs\[.*\]\.(peripherals|bundleSale)|inventory\[.*\]\.(bundleSaleId|costUnknown|acquisitionKind))/.test(c.path))return "OWNERSHIP";
       if(c.kind==="value")continue;
       if(/^ledger\.(rigs|projects)\[/.test(c.path))return "OWNERSHIP";
       if(/^ledger\.inventory\[/.test(c.path)&&rows(candidate.inventory).some(i=>

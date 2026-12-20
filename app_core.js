@@ -2492,7 +2492,7 @@ const Store = {
           error:
             "Only an assembled, testing, ready, or listed rig can be marked sold.",
         };
-      if (!(Number(t.expectedSalePrice) > 0))
+      if (!(Number(t.expectedSalePrice) > 0) && !globalThis.PN_BUNDLE?.isActive(t))
         return {
           ok: !1,
           error:
@@ -2503,7 +2503,7 @@ const Store = {
       if (Store.all("sales").some(s => s.rigId === e && s.saleState !== "CANCELLED"))
         return {ok:false,error:"This rig already has a sale record."};
       const a = rigDerived(t),
-        r = t.expectedSalePrice || 0,
+        r = a.bundle ? a.revenue : t.expectedSalePrice || 0,
         n = todayISO();
       RIG_SLOTS.forEach((e) => {
         rigInventoryItemIds(t.slots[e]).forEach((id) => {
@@ -2527,7 +2527,7 @@ const Store = {
         Timeline.log(
           "SOLD",
           t.family + " / " + t.variantName + " SOLD",
-          "Investment: " + rigMoney(a.totalCost) + " · Sale: " + rigMoney(r),
+          (a.bundle?.provisional?"Known investment (provisional): ":"Investment: ") + rigMoney(a.totalCost) + " · Sale: " + rigMoney(r),
           n,
           "sale",
           s.id,
@@ -2583,6 +2583,7 @@ function saleDerived(e) {
   const t = (e.originalInvestment || 0) + (e.additionalCosts || 0),
     a = Calc.profit(e.buyerPrice, t);
   return {
+    ...(e.bundle ? {provisional:!!e.bundle.unknownCount} : {}),
     totalCost: t,
     profit: a,
     roi: Calc.roi(a, t),
@@ -4014,6 +4015,8 @@ function saveRigDraft() {
   const e = state.rigDraft;
   const current = e.id && Store.get("rigs", e.id);
   const reject = message => { setRigNotice("err", message); return null; };
+  const bundleCheck = globalThis.PN_BUNDLE?.validateDraft(e);
+  if (bundleCheck && !bundleCheck.ok) return reject(bundleCheck.error);
   if (e.id && !current) return reject("Rig no longer exists. Reopen the workshop.");
   if (e.status === "SOLD" || current && current.status === "SOLD")
     return reject("Sold hardware is preserved in Sales.");
@@ -6018,6 +6021,8 @@ function renderModal() {
     '"><div class="modal-body"><div class="field-row-wrap" style="display:flex;flex-wrap:wrap;gap:0 14px">' +
     l +
     intel +
+    (e==="inventory" && r?.costUnknown && !r.bundleSaleId ? '<label class="hint"><input type="checkbox" name="confirmFree"> Confirm this item was free. Leave unchecked and the price blank if unknown.</label>' : "") +
+    (e==="sale" && r?.bundle ? globalThis.PN_BUNDLE?.salePanel(r)||"" : "") +
     '</div></div><div class="modal-foot">' +
     (t
       ? '<button type="button" class="btn btn-danger" data-confirm-delete="' +
@@ -6075,7 +6080,8 @@ function handleFormSubmit(e) {
   if ("inventory" === t) {
     if (!a && (state.modal?.prefill?.radarIntake || e.dataset.radarOrder) &&
         !globalThis.PN_FLIP?.attach(e,s)) return;
-    if (a) Actions.updateInventory(a, s);
+    if (a && n.has("confirmFree") && !s.purchasePrice && Store.get("inventory",a)?.costUnknown) Object.assign(s,{purchasePrice:0,costUnknown:false});
+    if (a) { const result=Actions.updateInventory(a,s); if(result?.ok===false)return alert(result.error); }
     else if (
       "RAM" === s.category &&
       Number(s.moduleCount) > 1 &&
@@ -6114,7 +6120,8 @@ function handleFormSubmit(e) {
           ((state.pbId = p.id), (state.route = "projectbuild"));
         })();
   } else if ("sale" === t) {
-    a ? Actions.updateSale(a, s) : Actions.addSale(s);
+    const changed = a ? Actions.updateSale(a, s) : Actions.addSale(s);
+    if (changed?.ok === false) return alert(changed.error);
   } else if ("repair" === t) {
     a ? Actions.updateRepair(a, s) : Actions.addRepair(s);
   }
@@ -7224,13 +7231,13 @@ function renderInventoryGroupRow(x, n, rep, rp) {
     '</td><td class="mono">' +
     fmtDate(x.purchaseDate) +
     '</td><td class="num">' +
-    money(x.purchasePrice, x.currency) +
+    (x.costUnknown?"Unknown":money(x.purchasePrice, x.currency)) +
     '</td><td class="num">' +
     money(x.estimatedMarketValue, x.currency) +
     '</td><td class="num" style="color:' +
     (net >= 0 ? "var(--green)" : "var(--red)") +
     '">' +
-    money(net, x.currency) +
+    (x.bundleSaleId?'<button type="button" class="btn btn-sm" data-view-inventory-sale="'+escAttr(x.bundleSaleId)+'">Bundled</button>':x.costUnknown?"—":money(net, x.currency)) +
     '</td><td class="num"' +
     (hc ? ' style="color:' + hc + '"' : "") +
     ">" +
@@ -8321,7 +8328,7 @@ function renderRigFamilyView(e) {
 }
 function rigSlotOptionsForCategory(e) {
   return Store.all("inventory")
-    .filter((t) => t.category === e && "SOLD" !== t.status)
+    .filter((t) => t.category === e && "SOLD" !== t.status && !globalThis.PN_BUNDLE?.reserved(t.id))
     .slice()
     .sort((e, t) =>
       (e.manufacturer + e.model).localeCompare(t.manufacturer + t.model),
@@ -8703,7 +8710,7 @@ function rigOperatorRead(rig, derived, check) {
       detail:
         "No failure is proven, but no compatibility has been positively verified either.",
     };
-  if (!(Number(rig.expectedSalePrice) > 0))
+  if (!(Number(derived.bundle?.revenue ?? rig.expectedSalePrice) > 0))
     return {
       tone: "unverified",
       title: "SET SALE TARGET",
@@ -9182,14 +9189,15 @@ function renderRigEditor() {
   const l = renderBuildCheck();
   const partsOutVal = rigPartsOutValue(e),
     partsOutDelta = partsOutVal - (e.expectedSalePrice || 0);
-  const costMeterPct =
-      e.expectedSalePrice > 0
-        ? clamp((t.totalCost / e.expectedSalePrice) * 100, 0, 100)
+  const saleTarget=t.bundle?.revenue ?? e.expectedSalePrice,
+    costMeterPct =
+      saleTarget > 0
+        ? clamp((t.totalCost / saleTarget) * 100, 0, 100)
         : t.totalCost > 0
           ? 100
           : 0,
     costMeterColor =
-      t.totalCost <= (e.expectedSalePrice || 0) ? "var(--green)" : "var(--red)",
+      t.totalCost <= (saleTarget || 0) ? "var(--green)" : "var(--red)",
     rankTitle = e.id ? familyStanding(e) : "";
   const fxSlip = (globalThis.PN_FX && PN_FX.EUR_RSD) || 117.5,
     saleNow = Number(e.expectedSalePrice) || 0,
@@ -9228,7 +9236,8 @@ function renderRigEditor() {
     {
       label: "Estimated Build Cost",
       role: "is-primary",
-      sub: t.postage > 0 ? formatMoney(t.partsCost) + " parts + " + formatMoney(t.postage) + " postage" : void 0,
+      sub: t.bundle ? "Hardware " + formatMoney(t.bundle.partsCost) + " · Peripherals " + (t.bundle.provisional && t.bundle.extrasCost===t.bundle.extraPostage?"unknown":formatMoney(t.bundle.extrasCost-t.bundle.extraPostage) + (t.bundle.provisional?" + unknown":"")) + " · Postage " + formatMoney(t.bundle.postage+t.bundle.extraPostage) :
+        t.postage > 0 ? formatMoney(t.partsCost) + " parts + " + formatMoney(t.postage) + " postage" : void 0,
       value:
         formatMoney(t.totalCost) +
         '<div class="score-row-bar" style="margin-top:8px"><div class="score-row-fill" style="width:' +
@@ -10083,9 +10092,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const rms = e.target.closest("[data-mark-rig-sold]");
     if (rms) {
+      const warning = globalThis.PN_BUNDLE?.warning(state.rigDraft);
+      if (warning && !window.confirm(warning)) return;
       const id = saveRigDraft();
       if (!id) return;
-      const res = Actions.markRigSold(id);
+      const res = Actions.markRigSold(id, warning);
       return (
         (state.rigDraft = JSON.parse(JSON.stringify(Store.get("rigs", id)))),
         void setRigNotice(

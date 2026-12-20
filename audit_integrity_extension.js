@@ -14,6 +14,7 @@
     target=target||{};
     if(!item)return{ok:false,error:"Inventory item not found."};
     const name=((item.manufacturer||"")+" "+(item.model||"")).trim()||"This part";
+    if(globalThis.PN_BUNDLE?.reserved(item.id))return{ok:false,error:name+" is reserved as a rig extra."};
     if(terminalStatuses.includes(item.status))return{ok:false,error:name+" is terminal ("+item.status.replace(/_/g," ")+")."};
     if(activeSale(item.id))return{ok:false,error:name+" is linked to an active or completed sale."};
     const myRigSlot=myRigOwns(item.id);if(myRigSlot&&myRigSlot!==target.myRigSlot)return{ok:false,error:name+" is installed in MY RIG."};
@@ -30,7 +31,7 @@
 
   function hasPhysicalOwner(item){
     const id=item.id;
-    return item.assignedRigId||item.assignedProjectId||myRigOwns(id)||
+    return globalThis.PN_BUNDLE?.reserved(id)||item.assignedRigId||item.assignedProjectId||myRigOwns(id)||
       Store.all("projects").some(p=>projectPartIds(p).includes(id)||(p.componentIds||[]).includes(id))||
       Store.all("rigs").some(r=>(physicalRig(r)||r.status==="SOLD")&&Object.values(r.slots||{}).some(s=>rigInventoryItemIds(s).includes(id)));
   }

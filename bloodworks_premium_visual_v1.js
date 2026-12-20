@@ -296,9 +296,15 @@
 
   function tagResults(html){
     const rig = state.rigDraft;
-    const saleSet = !!rig && (Number(rig.expectedSalePrice) > 0 || Number(rig.salePrice) > 0);
+    const b=globalThis.PN_BUNDLE?.isActive(rig) ? PN_BUNDLE.model(rig) : null;
+    const saleSet = !!rig && (Number(b?.revenue ?? rig.expectedSalePrice) > 0 || Number(rig.salePrice) > 0);
     html = html.replace('<div class="kpi-grid pn-rig-results-primary">', '<div class="kpi-grid pn-rig-results-primary" data-bw-sale="' + (saleSet ? "set" : "unset") + '">');
     html = html.replace(/<div class="kpi is-primary([^"]*)"><div class="kpi-label">([^<]+)<\/div>/g, (m, cls, label) => '<div class="kpi is-primary' + cls + '" data-bw-kpi="' + slug(label) + '"><div class="kpi-label">' + label + '</div>');
+    if(b){
+      const labels={"estimated-build-cost":b.provisional?"Known investment":"Total investment","expected-sale-price":b.useBundle?"PC price (overridden)":"PC sale price"};
+      if(b.provisional) Object.assign(labels,{"expected-profit":"Provisional profit",roi:"Provisional ROI",margin:"Provisional margin"});
+      html=html.replace(/(data-bw-kpi="([^"]+)"><div class="kpi-label">)([^<]+)/g,(_,prefix,key,label)=>prefix+(labels[key]||label));
+    }
     const m = budgetModel(rig);
     if (!saleSet) {
       const hint = m && m.suggested != null
@@ -306,7 +312,7 @@
         : 'Unlocks profit · ROI · margin';
       html = html.replace(/(data-bw-kpi="expected-sale-price">[\s\S]*?<\/div><\/div>)/, '$1<button type="button" class="kpi pn-bw-sale-prompt" data-bw-focus-sale><span class="kpi-label">Set expected sale price</span><span class="kpi-value" data-bw-sale-hint>' + hint + '</span></button>');
     } else if (m && m.resale) {
-      html = html.replace(/(data-bw-kpi="expected-profit"><div class="kpi-label">[^<]*<\/div><div class="kpi-value[^"]*">[^<]*<\/div>)/, '$1<div class="kpi-sub" data-bw-profit-basis>sale target ' + rigMoney(m.resale.target, "EUR") + ' − build cost ' + rigMoney(m.resale.breakEven, "EUR") + '</div>');
+      html = html.replace(/(data-bw-kpi="expected-profit"><div class="kpi-label">[^<]*<\/div><div class="kpi-value[^"]*">[^<]*<\/div>)/, '$1<div class="kpi-sub" data-bw-profit-basis>' + (b?"Revenue ":"sale target ") + rigMoney(m.resale.target, "EUR") + (b?" − investment ":" − build cost ") + rigMoney(m.resale.breakEven, "EUR") + '</div>');
     }
     return html;
   }

@@ -141,6 +141,7 @@ function renderSales(){
   const currentType = filters.type || "ALL";
   const currency = displayCurrency();
   const summary = saleSummary(currency);
+  const qualifier=Store.all("sales").some(s=>saleIsCompleted(s)&&s.bundle?.unknownCount)?"Provisional ":"";
 
   let sales = Store.all("sales").slice().sort((a,b)=>b.saleDate.localeCompare(a.saleDate));
   sales = filterRows(sales, filters.q, ["itemName","notes","saleType","saleSource"]);
@@ -172,7 +173,7 @@ function renderSales(){
       '<td class="mono">'+fmtDate(sale.saleDate)+'</td>'+
       '<td class="num">'+money(sale.buyerPrice,sale.currency)+'</td>'+
       '<td class="num">'+money(d.totalCost,sale.currency)+'</td>'+
-      '<td class="num pn-sale-profit" style="color:'+(d.profit>=0?"var(--green)":"var(--red)")+'">'+money(d.profit,sale.currency)+'</td>'+
+      '<td class="num pn-sale-profit" style="color:'+(d.profit>=0?"var(--green)":"var(--red)")+'">'+(d.provisional?"Provisional ":"")+money(d.profit,sale.currency)+'</td>'+
       '<td class="num">'+pct(d.margin)+'</td>'+
       '<td class="num" style="color:'+(d.roi>=0?"var(--green)":"var(--red)")+'">'+pct(d.roi)+'</td>'+
       '<td class="num">'+(held!=null?held:"\u2014")+'</td>'+
@@ -203,8 +204,8 @@ function renderSales(){
       '<div class="pn-sales-summary-cell"><span>Gifted rigs</span><b>'+summary.gifts+'</b></div>'+
       '<div class="pn-sales-summary-cell"><span>Components</span><b>'+summary.components+'</b></div>'+
       '<div class="pn-sales-summary-cell"><span>Revenue</span><b>'+money(summary.revenue,currency)+'</b></div>'+
-      '<div class="pn-sales-summary-cell"><span>Profit</span><b class="'+(summary.profit>=0?"pos":"neg")+'">'+money(summary.profit,currency)+'</b></div>'+
-      '<div class="pn-sales-summary-cell"><span>Portfolio ROI</span><b class="'+(summary.roi>=0?"pos":"neg")+'">'+pct(summary.roi)+'</b></div>'+
+      '<div class="pn-sales-summary-cell"><span>'+qualifier+'Profit</span><b class="'+(summary.profit>=0?"pos":"neg")+'">'+money(summary.profit,currency)+'</b></div>'+
+      '<div class="pn-sales-summary-cell"><span>'+qualifier+'Portfolio ROI</span><b class="'+(summary.roi>=0?"pos":"neg")+'">'+pct(summary.roi)+'</b></div>'+
     '</div>';
 
   const controls =
@@ -289,6 +290,12 @@ if (typeof FORM_SCHEMAS !== "undefined" && FORM_SCHEMAS.sale){
 
   FORM_SCHEMAS.sale = function(entity){
     const schema = PNCoreSaleFormSchema(entity);
+    if(entity?.bundle){
+      schema.title="BUNDLE SALE · "+escHtml(entity.itemName);
+      schema.fields=schema.fields.filter(f=>["buyerPrice","saleDate","notes"].includes(f.key));
+      schema.fields.find(f=>f.key==="buyerPrice").label="Bundle revenue (RSD)";
+      return schema;
+    }
 
     schema.title = entity ? "EDIT SALE RECORD" : "NEW SALE";
     schema.fields[0].label = "Item / Rig Name";
@@ -615,7 +622,7 @@ function salesComponentMatches(query){
     .map(sale=>sale.inventoryItemId));
 
   Store.all("inventory").forEach(item=>{
-    if (item.status === "SOLD" || reservedIds.has(item.id)) return;
+    if (item.status === "SOLD" || item.costUnknown || globalThis.PN_BUNDLE?.reserved(item.id) || reservedIds.has(item.id)) return;
     const label = ((item.manufacturer || "")+" "+(item.model || "")).trim();
     const combined = pnNorm(label);
     const model = pnNorm(item.model || "");

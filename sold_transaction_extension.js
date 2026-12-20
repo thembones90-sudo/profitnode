@@ -306,7 +306,13 @@
       if (!item) return html;
 
       let extra = "";
-      if (inventoryIsSold(item)){
+      if (item.bundleSaleId){
+        const sale=Store.get("sales",item.bundleSaleId);
+        const line=sale?.bundle?.extras.find(x=>x.inventoryItemId===id);
+        extra='<div style="flex:1 1 100%">Bundled with '+escHtml(sale?.itemName||"a sold rig")+
+          (line?.salePrice==null?" · No individual price allocated":" · Allocated price "+money(line.salePrice,"RSD"))+'</div>'+
+          (sale?'<button type="button" class="btn" data-view-inventory-sale="'+escAttr(sale.id)+'">View bundle sale</button>':"");
+      } else if (inventoryIsSold(item)){
         const incomplete = inventorySaleIncomplete(item);
         const awaitingDelivery = inventoryAwaitingDelivery(item);
         const sale = inventorySaleRecord(item);
@@ -326,6 +332,8 @@
         if (awaitingDelivery){
           extra += '<button type="button" class="btn btn-primary" data-mark-inventory-delivered="' + escAttr(id) + '">MARK AS DELIVERED</button>';
         }
+      } else if(globalThis.PN_BUNDLE?.reserved(id)){
+        extra='<span>Assigned as a rig extra. Remove it from the rig before selling separately.</span>';
       } else {
         extra = '<button type="button" class="btn btn-primary" data-mark-inventory-sold="' + escAttr(id) + '">MARK AS SOLD</button>';
       }

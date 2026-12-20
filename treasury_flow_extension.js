@@ -212,7 +212,7 @@ Actions.removeSale = function(id){
 const PNCoreAddInventoryTreasuryFlow = Actions.addInventory;
 Actions.addInventory = function(data){
   const result = PNCoreAddInventoryTreasuryFlow.call(this, data);
-  if (window.__pnPersonalVaultTransfer) return result;
+  if (window.__pnPersonalVaultTransfer || result.acquisitionKind === "OWNED") return result;
   applyTreasuryChange(Store.load().treasury, "inventory", result.id, "ACQUISITION", result.purchasePrice, result.currency, "Inventory purchase");
   Store.persist();
   return result;
@@ -432,7 +432,7 @@ function pnTreasuryV5Candidates(ledger){
   const refunded = ledger.meta && Array.isArray(ledger.meta.treasuryV4RefundedAcquisitions) ? ledger.meta.treasuryV4RefundedAcquisitions : [];
   const since = Date.parse(PN_TREASURY_ACQUISITION_CHARGING_SINCE);
   return inventory.filter(item => {
-    if (!item || !item.id || refunded.includes(item.id) || findTreasuryFlow(treasury, "inventory", item.id, "ACQUISITION")) return false;
+    if (!item || item.acquisitionKind === "OWNED" || !item.id || refunded.includes(item.id) || findTreasuryFlow(treasury, "inventory", item.id, "ACQUISITION")) return false;
     if (!((Number(item.purchasePrice) || 0) > 0)) return false;
     const itemTs = Date.parse(item.createdAt || "");
     if (!Number.isFinite(itemTs) || itemTs < since) return false;
@@ -468,7 +468,7 @@ function pnTreasuryV6Candidates(ledger){
   const refunded = ledger.meta && Array.isArray(ledger.meta.treasuryV4RefundedAcquisitions) ? ledger.meta.treasuryV4RefundedAcquisitions : [];
   const since = Date.parse(PN_TREASURY_ACQUISITION_CHARGING_SINCE);
   return (Array.isArray(ledger.inventory) ? ledger.inventory : []).filter(item => {
-    if (!item || !refunded.includes(item.id) || findTreasuryFlow(treasury, "inventory", item.id, "ACQUISITION")) return false;
+    if (!item || item.acquisitionKind === "OWNED" || !refunded.includes(item.id) || findTreasuryFlow(treasury, "inventory", item.id, "ACQUISITION")) return false;
     const itemTs = Date.parse(item.createdAt || "");
     return Number.isFinite(itemTs) && itemTs >= since && (Number(item.purchasePrice) || 0) > 0;
   });

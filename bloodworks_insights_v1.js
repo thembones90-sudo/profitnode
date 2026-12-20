@@ -80,7 +80,7 @@
       return {k, e, slot, trial, p, gain, tierUp: p.tierIndex - base.tierIndex, src};
     };
     /* the Parts Vault first: parts already owned and sitting in storage cost no new cash */
-    Store.all("inventory").filter(it => it.status === "IN_STORAGE" && (it.category === "GPU" || it.category === "CPU")).forEach(it => {
+    Store.all("inventory").filter(it => it.status === "IN_STORAGE" && !globalThis.PN_BUNDLE?.reserved(it.id) && (it.category === "GPU" || it.category === "CPU")).forEach(it => {
       const k = it.category, cur = rig.slots[k];
       if (cur && cur.inventoryItemId === it.id) return;
       const c = consider(k, null, {kind: "INVENTORY", inventoryItemId: it.id}, "vault");

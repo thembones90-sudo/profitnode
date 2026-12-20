@@ -65,9 +65,10 @@ At handoff every suite passed (smoke 473, render 74, hardware 371, browser 118, 
 
 ## 4. What was built in the last sessions (newest first)
 
-### BUNDLE PROTOCOL v1 (2026-12-20, branch `claude/bundle-protocol`, awaiting review)
-- `rig_bundle_protocol_v1.js` + `bundleprotocoltest.js` (63 checks, synthetic data only). Rules in `AGENTS.md`.
-- `rigassemblycompactbrowsertest.js` check "paid under its allocation…" already fails on `main` (146234d), unrelated to this work.
+### BUNDLE PROTOCOL v1
+- Rig Assembly → Peripherals & extras. Existing stock can have unknown, free or historical cost. A new purchase explicitly debits Treasury. The hardware budget remains separate.
+- Mark sold confirms unknown costs. The Ledger records one sale with an immutable receipt. Correct historical costs with a reason on the sale. Reverse the sale before changing a cash purchase.
+- Run `node bundleprotocoltest.js` and `node rigassemblycompactbrowsertest.js` with synthetic data. The older allocation assertion failed on both 146234d and the original feature branch. The current main baseline includes the allocation changes.
 
 ### MY RIG (personal PC page: LEVIATHAN)
 - `my_rig_v2.js`: full revamp layered over the old `my_rig_extension.js` / `my_rig_cleanup_v1.js` / `my_rig_workspace_v1.js` output.

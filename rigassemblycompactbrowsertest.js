@@ -240,6 +240,36 @@ async function main(){
     check("bundle price entry feeds the sale preview as a provisional surplus", bundle.revenue === "55000" && bundle.profit === "45000" && bundle.provisional && !bundle.overflow, JSON.stringify(bundle));
     const bundleShot = await cdp.send("Page.captureScreenshot", {format:"png", captureBeyondViewport:false});
     fs.writeFileSync(path.join(os.tmpdir(), "profitnode-rig-bundle-1920.png"), Buffer.from(bundleShot.data, "base64"));
+    for(const width of [1366, 1024, 768, 1920]){
+      await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:false});
+      const view=await evaluate(`(async()=>{await new Promise(r=>setTimeout(r,180));const p=document.querySelector('[data-bundle-panel]');return [p.clientWidth,p.scrollWidth,p.innerText.includes("Unknown"),document.querySelector('.pn-rig-results-primary')?.innerText.includes("Provisional profit")]})()`);
+      check("Bundle fields fit and label provisional figures at "+width,view&&view[0]>0&&view[1]<=view[0]+1&&view[2]&&view[3],JSON.stringify(view));
+    }
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
+    const consent=await evaluate(`(async()=>{
+      const q=s=>document.querySelector(s), wait=()=>new Promise(r=>setTimeout(r,130)), ask=window.confirm,al=window.alert, out={};
+      try{
+        window.alert=m=>out.alert=m;
+        const id=saveRigDraft();Actions.assembleRig(id);state.rigDraft=JSON.parse(JSON.stringify(Store.get("rigs",id)));render();await wait();
+        const before=JSON.stringify(Store.load().treasury);
+        window.confirm=m=>{out.warning=m;return false};q('[data-mark-rig-sold]').click();await wait();
+        out.cancelled=before===JSON.stringify(Store.load().treasury)&&!Store.all("sales").some(s=>s.rigId===id);
+        window.confirm=()=>true;q('[data-mark-rig-sold]').click();await wait();
+        const sale=Store.all("sales").find(s=>s.rigId===id), cash=JSON.stringify(Store.load().treasury);
+        openForm("inventory",sale.bundle.extras[0].inventoryItemId);await wait();
+        out.link=q(".modal").innerText.includes("No individual price allocated")&&!!q("[data-view-inventory-sale]");
+        q(".modal [data-view-inventory-sale]").click();await wait();
+        const box=q("[data-adjust-item]");box.open=true;box.querySelector("[data-adjust-cost]").value="2300";box.querySelector("[data-adjust-reason]").value="Receipt";
+        q("[data-adjust-sale]").click();await wait();
+        out.adjusted=saleDerived(Store.get("sales",sale.id)).profit===42700&&cash===JSON.stringify(Store.load().treasury)&&q("[data-bundle-ledger]").innerText.includes("Receipt");
+        const form=q('[data-entity-form="sale"]');form.querySelector('[name="buyerPrice"]').value="54000";
+        form.requestSubmit();await wait();
+        out.updated=Store.get("sales",sale.id).buyerPrice===54000&&saleDerived(Store.get("sales",sale.id)).profit===41700;
+        closeModal();Actions.removeSale(sale.id);state.route="rigbuild";return out;
+      }catch(e){out.error=String(e);return out}finally{window.confirm=ask;window.alert=al}
+    })()`);
+    check("Cancelling the unknown-cost warning leaves the ledger untouched",consent?.cancelled&&/Provisional profit/.test(consent.warning),JSON.stringify(consent));
+    check("Bundled Vault item links to its Ledger correction without individual profit",consent?.link&&consent.adjusted&&consent.updated,JSON.stringify(consent));
     await evaluate(`(()=>{state.rigDraft=window.__pnBundleKeep;render();document.querySelector('.content').scrollTop=0;return true})()`);
 
     await evaluate(`(()=>{window.__pnKeepDraft=JSON.stringify(state.rigDraft);const part=(t,l,c,o)=>({kind:'PLANNED',catalogType:t,label:l,cost:c,originalPrice:o,currency:'RSD'}),r=newRigDraft('BLOODWORKS CONSOLE TEST');r.budget=90000;

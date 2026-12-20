@@ -29,6 +29,7 @@ const results = vm.runInContext(`(function(){
 
   /* ---- SYNTHETIC KIT style fixture: 41,465 RSD rig incl. postage, 24-inch monitor of unknown cost, bundle 55,000 ---- */
   const g = coreRig("SYNTHETIC KIT FIXTURE", {CPU:9000, GPU:18000, MOBO:6500, RAM:3500, PSU:2500, CASE:1377.5});
+  g.slots.CPU={kind:"PLANNED",label:"SYNTHETIC KIT FIXTURE CPU",cost:9000,originalPrice:9000,currency:"RSD"};
   PN_RIG_POSTAGE.toggleCat(g, "CPU");
   const gd = rigDerived(g);
   t("fixture core: parts 40,877.50 + one €5 postage marker = 41,465 RSD", near(gd.partsCost, 40877.5) && near(gd.postage, 587.5) && near(gd.totalCost, 41465) && !gd.bundle);
@@ -128,7 +129,15 @@ const results = vm.runInContext(`(function(){
   Actions.assembleRig(idB);
   const cpuB = Store.get("rigs", idB).slots.CPU.inventoryItemId;
   const salesBefore = Store.all("sales").length, poolBefore = pool();
-  const sold = Actions.markRigSold(idB);
+  const persist=Store.persist, priorData=JSON.stringify(Store.load());
+  let commits=0;
+  Store.persist=()=>{commits++;return false};
+  const failedWrite=Actions.markRigSold(idB,B.warning(Store.get("rigs",idB)));
+  Store.persist=persist;
+  t("failed persistence rolls the complete bundle back after one write attempt",!failedWrite.ok&&commits===1&&JSON.stringify(Store.load())===priorData);
+  const pending=Actions.markRigSold(idB);
+  t("unknown costs require confirmation before posting anything",!pending.ok && /Provisional profit/.test(pending.warning)&&/Headset H1/.test(pending.warning)&&pool()===poolBefore&&Store.all("sales").length===salesBefore);
+  const sold = Actions.markRigSold(idB,pending.warning);
   const sale = sold.ok ? Store.get("sales", sold.saleId) : null;
   t("bundle sale succeeds and creates one sale record", sold.ok && sold.bundle && Store.all("sales").length === salesBefore + 1);
   t("sale revenue is the bundle price in RSD; cost is rig + known extras", sale && sale.currency === "RSD" && near(sale.buyerPrice, 30000) && near(sale.originalInvestment, 6000 + 1200) && sale.saleType === "RIG" && sale.rigId === idB);
@@ -157,13 +166,32 @@ const results = vm.runInContext(`(function(){
   const stats = dashboardStats("RSD");
   t("analytics count the bundle once as one rig sale", stats.pcsSold >= 1 && Store.all("sales").filter(s => s.rigId === idB).length === 1);
 
+  const beforeEdit=JSON.parse(JSON.stringify(Store.load()));
+  const profitBefore=saleSummary("RSD").profit, snapshot=JSON.stringify(sale.bundleAtSale), cashSnapshot=JSON.stringify(Store.load().treasury);
+  t("manual sale and relink paths cannot double sell",Actions.addSale({inventoryItemId:kb.id}).ok===false&&Actions.addSale({rigId:idB}).ok===false&&Actions.updateSale(oldId(),{inventoryItemId:hs.id}).ok===false);
+  function oldId(){return Store.all("sales").find(s=>s.inventoryItemId===mouse.id).id;}
+  t("frozen item status, sale state and investment are protected",!Actions.updateInventory(kb.id,{status:"IN_STORAGE"}).ok&&!Actions.updateSale(sale.id,{saleState:"PENDING"}).ok&&!Actions.updateSale(sale.id,{originalInvestment:2}).ok);
+  t("invalid corrections cannot change prior sales",!B.correctCost(sale.id,hs.id,-1,"typo").ok&&!B.correctCost(sale.id,hs.id,4,"").ok&&!B.correctCost(sale.id,mouse.id,50,"other").ok);
+  t("historical acquisition is corrected",B.correctCost(sale.id,hs.id,1800,"receipt").ok);
+  const corrected=Store.get("sales",sale.id),dc=saleDerived(corrected);
+  t("profit, ROI, margin, ledger and rig agree",!dc.provisional&&dc.profit===21000&&near(dc.roi,Calc.roi(21000,9000))&&near(dc.margin,Calc.profitMargin(21000,30000))&&B.model(Store.get("rigs",idB)).totalCost===9000&&near(saleSummary("RSD").profit,profitBefore-1800));
+  t("corrections are append-only and preserve original receipt",B.correctCost(sale.id,hs.id,1600,"second receipt").ok&&JSON.stringify(Store.get("sales",sale.id).bundleAtSale)===snapshot&&Store.get("sales",sale.id).bundleAdjustments.length===2&&Store.get("sales",sale.id).bundleAdjustments[1].fromRsd===1800);
+  t("cost edits generate no Treasury activity",JSON.stringify(Store.load().treasury)===cashSnapshot&&Store.get("inventory",hs.id).purchasePrice===1600);
+  const restored=migrateLedger(JSON.parse(JSON.stringify(Store.load()))).ledger, restoredSale=restored.sales.find(x=>x.id===sale.id);
+  t("JSON migration retains adjustments, frozen record and profit",restoredSale.bundleAdjustments.length===2&&JSON.stringify(restoredSale.bundleAtSale)===snapshot&&saleDerived(restoredSale).profit===21200);
+  const remote=JSON.parse(JSON.stringify(beforeEdit));remote.meta.displayCurrency="EUR";
+  const reconciled=window.PN_LEDGER_MERGE.merge(beforeEdit,JSON.parse(JSON.stringify(Store.load())),remote);
+  t("correction and independent settings edit sync together",!reconciled.blocked&&reconciled.ledger.sales.find(x=>x.id===sale.id).bundleAdjustments.length===2);
+  Actions.updateSale(sale.id,{buyerPrice:32000});
+  t("revised sale has one credit, original receipt and correct total",near(pool()-poolBefore,32000)&&saleFlows(sale.id).length===1&&B.model(Store.get("rigs",idB)).profit===23200&&JSON.stringify(Store.get("sales",sale.id).bundleAtSale)===snapshot);
+
   /* ---- reversal ---- */
   Actions.removeSale(sale.id);
   const rigBack = Store.get("rigs", idB);
   t("deleting the bundle sale removes its Treasury credit", saleFlows(sale.id).length === 0 && near(pool(), poolBefore));
   t("the rig returns to its prior status with live extras", rigBack.status === "ASSEMBLED" && rigBack.salePrice === null && !rigBack.bundleSale && rigBack.peripherals.length === 2 && rigBack.peripherals.every(x => !x.sold));
   t("parts and extras return to their prior status", Store.get("inventory", cpuB).status === "IN_RIG" && Store.get("inventory", kb.id).status === "IN_STORAGE" && !Store.get("inventory", kb.id).bundleSaleId && !Store.get("inventory", hs.id).saleTransactionId);
-  const resold = Actions.markRigSold(idB);
+  const resold = Actions.markRigSold(idB,B.warning(Store.get("rigs",idB)));
   t("after reversal the rig can be sold again, once", resold.ok && Store.all("sales").filter(s => s.rigId === idB).length === 1 && saleFlows(resold.saleId).length === 1);
 
   /* ---- old data / core-only ---- */
@@ -192,6 +220,30 @@ const results = vm.runInContext(`(function(){
   B.setItemCost(eurItem.id, 30 * E);
   t("entering a cost in the rig keeps the item's own currency in the Vault", Store.get("inventory", eurItem.id).currency === "EUR" && near(Store.get("inventory", eurItem.id).purchasePrice, 30));
 
+  {
+    const start=pool(), rig=newRigDraft("MIXED BASIS");
+    rig.slots.CPU={kind:"PLANNED",label:"Test CPU",cost:9000,currency:"RSD"};
+    PN_RIG_POSTAGE.toggleCat(rig,"CPU");
+    const known=B.create(rig,{name:"Desk screen",costRsd:2000}).item;
+    const zero=B.create(rig,{name:"Gift",costRsd:0}).item;
+    const unknown=B.create(rig,{name:"Old headset"}).item;
+    t("owned, free and missing costs never debit cash",pool()===start&&B.itemCost(known)===2000&&B.itemCost(zero)===0&&B.itemCost(unknown)===null&&unknown.purchasePrice==null);
+    Actions.updateInventory(unknown.id,{purchasePrice:0,notes:"saved"});
+    t("generic save never turns unknown into free",B.itemCost(Store.get("inventory",unknown.id))===null);
+    t("zero must be explicit and is cash neutral",B.setItemCost(unknown.id,0).ok&&B.itemCost(Store.get("inventory",unknown.id))===0&&pool()===start);
+    t("new purchases require a positive amount",!B.create(rig,{name:"empty",acquisitionKind:"PURCHASED"}).ok);
+    const paid=B.create(rig,{name:"Cash mouse",acquisitionKind:"PURCHASED",costRsd:550}).item;
+    t("new purchase debits once",near(start-pool(),550)&&B.setItemCost(paid.id,650).ok&&near(start-pool(),650));
+    B.setBundlePrice(rig,20000);
+    const id=saveDraft(rig);
+    t("reserved inventory is unavailable",!Actions.updateInventory(paid.id,{status:"GIFTED"}).ok&&!Actions.addSale({inventoryItemId:paid.id}).ok);
+    Actions.assembleRig(id);
+    const sl=Actions.markRigSold(id),record=Store.get("sales",sl.saleId);
+    t("bundle-only price, owned cost, new purchase, planned parts and postage settle once",sl.ok&&near(record.originalInvestment,12237.5)&&near(record.directPartsCost,9587.5)&&near(pool()-start,9762.5)&&saleFlows(record.id).length===2);
+    t("cash purchases cannot be relabelled as historical corrections",!B.correctCost(sl.saleId,paid.id,80,"typo").ok);
+    if(sl.ok)Actions.removeSale(sl.saleId);
+    t("reversal undoes both sale flows and retains the separate purchase",near(start-pool(),650)&&!saleFlows(sl.saleId).length);
+  }
   /* ---- cloud merge ---- */
   (function(){
     const merge = window.PN_LEDGER_MERGE && window.PN_LEDGER_MERGE.merge;
@@ -204,6 +256,12 @@ const results = vm.runInContext(`(function(){
     cloud.rigs[0].notes = "listed on KP";
     const r = merge(base, local, cloud);
     t("cloud merge keeps extras and bundle price from this device alongside a cloud edit", r.conflicts.length === 0 && r.ledger.rigs[0].peripherals.length === 1 && r.ledger.rigs[0].bundlePrice === 55000 && r.ledger.rigs[0].notes === "listed on KP" && r.ledger.inventory[0].costUnknown === true);
+    const other=J(base);
+    other.rigs.push({id:"r2",status:"PLANNED",peripherals:[{id:"e2",inventoryItemId:"i1"}]});
+    t("two devices cannot reserve the same accessory",merge(base,local,other).blocked);
+    const physical=J(base);
+    physical.rigs[0].slots={CPU:{kind:"INVENTORY",inventoryItemId:"i1"}};
+    t("pending hardware cannot merge over the same accessory",merge(base,local,physical).blocked);
     const l2 = J(base), c2 = J(base); l2.rigs[0].bundlePrice = 50000; c2.rigs[0].bundlePrice = 55000;
     const r2 = merge(base, l2, c2);
     t("a bundle price edited on both devices keeps the cloud value and is reported", r2.ledger.rigs[0].bundlePrice === 55000 && r2.conflicts.length === 1);
