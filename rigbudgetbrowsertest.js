@@ -87,6 +87,14 @@ async function main(){
     const kept=await ev(`(()=>{${H}click('[data-fund-keep]');const off=!$('[data-fund-keep]').checked;click('[data-fund-keep]');click('[data-import-confirm]');click('[data-import-confirm]');return{off,open:PN_RIG_FUND.isOpen(),a:PN_RIG_FUND.model().availableRsd}})()`);
     check("the tick can be changed, and the kept balance is unchanged",kept.off&&kept.open&&kept.a===amount,JSON.stringify(kept));
     await nav(url);check("the kept budget survives a reload",await ev("PN_RIG_FUND.model().availableRsd")===amount);
+    await ev("state.route='rigbuild';state.rigDraft=null;state.rigFamilyView=null;render();scrollTo(0,0);1");await delay(200);
+    check("BLOODWORKS shows the card with the same balance",await ev("document.querySelector('.rf-card [data-fund-available]')?.dataset.fundAvailable")===String(amount));
+    shots.push(await shot("rigbudget-bloodworks"));
+    const same=await ev(`(()=>{${H}click('[data-fund-act="all"]');click('[data-fund-act="form"]');const f=$('[data-fund-form]');f.elements.amount.value='1000';f.elements.currency.value='RSD';f.requestSubmit();const here=$('[data-fund-available]').dataset.fundAvailable,route=state.route;state.route='dashboard';render();return{here,route,there:$('[data-fund-available]').dataset.fundAvailable}})()`);
+    check("money added on BLOODWORKS shows on COMMAND too",same.route==="rigbuild"&&same.here===String(amount+1000)&&same.there===same.here,JSON.stringify(same));
+    await ev("state.route='rigbuild';render();1");
+    for(const w of [1366,1024]){await size(w,900);await delay(150);check("BLOODWORKS "+w+" px: nothing overflows",await ev(fits))}
+    await size(390,844,true);await delay(200);check("BLOODWORKS phone: nothing overflows",await ev(fits));
     check("no console errors or warnings",errors.length===0,errors.join(" | "));
     console.log("Screenshots: "+shots.join(", "));
   }finally{

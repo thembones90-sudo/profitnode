@@ -281,6 +281,10 @@ const results = vm.runInContext(`(function(){
   const html = ROUTES.find(r => r.key === "dashboard").render(); ROUTES.find(r => r.key === "dashboard").render();
   Store.persist = persist;
   t("COMMAND shows the card and rendering writes nothing", html.includes('data-rig-fund="open"') && writes === 0);
+  const bw = ROUTES.find(r => r.key === "rigbuild"); state.rigDraft = null; state.rigFamilyView = null;
+  const cards = h => h.split('data-rig-fund="open"').length - 1, listHtml = bw.render();
+  t("BLOODWORKS shows the same card once, above the rigs", cards(listHtml) === 1 && listHtml.includes(F.cardHtml()) && html.includes(F.cardHtml()) && listHtml.indexOf("data-rig-fund=") < listHtml.indexOf("data-rig-list-v2"));
+  state.rigDraft = newRigDraft("X"); t("the rig editor keeps its one line instead of the card", cards(bw.render()) === 0); state.rigDraft = null;
   const schema = FORM_SCHEMAS.inventory(null).fields.find(f => f.key === "fundingSource");
   t("the part form asks who paid, rig budget first", !!schema && /value="RIG_BUDGET" selected/.test(renderFieldHtml(schema, null)));
   t("an older part shows Not set, not the rig budget", /value="" selected/.test(renderFieldHtml(schema, Store.get("inventory", oldStock.id))));

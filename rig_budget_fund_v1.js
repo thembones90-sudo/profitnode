@@ -555,14 +555,13 @@
     return wrap("", free + " free", c.needRsd > EPS ? '<button type="button" class="btn btn-sm" data-fund-reserve title="Set aside ' + eur(c.needRsd) + ' for this build">Reserve</button>' : "");
   }
 
-  const route = ROUTES.find(r => r.key === "dashboard");
-  if (route){
+  /* The same card on COMMAND and on top of the BLOODWORKS rig list: one budget, two places. */
+  [["dashboard", /<div class="pn-command-hero/], ["rigbuild", /<div class="rl-(?:grid|empty)" data-rig-list-v2/]].forEach(([key, mark]) => {
+    const route = ROUTES.find(r => r.key === key);
+    if (!route) return;
     const prev = route.render;
-    route.render = function(){
-      const html = String(prev.apply(this, arguments)), mark = '<div class="pn-command-hero';
-      return html.includes(mark) ? html.replace(mark, () => cardHtml() + mark) : html;
-    };
-  }
+    route.render = function(){ return String(prev.apply(this, arguments)).replace(mark, hit => cardHtml() + hit); };
+  });
 
   const style = document.createElement("style");
   style.id = "pn-rig-budget-fund-v1";
@@ -570,6 +569,7 @@
   style.textContent = `
     .rf-card{position:relative;isolation:isolate;overflow:hidden;padding:20px 24px 20px 26px;border:1px solid rgba(255,35,73,.28);border-radius:14px;background:#181320;box-shadow:inset 3px 0 0 #ff2349,0 0 30px rgba(255,35,73,.07);color:#f4f0f8;font-family:${SANS}}
     .rf-card:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(75% 170% at 0 0,rgba(255,35,73,.20),transparent 60%),radial-gradient(45% 130% at 100% 100%,rgba(255,35,73,.09),transparent 60%)}
+    .rf-card:has(+[data-rig-list-v2]){margin-bottom:16px}
     .rf-top{display:grid;grid-template-columns:auto minmax(260px,1fr) auto;align-items:center;gap:20px 48px}
     .rf-card h2{display:flex;align-items:center;gap:10px;margin:0;font:700 20px/1.1 Oswald,${SANS};letter-spacing:.06em;text-transform:uppercase;color:#ff5f79}
     .rf-card h2 svg{width:21px;height:21px;color:#ff2349;filter:drop-shadow(0 0 5px rgba(255,35,73,.55))}
