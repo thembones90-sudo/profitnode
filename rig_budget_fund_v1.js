@@ -415,37 +415,42 @@
       '<button type="submit" class="btn btn-sm btn-primary">Record</button><button type="button" class="btn btn-sm" data-fund-act="cancel">Cancel</button></form>';
   }
   const errorHtml = () => ui.error ? '<p class="rf-error" role="alert">' + esc(ui.error) + "</p>" : "";
+  const ICON = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 4.5 5 5"/><path d="m12 7 5-5 5 5-5 5"/><path d="M14 10 5.5 18.5a2.12 2.12 0 0 1-3-3L11 7"/></svg>';
+  const HEAD = "<h2>" + ICON + "Rig budget</h2>";
+  /* One number and one bar. Everything else is behind Details. */
+  function barHtml(m){
+    const parts = [["free", "Free to spend", m.freeRsd], ["reserved", "Reserved", m.reservedRsd], ["stock", "In parts", m.stockRsd]].filter(x => x[0] === "free" || x[2] > EPS);
+    const total = parts.reduce((n, x) => n + Math.max(0, x[2]), 0) || 1;
+    return '<div class="rf-split"><div class="rf-bar" aria-hidden="true">' + parts.map(x => '<i class="is-' + x[0] + '" style="flex:' + (Math.max(0, x[2]) / total).toFixed(4) + '"></i>').join("") + '</div><div class="rf-legend">' +
+      parts.map(x => '<span class="is-' + x[0] + '" data-fund-stat="' + x[0] + '">' + x[1] + ' <b class="' + (x[2] < 0 ? "neg" : "") + '">' + eur(x[2]) + "</b></span>").join("") + "</div></div>";
+  }
+  function detailsHtml(m){
+    const rows = history().filter(x => x.heldRsd == null);
+    return '<div class="rf-more"><div class="rf-more-head"><span>Growth since the start <b class="' + (m.growthRsd > EPS ? "pos" : m.growthRsd < -EPS ? "neg" : "") + '" data-fund-stat="growth">' + signed(m.growthRsd) + "</b></span>" +
+      (ui.form ? "" : '<button type="button" class="btn btn-sm" data-fund-act="form">Add or take out</button>') + "</div>" + (ui.form ? formHtml() : "") +
+      '<ul class="rf-list">' + m.reservations.filter(r => r.remainingRsd > EPS).map(r => '<li><span class="d">Reserved</span><span class="n"><b>' + esc(r.name) + '</b></span><span class="a held">' + eur(r.remainingRsd) + '</span><button type="button" class="btn btn-sm" data-fund-release="' + escAttr(r.rigId) + '">Release</button></li>').join("") +
+      rows.map(rowHtml).join("") + "</ul></div>";
+  }
   function cardHtml(){
     const m = model();
-    if (!m.open) return '<section class="rf-card" data-rig-fund="closed"><div class="rf-main"><h2>Rig budget</h2><p>Money set aside for buying parts and building rigs. It starts from the amount you enter; earlier purchases and sales are not counted again.</p></div>' +
-      '<form class="rf-form" data-fund-start><input name="amount" type="number" min="0" step="0.01" placeholder="Opening amount" aria-label="Opening amount" value="' + escAttr(ui.draft.amount || "") + '"><select name="currency" aria-label="Currency">' + option("RSD", "RSD", ui.draft.currency || "RSD") + option("EUR", "EUR", ui.draft.currency || "RSD") + '</select><button type="submit" class="btn btn-sm btn-primary">Start rig budget</button></form>' + errorHtml() + "</section>";
-    const rows = history(), stat = (key, label, value, cls, title) => '<div data-fund-stat="' + key + '"' + (title ? ' title="' + escAttr(title) + '"' : "") + "><span>" + label + '</span><b class="' + (cls || "") + '">' + value + "</b></div>";
-    return '<section class="rf-card" data-rig-fund="open" aria-label="Rig budget"><div class="rf-top">' +
-      '<div class="rf-main"><h2>Rig budget</h2><strong class="' + (m.availableRsd < 0 ? "neg" : "") + '" data-fund-available="' + m.availableRsd + '">' + eur(m.availableRsd) + "</strong><small>" + din(m.availableRsd) + "</small></div>" +
-      '<div class="rf-stats">' + stat("free", "Free to spend", eur(m.freeRsd), m.freeRsd < 0 ? "neg" : "") + stat("reserved", "Reserved", eur(m.reservedRsd)) +
-        stat("stock", "In parts", eur(m.stockRsd), "", "Paid from the rig budget for parts you still have") +
-        stat("growth", "Growth", signed(m.growthRsd), m.growthRsd > EPS ? "pos" : m.growthRsd < -EPS ? "neg" : "", "Cash plus parts bought from the rig budget, compared with the opening " + eur(m.openingRsd) + ". Money you add or take out is not counted.") + "</div>" +
-      '<ul class="rf-recent">' + rows.slice(0, 3).map(rowHtml).join("") + "</ul></div>" +
-      '<div class="rf-actions"><button type="button" class="btn btn-sm" data-fund-act="all" aria-expanded="' + ui.all + '">' + (ui.all ? "Hide history" : "All transactions") + '</button><button type="button" class="btn btn-sm" data-fund-act="form">Add or take out</button></div>' +
-      (ui.form ? formHtml() : "") + errorHtml() +
-      (ui.all ? '<div class="rf-all">' + (m.reservations.length ? "<h3>Reserved</h3><ul>" + m.reservations.map(r => '<li><span class="d"></span><span class="n"><b>' + esc(r.name) + "</b>" + (r.spentRsd > 0 ? "<small>" + eur(r.spentRsd) + " already spent</small>" : "") + '</span><span class="a held">' + eur(r.remainingRsd) + '</span><button type="button" class="btn btn-sm" data-fund-release="' + escAttr(r.rigId) + '">Release</button></li>').join("") + "</ul>" : "") +
-        "<h3>Transactions</h3><ul>" + rows.map(rowHtml).join("") + "</ul></div>" : "") + "</section>";
+    if (!m.open) return '<section class="rf-card" data-rig-fund="closed"><div class="rf-top"><div class="rf-main">' + HEAD + "<small>Money for parts and rigs. Enter what you have now.</small></div>" +
+      '<form class="rf-form" data-fund-start><input name="amount" type="number" min="0" step="0.01" placeholder="Opening amount" aria-label="Opening amount" value="' + escAttr(ui.draft.amount || "") + '"><select name="currency" aria-label="Currency">' + option("RSD", "RSD", ui.draft.currency || "RSD") + option("EUR", "EUR", ui.draft.currency || "RSD") + '</select><button type="submit" class="btn btn-sm btn-primary">Start rig budget</button></form></div>' + errorHtml() + "</section>";
+    return '<section class="rf-card" data-rig-fund="open" aria-label="Rig budget"><div class="rf-top"><div class="rf-main">' + HEAD +
+      '<p><strong class="' + (m.availableRsd < 0 ? "neg" : "") + '" data-fund-available="' + m.availableRsd + '">' + eur(m.availableRsd) + "</strong><small>" + din(m.availableRsd) + "</small></p></div>" + barHtml(m) +
+      '<button type="button" class="btn btn-sm" data-fund-act="all" aria-expanded="' + ui.all + '">' + (ui.all ? "Close" : "Details") + "</button></div>" + errorHtml() + (ui.all ? detailsHtml(m) : "") + "</section>";
   }
 
   /* ---------- Rig Assembly line, inside the build budget card ---------- */
   function railHtml(rig){
     if (!rig || !isOpen()) return "";
     const paidBy = rigSource(rig);
-    const pick = '<label>Paid from <select data-fund-rig-source>' + SOURCES.map(s => option(s, LABEL[s], paidBy)).join("") + "</select></label>";
-    if (paidBy !== FUND) return '<div class="rf-rail" data-rig-fund-rail>' + pick + "<span>The rig budget is not used for this build.</span></div>";
-    const c = checkBuild(rig), short = c.shortRsd > EPS;
-    const besides = Math.max(0, r2(c.freeRsd - c.heldRsd)), covered = c.heldRsd > EPS && c.heldRsd + EPS >= c.needRsd;
-    const text = covered ? eur(c.heldRsd) + " is reserved for this build. " + eur(besides) + " is free besides."
-      : (c.needRsd > EPS ? "Still needs " + eur(c.needRsd) + ". " : "") + (c.heldRsd > EPS ? eur(c.heldRsd) + " is reserved for it. " : "") + "The rig budget has " + eur(besides) + " free." + (short ? " Short by " + eur(c.shortRsd) + "." : "");
-    return '<div class="rf-rail' + (short ? " is-short" : "") + '" data-rig-fund-rail>' + pick + '<span role="status">' + esc(text) + "</span>" +
-      (!short && c.needRsd > EPS && Math.abs(c.heldRsd - c.needRsd) > EPS ? '<button type="button" class="btn btn-sm" data-fund-reserve>' + (c.heldRsd > EPS ? "Reserve " + eur(c.needRsd) + " instead" : "Reserve " + eur(c.needRsd)) + "</button>" : "") +
-      (rig.id && c.heldRsd > EPS ? '<button type="button" class="btn btn-sm" data-fund-release="' + escAttr(rig.id) + '">Release</button>' : "") +
-      (ui.rigError ? '<em role="alert">' + esc(ui.rigError) + "</em>" : "") + "</div>";
+    const pick = '<select data-fund-rig-source aria-label="Paid from" title="Who pays for this build">' + SOURCES.map(s => option(s, LABEL[s], paidBy)).join("") + "</select>";
+    const wrap = (cls, text, button) => '<div class="rf-rail' + cls + '" data-rig-fund-rail>' + pick + '<span role="status">' + esc(text) + "</span>" + (button || "") + (ui.rigError ? '<em role="alert">' + esc(ui.rigError) + "</em>" : "") + "</div>";
+    if (paidBy !== FUND) return wrap("", "", "");
+    const c = checkBuild(rig), free = eur(Math.max(0, r2(c.freeRsd - c.heldRsd)));
+    if (c.shortRsd > EPS) return wrap(" is-short", "Short by " + eur(c.shortRsd));
+    if (c.heldRsd > EPS && (c.heldRsd + EPS >= c.needRsd || !rig.id)) return wrap("", eur(c.heldRsd) + " reserved", '<button type="button" class="btn btn-sm" data-fund-release="' + escAttr(rig.id) + '">Release</button>');
+    return wrap("", free + " free", c.needRsd > EPS ? '<button type="button" class="btn btn-sm" data-fund-reserve title="Set aside ' + eur(c.needRsd) + ' for this build">Reserve</button>' : "");
   }
 
   const route = ROUTES.find(r => r.key === "dashboard");
@@ -459,40 +464,50 @@
 
   const style = document.createElement("style");
   style.id = "pn-rig-budget-fund-v1";
+  const SANS = "'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif";
   style.textContent = `
-    .rf-card{padding:20px 22px;border:1px solid rgba(255,255,255,.12);border-radius:13px;background:#181320;color:#f4f0f8;font-family:'IBM Plex Sans',system-ui,sans-serif}
-    .rf-card h2{margin:0;font:600 15px/1.3 inherit;font-family:inherit;color:#c9c1d2;letter-spacing:0;text-transform:none}
-    .rf-card p{margin:6px 0 0;max-width:640px;font-size:14px;line-height:1.5;color:#9b92a6}
-    .rf-top{display:grid;grid-template-columns:minmax(210px,auto) minmax(280px,1fr) minmax(300px,1.1fr);gap:20px 36px;align-items:center}
-    .rf-main strong{display:block;margin:4px 0 2px;font-size:42px;line-height:1.1;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
-    .rf-main small{font-size:14px;color:#9b92a6;font-variant-numeric:tabular-nums}
-    .rf-stats{display:grid;grid-template-columns:1fr 1fr;gap:14px 24px;padding-inline:28px;border-inline:1px solid rgba(255,255,255,.08)}
-    .rf-stats span{display:block;font-size:13px;color:#9b92a6}
-    .rf-stats b{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-    .rf-card .pos{color:#3ecf7e}.rf-card .neg{color:#ff6b6b}.rf-card .held{color:#9b92a6}
-    .rf-card ul{list-style:none;margin:0;padding:0}
-    .rf-card li{display:flex;align-items:center;gap:14px;padding:8px 0;border-top:1px solid rgba(255,255,255,.07)}
-    .rf-card li:first-child{border-top:0}
-    .rf-card .d{flex:none;width:86px;font-size:12.5px;color:#9b92a6}
-    .rf-card .n{flex:1;min-width:0}
-    .rf-card .n b{display:block;font-size:14px;font-weight:500}
-    .rf-card .n small{display:block;font-size:12.5px;color:#9b92a6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .rf-card .a{flex:none;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
-    .rf-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-    .rf-form{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-    .rf-form input,.rf-form select,.rf-rail select{min-height:36px;padding:6px 10px;border:1px solid rgba(255,255,255,.14);border-radius:8px;background:#211b2b;color:#f4f0f8;font:400 14px/1.3 'IBM Plex Sans',system-ui,sans-serif}
+    .rf-card{position:relative;isolation:isolate;overflow:hidden;padding:20px 24px 20px 26px;border:1px solid rgba(255,35,73,.28);border-radius:14px;background:#181320;box-shadow:inset 3px 0 0 #ff2349,0 0 30px rgba(255,35,73,.07);color:#f4f0f8;font-family:${SANS}}
+    .rf-card:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(75% 170% at 0 0,rgba(255,35,73,.20),transparent 60%),radial-gradient(45% 130% at 100% 100%,rgba(255,35,73,.09),transparent 60%)}
+    .rf-top{display:grid;grid-template-columns:auto minmax(260px,1fr) auto;align-items:center;gap:20px 48px}
+    .rf-card h2{display:flex;align-items:center;gap:10px;margin:0;font:700 20px/1.1 Oswald,${SANS};letter-spacing:.06em;text-transform:uppercase;color:#ff5f79}
+    .rf-card h2 svg{width:21px;height:21px;color:#ff2349;filter:drop-shadow(0 0 5px rgba(255,35,73,.55))}
+    .rf-main p{display:flex;align-items:baseline;gap:14px;margin:10px 0 0}
+    .rf-main strong{font:700 48px/1 Oswald,${SANS};letter-spacing:.01em;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .rf-main small{font-size:14px;color:#9b92a6;font-variant-numeric:tabular-nums;white-space:nowrap}
+    [data-rig-fund=closed] .rf-top{grid-template-columns:minmax(0,1fr) auto}
+    [data-rig-fund=closed] .rf-main small{display:block;margin-top:8px;white-space:normal}
+    .rf-bar{display:flex;gap:3px;height:12px;border-radius:999px;overflow:hidden;background:rgba(0,0,0,.35)}
+    .rf-bar i{display:block;min-width:0}
+    .rf-bar .is-free{background:linear-gradient(90deg,#c3143a,#ff2349)}.rf-bar .is-reserved{background:#f2c94c}.rf-bar .is-stock{background:#6f6680}
+    .rf-legend{display:flex;flex-wrap:wrap;gap:6px 28px;margin-top:12px;font-size:14px;color:#a79eb2}
+    .rf-legend span:before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:#ff2349}
+    .rf-legend .is-reserved:before{background:#f2c94c}.rf-legend .is-stock:before{background:#6f6680}
+    .rf-legend b{margin-left:4px;color:#f4f0f8;font-weight:600;font-variant-numeric:tabular-nums}
+    .rf-card .pos{color:#6fe09d}.rf-card .neg{color:#ff7d7d}.rf-card .held{color:#f2c94c}
+    .rf-card .btn,.rf-rail .btn{min-height:36px;padding:6px 16px;border:1px solid rgba(255,255,255,.14);border-radius:8px;background:rgba(255,255,255,.035);color:#f4f0f8;font:600 13px/1.3 ${SANS};letter-spacing:0;text-transform:none;white-space:nowrap;clip-path:none;box-shadow:none}
+    .rf-card .btn:hover,.rf-rail .btn:hover{border-color:#ff5f79;background:rgba(255,35,73,.10)}
+    .rf-card .btn-primary,.rf-card .btn-primary:hover{border-color:#ff2349;background:#e11d3f;color:#fff}
+    .rf-card .btn:focus-visible,.rf-rail .btn:focus-visible{outline:2px solid #ff5f79;outline-offset:2px}
+    .rf-more{margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.08)}
+    .rf-more-head{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px;font-size:14px;color:#a79eb2}
+    .rf-more-head b{margin-left:6px;font-weight:600;font-variant-numeric:tabular-nums}
+    .rf-list{list-style:none;margin:10px 0 0;padding:0 16px;max-height:330px;overflow:auto;border:1px solid rgba(255,255,255,.07);border-radius:10px;background:rgba(0,0,0,.2)}
+    .rf-list li{display:flex;align-items:center;gap:18px;min-height:46px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06)}
+    .rf-list li:first-child{border-top:0}
+    .rf-list .d{flex:none;width:92px;font-size:13px;color:#8a8096}
+    .rf-list .n{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}
+    .rf-list .n b{font-size:14px;font-weight:500}.rf-list .n small{font-size:13px;color:#9b92a6}
+    .rf-list .a{flex:none;font-size:14.5px;font-weight:600;font-variant-numeric:tabular-nums}
+    .rf-form{display:flex;flex-wrap:wrap;gap:8px}.rf-more .rf-form{margin-top:10px}
+    .rf-form input,.rf-form select,.rf-rail select{min-height:36px;padding:6px 10px;border:1px solid rgba(255,255,255,.12);border-radius:8px;background:#221b2b;color:#f4f0f8;font:400 14px/1.3 ${SANS}}
+    .rf-form input:focus,.rf-form select:focus,.rf-rail select:focus{border-color:#ff5f79;outline:0;box-shadow:0 0 0 3px rgba(255,35,73,.18)}
     .rf-form input[name=amount]{width:150px}.rf-form input[name=note]{flex:1;min-width:160px}
-    .rf-card .btn,.rf-rail .btn{min-height:34px;padding:6px 14px;border:1px solid rgba(255,255,255,.16);border-radius:8px;background:rgba(255,255,255,.04);color:#f4f0f8;font:600 13px/1.3 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:0;text-transform:none;clip-path:none;box-shadow:none}
-    .rf-card .btn:hover,.rf-rail .btn:hover{background:rgba(255,255,255,.09)}
-    .rf-card .btn-primary{background:#ff5470;border-color:#ff5470;color:#1b0d13}.rf-card .btn-primary:hover{background:#ff7088}
-    .rf-card .rf-error{color:#ff8585}
-    .rf-all{margin-top:16px;max-height:420px;overflow:auto;padding-right:8px}
-    .rf-all h3{margin:14px 0 4px;font:600 13px/1.3 'IBM Plex Sans',system-ui,sans-serif;color:#c9c1d2;letter-spacing:0;text-transform:none}
-    .rf-rail{order:99;grid-column:1/-1;flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 0 2px;font:400 13.5px/1.4 'IBM Plex Sans',system-ui,sans-serif;color:#c9c1d2}
-    .rf-rail label{white-space:nowrap;display:flex;align-items:center;gap:8px}
-    .rf-rail.is-short>span,.rf-rail em{color:#ff8585;font-style:normal}
-    @media(max-width:1200px){.rf-top{grid-template-columns:auto 1fr}.rf-stats{padding-right:0;border-right:0}.rf-recent{grid-column:1/-1}}
-    @media(max-width:640px){.rf-card{padding:16px 14px}.rf-top{grid-template-columns:minmax(0,1fr);gap:14px}.rf-main strong{font-size:34px}.rf-stats{padding:0;border:0}}`;
+    .rf-card .rf-error{margin:12px 0 0;font-size:14px;color:#ff7d7d}
+    .rf-rail{order:99;grid-column:1/-1;flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:4px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08);font:500 13.5px/1.4 ${SANS};color:#c9c1d2}
+    .rf-rail{gap:8px 10px}.rf-rail select{width:122px;font-size:13.5px}.rf-rail .btn{padding-inline:12px}.rf-rail span{flex:1;white-space:nowrap}
+    .rf-rail.is-short>span,.rf-rail em{color:#ff7d7d;font-style:normal}.rf-rail em{flex:1 1 100%}
+    @media(max-width:900px){.rf-top,[data-rig-fund=closed] .rf-top{grid-template-columns:minmax(0,1fr) auto;gap:16px}.rf-split{grid-column:1/-1;grid-row:2}[data-rig-fund=closed] .rf-form{grid-column:1/-1}}
+    @media(max-width:640px){.rf-card{padding:16px 14px 16px 18px}.rf-main strong{font-size:36px}.rf-main p{flex-wrap:wrap;gap:4px 10px}.rf-list{padding:0 10px}.rf-list li{gap:10px}.rf-list .d{width:78px}}`;
   document.head.appendChild(style);
 
   function capture(form){ const d = {}; Array.from(form.elements).forEach(el => { if (el.name) d[el.name] = el.value; }); ui.draft = Object.assign({}, ui.draft, d); return ui.draft; }
