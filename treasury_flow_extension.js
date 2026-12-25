@@ -97,7 +97,9 @@ function applyTreasuryChange(treasury, refType, refId, kind, amount, currency, n
   const amt = Number(amount);
   if (!Number.isFinite(amt)) return 0;
   const cur = currency || "RSD";
-  const signed = (kind === "SALE" ? 1 : -1) * amt;
+  /* A part paid with client or GOODWILL money keeps its record, but takes nothing from this cash. */
+  const paidBy = kind !== "SALE" && globalThis.PN_RIG_FUND ? PN_RIG_FUND.paidByOthers(refType, refId, kind) : null;
+  const signed = kind === "SALE" ? amt : paidBy ? 0 : -amt;
   const existing = findTreasuryFlow(t, refType, refId, kind);
   const currentFortress = typeof pnTreasuryCalculate === "function" ? pnTreasuryCalculate(t).fortress : 0;
   const baselineFortress = currentFortress - (existing ? treasurySignedEur(existing.signedDelta, existing.currency, t.settings || {}) : 0);
@@ -124,6 +126,7 @@ function applyTreasuryChange(treasury, refType, refId, kind, amount, currency, n
     };
     t.flows.push(flow);
   }
+  if (paidBy) flow.paidBy = paidBy; else delete flow.paidBy;
   const applied = applyPoolDelta(t, cur, delta);
   if (applied){
     flow.poolSourceKey = "CASH_" + String(cur).toUpperCase();

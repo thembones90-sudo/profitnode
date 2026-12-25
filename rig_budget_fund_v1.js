@@ -16,7 +16,8 @@
   history from before the opening is never replayed.
 
   ledger.rigBudget = {
-    entries:      [{id, kind: OPENING|ADD|WITHDRAW|ADJUST, amountRsd (signed), at, note}]   append-only
+    entries:      [{id, kind: OPENING|ADD|WITHDRAW|ADJUST|CARRY, amountRsd (signed), at, note}]   append-only
+                  CARRY (with growthRsd) is written when the budget is kept over a restored backup that had none
                   the OPENING row has the fixed id "opening" and baseline: [[ref, rsd, source]]
     reservations: [{id: "res:<rigId>", rigId, amountRsd, at, releasedAt, before: [itemId], log: [{id, at, kind, amountRsd}]}]
                   before = parts already bought when it was made; only later purchases use it up
@@ -92,6 +93,30 @@
       if (m.linkedType === "project") return projectSource(Store.get("projects", m.linkedId));
     }
     return null;
+  }
+
+  /* Who paid for a treasury flow when it was not this cash: the part, its postage, or a rig's parts at the sale.
+     Repairs and outgoing parcels stay the shop's own cost. Used by applyTreasuryChange. */
+  const OTHERS = ["CLIENT", "GOODWILL"];
+  function paidByOthers(refType, refId, kind){
+    let src = null;
+    if (refType === "inventory") src = itemSource(refId);
+    else if (refType === "mail" && kind === "SHIPPING_IN"){ const m = Store.get("mail", refId); src = m && m.linkedType === "inventory" ? itemSource(m.linkedId) : null; }
+    else if (refType === "sale" && kind === "RIG_PARTS"){ const s = Store.get("sales", refId); src = s && s.rigId ? rigSource(Store.get("rigs", s.rigId) || s.rigSnapshot) : null; }
+    return OTHERS.includes(src) ? src : null;
+  }
+  /* The payer of a part changed: War Chest gets the money back, or pays it, exactly once. */
+  function settlePayer(itemId){
+    const t = Store.load().treasury;
+    let changed = false;
+    ((t && t.flows) || []).slice().forEach(f => {
+      const mail = f && f.refType === "mail" && f.kind === "SHIPPING_IN" && Store.get("mail", f.refId);
+      if (!f || !(f.refType === "inventory" && f.refId === itemId && f.kind !== "SALE" || mail && mail.linkedType === "inventory" && mail.linkedId === itemId)) return;
+      if ((f.paidBy || null) === paidByOthers(f.refType, f.refId, f.kind)) return;
+      applyTreasuryChange(t, f.refType, f.refId, f.kind, f.amount, f.currency);
+      changed = true;
+    });
+    if (changed) Store.persist();
   }
 
   /* ---------- live references: one value per reference, read from the existing records ---------- */
@@ -178,6 +203,36 @@
   }
 
   /* ---------- the figures ---------- */
+  /* What the shop paid outside this budget (before the opening, or from personal money) for the parts in a sale it was credited for.
+     Without it, selling a rig built from earlier parts would show its whole price as growth. The balance is not affected. */
+  function outsideCost(moves){
+    const paid = new Map();
+    moves.forEach(m => { if (m.itemId) paid.set(m.itemId, num(paid.get(m.itemId)) - m.amountRsd); });
+    const base = new Set((opening().baseline || []).map(x => x[0])), postage = globalThis.PN_POSTAGE;
+    let total = 0;
+    moves.forEach(m => {
+      if (!/^sale:.*:SALE$/.test(m.ref) || base.has(m.ref)) return;
+      const s = Store.get("sales", m.ref.slice(5, -5));
+      if (!s) return;
+      const rig = s.rigId && (Store.get("rigs", s.rigId) || s.rigSnapshot), ids = new Set();
+      if (s.inventoryItemId) ids.add(s.inventoryItemId);
+      if (rig) Object.values(rig.slots || {}).forEach(x => { if (x && x.kind === "INVENTORY") rigInventoryItemIds(x).forEach(id => ids.add(id)); });
+      ((s.bundle && s.bundle.extras) || []).forEach(x => { if (x && x.inventoryItemId) ids.add(x.inventoryItemId); });
+      if (s.projectId) Store.all("inventory").forEach(i => { if (i && i.assignedProjectId === s.projectId) ids.add(i.id); });
+      ids.forEach(id => {
+        const i = Store.get("inventory", id);
+        if (!i){
+          if (id === s.inventoryItemId && !OTHERS.includes(s.fund)) total += Math.max(0, rsd(s.originalInvestment, s.currency) - num(paid.get(id)));
+          return;
+        }
+        if (OTHERS.includes(source(i.fundingSource))) return;
+        const p = postage && postage.of(i), sent = p && p.status === "CONFIRMED" ? rsd(p.amount, p.currency) : 0;
+        const fixes = Store.all("repairs").reduce((n, r) => n + (r && r.inventoryItemId === id ? rsd(r.cost, r.currency) : 0), 0);
+        total += Math.max(0, rsd(i.purchasePrice, i.currency) + sent + fixes - num(paid.get(id)));
+      });
+    });
+    return r2(total);
+  }
   const GONE = ["SOLD", "SOLD_IN_TRANSIT", "GIFTED", "RETIRED"];
   function model(){
     const open = opening();
@@ -192,12 +247,13 @@
       return i && !GONE.includes(i.status);
     })));
     const capital = sum(list.filter(e => e.kind === "ADD" || e.kind === "WITHDRAW"));
-    const growth = r2(available + stock - num(open.amountRsd) - capital);
+    const carried = list.reduce((n, e) => n + (e.kind === "CARRY" ? num(e.amountRsd) - num(e.growthRsd) : 0), 0);
+    const growth = r2(available + stock - num(open.amountRsd) - capital - carried - outsideCost(moves));
     return {open:true, openedAt:open.at, openingRsd:num(open.amountRsd), availableRsd:available, reservedRsd:held, freeRsd:r2(available - held),
       stockRsd:stock, growthRsd:growth, growthPct:num(open.amountRsd) > 0 ? growth / num(open.amountRsd) * 100 : 0, movements:moves, reservations:holds};
   }
 
-  const ENTRY_TEXT = {OPENING:"Opening balance", ADD:"Money added", WITHDRAW:"Money taken out", ADJUST:"Correction"};
+  const ENTRY_TEXT = {OPENING:"Opening balance", ADD:"Money added", WITHDRAW:"Money taken out", ADJUST:"Correction", CARRY:"Kept when a backup was restored"};
   function history(){
     const rows = entries().map(e => ({ref:"entry:" + e.id, at:e.at || "", what:ENTRY_TEXT[e.kind] || "Entry", name:e.note || "", amountRsd:num(e.amountRsd)}));
     movements().forEach(m => {
@@ -327,9 +383,10 @@
   Actions.updateInventory = function(id, data){
     const before = Store.get("inventory", id), was = before ? source(before.fundingSource) : null;
     const res = baseUpdate.call(this, id, before ? tidy(Object.assign({}, data), before) : data);
-    if (before && res && res.ok !== false && isOpen()){
+    if (before && res && res.ok !== false){
       const now = itemSource(id);
-      if (now !== was) Timeline.log("INVENTORY_STATUS", partName(before) + " paid from " + (LABEL[now] || "not set"), "Was " + (LABEL[was] || "not set"), todayISO(), "inventory", id);
+      if (now !== was) settlePayer(id);
+      if (now !== was && isOpen()) Timeline.log("INVENTORY_STATUS", partName(before) + " paid from " + (LABEL[now] || "not set"), "Was " + (LABEL[was] || "not set"), todayISO(), "inventory", id);
     }
     return res;
   };
@@ -356,6 +413,51 @@
     const b = raw && raw.rigBudget;
     if (b && typeof b === "object" && !Array.isArray(b)){ this._data.rigBudget = JSON.parse(JSON.stringify(b)); this.persist(); }
   };
+
+  /* A backup from before the budget holds none. Kept over it, the budget goes on with the same balance and growth:
+     what happened since the opening becomes one CARRY row, and the restored records become the new baseline. */
+  const lacksBudget = raw => !(raw && raw.rigBudget && Array.isArray(raw.rigBudget.entries) && raw.rigBudget.entries.some(e => e && e.id === OPENING_ID));
+  function restoreKeeping(restore){
+    const m = model(), kept = JSON.parse(JSON.stringify(book()));
+    const own = kept.entries.reduce((n, e) => n + (e.kind === "ADJUST" ? num(e.amountRsd) : e.kind === "CARRY" ? num(e.growthRsd) : 0), 0);
+    const amount = r2(m.movements.reduce((n, x) => n + x.amountRsd, 0)), growth = r2(m.growthRsd - own);
+    restore();
+    const baseline = [];
+    liveRefs().forEach((x, ref) => baseline.push([ref, x.rsd, x.src]));
+    return commit(b => {
+      b.entries = kept.entries;
+      b.entries.find(e => e.id === OPENING_ID).baseline = baseline;
+      if (Math.abs(amount) > EPS || Math.abs(growth) > EPS) b.entries.push({id:uid(), kind:"CARRY", amountRsd:amount, growthRsd:growth, at:nowISO(), note:""});
+      b.reservations = (kept.reservations || []).map(r => {
+        const live = m.reservations.find(x => x.rigId === r.rigId);
+        return live && !r.releasedAt ? Object.assign(r, {amountRsd:live.remainingRsd, before:[]}) : r;
+      });
+    });
+  }
+  const baseImport = applyImport;
+  applyImport = function(){
+    const p = state.importPreview;
+    if (!p || !isOpen() || !lacksBudget(p.raw) || p.dropRigBudget) return baseImport.apply(this, arguments);
+    if (!restoreKeeping(() => baseImport.apply(this, arguments))) return setBackupNotice("err", "The backup was restored, but the rig budget could not be kept.");
+    render();
+  };
+  const backupRoute = ROUTES.find(r => r.key === "backup");
+  if (backupRoute){
+    const baseBackup = backupRoute.render;
+    backupRoute.render = function(){
+      const html = baseBackup.apply(this, arguments), p = state.importPreview;
+      if (!p || !isOpen() || !lacksBudget(p.raw)) return html;
+      const mark = '<div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="btn" data-import-cancel>';
+      return html.replace(mark, () => '<label class="rf-keep"><input type="checkbox" data-fund-keep' + (p.dropRigBudget ? "" : " checked") + '><span><b>Keep my rig budget (' + eur(model().availableRsd) + ')</b><small>This backup has no rig budget. ' +
+        (p.dropRigBudget ? "It will be removed." : "The balance stays as it is now.") + "</small></span></label>" + mark);
+    };
+  }
+  document.addEventListener("change", e => {
+    if (!e.target.matches || !e.target.matches("[data-fund-keep]") || !state.importPreview) return;
+    state.importPreview.dropRigBudget = !e.target.checked;
+    state.importArmed = false;
+    render();
+  });
 
   /* ---------- forms ---------- */
   const option = (v, text, now) => '<option value="' + escAttr(v) + '"' + (v === now ? " selected" : "") + ">" + esc(text) + "</option>";
@@ -503,6 +605,8 @@
     .rf-form input:focus,.rf-form select:focus,.rf-rail select:focus{border-color:#ff5f79;outline:0;box-shadow:0 0 0 3px rgba(255,35,73,.18)}
     .rf-form input[name=amount]{width:150px}.rf-form input[name=note]{flex:1;min-width:160px}
     .rf-card .rf-error{margin:12px 0 0;font-size:14px;color:#ff7d7d}
+    .rf-keep{display:flex;align-items:center;gap:14px;margin:14px 0;padding:14px 16px;border:1px solid rgba(255,35,73,.35);border-radius:10px;background:rgba(255,35,73,.07);color:#f4f0f8;font:400 14px/1.45 ${SANS};cursor:pointer}
+    .rf-keep input{flex:none;width:18px;height:18px;margin:0;accent-color:#ff2349}.rf-keep b{display:block;font-weight:600}.rf-keep small{color:#a79eb2;font-size:13px}
     .rf-rail{order:99;grid-column:1/-1;flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:4px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08);font:500 13.5px/1.4 ${SANS};color:#c9c1d2}
     .rf-rail{gap:8px 10px}.rf-rail select{width:122px;font-size:13.5px}.rf-rail .btn{padding-inline:12px}.rf-rail span{flex:1;white-space:nowrap}
     .rf-rail.is-short>span,.rf-rail em{color:#ff7d7d;font-style:normal}.rf-rail em{flex:1 1 100%}
@@ -548,5 +652,5 @@
     render();
   });
 
-  globalThis.PN_RIG_FUND = Object.freeze({FUND, SOURCES, LABEL, start, addEntry, refund, reserve, release, model, history, checkBuild, needOf, isOpen, projectSource, saleSource, itemSource, cardHtml, railHtml});
+  globalThis.PN_RIG_FUND = Object.freeze({paidByOthers, FUND, SOURCES, LABEL, start, addEntry, refund, reserve, release, model, history, checkBuild, needOf, isOpen, projectSource, saleSource, itemSource, cardHtml, railHtml});
 })();

@@ -81,6 +81,12 @@ async function main(){
     await size(390,844,true);await delay(200);shots.push(await shot("rigbudget-phone"));check("phone: nothing overflows",await ev(fits));
     await size(2560,1440);const amount=await ev("PN_RIG_FUND.model().availableRsd");await nav(url);
     check("the budget survives a reload",await ev("PN_RIG_FUND.model().availableRsd")===amount);
+    const restore=await ev(`(()=>{${H}const raw=JSON.parse(JSON.stringify(Store.load()));delete raw.rigBudget;state.importPreview={fileName:'old-backup.json',raw,counts:{inventory:raw.inventory.length}};state.route='backup';render();const k=$('[data-fund-keep]');k.scrollIntoView({block:'center'});return{on:k.checked,text:k.closest('label').textContent}})()`);
+    check("restoring an older backup offers to keep the budget",restore.on&&/Keep my rig budget/.test(restore.text),JSON.stringify(restore));
+    shots.push(await shot("rigbudget-restore"));
+    const kept=await ev(`(()=>{${H}click('[data-fund-keep]');const off=!$('[data-fund-keep]').checked;click('[data-fund-keep]');click('[data-import-confirm]');click('[data-import-confirm]');return{off,open:PN_RIG_FUND.isOpen(),a:PN_RIG_FUND.model().availableRsd}})()`);
+    check("the tick can be changed, and the kept balance is unchanged",kept.off&&kept.open&&kept.a===amount,JSON.stringify(kept));
+    await nav(url);check("the kept budget survives a reload",await ev("PN_RIG_FUND.model().availableRsd")===amount);
     check("no console errors or warnings",errors.length===0,errors.join(" | "));
     console.log("Screenshots: "+shots.join(", "));
   }finally{

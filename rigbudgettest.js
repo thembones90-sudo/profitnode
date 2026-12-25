@@ -200,6 +200,82 @@ const results = vm.runInContext(`(function(){
   t("15. a backup restores the budget exactly", avail() === a0 && JSON.stringify(F.model()) === m0);
   t("15. starting again after a restore changes nothing", F.start(73685).already && avail() === a0);
 
+  /* War Chest and money that is not the owner's */
+  a0 = avail(); c0 = cash();
+  const cp = buy({model:"Client GPU", fundingSource:"CLIENT", postageEnabled:true, postageAmount:500, postageCurrency:"RSD", postageStatus:"CONFIRMED"});
+  const gp = buy({model:"Goodwill GPU", fundingSource:"GOODWILL"});
+  t("War Chest pays nothing for client and GOODWILL parts or their postage", near(cash(), c0) && avail() === a0);
+  const flows = id => Store.load().treasury.flows.filter(f => f.refId === id);
+  t("the purchase keeps its record and says who paid", flows(cp.id).length === 2 && flows(cp.id).every(f => f.paidBy === "CLIENT" && f.signedDelta === 0) && flows(cp.id)[0].amount > 0);
+  Actions.updateInventory(cp.id, {purchasePrice:11000});
+  t("a price edit on a client part still takes nothing", near(cash(), c0));
+  Actions.updateInventory(cp.id, {fundingSource:"RIG_BUDGET"});
+  t("switching to the rig budget charges both once", near(c0 - cash(), 11500) && near(a0 - avail(), 11500) && flows(cp.id).every(f => !f.paidBy));
+  Actions.updateInventory(cp.id, {notes:"touch"});
+  t("an unrelated edit charges nothing more", near(c0 - cash(), 11500));
+  Actions.updateInventory(cp.id, {fundingSource:"CLIENT"});
+  t("switching back returns both exactly", near(cash(), c0) && avail() === a0);
+  buy({model:"Own money", fundingSource:"PERSONAL", purchasePrice:700});
+  t("personal money still leaves War Chest", near(c0 - cash(), 700));
+  c0 = cash();
+  Actions.removeInventory(gp.id);
+  t("deleting a GOODWILL part returns nothing", near(cash(), c0));
+  const crig = rig("CLIENT PLANNED", {CPU:{kind:"PLANNED", label:"CPU", cost:5000, originalPrice:5000, currency:"RSD"}}, {expectedSalePrice:9000, status:"ASSEMBLED", fundingSource:"CLIENT"});
+  Actions.markRigSold(crig);
+  t("a client rig's planned parts are not taken from War Chest at the sale", near(cash() - c0, 9000));
+  Actions.removeSale(Store.all("sales").find(s => s.rigId === crig).id);
+  t("undoing that sale restores War Chest", near(cash(), c0));
+  const chk = J(Store.load()), chkL = J(chk); chkL.rigBudget.entries.push({id:"sync1", kind:"ADD", amountRsd:1, at:"2026-12-25T12:00:00Z", note:""});
+  const pre = J(chk); pre.inventory = pre.inventory.filter(i => i.id !== cp.id); pre.treasury.flows = pre.treasury.flows.filter(f => f.refId !== cp.id);
+  const synced = window.PN_LEDGER_MERGE.merge(pre, chk, J(pre));
+  t("a client part syncs without being held for review", !synced.blocked && synced.ledger.inventory.some(i => i.id === cp.id));
+  const bad = J(chk); bad.inventory.find(i => i.id === cp.id).fundingSource = "RIG_BUDGET";
+  t("a zero charge on the owner's own purchase is still held", !!window.PN_LEDGER_MERGE.merge(pre, bad, J(pre)).blocked);
+
+  /* growth with parts the budget did not pay for */
+  const sellRig = (name, part, price) => { const id = rig(name, {GPU:vault(part)}, {expectedSalePrice:price, status:"ASSEMBLED"}); bindRigParts(id, new Set([part.id])); Actions.markRigSold(id); return Store.all("sales").find(s => s.rigId === id).id; };
+  const growth = () => F.model().growthRsd;
+  let g1 = growth(); a0 = avail();
+  const so = sellRig("FROM OLD STOCK", oldStock, 12000);
+  t("a rig from a part bought before the start grows by its profit only", near(growth() - g1, 12000 - 7000) && avail() - a0 === 12000);
+  Actions.removeSale(so);
+  t("undoing it restores the growth", near(growth(), g1) && avail() === a0);
+  const mine = buy({model:"Personal GPU", fundingSource:"PERSONAL", purchasePrice:4000});
+  g1 = growth(); const sp = sellRig("FROM PERSONAL", mine, 9000);
+  t("a part from personal money counts at its cost too", near(growth() - g1, 5000));
+  Actions.removeSale(sp);
+  g1 = growth(); const sc = sellRig("WITH CLIENT PART", cp, 9000);
+  t("a client-paid part costs the shop nothing", near(growth() - g1, 9000));
+  Actions.removeSale(sc);
+  const fresh = buy({model:"Budget GPU", purchasePrice:6000}); g1 = growth();
+  const sf = sellRig("FROM BUDGET", fresh, 10000);
+  t("a part the budget paid for is not subtracted twice", near(growth() - g1, 4000));
+  Actions.removeSale(sf);
+
+  /* a backup from before the budget */
+  const full = J(Store.load()), ancient = J(full);
+  delete ancient.rigBudget; ancient.inventory = ancient.inventory.filter(i => i.id !== fresh.id); ancient.treasury.flows = ancient.treasury.flows.filter(f => f.refId !== fresh.id);
+  ancient.inventory.forEach(i => { delete i.fundingSource; });
+  const load = (raw, drop) => { state.importPreview = {fileName:"old.json", raw:J(raw), counts:{inventory:1}, dropRigBudget:drop}; };
+  F.reserve(r2, 3000);
+  a0 = avail(); g1 = growth(); const h0 = F.model().reservedRsd;
+  load(ancient);
+  const backupHtml = () => ROUTES.find(r => r.key === "backup").render();
+  t("the restore screen offers to keep the budget, ticked", /data-fund-keep checked/.test(backupHtml()) && /Keep my rig budget/.test(backupHtml()));
+  applyImport();
+  t("keeping it holds the balance, growth and reservation", avail() === a0 && near(growth(), g1) && F.model().reservedRsd === h0 && F.model().movements.length === 0);
+  t("the restored records are the backup's", !Store.get("inventory", fresh.id) && Store.load().rigBudget.entries.filter(e => e.id === "opening").length === 1);
+  t("the history still adds up", near(F.history().reduce((n, x) => n + x.amountRsd, 0), avail()));
+  buy({model:"After restore", purchasePrice:1000});
+  t("later purchases are deducted normally", avail() === a0 - 1000 && near(growth(), g1));
+  load(ancient); applyImport();
+  t("a second restore holds the balance again", avail() === a0 - 1000 && near(growth(), g1));
+  load(full);
+  t("a backup that has a budget is restored as it is", !/data-fund-keep/.test(backupHtml()) && (applyImport(), JSON.stringify(Store.load().rigBudget) === JSON.stringify(full.rigBudget)));
+  load(ancient, true); applyImport();
+  t("unticking it removes the budget", !F.model().open);
+  Store.replaceAll(full);
+
   /* rendering writes nothing */
   let writes = 0; const persist = Store.persist; Store.persist = function(){ writes++; return persist.apply(this, arguments); };
   const html = ROUTES.find(r => r.key === "dashboard").render(); ROUTES.find(r => r.key === "dashboard").render();

@@ -221,7 +221,9 @@
         continue;
       }
       const amount=revenue?source.buyerPrice:source.purchasePrice;
-      const expected=(revenue?1:-1)*Number(amount);
+      // Client and GOODWILL money never leaves War Chest, so those purchases may carry a zero charge.
+      const free=purchase&&["CLIENT","GOODWILL"].includes(source.fundingSource)&&Number(f.signedDelta)===0;
+      const expected=free?0:(revenue?1:-1)*Number(amount);
       if((purchase&&source.acquisitionKind==="OWNED")||(revenue&&String(source.saleState||"COMPLETED").toUpperCase()!=="COMPLETED")||
          (source.currency&&f.currency&&source.currency!==f.currency)||
          (amount!=null&&f.signedDelta!=null&&Math.abs(expected-Number(f.signedDelta))>0.005)){
