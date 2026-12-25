@@ -138,6 +138,7 @@
       + '<div class="pn-rig-budget-foot" id="pn-rig-budget-foot" role="status" aria-live="polite">' + escHtml(foot) + '</div>'
       + '<details class="pn-rig-budget-more" data-rig-fold="budget-ledger"' + (foldState("budget-ledger", false) ? " open" : "") + '><summary><b>COST LEDGER</b><span>' + m.parts.length + ' part' + (m.parts.length === 1 ? "" : "s") + '</span></summary>'
         + '<div class="pn-rig-budget-rows">' + partRows + '</div></details>'
+      + (globalThis.PN_RIG_FUND ? PN_RIG_FUND.railHtml(rig) : "")
       + '</section>';
   }
   // Budget allocation re-paints this card while an allocation is typed, so both panels change together.

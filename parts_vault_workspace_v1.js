@@ -254,7 +254,7 @@
       advanced.prepend(score);
     }
     add(specs,tier,true);
-    for (const key of ["purchasePrice","currency","estimatedMarketValue","purchaseDate","source","sourceDetail"]) add(cost,field(key));
+    for (const key of ["purchasePrice","currency","fundingSource","budgetRigId","estimatedMarketValue","purchaseDate","source","sourceDetail"]) add(cost,field(key));
     const shipping = body.querySelector("[data-pn-postage]");
     const toggle = shipping?.querySelector(".pn-pg-toggle span");
     if (toggle) toggle.textContent = "Include shipping";

@@ -1,0 +1,537 @@
+"use strict";
+
+/*
+  PROFITNODE RIG BUDGET v1 (global PN_RIG_FUND)
+
+  The revolving capital set aside for buying parts, building rigs and selling them.
+  It is an earmark on money WAR CHEST already holds: nothing here writes a treasury
+  balance or flow, a sale or a profit figure.
+
+  Nothing is posted twice because purchases and sales are never copied. The figure is derived:
+    available = opening + capital entries
+              + every completed sale routed to the budget
+              + every treasury flow whose record is paid from the budget
+              - what those same references were already worth at the opening (baseline)
+  so an edit, a refund, a reversal or a deletion moves it by exactly the difference, and
+  history from before the opening is never replayed.
+
+  ledger.rigBudget = {
+    entries:      [{id, kind: OPENING|ADD|WITHDRAW|ADJUST, amountRsd (signed), at, note}]   append-only
+                  the OPENING row has the fixed id "opening" and baseline: [[ref, rsd, source]]
+    reservations: [{id: "res:<rigId>", rigId, amountRsd, at, releasedAt, before: [itemId], log: [{id, at, kind, amountRsd}]}]
+                  before = parts already bought when it was made; only later purchases use it up
+  }
+  The key is absent until the budget is started. Records carry fundingSource
+  (RIG_BUDGET | PERSONAL | CLIENT | GOODWILL); inventory may carry budgetRigId (the reservation it uses).
+*/
+(function installRigBudgetFundV1(){
+  if (typeof Actions === "undefined" || typeof Store === "undefined" || globalThis.PN_RIG_FUND) return;
+
+  const FUND = "RIG_BUDGET";
+  const SOURCES = [FUND, "PERSONAL", "CLIENT", "GOODWILL"];
+  const LABEL = {RIG_BUDGET:"Rig budget", PERSONAL:"Personal funds", CLIENT:"Client funds", GOODWILL:"Goodwill funds"};
+  const OPENING_ID = "opening";
+  const EPS = 0.005;
+  const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+  const r2 = v => Math.round((num(v) + Number.EPSILON) * 100) / 100;
+  const rsd = (v, c) => r2(convert(num(v), String(c || "RSD").toUpperCase(), "RSD"));
+  const source = v => SOURCES.includes(v) ? v : null;
+  const uid = () => crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
+  const esc = v => escHtml(v == null ? "" : v);
+  const eur = v => money(r2(num(v) / PN_FX.EUR_RSD), "EUR");
+  const din = v => money(Math.round(num(v)), "RSD");
+  const fail = error => ({ok:false, error});
+  const partName = i => ((i && i.manufacturer || "") + " " + (i && i.model || "")).trim() || "Part";
+  const rigName = r => r ? String(r.family || "Rig") + (r.variantName && r.variantName !== "MAIN" ? " / " + r.variantName : "") : "Removed rig";
+
+  /* ---------- records ---------- */
+  function book(){ const b = Store.load().rigBudget; return b && typeof b === "object" && !Array.isArray(b) ? b : null; }
+  const entries = () => { const b = book(); return b && Array.isArray(b.entries) ? b.entries.filter(Boolean) : []; };
+  const reservations = () => { const b = book(); return b && Array.isArray(b.reservations) ? b.reservations.filter(Boolean) : []; };
+  const opening = () => entries().find(e => e.id === OPENING_ID) || null;
+  const isOpen = () => !!opening();
+  function commit(change){
+    const ledger = Store.load(), had = Object.prototype.hasOwnProperty.call(ledger, "rigBudget"), before = ledger.rigBudget;
+    const b = JSON.parse(JSON.stringify(before || {entries:[], reservations:[]}));
+    b.entries = b.entries || []; b.reservations = b.reservations || [];
+    change(b);
+    ledger.rigBudget = b;
+    if (Store.persist() !== false) return true;
+    if (had) ledger.rigBudget = before; else delete ledger.rigBudget;
+    return false;
+  }
+
+  /* ---------- who paid ---------- */
+  const itemSource = id => { const i = id && Store.get("inventory", id); return i ? source(i.fundingSource) : null; };
+  function projectSource(p){
+    if (!p) return null;
+    return source(p.fundingSource) || (!p.purpose || p.purpose === "FLIP" ? FUND : "PERSONAL");
+  }
+  function rigSource(r){ return source(r && r.fundingSource) || FUND; }
+  function saleSource(s){
+    if (!s) return null;
+    if (source(s.fundingSource)) return s.fundingSource;
+    if (saleDispositionResolved(s) === "GIFT") return null;
+    const type = saleTypeResolved(s);
+    if (type === "COMPONENT") return itemSource(s.inventoryItemId) || source(s.fund);
+    if (type !== "RIG") return null;
+    if (s.projectId) return projectSource(Store.get("projects", s.projectId) || s.projectSnapshot) || FUND;
+    return rigSource(Store.get("rigs", s.rigId) || s.rigSnapshot);
+  }
+  function flowSource(f){
+    const get = c => Store.get(c, f.refId);
+    if (f.refType === "inventory"){ const i = get("inventory"); return i ? source(i.fundingSource) : source(f.fund); }
+    if (f.refType === "repair"){ const r = get("repairs"); return r && Store.get("inventory", r.inventoryItemId) ? itemSource(r.inventoryItemId) : source(f.fund); }
+    if (f.refType === "project") return projectSource(get("projects"));
+    if (f.refType === "sale") return saleSource(get("sales"));
+    if (f.refType === "mail"){
+      const m = get("mail");
+      if (!m) return null;
+      if (m.linkedType === "inventory") return itemSource(m.linkedId);
+      if (m.linkedType === "sale") return saleSource(Store.get("sales", m.linkedId));
+      if (m.linkedType === "project") return projectSource(Store.get("projects", m.linkedId));
+    }
+    return null;
+  }
+
+  /* ---------- live references: one value per reference, read from the existing records ---------- */
+  const FLOW_KINDS = {
+    "inventory:ACQUISITION":"Part bought", "inventory:SHIPPING_IN":"Postage", "repair:REPAIR":"Repair",
+    "project:PROJECT_ADDITIONAL":"Build costs", "sale:RIG_PARTS":"Parts and postage paid at sale",
+    "mail:SHIPPING_IN":"Postage", "mail:SHIPPING_OUT":"Postage"
+  };
+  function flowName(f){
+    if (f.refType === "inventory") return partName(Store.get("inventory", f.refId));
+    if (f.refType === "repair"){ const r = Store.get("repairs", f.refId); return partName(r && Store.get("inventory", r.inventoryItemId)); }
+    if (f.refType === "project") return (Store.get("projects", f.refId) || {}).name || "Project";
+    if (f.refType === "sale") return (Store.get("sales", f.refId) || {}).itemName || "Rig";
+    return (Store.get("mail", f.refId) || {}).description || "Shipment";
+  }
+  function liveRefs(){
+    const out = new Map(), t = Store.load().treasury || {};
+    const flowAt = new Map();
+    (t.flows || []).forEach(f => {
+      if (!f) return;
+      if (f.refType === "sale" && f.kind === "SALE") flowAt.set(f.refId, f.createdAt);
+      const what = FLOW_KINDS[f.refType + ":" + f.kind];
+      if (!what) return;
+      const repair = f.refType === "repair" ? Store.get("repairs", f.refId) : null;
+      out.set(f.refType + ":" + f.refId + ":" + f.kind, {
+        rsd:rsd(f.signedDelta, f.currency), src:flowSource(f), at:f.createdAt || "", what, name:flowName(f),
+        itemId:f.refType === "inventory" ? f.refId : repair ? repair.inventoryItemId : null
+      });
+    });
+    Store.all("sales").forEach(s => {
+      if (!s || !saleIsCompleted(s)) return;
+      out.set("sale:" + s.id + ":SALE", {
+        rsd:rsd(s.buyerPrice, s.currency), src:saleSource(s), at:flowAt.get(s.id) || s.createdAt || "",
+        what:s.bundle ? "Rig and extras sold" : saleTypeResolved(s) === "RIG" ? "Rig sold" : "Part sold", name:s.itemName || "Sale", itemId:null
+      });
+    });
+    return out;
+  }
+
+  function movements(){
+    const open = opening();
+    if (!open) return [];
+    const base = new Map((open.baseline || []).map(x => [x[0], {rsd:num(x[1]), src:x[2]}])), live = liveRefs(), out = [];
+    live.forEach((x, ref) => {
+      const b = base.get(ref);
+      const amount = x.src === FUND ? x.rsd - (b ? b.rsd : 0) : b && b.src === FUND ? -b.rsd : 0;
+      if (Math.abs(amount) < EPS) return;
+      out.push({ref, amountRsd:r2(amount), at:x.at, what:b ? "Correction to earlier record" : x.what, name:x.name, itemId:x.itemId});
+    });
+    base.forEach((b, ref) => {
+      if (b.src === FUND && !live.has(ref) && Math.abs(b.rsd) >= EPS) out.push({ref, amountRsd:r2(-b.rsd), at:"", what:"Earlier record reversed", name:"Counted in the opening balance", itemId:null});
+    });
+    return out;
+  }
+
+  /* ---------- reservations ---------- */
+  function reservationOwner(itemId, active){
+    const item = Store.get("inventory", itemId);
+    if (!item) return null;
+    const has = id => id && active.some(r => r.rigId === id);
+    if (has(item.budgetRigId)) return item.budgetRigId;
+    if (has(item.assignedRigId)) return item.assignedRigId;
+    const hit = active.find(r => {
+      const rig = Store.get("rigs", r.rigId);
+      return rig && Object.values(rig.slots || {}).some(s => s && s.kind === "INVENTORY" && rigInventoryItemIds(s).includes(itemId));
+    });
+    return hit ? hit.rigId : null;
+  }
+  function reserved(moves){
+    const active = reservations().filter(r => {
+      const rig = !r.releasedAt && Store.get("rigs", r.rigId);
+      return rig && rig.status !== "SOLD" && rigSource(rig) === FUND;
+    });
+    const spent = new Map();
+    if (active.length) moves.forEach(m => {
+      if (!m.itemId || m.amountRsd >= 0) return;
+      const owner = reservationOwner(m.itemId, active), r = owner && active.find(x => x.rigId === owner);
+      if (r && !(r.before || []).includes(m.itemId)) spent.set(owner, num(spent.get(owner)) - m.amountRsd);
+    });
+    return active.map(r => {
+      const used = r2(spent.get(r.rigId));
+      return {rigId:r.rigId, name:rigName(Store.get("rigs", r.rigId)), amountRsd:r2(r.amountRsd), spentRsd:used, remainingRsd:Math.max(0, r2(r.amountRsd - used))};
+    });
+  }
+
+  /* ---------- the figures ---------- */
+  const GONE = ["SOLD", "SOLD_IN_TRANSIT", "GIFTED", "RETIRED"];
+  function model(){
+    const open = opening();
+    if (!open) return {open:false};
+    const moves = movements(), list = entries();
+    const sum = rows => rows.reduce((n, x) => n + num(x.amountRsd), 0);
+    const available = r2(sum(list) + sum(moves));
+    const holds = reserved(moves);
+    const held = r2(holds.reduce((n, h) => n + h.remainingRsd, 0));
+    const stock = r2(-sum(moves.filter(m => {
+      const i = m.itemId && Store.get("inventory", m.itemId);
+      return i && !GONE.includes(i.status);
+    })));
+    const capital = sum(list.filter(e => e.kind === "ADD" || e.kind === "WITHDRAW"));
+    const growth = r2(available + stock - num(open.amountRsd) - capital);
+    return {open:true, openedAt:open.at, openingRsd:num(open.amountRsd), availableRsd:available, reservedRsd:held, freeRsd:r2(available - held),
+      stockRsd:stock, growthRsd:growth, growthPct:num(open.amountRsd) > 0 ? growth / num(open.amountRsd) * 100 : 0, movements:moves, reservations:holds};
+  }
+
+  const ENTRY_TEXT = {OPENING:"Opening balance", ADD:"Money added", WITHDRAW:"Money taken out", ADJUST:"Correction"};
+  function history(){
+    const rows = entries().map(e => ({ref:"entry:" + e.id, at:e.at || "", what:ENTRY_TEXT[e.kind] || "Entry", name:e.note || "", amountRsd:num(e.amountRsd)}));
+    movements().forEach(m => {
+      const item = m.ref.endsWith(":ACQUISITION") && Store.get("inventory", m.itemId);
+      const back = item && Array.isArray(item.refunds) ? item.refunds.reduce((n, x) => n + num(x.amountRsd), 0) : 0;
+      rows.push({ref:m.ref, at:m.at, what:m.what, name:m.name + (back > 0 ? " · " + eur(back) + " refunded" : ""), amountRsd:m.amountRsd});
+    });
+    reservations().forEach(r => (r.log || []).forEach(x => rows.push({
+      ref:"res:" + x.id, at:x.at, what:x.kind === "RELEASE" ? "Reservation released" : "Reserved", name:rigName(Store.get("rigs", r.rigId)), amountRsd:0, heldRsd:num(x.amountRsd)
+    })));
+    return rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  }
+
+  /* ---------- actions ---------- */
+  function start(amountRsd, note){
+    const have = opening();
+    if (have) return {ok:true, already:true, amountRsd:num(have.amountRsd)};
+    const amount = r2(amountRsd);
+    if (!(amount > 0)) return fail("Enter the opening amount.");
+    const baseline = [];
+    liveRefs().forEach((x, ref) => baseline.push([ref, x.rsd, x.src]));
+    const ok = commit(b => b.entries.push({id:OPENING_ID, kind:"OPENING", amountRsd:amount, at:nowISO(), note:String(note || ""), baseline}));
+    return ok ? {ok:true, amountRsd:amount} : fail("The rig budget could not be saved.");
+  }
+
+  function addEntry(kind, amountRsd, note, id){
+    if (!isOpen()) return fail("Start the rig budget first.");
+    if (!["ADD", "WITHDRAW", "ADJUST"].includes(kind)) return fail("Choose what to record.");
+    if (id && entries().some(e => e.id === id)) return {ok:true, already:true};
+    let amount = r2(amountRsd);
+    if (kind === "ADJUST" ? Math.abs(amount) < EPS : !(amount > 0)) return fail("Enter an amount.");
+    const text = String(note || "").trim();
+    if (kind === "ADJUST" && !text) return fail("Say what the correction is for.");
+    if (kind === "WITHDRAW"){
+      const free = model().freeRsd;
+      if (amount - free > EPS) return fail("Only " + eur(Math.max(0, free)) + " is free to take out.");
+      amount = -amount;
+    }
+    return commit(b => b.entries.push({id:id || uid(), kind, amountRsd:amount, at:nowISO(), note:text})) ? {ok:true} : fail("The entry could not be saved.");
+  }
+
+  /* A refund lowers the part's own purchase price, so Treasury, cost basis and this budget all follow from one change. */
+  function refund(itemId, amountRsd, note, id){
+    const item = Store.get("inventory", itemId);
+    if (!item) return fail("Choose the part that was refunded.");
+    const list = Array.isArray(item.refunds) ? item.refunds : [];
+    if (id && list.some(x => x.id === id)) return {ok:true, already:true};
+    if (GONE.includes(item.status)) return fail("This part is already sold or gone. Record a correction instead.");
+    if (!findTreasuryFlow(Store.load().treasury, "inventory", itemId, "ACQUISITION")) return fail("This part has no recorded payment to refund.");
+    const amount = r2(amountRsd), paid = rsd(item.purchasePrice, item.currency);
+    if (!(amount > 0)) return fail("Enter the refunded amount.");
+    if (amount - paid > 0.5) return fail("Only " + eur(paid) + " was paid for this part.");
+    const left = Math.max(0, r2(num(item.purchasePrice) - convert(amount, "RSD", item.currency || "RSD")));
+    const res = Actions.updateInventory(itemId, {purchasePrice:left, refunds:[...list, {id:id || uid(), amountRsd:amount, at:nowISO(), note:String(note || "").trim()}]});
+    if (!res || res.ok === false) return res || fail("The refund could not be saved.");
+    Timeline.log("PURCHASE", partName(item) + " refunded", money(amount, "RSD") + (note ? " · " + note : ""), todayISO(), "inventory", itemId);
+    return {ok:true};
+  }
+
+  /* What a build still has to pay for: priced planned parts with postage, plus allocations of categories with no part yet. */
+  function needOf(rig){
+    let need = num(PN_BUDGET.rigModel(rig).plannedCash);
+    try {
+      PN_RIG_ALLOC.model(rig).rows.forEach(r => { if (!r.locked && r.allocated > EPS && r.actual + r.planned <= EPS) need += r.allocated; });
+    } catch (_e) {}
+    return r2(need);
+  }
+  function checkBuild(rig){
+    const m = model();
+    if (!m.open) return null;
+    const own = m.reservations.find(r => r.rigId === rig.id), held = own ? own.remainingRsd : 0;
+    const need = needOf(rig), free = r2(m.freeRsd + held);
+    return {needRsd:need, freeRsd:free, heldRsd:held, shortRsd:Math.max(0, r2(need - free))};
+  }
+  function reserve(rigId, remainingRsd){
+    const m = model(), rig = Store.get("rigs", rigId);
+    if (!m.open) return fail("Start the rig budget first.");
+    if (!rig) return fail("Save the rig first.");
+    if (rig.status === "SOLD") return fail("This rig is already sold.");
+    if (rigSource(rig) !== FUND) return fail("This rig is not paid from the rig budget.");
+    const amount = r2(remainingRsd), own = m.reservations.find(r => r.rigId === rigId);
+    if (!(amount > 0)) return fail("There is nothing left to buy on this rig.");
+    const free = r2(m.freeRsd + (own ? own.remainingRsd : 0));
+    if (amount - free > EPS) return fail("Only " + eur(Math.max(0, free)) + " is free, and this needs " + eur(amount) + ".");
+    if (own && Math.abs(own.remainingRsd - amount) < EPS) return {ok:true, already:true};
+    const at = nowISO();
+    return commit(b => {
+      let r = b.reservations.find(x => x.rigId === rigId);
+      if (!r) b.reservations.push(r = {id:"res:" + rigId, rigId, log:[]});
+      if (!own){ r.at = at; r.before = [...new Set(m.movements.map(x => x.itemId).filter(Boolean))]; }
+      r.amountRsd = r2(amount + (own ? own.spentRsd : 0));
+      r.releasedAt = null;
+      r.log = [...(r.log || []), {id:uid(), at, kind:"RESERVE", amountRsd:amount}];
+    }) ? {ok:true} : fail("The reservation could not be saved.");
+  }
+  function release(rigId){
+    const own = reservations().find(r => r.rigId === rigId && !r.releasedAt);
+    if (!own) return {ok:true, already:true};
+    const left = (model().reservations.find(r => r.rigId === rigId) || {remainingRsd:0}).remainingRsd, at = nowISO();
+    return commit(b => {
+      const r = b.reservations.find(x => x.rigId === rigId);
+      r.releasedAt = at;
+      r.log = [...(r.log || []), {id:uid(), at, kind:"RELEASE", amountRsd:left}];
+    }) ? {ok:true} : fail("The reservation could not be released.");
+  }
+
+  /* ---------- purchases carry who paid ---------- */
+  function tidy(data, before){
+    ["fundingSource", "budgetRigId"].forEach(k => {
+      if (!Object.prototype.hasOwnProperty.call(data, k)) return;
+      const v = k === "fundingSource" ? source(data[k]) : data[k] || null;
+      if (v || (before && before[k])) data[k] = v; else delete data[k];
+    });
+    const paidBy = Object.prototype.hasOwnProperty.call(data, "fundingSource") ? data.fundingSource : before && before.fundingSource;
+    if (data.budgetRigId && paidBy !== FUND){ if (before && before.budgetRigId) data.budgetRigId = null; else delete data.budgetRigId; }
+    return data;
+  }
+  const baseAdd = Actions.addInventory;
+  Actions.addInventory = function(data){
+    data = Object.assign({}, data);
+    if (isOpen() && !source(data.fundingSource) && data.acquisitionKind !== "OWNED" && !window.__pnPersonalVaultTransfer){
+      data.fundingSource = data.sourceDetail === "ROAD TO acquisition" ? "PERSONAL" : FUND;
+    }
+    return baseAdd.call(this, tidy(data));
+  };
+  const baseUpdate = Actions.updateInventory;
+  Actions.updateInventory = function(id, data){
+    const before = Store.get("inventory", id), was = before ? source(before.fundingSource) : null;
+    const res = baseUpdate.call(this, id, before ? tidy(Object.assign({}, data), before) : data);
+    if (before && res && res.ok !== false && isOpen()){
+      const now = itemSource(id);
+      if (now !== was) Timeline.log("INVENTORY_STATUS", partName(before) + " paid from " + (LABEL[now] || "not set"), "Was " + (LABEL[was] || "not set"), todayISO(), "inventory", id);
+    }
+    return res;
+  };
+  /* A sold part can be deleted while its payment stays in Treasury: keep who paid on what is left behind. */
+  const baseRemove = Actions.removeInventory;
+  Actions.removeInventory = function(id){
+    const paidBy = itemSource(id), ledger = Store.load();
+    const repairs = new Set(Store.all("repairs").filter(r => r && r.inventoryItemId === id).map(r => r.id));
+    const res = baseRemove.apply(this, arguments);
+    if (!paidBy || Store.get("inventory", id)) return res;
+    let changed = false;
+    ((ledger.treasury && ledger.treasury.flows) || []).forEach(f => {
+      if (f && ((f.refType === "inventory" && f.refId === id) || (f.refType === "repair" && repairs.has(f.refId)))){ f.fund = paidBy; changed = true; }
+    });
+    Store.all("sales").forEach(s => { if (s && s.inventoryItemId === id){ s.fund = paidBy; changed = true; } });
+    if (changed) Store.persist();
+    return res;
+  };
+
+  /* ---------- backup ---------- */
+  const baseReplace = Store.replaceAll.bind(Store);
+  Store.replaceAll = function(raw){
+    baseReplace(raw);
+    const b = raw && raw.rigBudget;
+    if (b && typeof b === "object" && !Array.isArray(b)){ this._data.rigBudget = JSON.parse(JSON.stringify(b)); this.persist(); }
+  };
+
+  /* ---------- forms ---------- */
+  const option = (v, text, now) => '<option value="' + escAttr(v) + '"' + (v === now ? " selected" : "") + ">" + esc(text) + "</option>";
+  const field = (name, label, options) => '<label class="field half" data-rig-fund-field><span>' + label + '</span><select name="' + name + '">' + options + "</select></label>";
+  const baseInventory = FORM_SCHEMAS.inventory;
+  FORM_SCHEMAS.inventory = function(rec){
+    const schema = baseInventory(rec);
+    if (!isOpen()) return schema;
+    const extra = [{key:"fundingSource", label:"Paid from", type:"select", options:SOURCES, pnFund:"source"}];
+    if (model().reservations.length || rec && rec.budgetRigId) extra.push({key:"budgetRigId", label:"Uses reservation", type:"select", options:[], pnFund:"rig"});
+    const at = schema.fields.findIndex(f => f.key === "currency");
+    schema.fields.splice(at < 0 ? schema.fields.length : at + 1, 0, ...extra);
+    return schema;
+  };
+  if (FORM_SCHEMAS.sale){
+    const baseSale = FORM_SCHEMAS.sale;
+    FORM_SCHEMAS.sale = function(rec){
+      const schema = baseSale(rec);
+      if (isOpen() && !(rec && rec.bundle)) schema.fields.push({key:"fundingSource", label:"Money goes to", type:"select", options:[FUND, "PERSONAL"], pnFund:"sale"});
+      return schema;
+    };
+  }
+  const baseField = renderFieldHtml;
+  renderFieldHtml = function(f, rec){
+    if (!f || !f.pnFund) return baseField.apply(this, arguments);
+    if (f.pnFund === "sale"){
+      const now = !rec || !rec.id || saleSource(rec) === FUND ? FUND : "PERSONAL";
+      return field(f.key, f.label, option(FUND, "Rig budget", now) + option("PERSONAL", "Not the rig budget", now));
+    }
+    if (f.pnFund === "rig"){
+      const list = model().reservations.map(r => [r.rigId, r.name + " · " + eur(r.remainingRsd) + " left"]), now = rec && rec.budgetRigId || "";
+      if (now && !list.some(x => x[0] === now)) list.push([now, rigName(Store.get("rigs", now))]);
+      return field(f.key, f.label, option("", "None", now) + list.map(x => option(x[0], x[1], now)).join(""));
+    }
+    const now = rec && rec.id ? source(rec.fundingSource) || "" : source(rec && rec.fundingSource) || FUND;
+    return field(f.key, f.label, (now ? "" : option("", "Not set", now)) + SOURCES.map(s => option(s, LABEL[s], now)).join(""));
+  };
+
+  /* ---------- COMMAND card ---------- */
+  const ui = {all:false, form:null, draft:{}, token:null, error:"", rigError:""};
+  const day = at => at ? fmtDate(String(at).slice(0, 10)) : "";
+  const signed = v => (v > EPS ? "+" : v < -EPS ? "−" : "") + eur(Math.abs(v));
+  function rowHtml(x){
+    const held = x.heldRsd != null;
+    return '<li data-fund-row="' + escAttr(x.ref) + '"><span class="d">' + esc(day(x.at)) + '</span><span class="n"><b>' + esc(x.what) + "</b>" + (x.name ? "<small>" + esc(x.name) + "</small>" : "") +
+      '</span><span class="a ' + (held ? "held" : x.amountRsd > 0 ? "pos" : "neg") + '">' + (held ? eur(x.heldRsd) : signed(x.amountRsd)) + "</span></li>";
+  }
+  function formHtml(){
+    const d = ui.draft, kind = d.kind || "ADD";
+    const parts = kind === "REFUND" ? Store.all("inventory").filter(i => i && i.fundingSource === FUND && !GONE.includes(i.status) && num(i.purchasePrice) > 0) : [];
+    return '<form class="rf-form" data-fund-form>' +
+      '<select name="kind" aria-label="What to record">' + [["ADD", "Add money"], ["WITHDRAW", "Take money out"], ["REFUND", "Refund for a part"], ["ADJUST", "Correction (+ or −)"]].map(x => option(x[0], x[1], kind)).join("") + "</select>" +
+      (kind === "REFUND" ? '<select name="itemId" aria-label="Refunded part">' + option("", parts.length ? "Choose the part" : "No parts paid from the rig budget", d.itemId || "") + parts.map(i => option(i.id, partName(i) + " · " + money(i.purchasePrice, i.currency), d.itemId)).join("") + "</select>" : "") +
+      '<input name="amount" type="number" step="0.01" placeholder="Amount" aria-label="Amount" value="' + escAttr(d.amount || "") + '">' +
+      '<select name="currency" aria-label="Currency">' + option("EUR", "EUR", d.currency || "EUR") + option("RSD", "RSD", d.currency || "EUR") + "</select>" +
+      '<input name="note" type="text" maxlength="120" placeholder="Note" aria-label="Note" value="' + escAttr(d.note || "") + '">' +
+      '<button type="submit" class="btn btn-sm btn-primary">Record</button><button type="button" class="btn btn-sm" data-fund-act="cancel">Cancel</button></form>';
+  }
+  const errorHtml = () => ui.error ? '<p class="rf-error" role="alert">' + esc(ui.error) + "</p>" : "";
+  function cardHtml(){
+    const m = model();
+    if (!m.open) return '<section class="rf-card" data-rig-fund="closed"><div class="rf-main"><h2>Rig budget</h2><p>Money set aside for buying parts and building rigs. It starts from the amount you enter; earlier purchases and sales are not counted again.</p></div>' +
+      '<form class="rf-form" data-fund-start><input name="amount" type="number" min="0" step="0.01" placeholder="Opening amount" aria-label="Opening amount" value="' + escAttr(ui.draft.amount || "") + '"><select name="currency" aria-label="Currency">' + option("RSD", "RSD", ui.draft.currency || "RSD") + option("EUR", "EUR", ui.draft.currency || "RSD") + '</select><button type="submit" class="btn btn-sm btn-primary">Start rig budget</button></form>' + errorHtml() + "</section>";
+    const rows = history(), stat = (key, label, value, cls, title) => '<div data-fund-stat="' + key + '"' + (title ? ' title="' + escAttr(title) + '"' : "") + "><span>" + label + '</span><b class="' + (cls || "") + '">' + value + "</b></div>";
+    return '<section class="rf-card" data-rig-fund="open" aria-label="Rig budget"><div class="rf-top">' +
+      '<div class="rf-main"><h2>Rig budget</h2><strong class="' + (m.availableRsd < 0 ? "neg" : "") + '" data-fund-available="' + m.availableRsd + '">' + eur(m.availableRsd) + "</strong><small>" + din(m.availableRsd) + "</small></div>" +
+      '<div class="rf-stats">' + stat("free", "Free to spend", eur(m.freeRsd), m.freeRsd < 0 ? "neg" : "") + stat("reserved", "Reserved", eur(m.reservedRsd)) +
+        stat("stock", "In parts", eur(m.stockRsd), "", "Paid from the rig budget for parts you still have") +
+        stat("growth", "Growth", signed(m.growthRsd), m.growthRsd > EPS ? "pos" : m.growthRsd < -EPS ? "neg" : "", "Cash plus parts bought from the rig budget, compared with the opening " + eur(m.openingRsd) + ". Money you add or take out is not counted.") + "</div>" +
+      '<ul class="rf-recent">' + rows.slice(0, 3).map(rowHtml).join("") + "</ul></div>" +
+      '<div class="rf-actions"><button type="button" class="btn btn-sm" data-fund-act="all" aria-expanded="' + ui.all + '">' + (ui.all ? "Hide history" : "All transactions") + '</button><button type="button" class="btn btn-sm" data-fund-act="form">Add or take out</button></div>' +
+      (ui.form ? formHtml() : "") + errorHtml() +
+      (ui.all ? '<div class="rf-all">' + (m.reservations.length ? "<h3>Reserved</h3><ul>" + m.reservations.map(r => '<li><span class="d"></span><span class="n"><b>' + esc(r.name) + "</b>" + (r.spentRsd > 0 ? "<small>" + eur(r.spentRsd) + " already spent</small>" : "") + '</span><span class="a held">' + eur(r.remainingRsd) + '</span><button type="button" class="btn btn-sm" data-fund-release="' + escAttr(r.rigId) + '">Release</button></li>').join("") + "</ul>" : "") +
+        "<h3>Transactions</h3><ul>" + rows.map(rowHtml).join("") + "</ul></div>" : "") + "</section>";
+  }
+
+  /* ---------- Rig Assembly line, inside the build budget card ---------- */
+  function railHtml(rig){
+    if (!rig || !isOpen()) return "";
+    const paidBy = rigSource(rig);
+    const pick = '<label>Paid from <select data-fund-rig-source>' + SOURCES.map(s => option(s, LABEL[s], paidBy)).join("") + "</select></label>";
+    if (paidBy !== FUND) return '<div class="rf-rail" data-rig-fund-rail>' + pick + "<span>The rig budget is not used for this build.</span></div>";
+    const c = checkBuild(rig), short = c.shortRsd > EPS;
+    const besides = Math.max(0, r2(c.freeRsd - c.heldRsd)), covered = c.heldRsd > EPS && c.heldRsd + EPS >= c.needRsd;
+    const text = covered ? eur(c.heldRsd) + " is reserved for this build. " + eur(besides) + " is free besides."
+      : (c.needRsd > EPS ? "Still needs " + eur(c.needRsd) + ". " : "") + (c.heldRsd > EPS ? eur(c.heldRsd) + " is reserved for it. " : "") + "The rig budget has " + eur(besides) + " free." + (short ? " Short by " + eur(c.shortRsd) + "." : "");
+    return '<div class="rf-rail' + (short ? " is-short" : "") + '" data-rig-fund-rail>' + pick + '<span role="status">' + esc(text) + "</span>" +
+      (!short && c.needRsd > EPS && Math.abs(c.heldRsd - c.needRsd) > EPS ? '<button type="button" class="btn btn-sm" data-fund-reserve>' + (c.heldRsd > EPS ? "Reserve " + eur(c.needRsd) + " instead" : "Reserve " + eur(c.needRsd)) + "</button>" : "") +
+      (rig.id && c.heldRsd > EPS ? '<button type="button" class="btn btn-sm" data-fund-release="' + escAttr(rig.id) + '">Release</button>' : "") +
+      (ui.rigError ? '<em role="alert">' + esc(ui.rigError) + "</em>" : "") + "</div>";
+  }
+
+  const route = ROUTES.find(r => r.key === "dashboard");
+  if (route){
+    const prev = route.render;
+    route.render = function(){
+      const html = String(prev.apply(this, arguments)), mark = '<div class="pn-command-hero';
+      return html.includes(mark) ? html.replace(mark, () => cardHtml() + mark) : html;
+    };
+  }
+
+  const style = document.createElement("style");
+  style.id = "pn-rig-budget-fund-v1";
+  style.textContent = `
+    .rf-card{padding:20px 22px;border:1px solid rgba(255,255,255,.12);border-radius:13px;background:#181320;color:#f4f0f8;font-family:'IBM Plex Sans',system-ui,sans-serif}
+    .rf-card h2{margin:0;font:600 15px/1.3 inherit;font-family:inherit;color:#c9c1d2;letter-spacing:0;text-transform:none}
+    .rf-card p{margin:6px 0 0;max-width:640px;font-size:14px;line-height:1.5;color:#9b92a6}
+    .rf-top{display:grid;grid-template-columns:minmax(210px,auto) minmax(280px,1fr) minmax(300px,1.1fr);gap:20px 36px;align-items:center}
+    .rf-main strong{display:block;margin:4px 0 2px;font-size:42px;line-height:1.1;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .rf-main small{font-size:14px;color:#9b92a6;font-variant-numeric:tabular-nums}
+    .rf-stats{display:grid;grid-template-columns:1fr 1fr;gap:14px 24px;padding-inline:28px;border-inline:1px solid rgba(255,255,255,.08)}
+    .rf-stats span{display:block;font-size:13px;color:#9b92a6}
+    .rf-stats b{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .rf-card .pos{color:#3ecf7e}.rf-card .neg{color:#ff6b6b}.rf-card .held{color:#9b92a6}
+    .rf-card ul{list-style:none;margin:0;padding:0}
+    .rf-card li{display:flex;align-items:center;gap:14px;padding:8px 0;border-top:1px solid rgba(255,255,255,.07)}
+    .rf-card li:first-child{border-top:0}
+    .rf-card .d{flex:none;width:86px;font-size:12.5px;color:#9b92a6}
+    .rf-card .n{flex:1;min-width:0}
+    .rf-card .n b{display:block;font-size:14px;font-weight:500}
+    .rf-card .n small{display:block;font-size:12.5px;color:#9b92a6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .rf-card .a{flex:none;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+    .rf-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+    .rf-form{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+    .rf-form input,.rf-form select,.rf-rail select{min-height:36px;padding:6px 10px;border:1px solid rgba(255,255,255,.14);border-radius:8px;background:#211b2b;color:#f4f0f8;font:400 14px/1.3 'IBM Plex Sans',system-ui,sans-serif}
+    .rf-form input[name=amount]{width:150px}.rf-form input[name=note]{flex:1;min-width:160px}
+    .rf-card .btn,.rf-rail .btn{min-height:34px;padding:6px 14px;border:1px solid rgba(255,255,255,.16);border-radius:8px;background:rgba(255,255,255,.04);color:#f4f0f8;font:600 13px/1.3 'IBM Plex Sans',system-ui,sans-serif;letter-spacing:0;text-transform:none;clip-path:none;box-shadow:none}
+    .rf-card .btn:hover,.rf-rail .btn:hover{background:rgba(255,255,255,.09)}
+    .rf-card .btn-primary{background:#ff5470;border-color:#ff5470;color:#1b0d13}.rf-card .btn-primary:hover{background:#ff7088}
+    .rf-card .rf-error{color:#ff8585}
+    .rf-all{margin-top:16px;max-height:420px;overflow:auto;padding-right:8px}
+    .rf-all h3{margin:14px 0 4px;font:600 13px/1.3 'IBM Plex Sans',system-ui,sans-serif;color:#c9c1d2;letter-spacing:0;text-transform:none}
+    .rf-rail{order:99;grid-column:1/-1;flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 0 2px;font:400 13.5px/1.4 'IBM Plex Sans',system-ui,sans-serif;color:#c9c1d2}
+    .rf-rail label{white-space:nowrap;display:flex;align-items:center;gap:8px}
+    .rf-rail.is-short>span,.rf-rail em{color:#ff8585;font-style:normal}
+    @media(max-width:1200px){.rf-top{grid-template-columns:auto 1fr}.rf-stats{padding-right:0;border-right:0}.rf-recent{grid-column:1/-1}}
+    @media(max-width:640px){.rf-card{padding:16px 14px}.rf-top{grid-template-columns:minmax(0,1fr);gap:14px}.rf-main strong{font-size:34px}.rf-stats{padding:0;border:0}}`;
+  document.head.appendChild(style);
+
+  function capture(form){ const d = {}; Array.from(form.elements).forEach(el => { if (el.name) d[el.name] = el.value; }); ui.draft = Object.assign({}, ui.draft, d); return ui.draft; }
+  const closeForm = () => { ui.form = null; ui.draft = {}; ui.token = null; ui.error = ""; };
+  document.addEventListener("input", e => { const f = e.target.closest && e.target.closest("[data-fund-form],[data-fund-start]"); if (f) capture(f); });
+  document.addEventListener("change", e => {
+    if (!e.target.closest) return;
+    const f = e.target.closest("[data-fund-form],[data-fund-start]");
+    if (f){ capture(f); if (e.target.name === "kind"){ ui.error = ""; render(); } return; }
+    if (e.target.matches("[data-fund-rig-source]") && state.rigDraft){ state.rigDraft.fundingSource = source(e.target.value) || FUND; ui.rigError = ""; render(); }
+  });
+  document.addEventListener("submit", e => {
+    const f = e.target.closest && e.target.closest("[data-fund-form],[data-fund-start]");
+    if (!f) return;
+    e.preventDefault();
+    const d = capture(f), amount = rsd(d.amount, d.currency || "EUR");
+    const res = f.matches("[data-fund-start]") ? start(amount) : d.kind === "REFUND" ? refund(d.itemId, amount, d.note, ui.token) : addEntry(d.kind || "ADD", amount, d.note, ui.token);
+    if (res.ok) closeForm(); else ui.error = res.error;
+    render();
+  });
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("[data-fund-act],[data-fund-release],[data-fund-reserve]");
+    if (!b) return;
+    ui.error = ""; ui.rigError = "";
+    const act = b.getAttribute("data-fund-act");
+    if (act === "all") ui.all = !ui.all;
+    else if (act === "form"){ if (ui.form) closeForm(); else { ui.form = true; ui.token = uid(); } }
+    else if (act === "cancel") closeForm();
+    else {
+      let res;
+      if (b.hasAttribute("data-fund-release")) res = release(b.getAttribute("data-fund-release"));
+      else {
+        const rig = state.rigDraft, saved = rig && rig.id && Store.get("rigs", rig.id);
+        res = !saved ? fail("Save the rig first, then reserve.") : reserve(rig.id, needOf(rig));
+      }
+      if (!res.ok) ui.rigError = ui.error = res.error;
+    }
+    render();
+  });
+
+  globalThis.PN_RIG_FUND = Object.freeze({FUND, SOURCES, LABEL, start, addEntry, refund, reserve, release, model, history, checkBuild, needOf, isOpen, projectSource, saleSource, itemSource, cardHtml, railHtml});
+})();

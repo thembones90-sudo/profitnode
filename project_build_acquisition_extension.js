@@ -177,7 +177,8 @@ function pbaPurchasedInventoryData(project,slotKey,hit){
     notes: note,
     acquisitionProjectId: project.id,
     ownershipSource: "PURCHASED_NOW",
-    assignedProjectId: null
+    assignedProjectId: null,
+    fundingSource: globalThis.PN_RIG_FUND && PN_RIG_FUND.isOpen() ? PN_RIG_FUND.projectSource(project) : null
   };
 
   if (slotKey === "PSU" && item){
