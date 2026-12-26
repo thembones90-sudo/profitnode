@@ -620,7 +620,7 @@
       requestAnimationFrame(step);
     })(start);
   }
-  const NUMBERS = [".pn-rt-percent strong", ".pn-rt-feature-figure b", ".pn-rt-finance b"];
+  const NUMBERS = [".pn-rt-percent strong", ".pn-rt-feature-figure b", ".pn-rt-finance b:not(:has(button))"];
 
   function afterRender(){
     const root = document.querySelector(R);

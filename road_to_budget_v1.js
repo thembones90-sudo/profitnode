@@ -179,7 +179,7 @@
   /* The quest page: which side the money is on, and who pays for the purchase. */
   function questPage(html){
     const f = free(), now = RoadToUI.fundFrom || (f > 0 ? FREE : "POCKET");
-    return html.replace(/<div class="pn-rt-presets"/, m => '<label class="rt-from"><span>From, or back to</span><select data-roadto-fund-from>' + option(FREE, "Free money · " + show(f), now) + option("POCKET", "My pocket", now) + "</select></label>" + m)
+    return html.replace(/<div class="pn-rt-presets"/, m => '<label class="rt-from"><span>From or back to</span><select data-roadto-fund-from>' + option(FREE, "Free money · " + show(f), now) + option("POCKET", "My pocket", now) + "</select></label>" + m)
       .replace(/<button[^>]*data-roadto-purchase-save/, m => '<label class="rt-from"><span>Paid with</span><select data-roadto-purchase-pay>' + PAY.map(p => option(p[0], p[1], RoadToUI.purchasePay || "BUDGET")).join("") + "</select></label>" + m);
   }
   const R = ".content.pn-rt-page";
@@ -196,7 +196,7 @@
     ${R} .rt-own-budget .btn-primary{border-color:#ffc08d!important;background:#ffac69!important;color:#241612!important}${R} .rt-own-budget .btn:hover{border-color:#ffca96!important}
     ${R} .rb-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));align-items:end;gap:12px;margin-top:16px;padding-top:16px;border-top:1px solid rgba(255,255,255,.09)}
     ${R} :is(.rb-form label,.rt-from){display:block;min-width:0}${R} :is(.rb-form label,.rt-from)>span{display:block;margin-bottom:5px;font-size:13px;color:#b5a9bd}
-    ${R} :is(.rb-form,.rt-from) :is(input,select){width:100%}${R} .rt-from{max-width:420px;margin:12px 0}
+    ${R} :is(.rb-form,.rt-from) :is(input,select){width:100%}${R} label.rt-from{display:flex;align-items:center;gap:12px;max-width:460px;margin:14px 0}${R} label.rt-from>span{flex:none;margin:0}${R} label.rt-from>select{flex:1;min-width:0}
     ${R} .rb-acts{display:flex;flex-wrap:wrap;gap:10px}${R} .rb-form p{grid-column:1/-1;margin:0;font-size:14px;color:#ff7d7d}
     ${R} .rb-log{max-height:340px;margin:16px 0 0;padding:4px 0 0;overflow:auto;border-top:1px solid rgba(255,255,255,.09);list-style:none;font-size:14.5px}
     ${R} .rb-log li{display:flex;flex-wrap:wrap;gap:4px 18px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.055)}
@@ -213,7 +213,8 @@
     e.preventDefault();
     const k = b.getAttribute("data-road-budget"), was = ui.form;
     if (k === "log") ui.log = !ui.log;
-    else { close(); if (k !== "close" && k !== was) ui.form = k; }
+    else { close(); if (k !== "close" && (k !== was || b.dataset.to)) ui.form = k; }
+    if (b.dataset.to) Object.assign(ui.draft, {from:FREE, to:b.dataset.to, amount:b.dataset.amount});
     render();
     const first = ui.form && k !== "log" && document.querySelector(FORM + ' [name="amount"]');
     if (first) first.focus({preventScroll:true});

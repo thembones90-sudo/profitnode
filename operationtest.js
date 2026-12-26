@@ -74,7 +74,7 @@ const results = vm.runInContext(`(function(){
   /* ---- the same goal page and options as any other goal ---- */
   const rt = ROUTES.find(r => r.key === "roadto"), open = id => { RoadToUI.focusId = id; const h = rt.render(); RoadToUI.focusId = null; return h; };
   let h = open(C), n9 = open(goal.id);
-  t("an operation quest opens with every option a goal has", ["data-roadto-add", "data-roadto-preset", "data-roadto-remove-premium", "data-roadto-save-strategy", "data-roadto-pause", "data-roadto-archive", "data-roadto-make-primary", "pn-roadto-hist"].every(k => h.includes(k) && (k === "data-roadto-make-primary" || n9.includes(k))) && h.includes('data-op-act="buy"'));
+  t("an operation quest opens with every option a goal has", ["data-roadto-add", "data-roadto-preset", "data-roadto-remove>", 'data-op-act="goal"', "data-roadto-pause", "data-roadto-archive", "data-roadto-make-primary", "pn-roadto-hist"].every(k => h.includes(k) && (k === "data-roadto-make-primary" || n9.includes(k))) && h.includes('data-op-act="buy"'));
   t("no target price reads Undecided, not 0", !/(REMAINING|TARGET PRICE)<\\/span><b>0 RSD/i.test(h) && (h.match(/Undecided/g) || []).length >= 4);
   t("a bought quest claims no savings the owner did not enter", !/Paid<|100%<\\/strong>/i.test(open(A)) && />0%<\\/strong>/.test(open(A)) && O.get(A).saved === 0);
   t("funds can be removed as well as added, on every quest", [A, B, C, goal.id].every(id => /data-roadto-add/.test(open(id)) && /data-roadto-remove>/.test(open(id))));
@@ -104,7 +104,7 @@ const results = vm.runInContext(`(function(){
 
   /* ---- every value can be changed ---- */
   h = open(B);
-  t("each value on the monitor opens for change", ["objective", "current", "target", "spec:s1", "spec:s2", "budget", "new"].every(k => h.includes('data-op-key="' + k + '"')));
+  t("each value on the monitor opens for change", ["objective", "current", "target", "spec:s1", "spec:s2", "new"].every(k => h.includes('data-op-key="' + k + '"')));
   t("size and resolution change, and rename", O.edit(B, {specs:{s1:"32 inches", s2:"3840x2160"}, labels:{s1:"Screen size"}}).ok && O.get(B).op.specs[0].value === "32 inches" && O.get(B).op.specs[0].label === "Screen size" && O.edit(B, {specs:{s1:"27 inches", s2:""}, labels:{s1:"Size"}}).ok);
   t("a detail can be added and removed", O.edit(B, {newLabel:"Panel", newValue:"IPS"}).ok && O.get(B).op.specs[2].value === "IPS" && !O.edit(B, {newLabel:""}).ok && O.edit(B, {dropSpec:"s3"}).ok && O.get(B).op.specs.length === 2);
   t("goal and type change", O.edit(C, {objective:"Better card", type:"MONITOR"}).ok && O.get(C).category === "OTHER" && O.edit(C, {objective:"Graphics card upgrade", type:"GPU"}).ok && O.get(C).category === "GPU" && !O.edit(A, {type:"RAM"}).ok);
@@ -159,6 +159,23 @@ const results = vm.runInContext(`(function(){
   P.cash(M().freeRsd, "RSD", "", true);
   t("the bought model can be corrected", O.edit(A, {target:"AMD Ryzen 5 5600"}).ok && Store.get("inventory", O.get(A).op.partId).model === "Ryzen 5 5600" && O.edit(A, {target:"AMD Ryzen 5 5500"}).ok && Store.get("inventory", O.get(A).op.partId).manufacturer === "AMD");
   t("a normal quest can be renamed", O.rename(goal.id, "New name").ok && Store.get("roadTo", goal.id).name === "New name" && O.rename(goal.id, goal.name).ok && !O.rename(goal.id, " ").ok);
+
+  /* ---- the short page and the next step ---- */
+  t("the page no longer repeats itself", [A, B, C, goal.id].every(id => !/pn-rt-adjust|pn-rt-settings/.test(open(id))));
+  const g0 = J(Store.get("roadTo", goal.id)), c00 = J(O.get(C));
+  t("price and date change on every quest", O.saveGoal(goal.id, {target:"61000", deadline:"2027-05-01"}).ok && Store.get("roadTo", goal.id).target === 61000 && Store.get("roadTo", goal.id).deadline === "2027-05-01" && O.saveGoal(C, {target:"", deadline:"2027-06-01"}).ok && O.get(C).target === 0 && O.get(C).deadline === "2027-06-01" && !O.saveGoal(goal.id, {target:"", deadline:""}).ok && !O.saveGoal(C, {target:"abc"}).ok);
+  Store.update("roadTo", goal.id, {target:g0.target, deadline:g0.deadline || null}); Store.update("roadTo", C, {target:c00.target, deadline:c00.deadline || null});
+  const keepAll = J(Store.load()), step = () => { const n = O.nextStep(); return n ? n.text.replace(/<[^>]*>/g, "") + "|" + n.button : ""; };
+  t("a part waiting for its swap comes first", /waiting for the swap/.test(step()) && step().includes('data-op-act="install"') && rt.render().includes("data-roadto-next"));
+  RoadTo.togglePause(A);
+  t("a paused quest never asks", !/waiting for the swap/.test(step()));
+  RoadTo.setPrimary(goal.id); PN_ROAD_BUDGET.cash(100, "RSD");
+  t("then the main goal and what is left", step().startsWith(goal.name + ": ") && /to go\\./.test(step()));
+  PN_ROAD_BUDGET.cash(roadToRemaining(Store.get("roadTo", goal.id)), "RSD");
+  t("free money that is enough is offered", /free money can finish/.test(step()) && step().includes('data-amount="' + roadToRemaining(Store.get("roadTo", goal.id)) + '"'));
+  PN_ROAD_BUDGET.move("FREE", goal.id, roadToRemaining(Store.get("roadTo", goal.id)));
+  t("a funded quest can be bought", /fully funded/.test(step()));
+  Store.replaceAll(keepAll);
 
   /* ---- the monitor hunt ---- */
   t("specs, budget and status can be edited", O.edit(B, {target:"Test Monitor 27Q", specs:{s2:"2560x1440"}, budget:"25000", stage:"PLANNED"}).ok && O.get(B).op.specs[1].value === "2560x1440" && O.get(B).target === 25000 && O.edit(B, {budget:""}).ok && O.get(B).target === 0);

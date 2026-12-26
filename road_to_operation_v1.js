@@ -555,7 +555,7 @@
       row(esc(label), '<button type="button" class="op-val" data-op-act="field" data-op-id="' + attr(q.id) + '" data-op-key="' + attr(key) + '" aria-label="Change ' + attr(label) + '"><span>' + (html || unknown("Undecided")) + "</span>" + (html ? PEN : "<u>Choose</u>") + "</button>");
     return "<dl>" + (o.objective || full ? line("objective", "Goal", esc(o.objective)) : "") + (done ? o.current ? row("Now", esc(o.current)) : "" : o.current || full ? line("current", "Now", o.current ? esc(o.current) : "Nothing") : "") +
       line("target", it ? "New" : "Target", esc(it ? partName(it) : o.target)) + (o.specs || []).map(s => line("spec:" + s.id, s.label, esc(s.value))).join("") +
-      (it ? line("cost", "Cost", cost) : cost ? row("Cost", cost) : "") + (!it || full ? line("budget", full ? "Target price" : "Price", target ? rsdText(target) : "") : "") +
+      (it ? line("cost", "Cost", cost) : cost ? row("Cost", cost) : "") + (!it && !full ? line("budget", "Price", target ? rsdText(target) : "") : "") +
       (done ? o.retired ? row("Old part", oldHtml(q)) : "" : o.retired || full && o.current ? line("oldTo", "Old part", o.retired ? oldHtml(q) : "Goes nowhere") : "") +
       (o.retired && o.retired.to === "BLOODWORKS" && (!done || o.installedAt) && (full || saleOf(q) && !o.saleTo) ? line("saleTo", "Sale money", o.saleTo ? esc(SALE_TO.find(x => x[0] === o.saleTo)[1]) : "") : "") + "</dl>" +
       (!full || (o.specs || []).length >= 8 ? "" : ui.form && ui.form.kind === "field" && ui.form.id === q.id && ui.form.key === "new" ? fieldForm(q, "new") : '<button type="button" class="op-undo op-add" data-op-act="field" data-op-id="' + attr(q.id) + '" data-op-key="new">+ Add a detail</button>');
@@ -569,7 +569,7 @@
   }
   /* Inside the goal page: what is being replaced, and the steps only an operation has. */
   function panelHtml(q){
-    const o = q.op, step = STAGES.indexOf(o.stage), open = ui.form && ui.form.id === q.id && ui.form.kind !== "field", main = mainAct(q);
+    const o = q.op, step = STAGES.indexOf(o.stage), open = ui.form && ui.form.id === q.id && !["field", "goal"].includes(ui.form.kind), main = mainAct(q);
     return '<section class="pn-rt-acquire op-panel ' + cls(q) + '" data-op-panel="' + attr(q.id) + '"><div class="pn-rt-section-head"><div><span>' + esc(o.name) + "</span><h3>" + STAGE_LABEL[o.stage] + '</h3></div></div><div class="op-steps" role="img" aria-label="' + attr(STAGE_LABEL[o.stage]) + '">' +
       STAGES.map((_, i) => "<i" + (i <= step ? ' class="on"' : "") + "></i>").join("") + "</div>" + factsHtml(q, true) +
       (open ? formHtml(q) : '<div class="op-acts">' + (main ? act(q, main, "btn-primary") : "") + act(q, ["edit", "Edit everything"]) + "</div>") + "</section>";
@@ -585,14 +585,63 @@
     return html.replace(/<button[^>]*data-roadto-archive/, m => '<button type="button" class="btn btn-sm" data-op-act="rename" data-op-id="' + attr(g.id) + '">Rename</button>' + m)
       .replace(LAST_BUTTON, m => '<div class="op-ends">' + finishHtml(g.id) + m + "</div>");
   }
+  /* Target price and date are changed where they stand. Balance changes are Add funds and Remove funds, so the two
+     fold-out panels that repeated all this are gone (owner, 2026-12-26). Nothing left to plan once it is paid. */
+  function planHtml(html, g){
+    html = html.replace(/<details class="pn-rt-(?:adjust|settings)[\s\S]*?<\/details>/g, "");
+    if (g.paid) return html.replace(/<div class="pn-rt-intel"[^>]*>(?:<div>[\s\S]*?<\/div>)*<\/div>/, "");
+    if (!POT.isOpen(g)) return html;
+    const btn = (c, label, body) => '<button type="button" class="' + c + '" data-op-act="goal" data-op-id="' + attr(g.id) + '" aria-label="' + label + '">' + body + "</button>";
+    html = html.replace(/(<span>target price<\/span><b>)([^<]*)/i, (_, m, v) => m + v + " " + (/undecided/i.test(v) ? btn("op-choose", "Choose a target price", "Choose") : btn("op-pen", "Change target price", PEN)))
+      .replace(/(<span>target date<\/span><b>)[\s\S]*?(<\/b>)/i, (_, a, z) => a + (g.deadline ? esc(fmtDate(g.deadline)) + " " + btn("op-pen", "Change target date", PEN) : btn("pn-rt-setdate", "Set a target date", "Set a date")) + z);
+    if (!(ui.form && ui.form.id === g.id && ui.form.kind === "goal")) return html;
+    const form = '<section class="pn-rt-acquire op-panel op-plan"><form class="op-form" data-op-form="goal" data-op-id="' + attr(g.id) + '">' + field("Target price (RSD)", num("target", Number(g.op ? targetOf(g) : g.target) || "", "Undecided")) + field("Target date", input("deadline", g.deadline || "", 'type="date"')) +
+      (ui.error ? '<p class="op-error" role="alert">' + esc(ui.error) + "</p>" : "") + buttons("Save") + "</form></section>";
+    const at = ['<div class="rt-body">', '<section class="pn-rt-funding"', '<section class="pn-roadto-hist"'].map(k => html.indexOf(k)).find(i => i >= 0);
+    return at === undefined ? html : html.slice(0, at) + form + html.slice(at);
+  }
+  function saveGoal(id, d){
+    if (locked()) return fail(locked());
+    const g = baseGoal(id), n = amount(d.target), date = text(d.deadline, 10);
+    if (!g || !POT.isOpen(g)) return fail("Open this quest again first.");
+    if (Number.isNaN(n)) return fail("Enter the price as a number, or leave it empty.");
+    if (n > 0) return RoadTo.setStrategy(id, n, date);
+    if (!g.op) return fail("Enter a target price.");
+    if (date && isNaN(new Date(date + "T00:00:00"))) return fail("Enter a valid target date.");
+    saveOp(g, {budgetRsd:null}, {target:0, deadline:date || null});
+    return {ok:true};
+  }
+  /* One line on top of ROAD TO: the single most useful thing to do now. Paused quests never ask. */
+  function nextStep(){
+    const live = all().filter(q => statusOf(q) === "ACTIVE"), say = (text, button) => ({text, button});
+    const openBtn = (g, t) => '<button type="button" class="btn" data-roadto-open="' + attr(g.id) + '">' + (t || "Open") + "</button>";
+    let q = live.find(x => x.op.stage === "AWAITING_INSTALLATION" && partOf(x));
+    if (q) return say("<b>" + esc(q.name) + "</b>: " + esc(partName(partOf(q))) + " is here, waiting " + (q.op.retired ? "for the swap." : "to be installed."), act(q, mainAct(q)));
+    q = all().find(x => saleOf(x) && !x.op.saleTo && x.op.retired.to === "BLOODWORKS");
+    if (q) return say("<b>" + esc(oldName(q)) + "</b> is sold. Choose where the money goes.", act(q, ["money", "Choose"]));
+    q = all().find(x => { const m = mainAct(x); return m && m[0] === "transfer"; });
+    if (q) return say("<b>" + esc(oldName(q)) + "</b> can go to GOODWILL.", act(q, mainAct(q)));
+    const main = RoadTo.primary(), want = [...RoadTo.activeList().filter(g => g.status === "ACTIVE"), ...live.filter(x => !partOf(x)).map(view)].map(g => ({g, left:roadToRemaining(g)}));
+    const first = want.filter(x => x.g.target > 0).sort((a, b) => (main && b.g.id === main.id) - (main && a.g.id === main.id) || a.left - b.left);
+    const full = first.find(x => x.left === 0), free = POT.free(), reach = first.find(x => x.left > 0 && x.left <= free);
+    if (full) return say("<b>" + esc(full.g.name) + "</b> is fully funded. You can buy it.", full.g.op ? act(full.g, ["buy", "I bought it"]) : openBtn(full.g));
+    if (reach) return say("Your free money can finish <b>" + esc(reach.g.name) + "</b>: " + rsdText(reach.left) + ".", '<button type="button" class="btn" data-road-budget="move" data-to="' + attr(reach.g.id) + '" data-amount="' + reach.left + '">Move it</button>');
+    if (first.length) return say("<b>" + esc(first[0].g.name) + "</b>: " + rsdText(first[0].left) + " to go.", openBtn(first[0].g));
+    if (want.length) return say("<b>" + esc(want[0].g.name) + "</b> needs a target price.", act(want[0].g, ["goal", "Set it"]));
+    q = live.find(x => x.op.stage === "ACQUIRED");
+    return q ? say("<b>" + esc(q.name) + "</b>: " + esc(partName(partOf(q))) + " is on its way.", act(q, mainAct(q))) : null;
+  }
+  function nextHtml(){
+    const n = nextStep();
+    return n ? '<section class="rt-next" data-roadto-next><span>Next step</span><p>' + n.text + "</p>" + n.button + "</section>" : "";
+  }
   function detailHtml(html, q){
     const o = q.op, main = mainAct(q), arrow = o.current || o.target ? '<p class="op-swap">' + [o.current, o.target || "undecided"].filter(Boolean).map(esc).join(" → ") + "</p>" : "";
     html = html.replace(/(<span class="pn-rt-kicker">)[^<]*/, (_, m) => m + esc(o.name) + "  /  " + roman(o)).replace(/<\/h2>/, m => m + arrow)
       .replace(LAST_BUTTON, () => '<div class="op-ends">' + finishHtml(q.id) + (main && main[0] !== "install" ? act(q, main, "btn-primary is-purchase") : "") + "</div>");
     if (q.paid) html = html.replace(/(<\/strong><span>)secured/i, "$1Paid from the budget").replace(/(<div class="saved"><span>)secured/i, "$1From the budget").replace(/(<span>)remaining(<\/span><b>)/i, "$1Paid outside it$2").replace(/(<span>)target price(<\/span><b>)/i, "$1Total cost$2")
       .replace(/<section class="pn-rt-funding"[\s\S]*?<\/section>/, '<section class="pn-rt-funding op-paid"><p>This quest is paid for. To change who paid, click its Cost.</p></section>');
-    else if (!targetOf(q)) html = html.replace(/(<span>remaining<\/span><b>)0 RSD/gi, "$1Undecided").replace(/(<span>target price<\/span><b>)0 RSD/gi, (_, m) => m + 'Undecided <button type="button" class="op-choose" data-op-act="field" data-op-id="' + attr(q.id) + '" data-op-key="budget">Choose</button>').replace(/(<span>est\. completion<\/span><b>)ready now/gi, "$1Undecided")
-      .replace(/(data-roadto-target-editor(?:="")? value=")0"/, '$1"');
+    else if (!targetOf(q)) html = html.replace(/(<span>remaining<\/span><b>)0 RSD/gi, "$1Undecided").replace(/(<span>target price<\/span><b>)0 RSD/gi, (_, m) => m + "Undecided").replace(/(<span>est\. completion<\/span><b>)ready now/gi, "$1Undecided");
     const at = ['<div class="rt-controls">', '<section class="pn-rt-funding"', '<div class="pn-roadto-closednote"', '<section class="pn-roadto-hist"'].map(k => [html.indexOf(k), k]).find(x => x[0] >= 0);
     if (!at) return html;
     const cut = at[0] + (at[1].includes("rt-controls") ? at[1].length : 0);
@@ -632,10 +681,10 @@
   };
   function page(html){
     const focus = RoadToUI.focusId;
-    if (focus && baseGoal(focus)) return POT.questPage(get(focus) ? detailHtml(html, get(focus)) : goalHtml(html, baseGoal(focus)));
+    if (focus && baseGoal(focus)) return POT.questPage(planHtml(get(focus) ? detailHtml(html, get(focus)) : goalHtml(html, baseGoal(focus)), baseGoal(focus)));
     html = html.replace("<h2>New hardware goal</h2>", m => m + '<button type="button" class="btn op-load" data-op-act="load">Load an operation file</button>' +
       (groups().length ? '<label class="field op-into"><span>Part of</span><select data-op-into><option value="">On its own</option>' + groups().map(g => '<option value="' + attr(g.id) + '"' + (ui.into === g.id ? " selected" : "") + ">" + esc(g.quests[0].op.name) + "</option>").join("") + "</select></label>" : ""));
-    html = html.replace(/<div class="content pn-rt-page"[^>]*>/, m => m + POT.cardHtml());
+    html = html.replace(/<div class="content pn-rt-page"[^>]*>/, m => m + POT.cardHtml() + nextHtml());
     const cards = (ui.preview ? previewHtml() : "") + groups().map(groupHtml).join("");
     if (!cards) return html;
     const at = ANCHORS.map(a => html.indexOf(a)).filter(i => i >= 0).sort((a, b) => a - b)[0];
@@ -705,6 +754,12 @@
     ${C} .op-picks .btn:is(.on,:hover){border-color:#ffac69!important;background:rgba(255,172,105,.16)!important}
     ${C} .op-add{margin-top:8px;color:#ffac69;font-size:14px;text-decoration:none}
     .content.pn-rt-page .pn-rt-funding .pn-rt-fund-form{grid-template-columns:minmax(100px,1fr) 84px minmax(110px,1.3fr) auto auto}
+    .content.pn-rt-page .rt-next{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:12px clamp(18px,1.6vw,30px);border:1px solid rgba(255,172,105,.32);border-radius:14px;background:rgba(255,172,105,.06);color:#ebd9cf}
+    .content.pn-rt-page .rt-next>span{font-size:13.5px;color:#ffac69}.content.pn-rt-page .rt-next p{flex:1;min-width:200px;margin:0;font-size:15.5px;line-height:1.4}.content.pn-rt-page .rt-next b{font-size:15.5px!important;font-weight:600;color:#fff8f3}
+    .content.pn-rt-page .rt-next .btn{min-height:36px;padding:0 16px!important;border:1px solid rgba(255,172,105,.5)!important;border-radius:9px!important;background:none!important;color:#ffc08d!important;font-size:14px!important;font-weight:600!important;box-shadow:none!important;clip-path:none!important}
+    .content.pn-rt-page .rt-next .btn:hover{background:rgba(255,172,105,.14)!important}
+    .content.pn-rt-page .op-pen{padding:4px;border:0;border-radius:6px;background:none;color:#8f8599;vertical-align:middle;cursor:pointer}.content.pn-rt-page .op-pen svg{display:block;width:16px;height:16px;margin:0!important;color:inherit!important}.content.pn-rt-page .op-pen:is(:hover,:focus-visible){color:#ffac69;background:rgba(255,172,105,.1)}
+    .content.pn-rt-page .pn-rt-dossier>.op-plan{margin:18px var(--inset) 0!important}.content.pn-rt-page .op-plan .op-form{margin-top:0;padding-top:0;border-top:0}
     .content.pn-rt-page .op-paid p{margin:0;font-size:14.5px;color:#b5a9bd}
     .content.pn-rt-page .op-into{display:block;margin:12px 20px 4px;max-width:420px}
     .content.pn-rt-page .op-ends{display:flex;flex-wrap:wrap;gap:10px;margin-left:auto}
@@ -766,6 +821,11 @@
       if (first) first.focus({preventScroll:true});
       return;
     }
+    if (act === "money"){
+      RoadToUI.focusId = id; close(); ui.form = {id, kind:"field", key:"saleTo"};
+      render();
+      return show("[data-op-form]");
+    }
     if (act === "pick" || act === "drop"){
       if (act === "drop" && b.dataset.armed !== "1"){ b.dataset.armed = "1"; b.textContent = "Yes, remove it"; return; }
       const r = edit(id, act === "drop" ? {dropSpec:b.dataset.opKey} : {specs:{[b.dataset.opKey.slice(5)]:b.dataset.opValue}});
@@ -810,6 +870,7 @@
     else if (kind === "install") r = confirmInstall(id, Object.assign({}, d, {arrived:true}));
     else if (kind === "transfer") r = confirmTransfer(id);
     else if (kind === "rename") r = rename(id, d.name);
+    else if (kind === "goal") r = saveGoal(id, d);
     else {
       const specs = {}, labels = {}, data = {};
       Object.keys(d).forEach(k => { if (k.startsWith("spec:")) specs[k.slice(5)] = d[k]; else if (k.startsWith("label:")) labels[k.slice(6)] = d[k]; else data[k] = d[k]; });
@@ -820,5 +881,5 @@
   });
 
   const offer = (raw, error) => { close(); ui.preview = {raw, error:error || ""}; if (state.route === "roadto") render(); };
-  globalThis.PN_OPERATION = Object.freeze({offer, addQuest, STAGES, all, get, groups, totals, costOf, plan, load, acquire, edit, rename, confirmInstall, undoInstall, confirmTransfer, restore, finish, reopen, groupHtml});
+  globalThis.PN_OPERATION = Object.freeze({offer, addQuest, STAGES, all, get, groups, totals, costOf, plan, load, acquire, edit, rename, confirmInstall, undoInstall, confirmTransfer, restore, finish, reopen, saveGoal, nextStep, groupHtml});
 })();
