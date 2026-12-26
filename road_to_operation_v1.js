@@ -6,6 +6,12 @@
    read from it; money back is read from the sale of the old part (`op.retired.itemId`). Unknown stays unknown.
    Bought is not installed: only confirmInstall completes a quest and moves the old part, and only
    confirmTransfer marks an old part as handed to GOODWILL. GOODWILL records are never written from here.
+   Every quest opens in the normal ROAD TO goal page with the same options (owner, 2026-12-26): roadToGoal hands
+   that page a view of the record with a normal status, and the page's own buttons write to the record. A bought
+   quest shows what was paid as its progress, only while drawing. No target price shows as Undecided, never 0.
+   Finish quest (owner, 2026-12-26) is on every ROAD TO quest, normal goals too: it ends the quest, moves no money
+   and can be reopened. A quest whose part is bought finishes through the install confirmation, so nothing is
+   marked installed or moved by accident. New goal can place a quest inside an operation.
    Operations come from a private file (New goal > Load an operation file). Never commit a real one. */
 (function installRoadToOperationV1(){
   if (typeof ROUTES === "undefined" || typeof Store === "undefined" || typeof Actions === "undefined" || globalThis.PN_OPERATION) return;
@@ -19,7 +25,7 @@
   const GONE = ["SOLD", "SOLD_IN_TRANSIT", "GIFTED", "RETIRED"];
   const DEST = {BLOODWORKS:"BLOODWORKS", GOODWILL:"GOODWILL"};
   const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
-  const ui = {form:null, draft:{}, error:"", preview:null};
+  const ui = {into:"", form:null, draft:{}, error:"", preview:null};
 
   const esc = v => escHtml(String(v == null ? "" : v)), attr = v => escAttr(String(v == null ? "" : v));
   const text = (v, n) => String(v == null ? "" : v).trim().slice(0, n || 120);
@@ -56,9 +62,10 @@
     return id ? Store.all("sales").find(s => s && s.inventoryItemId === id && saleStateResolved(s) === "COMPLETED" && saleDispositionResolved(s) !== "GIFT") || null : null;
   }
   function totals(quests){
-    const t = {spentRsd:0, recoveredRsd:0, bought:0, unknownPrice:0, pendingPostage:0, done:0, count:quests.length};
+    const t = {spentRsd:0, recoveredRsd:0, bought:0, unknownPrice:0, pendingPostage:0, done:0, count:0};
     quests.forEach(q => {
       if (q.op.stage === "COMPLETED") t.done++;
+      if (q.op.stage === "COMPLETED" || !q.op.archived) t.count++;
       const c = costOf(q), s = saleOf(q);
       if (c){
         t.bought++;
@@ -70,6 +77,77 @@
     t.netRsd = t.spentRsd - t.recoveredRsd;
     return t;
   }
+
+  /* ---------- the same goal page as every other goal ---------- */
+  let drawing = false;
+  const targetOf = q => Number(q.target) || Number(q.op.budgetRsd) || 0;
+  const paidOf = q => { const c = costOf(q); return c && c.priceRsd != null ? Math.round(c.priceRsd + (c.postageRsd || 0)) : null; };
+  const statusOf = q => q.op.stage === "COMPLETED" ? "PURCHASED" : q.op.archived ? "ARCHIVED" : q.op.paused ? "PAUSED" : "ACTIVE";
+  function view(q){
+    const v = Object.assign({}, q, {status:statusOf(q), target:targetOf(q)}), paid = drawing ? paidOf(q) : null;
+    if (paid != null) v.saved = v.target = paid;
+    return v;
+  }
+  const isOp = g => !!g && !!g.op && g.refType === "operation";
+  const baseGoal = roadToGoal, baseChip = roadToStatusChip;
+  roadToGoal = function(id){ const g = baseGoal(id); return isOp(g) ? view(g) : g; };
+  roadToStatusChip = function(g){
+    if (!isOp(g)) return g && g.finishedAt && g.status === "PURCHASED" && !g.purchase ? '<span class="chip chip-green">Finished</span>' : baseChip.apply(this, arguments);
+    return '<span class="chip op-chip is-' + g.op.stage.toLowerCase().replace(/_/g, "-") + '">' + STAGE_LABEL[g.op.stage] + "</span>" + (g.status === "PAUSED" ? '<span class="chip">Paused</span>' : g.status === "ARCHIVED" ? '<span class="chip">Archived</span>' : "");
+  };
+  const basePrimary = RoadTo.primary;
+  RoadTo.primary = function(){
+    const q = all().find(x => x.primary && ["ACTIVE", "PAUSED"].includes(statusOf(x)));
+    return q ? view(q) : basePrimary.apply(this, arguments);
+  };
+  const baseCreate = RoadTo.create;
+  RoadTo.create = function(input){
+    const g0 = ui.creating && ui.into && groups().find(x => x.id === ui.into);
+    if (g0) return addQuest(g0, input || {});
+    const held = all().find(x => x.primary), g = baseCreate.apply(this, arguments);
+    return held && g && g.primary ? Store.update("roadTo", g.id, {primary:false}) : g;
+  };
+  [["togglePause", q => saveOp(q, {paused:!q.op.paused})], ["archive", q => saveOp(q, {archived:true, paused:false}, {primary:false})],
+   ["markPurchased", () => fail("Record the purchase on the quest.")], ["completePurchase", () => fail("Record the purchase on the quest.")]].forEach(([k, own]) => {
+    const base = RoadTo[k];
+    RoadTo[k] = function(id){ const q = get(id); return q ? own(q) : base.apply(this, arguments); };
+  });
+  const baseSubmit = RoadTo.submitCreate;
+  RoadTo.submitCreate = function(){
+    ui.creating = true;
+    try { const res = baseSubmit.apply(this, arguments); if (res && res.ok) ui.into = ""; return res; } finally { ui.creating = false; }
+  };
+  function addQuest(g, input){
+    const first = g.quests[0].op, name = text(input.name, 60), order = g.quests.reduce((n, q) => Math.max(n, q.op.order || 0), 0) + 1;
+    return Store.insert("roadTo", {
+      id:"op-" + g.id + "-" + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random())), name, category:input.category || "OTHER", target:Math.round(Number(input.target) || 0), saved:0, status:STATUS, refType:"operation", targetSlot:null, history:[],
+      op:{id:g.id, name:first.name, subtitle:first.subtitle, order, objective:"", icon:input.category || "OTHER", peripheralType:null, current:"", target:name, budgetRsd:null, specs:[], stage:"PLANNED", partId:null, installedAt:null, retired:null}
+    });
+  }
+  /* Ends a quest without touching money or parts. `needs` = the bought part has to be confirmed as installed instead. */
+  function finish(id){
+    if (locked()) return fail(locked());
+    const q = get(id), g = baseGoal(id);
+    if (!g) return fail("Quest not found.");
+    if (!q){
+      if (!["ACTIVE", "PAUSED"].includes(g.status)) return {ok:true, already:true};
+      Store.update("roadTo", id, {status:"PURCHASED", finishedAt:nowISO(), primary:false});
+      return {ok:true};
+    }
+    if (q.op.stage === "COMPLETED") return {ok:true, already:true};
+    if (partOf(q)) return Object.assign(fail("Confirm the installation to finish this quest."), {needs:"install"});
+    saveOp(q, {stage:"COMPLETED", finishedAt:nowISO(), before:q.op.stage, paused:false, archived:false}, {primary:false});
+    return {ok:true};
+  }
+  function reopen(id){
+    if (locked()) return fail(locked());
+    const g = baseGoal(id);
+    if (get(id)) return undoInstall(id);
+    if (!g || !g.finishedAt || g.status !== "PURCHASED") return fail("This quest was not finished.");
+    Store.update("roadTo", id, {status:"ACTIVE", finishedAt:null});
+    return {ok:true};
+  }
+  function restore(id){ const q = get(id); if (!q || !q.op.archived) return fail("This quest is not archived."); saveOp(q, {archived:false}); return {ok:true}; }
 
   /* ---------- a part set aside for an operation is not shop stock ---------- */
   const holder = id => all().find(q => q.op.partId === id) || null;
@@ -129,6 +207,7 @@
     const q = get(id);
     if (!q) return fail("Quest not found.");
     if (locked()) return fail(locked());
+    if (q.op.stage === "COMPLETED") return fail("Reopen this quest first.");
     if (partOf(q)) return fail("The new part is already recorded.");
     const res = securePart(q.id, q.op.name, q.category, Object.assign({peripheralType:q.op.peripheralType}, data));
     if (!res.ok) return res;
@@ -141,13 +220,25 @@
     const q = get(id);
     if (!q) return fail("Quest not found.");
     if (locked()) return fail(locked());
-    const it = partOf(q), patch = {}, item = {};
+    const it = partOf(q), patch = {}, item = {}, top = {};
     if ("budget" in data){
       const b = amount(data.budget);
       if (Number.isNaN(b)) return fail("Enter the budget as a number, or leave it empty.");
-      patch.budgetRsd = b > 0 ? Math.round(b) : null;
+      patch.budgetRsd = null;
+      top.target = b > 0 ? Math.round(b) : 0;
     }
     if ("target" in data && !it) patch.target = text(data.target);
+    if ("name" in data){
+      if (!text(data.name, 60)) return fail("Give the quest a name.");
+      top.name = text(data.name, 60);
+    }
+    if (q.op.stage !== "COMPLETED" && ("current" in data || "oldTo" in data)){
+      const now = "current" in data ? text(data.current) : q.op.current, to = "oldTo" in data ? data.oldTo : q.op.retired ? q.op.retired.to : "";
+      if (to && !DEST[to]) return fail("Choose where the old part goes.");
+      if (to && !now) return fail("Enter the part being replaced.");
+      patch.current = now;
+      patch.retired = !to ? null : q.op.retired && now === q.op.current ? Object.assign({}, q.op.retired, {to}) : {manufacturer:"", model:now, to, itemId:null, transferredAt:null};
+    }
     if (data.specs) patch.specs = (q.op.specs || []).map(s => s.id in data.specs ? Object.assign({}, s, {value:text(data.specs[s.id], 60)}) : s);
     if (data.stage && data.stage !== q.op.stage){
       if (!(it ? BOUGHT : OPEN).includes(data.stage) || q.op.stage === "COMPLETED") return fail(data.stage === "COMPLETED" ? "Confirm the installation to complete this quest." : "That status does not fit this quest yet.");
@@ -173,7 +264,7 @@
         if (!res || res.ok === false) return res || fail("The part could not be saved.");
       }
     }
-    saveOp(q, patch);
+    saveOp(q, patch, top);
     return {ok:true};
   }
 
@@ -186,7 +277,7 @@
     if (q.op.stage === "COMPLETED") return {ok:true, already:true};
     const it = partOf(q);
     if (!it) return fail("Record the new part first.");
-    if (q.op.stage !== "AWAITING_INSTALLATION") return fail("Mark the new part as arrived first.");
+    if (q.op.stage !== "AWAITING_INSTALLATION" && !data.arrived) return fail("Mark the new part as arrived first.");
     const old = q.op.retired, retired = old && Object.assign({}, old);
     if (old && old.to === "BLOODWORKS"){
       const cost = amount(data.oldCost), oldId = q.id + "-old";
@@ -201,7 +292,7 @@
       }
       retired.itemId = oldId;
     }
-    saveOp(q, {stage:"COMPLETED", installedAt:nowISO(), retired:retired || null});
+    saveOp(q, {stage:"COMPLETED", installedAt:nowISO(), retired:retired || null, paused:false, archived:false}, {primary:false});
     Timeline.log("INVENTORY_STATUS", partName(it) + " installed", q.op.name + " · " + q.name, todayISO(), "inventory", it.id);
     return {ok:true};
   }
@@ -209,6 +300,7 @@
     const q = get(id);
     if (!q || q.op.stage !== "COMPLETED") return fail("This quest is not completed.");
     if (locked()) return fail(locked());
+    if (!q.op.installedAt){ saveOp(q, {stage:OPEN.includes(q.op.before) ? q.op.before : "PLANNED", finishedAt:null, before:null}); return {ok:true}; }
     const old = q.op.retired;
     if (old && old.transferredAt) return fail(oldName(q) + " was already handed to GOODWILL.");
     const item = oldPartOf(q);
@@ -225,7 +317,7 @@
     const q = get(id), old = q && q.op.retired;
     if (!old || old.to !== "GOODWILL") return fail("Nothing here goes to GOODWILL.");
     if (locked()) return fail(locked());
-    if (q.op.stage !== "COMPLETED") return fail("Install the new part first.");
+    if (q.op.stage !== "COMPLETED" || !q.op.installedAt) return fail("Install the new part first.");
     if (old.transferredAt) return {ok:true, already:true};
     saveOp(q, {retired:Object.assign({}, old, {transferredAt:nowISO()})});
     return {ok:true};
@@ -279,7 +371,7 @@
         q.op.target = partName(Store.get("inventory", res.itemId));
         q.op.stage = q.buy.arrived === false ? "ACQUIRED" : "AWAITING_INSTALLATION";
       }
-      Store.insert("roadTo", {id:q.id, name:q.name, category:q.category, target:0, saved:0, status:STATUS, refType:"operation", targetSlot:null, history:[], op:q.op});
+      Store.insert("roadTo", {id:q.id, name:q.name, category:q.category, target:q.op.budgetRsd || 0, saved:0, status:STATUS, refType:"operation", targetSlot:null, history:[], op:q.op});
     }
     return {ok:true, added:f.fresh.length};
   }
@@ -315,12 +407,13 @@
         field("Where is it?", select("arrived", "yes", [["yes", "I have it"], ["no", "On its way"]]), true) + buttons("Save");
     } else if (kind === "edit"){
       const p = it && globalThis.PN_POSTAGE ? PN_POSTAGE.of(it) : null, done = q.op.stage === "COMPLETED";
-      body = (it ? field("Price paid (" + cur(it.currency) + ")", num("price", it.purchasePrice)) + field("Postage (" + (p ? p.currency : cur(it.currency)) + ")", num("postage", p ? p.amount : "", "Not known yet"))
+      body = field("Quest name", input("name", q.name, 'maxlength="60"'), true) + (it ? field("Price paid (" + cur(it.currency) + ")", num("price", it.purchasePrice)) + field("Postage (" + (p ? p.currency : cur(it.currency)) + ")", num("postage", p ? p.amount : "", "Not known yet"))
                  : field("Exact model", input("target", q.op.target, 'maxlength="120" placeholder="Undecided"'), true)) +
         (q.op.specs || []).map(s => field(esc(s.label), input("spec:" + s.id, s.value, 'maxlength="60" placeholder="Undecided"'))).join("") +
-        field("Budget (RSD)", num("budget", q.op.budgetRsd, "Undecided")) +
+        field("Target price (RSD)", num("budget", targetOf(q) || "", "Undecided")) +
+        (done ? "" : field("Replaces", input("current", q.op.current, 'maxlength="120" placeholder="Nothing"')) + field("Old part goes to", select("oldTo", q.op.retired ? q.op.retired.to : "", [["", "Nowhere"], ["BLOODWORKS", "BLOODWORKS"], ["GOODWILL", "GOODWILL"]]))) +
         (done ? "" : field("Status", select("stage", q.op.stage, (it ? BOUGHT : OPEN).map(s => [s, STAGE_LABEL[s]])))) + buttons("Save") +
-        (done ? '<button type="button" class="op-undo" data-op-act="undo" data-op-id="' + attr(q.id) + '">Not installed after all? Undo</button>' : "");
+        (done && q.op.installedAt ? '<button type="button" class="op-undo" data-op-act="undo" data-op-id="' + attr(q.id) + '">Not installed after all? Undo</button>' : "");
     } else if (kind === "install"){
       const old = q.op.retired;
       body = "<p><b>" + esc(it ? partName(it) : q.op.target) + "</b> is installed and working." +
@@ -340,6 +433,7 @@
   }
   function oldHtml(q){
     const old = q.op.retired, done = q.op.stage === "COMPLETED", it = oldPartOf(q), sale = saleOf(q);
+    if (done && !q.op.installedAt) return "Not moved";
     if (old.to === "GOODWILL") return old.transferredAt ? "Handed to GOODWILL" : done ? "Waiting to go to GOODWILL" : "GOODWILL, after the swap";
     if (!done) return "BLOODWORKS, after the swap";
     if (sale) return "Sold for " + rsdText(rsd(sale.buyerPrice, sale.currency));
@@ -347,17 +441,60 @@
     const rig = it.assignedRigId && Store.get("rigs", it.assignedRigId);
     return rig ? "In " + esc(rig.variantName && rig.variantName !== "MAIN" ? rig.variantName : rig.family || rig.name || "a rig") : GONE.includes(it.status) ? "Sold" : "In Parts Vault";
   }
+  const COMPASS = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#241924"/><path d="m16.8 7.2-3.1 6.5-6.5 3.1 3.1-6.5Z" fill="currentColor"/></svg>';
+  const barHtml = v => PN_ROAD_TO_PREMIUM.milestone(v).replace(/(<b class="pn-rt-marker"[^>]*>)<svg[\s\S]*?<\/svg>/, (_, m) => m + COMPASS).replace(">START<", ">0%<").replace(">ACQUIRED<", ">100%<");
+  const roman = o => "Side quest " + (ROMAN[o.order] || o.order);
+  const row = (k, v) => "<div><dt>" + k + "</dt><dd>" + v + "</dd></div>";
+  const cls = q => "is-" + q.op.stage.toLowerCase().replace(/_/g, "-");
+  const act = (q, m, extra) => '<button type="button" class="btn ' + (extra || "") + '" data-op-act="' + m[0] + '" data-op-id="' + attr(q.id) + '">' + m[1] + "</button>";
+  function mainAct(q){
+    const o = q.op;
+    if (o.archived) return ["restore", "Restore"];
+    if (o.stage !== "COMPLETED" && !partOf(q)) return ["buy", "I bought it"];
+    if (o.stage === "ACQUIRED") return ["arrived", "It arrived"];
+    if (o.stage === "AWAITING_INSTALLATION") return ["install", o.retired ? "Confirm swap" : "Confirm installation"];
+    if (!o.installedAt) return ["undo", "Reopen quest"];
+    return o.retired && o.retired.to === "GOODWILL" && !o.retired.transferredAt ? ["transfer", "Confirm transfer"] : null;
+  }
+  function factsHtml(q, full){
+    const o = q.op, cost = costHtml(q), target = targetOf(q);
+    return "<dl>" + (o.objective ? row("Goal", esc(o.objective)) : "") + (o.current ? row("Now", esc(o.current)) : "") + row(partOf(q) ? "New" : "Target", o.target ? esc(o.target) : unknown("Undecided")) +
+      (o.specs || []).map(s => row(esc(s.label), s.value ? esc(s.value) : unknown("Undecided"))).join("") +
+      (cost ? row("Cost", cost) : full ? "" : row("Price", target ? rsdText(target) : unknown("Undecided"))) + (o.retired ? row("Old part", oldHtml(q)) : "") + "</dl>";
+  }
+  /* The closed card: the same bar and Open button as every other goal. */
   function questHtml(q){
-    const o = q.op, step = STAGES.indexOf(o.stage), it = partOf(q), cost = costHtml(q), open = ui.form && ui.form.id === q.id;
-    const row = (k, v) => "<div><dt>" + k + "</dt><dd>" + v + "</dd></div>";
-    const main = !it && o.stage !== "COMPLETED" ? ["buy", "I bought it"] : o.stage === "ACQUIRED" ? ["arrived", "It arrived"] : o.stage === "AWAITING_INSTALLATION" ? ["install", o.retired ? "Confirm swap" : "Confirm installation"] :
-      o.retired && o.retired.to === "GOODWILL" && !o.retired.transferredAt ? ["transfer", "Confirm transfer"] : null;
-    return '<article class="op-quest is-' + o.stage.toLowerCase().replace(/_/g, "-") + '" data-op-quest="' + attr(q.id) + '"><header><i class="op-icon">' + icon(q) + '</i><div><span>Side quest ' + (ROMAN[o.order] || o.order) + "</span><h3>" + esc(q.name) + '</h3></div><b class="op-stage">' + STAGE_LABEL[o.stage] + "</b></header>" +
-      '<div class="op-steps" role="img" aria-label="' + attr(STAGE_LABEL[o.stage]) + '">' + STAGES.map((_, i) => "<i" + (i <= step ? ' class="on"' : "") + "></i>").join("") + "</div>" +
-      "<dl>" + (o.objective ? row("Goal", esc(o.objective)) : "") + (o.current ? row("Now", esc(o.current)) : "") + row(it ? "New" : "Target", o.target ? esc(o.target) : unknown("Undecided")) +
-        (o.specs || []).map(s => row(esc(s.label), s.value ? esc(s.value) : unknown("Undecided"))).join("") +
-        (cost ? row("Cost", cost) : row("Budget", o.budgetRsd ? rsdText(o.budgetRsd) : unknown("Undecided"))) + (o.retired ? row("Old part", oldHtml(q)) : "") + "</dl>" +
-      (open ? formHtml(q) : '<div class="op-acts">' + (main ? '<button type="button" class="btn btn-primary" data-op-act="' + main[0] + '" data-op-id="' + attr(q.id) + '">' + main[1] + "</button>" : "") + '<button type="button" class="btn" data-op-act="edit" data-op-id="' + attr(q.id) + '">Edit</button></div>') + "</article>";
+    const o = q.op, v = view(q), main = mainAct(q), paid = paidOf(q) != null;
+    return '<article class="op-quest ' + cls(q) + '" data-op-quest="' + attr(q.id) + '" data-roadto-open-card="' + attr(q.id) + '"><header><i class="op-icon">' + icon(q) + "</i><div><span>" + roman(o) + "</span><h3>" + esc(q.name) + '</h3></div><b class="op-stage">' + (o.archived ? "Archived" : o.paused ? "Paused" : STAGE_LABEL[o.stage]) + "</b></header>" +
+      factsHtml(q) + barHtml(v) + '<div class="pn-roadto-end"><b>' + roadToPct(v) + "%</b><span>" + (paid ? "Paid" : v.target ? money(roadToRemaining(v), "RSD") + " to go" : "No target price yet") + "</span>" +
+      (main ? act(q, main) : "") + '<button type="button" class="btn" data-roadto-open="' + attr(q.id) + '" aria-label="Open ' + attr(q.name) + '">Open →</button></div></article>';
+  }
+  /* Inside the goal page: what is being replaced, and the steps only an operation has. */
+  function panelHtml(q){
+    const o = q.op, step = STAGES.indexOf(o.stage), open = ui.form && ui.form.id === q.id, main = mainAct(q);
+    return '<section class="pn-rt-acquire op-panel ' + cls(q) + '" data-op-panel="' + attr(q.id) + '"><div class="pn-rt-section-head"><div><span>' + esc(o.name) + "</span><h3>" + STAGE_LABEL[o.stage] + '</h3></div></div><div class="op-steps" role="img" aria-label="' + attr(STAGE_LABEL[o.stage]) + '">' +
+      STAGES.map((_, i) => "<i" + (i <= step ? ' class="on"' : "") + "></i>").join("") + "</div>" + factsHtml(q, true) +
+      (open ? formHtml(q) : '<div class="op-acts">' + (main ? act(q, main, "btn-primary") : "") + act(q, ["edit", "Edit"]) + "</div>") + "</section>";
+  }
+  const finishHtml = id => '<button type="button" class="btn op-finish" data-op-act="finish" data-op-id="' + attr(id) + '">Finish quest</button>';
+  const LAST_BUTTON = /<button[^>]*data-roadto-(?:purchase|install-go)(?:="")?>[^<]*<\/button>/;
+  /* A normal goal gets Finish quest beside its own button, and Reopen once finished. */
+  function goalHtml(html, g){
+    if (g.finishedAt && g.status === "PURCHASED" && !g.purchase)
+      return html.replace(/(<div class="pn-roadto-closednote">)[^<]*/, (_, m) => m + "Finished " + esc(fmtDate(String(g.finishedAt).slice(0, 10))) + '. <button type="button" class="btn btn-sm" data-op-act="undo" data-op-id="' + attr(g.id) + '">Reopen quest</button>');
+    return html.replace(LAST_BUTTON, m => '<div class="op-ends">' + finishHtml(g.id) + m + "</div>");
+  }
+  function detailHtml(html, q){
+    const o = q.op, main = mainAct(q), paid = paidOf(q) != null, arrow = o.current || o.target ? '<p class="op-swap">' + [o.current, o.target || "undecided"].filter(Boolean).map(esc).join(" → ") + "</p>" : "";
+    html = html.replace(/(<span class="pn-rt-kicker">)[^<]*/, (_, m) => m + esc(o.name) + "  /  " + roman(o)).replace(/<\/h2>/, m => m + arrow)
+      .replace(LAST_BUTTON, () => '<div class="op-ends">' + finishHtml(q.id) + (main && main[0] !== "install" ? act(q, main, "btn-primary is-purchase") : "") + "</div>");
+    if (paid) html = html.replace(/(<strong>100%<\/strong><span>|<div class="saved"><span>)secured/gi, (_, m) => m + "Paid").replace(/(<span>)target price(<\/span><b>)/i, "$1Total cost$2");
+    else if (!targetOf(q)) html = html.replace(/(<span>(?:remaining|target price)<\/span><b>)0 RSD/gi, "$1Undecided").replace(/(<span>(?:fortress coverage|est\. completion)<\/span><b>)(?:\d+%|ready now)/gi, "$1Undecided")
+      .replace(/(data-roadto-target-editor(?:="")? value=")0"/, '$1"');
+    const at = ['<div class="rt-controls">', '<section class="pn-rt-funding"', '<div class="pn-roadto-closednote"', '<section class="pn-roadto-hist"'].map(k => [html.indexOf(k), k]).find(x => x[0] >= 0);
+    if (!at) return html;
+    const cut = at[0] + (at[1].includes("rt-controls") ? at[1].length : 0);
+    return html.slice(0, cut) + panelHtml(q) + html.slice(cut);
   }
   function groupHtml(g){
     const t = totals(g.quests), o = g.quests[0].op, partial = t.unknownPrice || t.pendingPostage;
@@ -365,9 +502,9 @@
     const spent = t.bought && t.unknownPrice < t.bought ? rsdText(t.spentRsd) : t.unknownPrice ? "Unknown" : rsdText(0);
     return '<section class="op-card" data-operation="' + attr(g.id) + '" aria-label="' + attr(o.name) + '"><div class="op-head"><div class="op-title"><h2>' + esc(o.name) + "</h2>" + (o.subtitle ? "<p>" + esc(o.subtitle) + "</p>" : "") + "</div>" +
       '<div class="op-figs">' + fig("Completed", t.done + " of " + t.count) + fig("Spent", spent) + fig("Recovered", rsdText(t.recoveredRsd), t.recoveredRsd > 0 ? "good" : "") + fig("Net cost", t.bought && t.unknownPrice === t.bought ? "Unknown" : rsdText(t.netRsd)) + "</div></div>" +
-      '<div class="op-progress" role="progressbar" aria-label="Quests completed" aria-valuemin="0" aria-valuemax="' + t.count + '" aria-valuenow="' + t.done + '"><i style="width:' + (t.done / t.count * 100).toFixed(1) + '%"></i></div>' +
+      '<div class="op-progress" role="progressbar" aria-label="Quests completed" aria-valuemin="0" aria-valuemax="' + t.count + '" aria-valuenow="' + t.done + '"><i style="width:' + ((t.count ? t.done / t.count : 0) * 100).toFixed(1) + '%"></i></div>' +
       (partial ? '<p class="op-note">' + (t.unknownPrice ? "Some prices" : "Postage") + " not known yet, so the totals will change.</p>" : "") +
-      '<div class="op-grid">' + g.quests.map(questHtml).join("") + "</div></section>";
+      '<div class="op-grid">' + g.quests.map(questHtml).join("") + '</div><div class="op-acts"><button type="button" class="btn" data-op-act="add" data-op-id="' + attr(g.id) + '">+ Add a quest</button></div></section>';
   }
   function previewHtml(){
     const p = ui.preview, f = plan(p.raw);
@@ -388,21 +525,26 @@
   const ANCHORS = ['<div class="pn-rt-list-head"', '<div class="panel pn-rt-empty"', '<details class="pn-roadto-closed"'];
   const baseRender = route.render;
   route.render = function(){
-    let html = String(baseRender.apply(this, arguments));
-    if (typeof RoadToUI !== "undefined" && RoadToUI.focusId && roadToGoal(RoadToUI.focusId)) return html;
-    html = html.replace("<h2>New hardware goal</h2>", m => m + '<button type="button" class="btn op-load" data-op-act="load">Load an operation file</button>');
+    drawing = true;
+    try { return page(String(baseRender.apply(this, arguments))); } finally { drawing = false; }
+  };
+  function page(html){
+    const focus = RoadToUI.focusId;
+    if (focus && baseGoal(focus)) return get(focus) ? detailHtml(html, get(focus)) : goalHtml(html, baseGoal(focus));
+    html = html.replace("<h2>New hardware goal</h2>", m => m + '<button type="button" class="btn op-load" data-op-act="load">Load an operation file</button>' +
+      (groups().length ? '<label class="field op-into"><span>Part of</span><select data-op-into><option value="">On its own</option>' + groups().map(g => '<option value="' + attr(g.id) + '"' + (ui.into === g.id ? " selected" : "") + ">" + esc(g.quests[0].op.name) + "</option>").join("") + "</select></label>" : ""));
     const cards = (ui.preview ? previewHtml() : "") + groups().map(groupHtml).join("");
     if (!cards) return html;
     const at = ANCHORS.map(a => html.indexOf(a)).filter(i => i >= 0).sort((a, b) => a - b)[0];
     const cut = at === undefined ? html.lastIndexOf("</div>") : at;
     return html.slice(0, cut) + cards + html.slice(cut);
-  };
+  }
 
-  const C = ".content.pn-rt-page .op-card";
+  const C = ".content.pn-rt-page :is(.op-card,.op-panel)";
   const style = document.createElement("style");
   style.id = "pn-road-to-operation-v1";
   style.textContent = `
-    ${C}{--op-acc:#ffad6f;padding:24px clamp(18px,1.6vw,30px) 26px;border:1px solid #49303a;border-radius:18px;background:radial-gradient(70% 130% at 0 0,rgba(255,150,90,.10),transparent 60%),#181320;color:#f4f0f8}
+    .content.pn-rt-page .op-card{padding:24px clamp(18px,1.6vw,30px) 26px;border:1px solid #49303a;border-radius:18px;background:radial-gradient(70% 130% at 0 0,rgba(255,150,90,.10),transparent 60%),#181320;color:#f4f0f8}
     ${C} :is(h2,h3,p,dl,dd,ul){margin:0;padding:0}
     ${C} .op-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px 40px}
     ${C} h2{font:700 28px/1.1 Oswald,sans-serif!important;letter-spacing:.04em!important;color:#fff8f3!important}
@@ -415,8 +557,16 @@
     ${C} .op-progress i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#e87a44,#ffc27c)}
     ${C} .op-note{margin-top:10px;font-size:13px;color:#b5a9bd}
     ${C} .op-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:20px}
-    ${C} .op-quest{--st:#9b92a6;display:flex;flex-direction:column;min-width:0;padding:20px;border:1px solid rgba(255,255,255,.09);border-radius:14px;background:#120e18}
-    ${C} .op-quest.is-hunting{--st:#7fb7ff}${C} .op-quest.is-acquired{--st:#f2c94c}${C} .op-quest.is-awaiting-installation{--st:#ffac69}${C} .op-quest.is-completed{--st:#3ecf7e}
+    ${C} .op-quest{display:flex;flex-direction:column;min-width:0;padding:20px;border:1px solid rgba(255,255,255,.09);border-radius:14px;background:#120e18;cursor:pointer;transition:border-color .18s ease,transform .18s ease}
+    ${C} .op-quest:hover{border-color:var(--st);transform:translateY(-2px)}
+    .content.pn-rt-page :is(.op-quest,.op-panel,.op-chip){--st:#9b92a6}
+    .content.pn-rt-page :is(.op-quest,.op-panel,.op-chip).is-hunting{--st:#7fb7ff}.content.pn-rt-page :is(.op-quest,.op-panel,.op-chip).is-acquired{--st:#f2c94c}.content.pn-rt-page :is(.op-quest,.op-panel,.op-chip).is-awaiting-installation{--st:#ffac69}.content.pn-rt-page :is(.op-quest,.op-panel,.op-chip).is-completed{--st:#3ecf7e}
+    ${C} .op-quest dl{margin-top:12px}
+    ${C} .op-quest .pn-rt-route{margin-top:auto;padding:24px 12px 40px!important}
+    ${C} .pn-roadto-end .btn{margin-left:0}${C} .pn-roadto-end span{margin-right:auto}
+    .content.pn-rt-page .op-chip{border-color:color-mix(in srgb,var(--st) 45%,transparent)!important;color:var(--st)!important}
+    .content.pn-rt-page .op-swap{margin:0 0 12px;font-size:16px;color:#ebd9cf}
+    .content.pn-rt-page .pn-rt-dossier>.op-panel{margin:0 var(--inset) 18px!important}
     ${C} .op-quest header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
     ${C} .op-quest header>div{flex:1;min-width:120px}
     ${C} .op-icon{display:grid;place-items:center;flex:none;width:46px;height:46px;border:1px solid color-mix(in srgb,var(--st) 45%,transparent);border-radius:12px;background:color-mix(in srgb,var(--st) 12%,transparent);color:var(--st)}
@@ -441,8 +591,11 @@
     ${C} .op-form .op-error,${C} .op-error{font-size:14px;color:#ff7d7d}
     ${C} .op-undo{justify-self:start;padding:4px 0;border:0;background:none;color:#b5a9bd;font-size:13px;text-decoration:underline;cursor:pointer}
     ${C} .op-list{display:grid;gap:14px;margin-top:18px;list-style:none;font-size:15px}${C} .op-list .op-form{max-width:640px}
+    .content.pn-rt-page .op-into{display:block;margin:12px 20px 4px;max-width:420px}
+    .content.pn-rt-page .op-ends{display:flex;flex-wrap:wrap;gap:10px;margin-left:auto}
+    .content.pn-rt-page .pn-roadto-closednote .btn{margin-left:12px}
     .content.pn-rt-page .op-load{margin:10px 20px 4px}
-    @media(max-width:600px){${C}{padding:18px 14px}${C} .op-quest{padding:16px 14px}${C} .op-figs{gap:12px 26px}${C} .op-figs b{font-size:18px!important}}`;
+    @media(max-width:600px){.content.pn-rt-page .op-card{padding:18px 14px}${C} .op-quest{padding:16px 14px}${C} .op-figs{gap:12px 26px}${C} .op-figs b{font-size:18px!important}}`;
   document.head.appendChild(style);
 
   /* ---------- behaviour ---------- */
@@ -452,7 +605,7 @@
   document.addEventListener("input", e => { const f = e.target.closest && e.target.closest(FORMS); if (f) capture(f); });
   document.addEventListener("change", e => {
     const f = e.target.closest && e.target.closest(FORMS);
-    if (!f) return;
+    if (!f){ if (e.target.matches && e.target.matches("[data-op-into]")) ui.into = e.target.value; return; }
     capture(f);
     if (/^item/.test(e.target.name || "")) render();
   });
@@ -477,15 +630,32 @@
     const b = e.target.closest && e.target.closest("[data-op-act]");
     if (!b) return;
     e.preventDefault();
+    e.stopPropagation();
     const act = b.getAttribute("data-op-act"), id = b.getAttribute("data-op-id");
+    if (act === "finish"){
+      const needs = get(id) && partOf(get(id));
+      if (!needs && b.dataset.armed !== "1"){ b.dataset.armed = "1"; b.textContent = "Yes, finish it"; return; }
+      const r = finish(id);
+      close();
+      if (r.needs) ui.form = {id, kind:r.needs}; else RoadToUI.notice = r.ok ? {tone:"ok", text:"Quest finished."} : {tone:"err", text:r.error};
+      render();
+      if (ui.form) show("[data-op-form]");
+      return;
+    }
+    if (id && act !== "add" && RoadToUI.focusId !== id && act !== "arrived" && act !== "restore"){ RoadToUI.focusId = id; RoadToUI.notice = null; }
     if (act === "load") return pickFile();
+    if (act === "add"){ close(); ui.into = id; RoadToUI.newQuestOpen = true; render(); return show("#rt-create"); }
     if (act === "close-preview"){ ui.preview = null; close(); }
     else if (act === "cancel") close();
-    else if (act === "arrived"){ const r = edit(id, {stage:"AWAITING_INSTALLATION"}); if (!r.ok){ close(); ui.form = {id, kind:"edit"}; ui.error = r.error; } }
-    else if (act === "undo"){ const r = undoInstall(id); if (r.ok) close(); else ui.error = r.error; }
+    else if (act === "arrived"){ const r = edit(id, {stage:"AWAITING_INSTALLATION"}); if (!r.ok){ RoadToUI.focusId = id; close(); ui.form = {id, kind:"edit"}; ui.error = r.error; } }
+    else if (act === "restore") restore(id);
+    else if (act === "undo"){ const r = reopen(id); if (r.ok){ close(); RoadToUI.notice = null; } else { ui.error = r.error; if (!ui.form) RoadToUI.notice = {tone:"err", text:r.error}; } }
     else { ui.preview = null; close(); ui.form = {id, kind:act}; }
     render();
-  });
+    if (ui.form) show("[data-op-form]");
+  }, true);
+  /* Leaving a quest page drops a half-filled operation form. */
+  document.addEventListener("click", e => { if (ui.form && e.target.closest && e.target.closest("[data-roadto-back],[data-roadto-open],[data-roadto-open-card]") && !e.target.closest("[data-op-act]")) close(); }, true);
   document.addEventListener("submit", e => {
     const f = e.target.closest && e.target.closest(FORMS);
     if (!f) return;
@@ -506,7 +676,7 @@
     let r;
     const kind = f.getAttribute("data-op-form");
     if (kind === "buy") r = acquire(id, Object.assign({}, d, {arrived:d.arrived !== "no"}));
-    else if (kind === "install") r = confirmInstall(id, d);
+    else if (kind === "install") r = confirmInstall(id, Object.assign({}, d, {arrived:true}));
     else if (kind === "transfer") r = confirmTransfer(id);
     else {
       const specs = {}, data = {};
@@ -518,5 +688,5 @@
   });
 
   const offer = (raw, error) => { close(); ui.preview = {raw, error:error || ""}; if (state.route === "roadto") render(); };
-  globalThis.PN_OPERATION = Object.freeze({offer, STAGES, all, get, groups, totals, costOf, plan, load, acquire, edit, confirmInstall, undoInstall, confirmTransfer, groupHtml});
+  globalThis.PN_OPERATION = Object.freeze({offer, addQuest, STAGES, all, get, groups, totals, costOf, plan, load, acquire, edit, confirmInstall, undoInstall, confirmTransfer, restore, finish, reopen, groupHtml});
 })();

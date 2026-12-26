@@ -71,8 +71,38 @@ const results = vm.runInContext(`(function(){
   t("completing by status is refused", !O.edit(A, {stage:"COMPLETED"}).ok && !O.edit(C, {stage:"ACQUIRED"}).ok);
   t("an install without a part is refused", !O.confirmInstall(C).ok && !O.confirmTransfer(C).ok);
 
+  /* ---- the same goal page and options as any other goal ---- */
+  const rt = ROUTES.find(r => r.key === "roadto"), open = id => { RoadToUI.focusId = id; const h = rt.render(); RoadToUI.focusId = null; return h; };
+  let h = open(C), n9 = open(goal.id);
+  t("an operation quest opens with every option a goal has", ["data-roadto-add", "data-roadto-preset", "data-roadto-remove-premium", "data-roadto-save-strategy", "data-roadto-pause", "data-roadto-archive", "data-roadto-make-primary", "pn-roadto-hist"].every(k => h.includes(k) && (k === "data-roadto-make-primary" || n9.includes(k))) && h.includes('data-op-act="buy"'));
+  t("no target price reads Undecided, not 0", !/(REMAINING|TARGET PRICE)<\\/span><b>0 RSD/i.test(h) && (h.match(/Undecided/g) || []).length >= 4);
+  t("a bought quest opens as paid, with nothing written", /100%<\\/strong><span>Paid/.test(open(A)) && O.get(A).saved === 0 && O.get(A).target === 0);
+  const war = cash();
+  t("saving toward it works and moves no cash", RoadTo.setStrategy(C, 40000, "2027-06-01").ok && RoadTo.addFunds(C, 10000, "x", "RSD").ok && RoadTo.addFunds(C, 10, "y", "EUR").ok && RoadTo.removeFunds(C, 1000, "", "RSD").ok && O.get(C).saved === 9000 + Math.round(convert(10, "EUR", "RSD")) && O.get(C).history.length === 3 && near(cash(), war) && near(F.model().availableRsd, fund));
+  RoadTo.togglePause(C);
+  t("pause and resume keep the operation status", O.get(C).status === "OPERATION" && roadToGoal(C).status === "PAUSED" && (RoadTo.togglePause(C), roadToGoal(C).status === "ACTIVE"));
+  t("it can be the primary goal, and give it back", RoadTo.setPrimary(C).ok && RoadTo.primary().id === C && rt.render().includes("data-roadto-open-card") && RoadTo.setPrimary(goal.id).ok && RoadTo.primary().id === goal.id);
+  RoadTo.archive(C);
+  t("archive and restore", roadToGoal(C).status === "ARCHIVED" && O.totals(O.all()).count === 2 && O.restore(C).ok && O.totals(O.all()).count === 3);
+
+  /* ---- finish quest ---- */
+  t("every open quest offers Finish quest", [A, B, C, goal.id].every(id => open(id).includes('data-op-act="finish"')));
+  const g2 = RoadTo.create({name:"Another goal", category:"RAM", target:9000});
+  t("a new normal goal has it too, and finishing ends it", open(g2.id).includes('data-op-act="finish"') && O.finish(g2.id).ok && RoadTo.closedList().some(x => x.id === g2.id) && !RoadTo.activeList().some(x => x.id === g2.id) && /Finished/.test(open(g2.id)) && near(cash(), war));
+  t("a finished goal can be reopened", O.reopen(g2.id).ok && roadToGoal(g2.id).status === "ACTIVE");
+  Store.remove("roadTo", g2.id);
+  t("a quest with a bought part finishes only through the install", O.finish(A).needs === "install" && O.get(A).op.stage === "AWAITING_INSTALLATION" && !Store.get("inventory", A + "-old"));
+  t("finishing without a new part leaves the old one alone", O.finish(C).ok && O.get(C).op.stage === "COMPLETED" && !O.confirmTransfer(C).ok && !O.acquire(C, {model:"x", price:"1"}).ok && open(C).includes("Not moved") && O.totals(O.all()).done === 1);
+  t("and it reopens where it was", O.reopen(C).ok && O.get(C).op.stage === "PLANNED");
+
+  /* ---- a new quest inside the operation ---- */
+  const extra = PN_OPERATION.addQuest(O.groups()[0], {name:"RAM upgrade", category:"RAM", target:8000});
+  t("a new quest can join the operation with everything", O.get(extra.id).op.order === 4 && O.totals(O.all()).count === 4 && ["data-roadto-add", 'data-op-act="finish"', 'data-op-act="buy"', "Side quest IV"].every(k => open(extra.id).includes(k)));
+  t("what it replaces can be set later", O.edit(extra.id, {name:"More memory", current:"16GB DDR4", oldTo:"BLOODWORKS"}).ok && O.get(extra.id).op.retired.model === "16GB DDR4" && O.get(extra.id).name === "More memory" && !O.edit(extra.id, {current:"", oldTo:"GOODWILL"}).ok && !O.edit(extra.id, {name:""}).ok);
+  Store.remove("roadTo", extra.id);
+
   /* ---- the monitor hunt ---- */
-  t("specs, budget and status can be edited", O.edit(B, {target:"Test Monitor 27Q", specs:{s2:"2560x1440"}, budget:"25000", stage:"PLANNED"}).ok && O.get(B).op.specs[1].value === "2560x1440" && O.get(B).op.budgetRsd === 25000 && O.edit(B, {budget:""}).ok && O.get(B).op.budgetRsd === null);
+  t("specs, budget and status can be edited", O.edit(B, {target:"Test Monitor 27Q", specs:{s2:"2560x1440"}, budget:"25000", stage:"PLANNED"}).ok && O.get(B).op.specs[1].value === "2560x1440" && O.get(B).target === 25000 && O.edit(B, {budget:""}).ok && O.get(B).target === 0);
   t("a purchase needs its price", !O.acquire(B, {model:"Test Monitor 27Q", price:""}).ok && !O.get(B).op.partId);
   const c1 = cash();
   t("a part someone else paid for leaves War Chest alone", O.acquire(B, {model:"Test Monitor 27Q", price:"100", currency:"EUR", postage:"5", payer:"OUTSIDE", arrived:false}).ok && near(cash(), c1) && O.get(B).op.stage === "ACQUIRED" && near(O.costOf(O.get(B)).priceRsd, convert(100, "EUR", "RSD")));

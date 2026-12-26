@@ -71,21 +71,38 @@ async function main(){
     check("everything survives a restart",await ev("document.querySelectorAll('.op-quest').length===3&&Store.all('inventory').length===1"));
     const again=await load();check("loading the file again adds nothing",/Already loaded/.test(again)&&await ev("!document.querySelector('[data-op-load] .btn-primary')"),again);
     await ev("document.querySelector('[data-op-act=\"close-preview\"]').click();document.querySelector('#rt-create').open&&document.querySelector('.rt-new-btn').click();1");
-    const edited=await ev(`(()=>{${H}click('[data-op-quest="op-testbed-2"] [data-op-act="edit"]');let f=$('[data-op-form="edit"]');f.elements['spec:s2'].value='2560x1440';f.elements.budget.value='30000';f.requestSubmit();const a=$('[data-op-quest="op-testbed-2"]').textContent;
-      click('[data-op-quest="op-testbed-1"] [data-op-act="edit"]');f=$('[data-op-form="edit"]');f.elements.postage.value='450';f.requestSubmit();return{a,b:$('[data-op-quest="op-testbed-1"]').textContent}})()`);
-    check("specs, budget and postage are edited on the card",/2560x1440/.test(edited.a)&&/30\.000 RSD/.test(edited.a)&&/7\.450 RSD with postage/.test(edited.b),JSON.stringify(edited));
-    const typed=await ev(`(()=>{${H}click('[data-op-quest="op-testbed-2"] [data-op-act="buy"]');const i=$('[data-op-form] [name=price]');i.value='28000';i.dispatchEvent(new Event('input',{bubbles:true}));render();return $('[data-op-form] [name=price]').value})()`);
-    check("typing is kept when the page redraws",typed==="28000",typed);
-    await ev("document.querySelector('[data-op-quest=\"op-testbed-1\"] [data-op-act=\"install\"]').click();1");await delay(150);
-    check("opening the swap form moves nothing",await ev("Store.all('inventory').length===1"));
-    shots.push(await shot("operation-swap"));
-    const fits="document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('.op-card,.op-quest')].every(c=>c.scrollWidth<=c.clientWidth)";
-    for(const [w,h,m] of [[1920,1080],[1366,900],[1024,900],[390,844,true]]){await size(w,h,m);await delay(200);check(w+" px: nothing overflows",await ev(fits));if(w===1366||m)shots.push(await shot("operation-"+w))}
+    const opt=id=>ev(`(()=>{${H}if($('[data-roadto-back]'))click('[data-roadto-back]');click('[data-roadto-open-card="${id}"] h3, [data-roadto-open-card="${id}"] h2');const D=$('.pn-rt-dossier');return{text:D?.textContent||'',has:['[data-roadto-add]','[data-roadto-preset]','[data-roadto-remove-premium]','[data-roadto-save-strategy]','[data-roadto-pause]','[data-roadto-archive]','.pn-roadto-hist','.rt-scenery','.pn-rt-intel svg','[data-op-act="finish"]'].map(k=>!!$(k)).join()}})()`);
+    const all=Array(10).fill(true).join(),normal=await ev("Store.load().roadTo.find(g=>g.name==='Synthetic GPU goal').id");
+    const pages=[];for(const id of [normal,"op-testbed-1","op-testbed-2","op-testbed-3"]){const x=await opt(id);await delay(900);x.text=await ev("document.querySelector('.pn-rt-dossier').textContent");pages.push(x)}
+    check("clicking any quest opens the same page with the same options",pages.every(x=>x.has===all),JSON.stringify(pages.map(x=>x.has)));
+    check("a bought quest shows as paid, an open one as undecided",/100%Paid/.test(pages[1].text)&&/RemainingUndecided/.test(pages[3].text)&&/Target priceUndecided/.test(pages[3].text),pages[1].text.slice(0,200)+pages[3].text.slice(0,300));
+    const fund2=await ev(`(async()=>{${H}$('.pn-rt-settings').open=true;$('[data-roadto-target-editor]').value='40000';click('[data-roadto-save-strategy]');click('[data-roadto-preset="10000"]');$('[data-roadto-reason]').value='First';click('[data-roadto-add]');await new Promise(r=>setTimeout(r,900));return $('.pn-rt-dossier').textContent})()`);
+    check("setting a price and adding money moves its bar",/25%Secured/.test(fund2)&&/30\.000 RSD/.test(fund2)&&/First/.test(fund2),fund2.slice(0,400));
+    await delay(900);await ev("scrollTo(0,0);1");shots.push(await shot("operation-detail"));
+    const fits="document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('.op-card,.op-quest,.op-panel,.pn-rt-dossier')].every(c=>c.scrollWidth<=c.clientWidth+1)";
+    for(const [w,h,m] of [[1366,900],[1024,900],[390,844,true]]){await size(w,h,m);await delay(200);check("quest page "+w+" px: nothing overflows",await ev(fits))}
     await size(2560,1440);
-    const swap=await ev(`(()=>{${H}$('[data-op-form="install"]').requestSubmit();return{t:$('.op-card').textContent,v:Store.all('inventory').map(i=>i.model+(i.costUnknown?'?':'')).join()}})()`);
-    check("confirming completes one quest and moves the old part",/1 of 3/.test(swap.t)&&/In Parts Vault/.test(swap.t)&&swap.v==="Ryzen 5 5500,Ryzen 5 3600X?",JSON.stringify(swap));
-    const undo=await ev(`(()=>{${H}click('[data-op-quest="op-testbed-1"] [data-op-act="edit"]');click('[data-op-act="undo"]');return{t:$('.op-card').textContent,n:Store.all('inventory').length}})()`);
+    const edited=await ev(`(()=>{${H}click('[data-roadto-back]');click('[data-roadto-open="op-testbed-2"]');click('[data-op-panel] [data-op-act="edit"]');let f=$('[data-op-form="edit"]');f.elements['spec:s2'].value='2560x1440';f.elements.budget.value='30000';f.requestSubmit();const a=$('.pn-rt-dossier').textContent;
+      click('[data-roadto-back]');click('[data-roadto-open="op-testbed-1"]');click('[data-op-panel] [data-op-act="edit"]');f=$('[data-op-form="edit"]');f.elements.postage.value='450';f.requestSubmit();return{a,b:$('.pn-rt-dossier').textContent}})()`);
+    check("specs, price and postage are edited on the quest",/2560x1440/.test(edited.a)&&/30\.000 RSD/.test(edited.a)&&/7\.450 RSD with postage/.test(edited.b),JSON.stringify(edited));
+    const typed=await ev(`(()=>{${H}click('[data-roadto-back]');click('[data-op-quest="op-testbed-2"] [data-op-act="buy"]');const i=$('[data-op-form] [name=price]');i.value='28000';i.dispatchEvent(new Event('input',{bubbles:true}));render();const v=$('[data-op-form] [name=price]').value;click('[data-roadto-back]');return v+!!$('[data-op-form]')})()`);
+    check("typing is kept when the page redraws, and dropped on leaving",typed==="28000false",typed);
+    await ev("scrollTo(0,0);1");await delay(900);shots.push(await shot("operation-list"));
+    for(const [w,h,m] of [[1920,1080],[1366,900],[1024,900],[390,844,true]]){await size(w,h,m);await delay(200);check("list "+w+" px: nothing overflows",await ev(fits));if(m)shots.push(await shot("operation-phone"))}
+    await size(2560,1440);
+    const asks=await ev(`(()=>{${H}click('[data-roadto-open="op-testbed-1"]');click('.pn-rt-dossier [data-op-act="finish"]');return{form:!!$('[data-op-form="install"]'),n:Store.all('inventory').length}})()`);
+    check("Finish quest on a bought part asks about the swap and moves nothing yet",asks.form&&asks.n===1,JSON.stringify(asks));
+    shots.push(await shot("operation-swap"));
+    const swap=await ev(`(()=>{${H}$('[data-op-form="install"]').requestSubmit();const d=$('.pn-rt-dossier').textContent;click('[data-roadto-back]');return{d,t:$('.op-card').textContent,v:Store.all('inventory').map(i=>i.model+(i.costUnknown?'?':'')).join()}})()`);
+    check("confirming finishes the quest and moves the old part",/Completed/.test(swap.d)&&/1 of 3/.test(swap.t)&&/In Parts Vault/.test(swap.t)&&swap.v==="Ryzen 5 5500,Ryzen 5 3600X?",JSON.stringify(swap));
+    const undo=await ev(`(()=>{${H}click('[data-roadto-open="op-testbed-1"]');click('[data-op-act="edit"]');click('[data-op-act="undo"]');click('[data-roadto-back]');return{t:$('.op-card').textContent,n:Store.all('inventory').length}})()`);
     check("a mistaken swap can be undone",/0 of 3/.test(undo.t)&&undo.n===1,JSON.stringify(undo));
+    const added=await ev(`(()=>{${H}click('[data-op-act="add"]');const into=$('[data-op-into]').value;const n=$('[data-roadto-name]');n.value='Quiet cooler';n.dispatchEvent(new Event('input',{bubbles:true}));const p=$('[data-roadto-target]');p.value='5000';p.dispatchEvent(new Event('input',{bubbles:true}));click('[data-roadto-create]');const page=!!$('[data-op-panel]')&&!!$('[data-roadto-add]')&&!!$('[data-op-act="finish"]');click('[data-roadto-back]');return{into,page,n:$$('.op-quest').length,t:$('.op-card').textContent}})()`);
+    check("a quest added to the operation gets the same page",added.into==="testbed"&&added.page&&added.n===4&&/Side quest IV/.test(added.t)&&/Quiet cooler/.test(added.t),JSON.stringify(added));
+    const alone=await ev(`(()=>{${H}if(!$('#rt-create').open)click('.rt-new-btn');const into=$('[data-op-into]').value;const n=$('[data-roadto-name]');n.value='Plain goal';n.dispatchEvent(new Event('input',{bubbles:true}));const p=$('[data-roadto-target]');p.value='9000';p.dispatchEvent(new Event('input',{bubbles:true}));click('[data-roadto-create]');
+      const b=()=>$('.pn-rt-dossier [data-op-act="finish"]');b().click();const first=b()?.textContent,still=RoadTo.activeList().some(g=>g.name==='Plain goal');b().click();const d=$('.pn-rt-dossier').textContent;click('[data-roadto-back]');const past=$('.pn-roadto-closed')?.textContent||'';return{into,first,still,d:/Finished/.test(d)&&/Reopen quest/.test(d),past:/Plain goal/.test(past)&&/Finished/.test(past)}})()`);
+    check("a normal new goal finishes after a second click and moves to past goals",alone.into===""&&alone.first==="Yes, finish it"&&alone.still&&alone.d&&alone.past,JSON.stringify(alone));
+    await opt(normal);await delay(700);await ev("scrollTo(0,0);1");shots.push(await shot("operation-normal-goal"));await ev("document.querySelector('[data-roadto-back]').click();1");
     const faye=await ev(`(async()=>{const L=Store.load();L.roadTo=L.roadTo.filter(g=>!g.op);L.inventory=[];Store.persist();render();window.PN_CLOUD={user:{id:"u"},phase:"SYNCED",revision:1,pending:()=>false,fingerprint:x=>JSON.stringify(x),on(){},emit(){},client:{from:()=>({insert:async()=>({error:null})})}};document.activeElement?.blur();
       for(let i=0;i<40&&!document.querySelector('[data-operation="faye"]');i++)await new Promise(r=>setTimeout(r,200));return document.querySelector('[data-operation="faye"]')?.textContent||''})()`);
     check("OPERATION FAYE appears by itself once the ledger is synced",/New Blood/.test(faye)&&/Horizon/.test(faye)&&/Evolution/.test(faye)&&/0 of 3/.test(faye)&&/7\.000 RSD \+ postage pending/.test(faye),faye);
