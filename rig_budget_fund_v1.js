@@ -23,14 +23,15 @@
                   before = parts already bought when it was made; only later purchases use it up
   }
   The key is absent until the budget is started. Records carry fundingSource
-  (RIG_BUDGET | PERSONAL | CLIENT | GOODWILL); inventory may carry budgetRigId (the reservation it uses).
+  (RIG_BUDGET | PERSONAL | CLIENT | GOODWILL | ROAD_TO); inventory may carry budgetRigId (the reservation it uses).
 */
 (function installRigBudgetFundV1(){
   if (typeof Actions === "undefined" || typeof Store === "undefined" || globalThis.PN_RIG_FUND) return;
 
   const FUND = "RIG_BUDGET";
-  const SOURCES = [FUND, "PERSONAL", "CLIENT", "GOODWILL"];
-  const LABEL = {RIG_BUDGET:"Rig budget", PERSONAL:"Personal funds", CLIENT:"Client funds", GOODWILL:"Goodwill funds"};
+  const ROAD = "ROAD_TO";  // ROAD TO's own budget: never War Chest, never RIG BUDGET (owner's hard rule, 2026-12-26)
+  const SOURCES = [FUND, "PERSONAL", "CLIENT", "GOODWILL", ROAD];
+  const LABEL = {RIG_BUDGET:"Rig budget", PERSONAL:"Personal funds", CLIENT:"Client funds", GOODWILL:"Goodwill funds", ROAD_TO:"ROAD TO budget"};
   const OPENING_ID = "opening";
   const EPS = 0.005;
   const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -97,7 +98,7 @@
 
   /* Who paid for a treasury flow when it was not this cash: the part, its postage, or a rig's parts at the sale.
      Repairs and outgoing parcels stay the shop's own cost. Used by applyTreasuryChange. */
-  const OTHERS = ["CLIENT", "GOODWILL"];
+  const OTHERS = ["CLIENT", "GOODWILL", ROAD];
   function paidByOthers(refType, refId, kind){
     let src = null;
     if (refType === "inventory") src = itemSource(refId);
@@ -364,6 +365,8 @@
   function tidy(data, before){
     ["fundingSource", "budgetRigId"].forEach(k => {
       if (!Object.prototype.hasOwnProperty.call(data, k)) return;
+      /* Once ROAD TO paid, the part never goes back to flip money. */
+      if (k === "fundingSource" && before && before[k] === ROAD){ delete data[k]; return; }
       const v = k === "fundingSource" ? source(data[k]) : data[k] || null;
       if (v || (before && before[k])) data[k] = v; else delete data[k];
     });
@@ -374,9 +377,8 @@
   const baseAdd = Actions.addInventory;
   Actions.addInventory = function(data){
     data = Object.assign({}, data);
-    if (isOpen() && !source(data.fundingSource) && data.acquisitionKind !== "OWNED" && !window.__pnPersonalVaultTransfer){
-      data.fundingSource = data.sourceDetail === "ROAD TO acquisition" ? "PERSONAL" : FUND;
-    }
+    if (data.sourceDetail === "ROAD TO acquisition") data.fundingSource = ROAD;
+    else if (isOpen() && !source(data.fundingSource) && data.acquisitionKind !== "OWNED" && !window.__pnPersonalVaultTransfer) data.fundingSource = FUND;
     return baseAdd.call(this, tidy(data));
   };
   const baseUpdate = Actions.updateInventory;
@@ -493,7 +495,7 @@
       return field(f.key, f.label, option("", "None", now) + list.map(x => option(x[0], x[1], now)).join(""));
     }
     const now = rec && rec.id ? source(rec.fundingSource) || "" : source(rec && rec.fundingSource) || FUND;
-    return field(f.key, f.label, (now ? "" : option("", "Not set", now)) + SOURCES.map(s => option(s, LABEL[s], now)).join(""));
+    return field(f.key, f.label, (now ? "" : option("", "Not set", now)) + SOURCES.filter(s => now === ROAD ? s === ROAD : s !== ROAD || rec && rec.sourceDetail === "ROAD TO acquisition").map(s => option(s, LABEL[s], now)).join(""));
   };
 
   /* ---------- COMMAND card ---------- */

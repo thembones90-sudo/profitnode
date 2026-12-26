@@ -221,8 +221,8 @@
         continue;
       }
       const amount=revenue?source.buyerPrice:source.purchasePrice;
-      // Client and GOODWILL money never leaves War Chest, so those purchases may carry a zero charge.
-      const free=purchase&&["CLIENT","GOODWILL"].includes(source.fundingSource)&&Number(f.signedDelta)===0;
+      // Client, GOODWILL and ROAD TO money never leaves War Chest, so those purchases may carry a zero charge.
+      const free=purchase&&["CLIENT","GOODWILL","ROAD_TO"].includes(source.fundingSource)&&Number(f.signedDelta)===0;
       const expected=free?0:(revenue?1:-1)*Number(amount);
       if((purchase&&source.acquisitionKind==="OWNED")||(revenue&&String(source.saleState||"COMPLETED").toUpperCase()!=="COMPLETED")||
          (source.currency&&f.currency&&source.currency!==f.currency)||

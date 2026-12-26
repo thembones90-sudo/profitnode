@@ -3,7 +3,7 @@
    Runs only when the signed-in cloud ledger is synced with nothing waiting to upload, and only on an established
    ledger. A copy goes to the private recovery store first (reason PRE_*, kept forever); without it nothing is
    written. Record ids are fixed, so a second device or a repeat adds nothing. The part never touches War Chest or
-   RIG BUDGET here: the owner can change "Paid from" on the part. When it is unclear which Vault part is meant, or
+   RIG BUDGET here: ROAD TO has its own budget. When it is unclear which Vault part is meant, or
    the copy keeps failing, the normal preview on ROAD TO is shown instead of guessing. No personal names here. */
 (function installOperationFayeV1(){
   if (typeof Store === "undefined" || !globalThis.PN_OPERATION || globalThis.PN_OPERATION_FAYE) return;
@@ -50,7 +50,7 @@
         if (!q.found) continue;
         const free = q.found.free;
         if (free.length > 1 || (!free.length && q.found.busy.some(i => !GONE.includes(i.status) && i.id !== q.id + "-part"))){ PN_OPERATION.offer(FILE, ""); return "ask"; }
-        picks[q.id] = {itemId:free.length ? free[0].id : null, payer:"OUTSIDE"};
+        picks[q.id] = {itemId:free.length ? free[0].id : null};
       }
       const res = PN_OPERATION.load(FILE, picks);
       if (!res.ok){ PN_OPERATION.offer(FILE, res.error); return "ask"; }

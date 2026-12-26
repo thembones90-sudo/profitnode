@@ -95,6 +95,9 @@ async function main(){
     await size(390,844,true);await delay(200);check("choosing on a phone: nothing overflows",await ev(fits));await size(2560,1440);
     const typed=await ev(`(()=>{${H}click('[data-roadto-back]');click('[data-op-quest="op-testbed-2"] [data-op-act="buy"]');const i=$('[data-op-form] [name=price]');i.value='28000';i.dispatchEvent(new Event('input',{bubbles:true}));render();const v=$('[data-op-form] [name=price]').value;click('[data-roadto-back]');return v+!!$('[data-op-form]')})()`);
     check("typing is kept when the page redraws, and dropped on leaving",typed==="28000false",typed);
+    const pot=await ev("(()=>{const el=document.querySelector('.rt-own-budget');return{text:el&&el.textContent,n:Number(el&&el.dataset.roadtoBudget),sum:Store.all('roadTo').reduce((a,g)=>a+(g.saved||0),0),feat:!!document.querySelector('.pn-rt-feature')}})()");
+    check("ROAD TO shows its own budget, the sum of its quests",pot.n===pot.sum&&pot.n===34000&&/34\.000 RSD/.test(pot.text)&&pot.feat,JSON.stringify(pot));
+    await ev("document.querySelector('.rt-own-budget').scrollIntoView();1");await delay(900);shots.push(await shot("operation-budget"));
     await ev("scrollTo(0,0);1");await delay(900);shots.push(await shot("operation-list"));
     for(const [w,h,m] of [[1920,1080],[1366,900],[1024,900],[390,844,true]]){await size(w,h,m);await delay(200);check("list "+w+" px: nothing overflows",await ev(fits));if(m)shots.push(await shot("operation-phone"))}
     await size(2560,1440);

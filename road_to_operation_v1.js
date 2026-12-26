@@ -167,8 +167,9 @@
   const usable = i => !!i && !GONE.includes(i.status) && i.status !== "IN_BUILD" && i.status !== "IN_RIG" && Actions.partAvailability(i, "operation", null).ok;
   function candidates(category){ return Store.all("inventory").filter(i => i && i.category === category && usable(i)); }
 
-  /* Links an owned Vault part, or records the purchase once. The record id is fixed per quest, so a repeat or a
-     second device can never create another one. `payer` OUTSIDE = War Chest does not pay for it. */
+  /* ROAD TO pays for its own parts: the money never comes from War Chest or RIG BUDGET (owner's hard rule, 2026-12-26).
+     Links an owned Vault part, or records the purchase once. The record id is fixed per quest, so a repeat or a
+     second device can never create another one. `keepPayer` links a part without touching past money. */
   function securePart(questId, opName, category, data){
     if (data.itemId){
       const it = Store.get("inventory", data.itemId);
@@ -176,7 +177,8 @@
       if (it.category !== category) return fail("That part is in another category.");
       if (!usable(it)) return fail(partName(it) + " is already in use.");
       const patch = {status:"PERSONAL"};
-      if (!it.fundingSource || it.fundingSource === "RIG_BUDGET") patch.fundingSource = "PERSONAL";
+      if (!data.keepPayer) patch.fundingSource = "ROAD_TO";
+      else if (!it.fundingSource || it.fundingSource === "RIG_BUDGET") patch.fundingSource = "PERSONAL";
       const res = Actions.updateInventory(it.id, patch);
       return !res || res.ok === false ? res || fail("The part could not be saved.") : {ok:true, itemId:it.id};
     }
@@ -189,7 +191,7 @@
     const c = cur(data.currency);
     const record = {
       id, category, manufacturer:text(data.manufacturer), model, acquisitionKind:"PURCHASED", purchasePrice:price, currency:c,
-      fundingSource:data.payer === "OUTSIDE" ? "CLIENT" : "PERSONAL", estimatedMarketValue:price, purchaseDate:text(data.date, 10) || todayISO(),
+      fundingSource:"ROAD_TO", estimatedMarketValue:price, purchaseDate:text(data.date, 10) || todayISO(),
       status:"PERSONAL", condition:"UNTESTED", source:"OTHER", sourceDetail:opName, notes:"Bought for " + opName
     };
     if (data.peripheralType) record.peripheralType = data.peripheralType;
@@ -211,7 +213,8 @@
     return {ok:true, itemId:res.itemId};
   }
 
-  const payerOf = it => it.fundingSource === "CLIENT" ? "OUTSIDE" : "PERSONAL";
+  /* Parts from before the rule may still be charged to War Chest; the owner can move them over, never back. */
+  const payerOf = it => ["ROAD_TO", "CLIENT", "GOODWILL"].includes(it.fundingSource) ? "ROAD_TO" : "WAR_CHEST";
   const typeOf = q => q.op.peripheralType === "MONITOR" ? "MONITOR" : q.category;
   function rename(id, name){
     if (locked()) return fail(locked());
@@ -284,8 +287,8 @@
         if (p != null && (it.costUnknown || p !== Number(it.purchasePrice))) Object.assign(item, {purchasePrice:p, costUnknown:false});
       }
       if ("payer" in data && data.payer !== payerOf(it)){
-        if (!PAYERS.some(x => x[0] === data.payer)) return fail("Choose who paid.");
-        item.fundingSource = data.payer === "OUTSIDE" ? "CLIENT" : "PERSONAL";
+        if (data.payer !== "ROAD_TO") return fail("ROAD TO quests are paid from the ROAD TO budget only.");
+        item.fundingSource = "ROAD_TO";
       }
       if ("postage" in data){
         const p = amount(data.postage), was = c.postageRsd == null ? null : Number(now.amount);
@@ -393,7 +396,7 @@
     if (!f.ok) return f;
     return Object.assign(f, {fresh:f.quests.filter(q => !Store.get("roadTo", q.id)).map(q => q.buy ? Object.assign(q, {found:matches(q)}) : q)});
   }
-  /* choices[questId] = {itemId, payer}. Quests already in the ledger are left exactly as they are. */
+  /* choices[questId] = {itemId}. A linked part keeps its past money. Quests already in the ledger are left exactly as they are. */
   function load(raw, choices){
     const f = plan(raw);
     if (!f.ok) return f;
@@ -401,7 +404,7 @@
     for (const q of f.fresh){
       const pick = (choices || {})[q.id] || {};
       if (q.buy){
-        const res = securePart(q.id, q.op.name, q.category, {itemId:pick.itemId || null, payer:pick.payer, manufacturer:q.buy.manufacturer, model:q.buy.model, price:q.buy.price, currency:q.buy.currency, postage:q.buy.postage, date:q.buy.date, peripheralType:q.op.peripheralType});
+        const res = securePart(q.id, q.op.name, q.category, {itemId:pick.itemId || null, keepPayer:true, manufacturer:q.buy.manufacturer, model:q.buy.model, price:q.buy.price, currency:q.buy.currency, postage:q.buy.postage, date:q.buy.date, peripheralType:q.op.peripheralType});
         if (!res.ok) return res;
         q.op.partId = res.itemId;
         q.op.target = partName(Store.get("inventory", res.itemId));
@@ -430,7 +433,8 @@
   const num = (name, d, ph) => input(name, d, 'type="number" min="0" step="any" inputmode="decimal" placeholder="' + (ph || "") + '"');
   const select = (name, d, opts) => '<select name="' + name + '">' + opts.map(o => '<option value="' + attr(o[0]) + '"' + (String(val(name, d)) === String(o[0]) ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select>";
   const DESTS = [["", "Nowhere"], ["BLOODWORKS", "BLOODWORKS"], ["GOODWILL", "GOODWILL"]];
-  const PAYERS = [["PERSONAL", "War Chest"], ["OUTSIDE", "Not War Chest (already counted, or someone else paid)"]];
+  const PAYERS = [["WAR_CHEST", "War Chest (recorded earlier)"], ["ROAD_TO", "ROAD TO budget"]];
+  const payerField = it => payerOf(it) === "ROAD_TO" ? "" : field("Paid from", select("payer", "WAR_CHEST", PAYERS), true);
   const buttons = main => '<div class="op-acts"><button type="submit" class="btn btn-primary">' + main + '</button><button type="button" class="btn" data-op-act="cancel">Cancel</button></div>';
 
   const TYPES = [...ROAD_TO_CATEGORIES.filter(c => c !== "OTHER").map(c => [c, ROAD_TO_CAT_LABEL[c] || c]), ["MONITOR", "Monitor"], ["OTHER", "Other"]];
@@ -453,7 +457,7 @@
         (choices(q, s).length ? '<div class="op-picks">' + choices(q, s).map(c => '<button type="button" class="btn' + (c === s.value ? " on" : "") + '" data-op-act="pick" data-op-id="' + attr(q.id) + '" data-op-key="' + attr(key) + '" data-op-value="' + attr(c) + '">' + esc(c) + "</button>").join("") + "</div>" : "");
       more = '<button type="button" class="btn" data-op-act="drop" data-op-id="' + attr(q.id) + '" data-op-key="' + attr(s.id) + '">Remove</button>';
     } else if (key === "new") body = field("Detail", input("newLabel", "", 'maxlength="30" placeholder="For example refresh rate"')) + field("Your choice", input("newValue", "", 'maxlength="60" placeholder="Undecided"'));
-    else if (key === "cost") body = field("Price paid (" + cur(it.currency) + ")", num("price", it.costUnknown ? "" : it.purchasePrice, "Not known")) + field("Postage (" + (p ? p.currency : cur(it.currency)) + ")", num("postage", p ? p.amount : "", "Not known yet")) + field("Paid from", select("payer", payerOf(it), PAYERS), true);
+    else if (key === "cost") body = field("Price paid (" + cur(it.currency) + ")", num("price", it.costUnknown ? "" : it.purchasePrice, "Not known")) + field("Postage (" + (p ? p.currency : cur(it.currency)) + ")", num("postage", p ? p.amount : "", "Not known yet")) + payerField(it);
     else if (key === "budget") body = field("Target price (RSD)", num("budget", targetOf(q) || "", "Undecided"), true);
     else if (key === "oldTo") body = field("Old part goes to", select("oldTo", q.op.retired ? q.op.retired.to : "", DESTS), true);
     else body = field({objective:"Goal", current:"In use now", target:"Exact model"}[key], input(key, key === "target" ? it ? partName(it) : q.op.target : q.op[key], 'maxlength="' + (key === "objective" ? 80 : 120) + '" placeholder="' + (key === "current" ? "Nothing" : "Undecided") + '"'), true);
@@ -467,11 +471,12 @@
       const own = candidates(q.category), fromVault = !!val("itemId", "");
       body = (own.length ? field("Part", select("itemId", "", [["", "New purchase"], ...own.map(i => [i.id, partName(i)])]), true) : "") +
         (fromVault ? "" : field("Exact model", input("model", q.op.target, 'maxlength="120"'), true) + field("Price paid", num("price")) + field("Currency", select("currency", "RSD", [["RSD", "RSD"], ["EUR", "EUR"]])) +
-          field("Postage", num("postage", "", "Not known yet"), true) + field("Paid from", select("payer", "PERSONAL", PAYERS), true)) +
+          field("Postage", num("postage", "", "Not known yet"), true)) +
+        "<p>" + (fromVault ? "ROAD TO takes this part over. Its cost goes back to War Chest or the rig budget, if they paid for it." : "Paid from the ROAD TO budget. War Chest and the rig budget stay as they are.") + "</p>" +
         field("Where is it?", select("arrived", "yes", [["yes", "I have it"], ["no", "On its way"]]), true) + buttons("Save");
     } else if (kind === "edit"){
       const p = it && globalThis.PN_POSTAGE ? PN_POSTAGE.of(it) : null, done = q.op.stage === "COMPLETED";
-      body = field("Quest name", input("name", q.name, 'maxlength="60"'), true) + (it ? field("Price paid (" + cur(it.currency) + ")", num("price", it.purchasePrice)) + field("Postage (" + (p ? p.currency : cur(it.currency)) + ")", num("postage", p ? p.amount : "", "Not known yet")) + field("Paid from", select("payer", payerOf(it), PAYERS), true)
+      body = field("Quest name", input("name", q.name, 'maxlength="60"'), true) + (it ? field("Price paid (" + cur(it.currency) + ")", num("price", it.purchasePrice)) + field("Postage (" + (p ? p.currency : cur(it.currency)) + ")", num("postage", p ? p.amount : "", "Not known yet")) + payerField(it)
                  : field("Type", select("type", typeOf(q), TYPES))) +
         field("Goal", input("objective", q.op.objective, 'maxlength="80"'), !!it) + field("Exact model", input("target", it ? partName(it) : q.op.target, 'maxlength="120" placeholder="Undecided"'), true) +
         (q.op.specs || []).map(s => field(esc(s.label), input("spec:" + s.id, s.value, 'maxlength="60" placeholder="Undecided"'))).join("") +
@@ -561,7 +566,7 @@
     const o = q.op, main = mainAct(q), arrow = o.current || o.target ? '<p class="op-swap">' + [o.current, o.target || "undecided"].filter(Boolean).map(esc).join(" → ") + "</p>" : "";
     html = html.replace(/(<span class="pn-rt-kicker">)[^<]*/, (_, m) => m + esc(o.name) + "  /  " + roman(o)).replace(/<\/h2>/, m => m + arrow)
       .replace(LAST_BUTTON, () => '<div class="op-ends">' + finishHtml(q.id) + (main && main[0] !== "install" ? act(q, main, "btn-primary is-purchase") : "") + "</div>");
-    if (!targetOf(q)) html = html.replace(/(<span>remaining<\/span><b>)0 RSD/gi, "$1Undecided").replace(/(<span>target price<\/span><b>)0 RSD/gi, (_, m) => m + 'Undecided <button type="button" class="op-choose" data-op-act="field" data-op-id="' + attr(q.id) + '" data-op-key="budget">Choose</button>').replace(/(<span>(?:fortress coverage|est\. completion)<\/span><b>)(?:\d+%|ready now)/gi, "$1Undecided")
+    if (!targetOf(q)) html = html.replace(/(<span>remaining<\/span><b>)0 RSD/gi, "$1Undecided").replace(/(<span>target price<\/span><b>)0 RSD/gi, (_, m) => m + 'Undecided <button type="button" class="op-choose" data-op-act="field" data-op-id="' + attr(q.id) + '" data-op-key="budget">Choose</button>').replace(/(<span>est\. completion<\/span><b>)ready now/gi, "$1Undecided")
       .replace(/(data-roadto-target-editor(?:="")? value=")0"/, '$1"');
     const at = ['<div class="rt-controls">', '<section class="pn-rt-funding"', '<div class="pn-roadto-closednote"', '<section class="pn-roadto-hist"'].map(k => [html.indexOf(k), k]).find(x => x[0] >= 0);
     if (!at) return html;
@@ -586,7 +591,7 @@
       const m = q.found, name = ((q.buy.manufacturer || "") + " " + q.buy.model).trim();
       return "<li><b>" + esc(q.name) + "</b> · " + STAGE_LABEL[q.buy.arrived === false ? "ACQUIRED" : "AWAITING_INSTALLATION"] + '<div class="op-form">' +
         field(m.free.length ? "Already in Parts Vault" : "Not in Parts Vault yet", select("item:" + q.id, m.free.length ? m.free[0].id : "", [...m.free.map(i => [i.id, "Use " + partName(i) + " · " + (i.costUnknown ? "cost unknown" : money(i.purchasePrice, i.currency))]), ["", "Add " + name + " · " + money(Number(q.buy.price), cur(q.buy.currency))]]), true) +
-        (val("item:" + q.id, m.free.length ? m.free[0].id : "") ? "" : field("Paid from", select("payer:" + q.id, "PERSONAL", PAYERS), true)) + "</div>" +
+        "</div>" +
         (m.busy.length ? '<p class="op-note">Also in Parts Vault but in use or sold: ' + m.busy.map(i => esc(partName(i))).join(", ") + ".</p>" : "") + "</li>";
     }).join("");
     return '<section class="op-card" data-op-preview><form data-op-load><div class="op-head"><div class="op-title"><h2>' + esc(f.name) + "</h2><p>" + (f.fresh.length ? "Adds " + f.fresh.length + " side quests. A backup file is saved first." : "Already loaded. Nothing will change.") + "</p></div></div>" +
@@ -605,6 +610,7 @@
     if (focus && baseGoal(focus)) return get(focus) ? detailHtml(html, get(focus)) : goalHtml(html, baseGoal(focus));
     html = html.replace("<h2>New hardware goal</h2>", m => m + '<button type="button" class="btn op-load" data-op-act="load">Load an operation file</button>' +
       (groups().length ? '<label class="field op-into"><span>Part of</span><select data-op-into><option value="">On its own</option>' + groups().map(g => '<option value="' + attr(g.id) + '"' + (ui.into === g.id ? " selected" : "") + ">" + esc(g.quests[0].op.name) + "</option>").join("") + "</select></label>" : ""));
+    if (all().length || RoadTo.activeList().length) html = html.replace(/<div class="content pn-rt-page"[^>]*>/, m => m + '<section class="rt-own-budget" data-roadto-budget="' + PN_ROAD_TO_PREMIUM.budgetRsd() + '"><span>ROAD TO budget</span><b>' + rsdText(PN_ROAD_TO_PREMIUM.budgetRsd()) + "</b><small>Only for ROAD TO quests. Separate from your flip money.</small></section>");
     const cards = (ui.preview ? previewHtml() : "") + groups().map(groupHtml).join("");
     if (!cards) return html;
     const at = ANCHORS.map(a => html.indexOf(a)).filter(i => i >= 0).sort((a, b) => a - b)[0];
@@ -674,6 +680,9 @@
     ${C} .op-picks .btn:is(.on,:hover){border-color:#ffac69!important;background:rgba(255,172,105,.16)!important}
     ${C} .op-add{margin-top:8px;color:#ffac69;font-size:14px;text-decoration:none}
     .content.pn-rt-page .pn-rt-funding .pn-rt-fund-form{grid-template-columns:minmax(100px,1fr) 84px minmax(110px,1.3fr) auto auto}
+    .content.pn-rt-page .rt-own-budget{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;padding:16px clamp(18px,1.6vw,30px);border:1px solid #49303a;border-radius:14px;background:#181320;color:#b5a9bd;font-size:14px}
+    .content.pn-rt-page .rt-own-budget b{font-size:22px!important;font-weight:600;color:#ffb16e;font-variant-numeric:tabular-nums}
+    .content.pn-rt-page .rt-own-budget small{margin-left:auto;font-size:14px}
     .content.pn-rt-page .op-into{display:block;margin:12px 20px 4px;max-width:420px}
     .content.pn-rt-page .op-ends{display:flex;flex-wrap:wrap;gap:10px;margin-left:auto}
     .content.pn-rt-page .pn-roadto-closednote .btn{margin-left:12px}
@@ -765,7 +774,7 @@
       else {
         exportBackup();
         const picks = {};
-        Object.keys(d).forEach(k => { const m = k.match(/^(item|payer):(.+)$/); if (m) (picks[m[2]] = picks[m[2]] || {})[m[1] === "item" ? "itemId" : "payer"] = d[k]; });
+        Object.keys(d).forEach(k => { const m = k.match(/^(item):(.+)$/); if (m) (picks[m[2]] = picks[m[2]] || {}).itemId = d[k]; });
         const r = load(ui.preview.raw, picks);
         if (r.ok){ ui.preview = null; close(); } else ui.preview.error = r.error;
       }

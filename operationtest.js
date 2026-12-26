@@ -49,10 +49,10 @@ const results = vm.runInContext(`(function(){
   const fund = F.model().availableRsd, sales0 = JSON.stringify(Store.all("sales")), gw0 = JSON.stringify(["goodwillDonations", "goodwillRigs", "goodwillDonors", "goodwillCampaigns"].map(k => Store.all(k)));
   t("three quests load", O.load(file, {}).added === 3 && O.all().length === 3);
   const part = Store.get("inventory", A + "-part");
-  t("the 5500 is registered once, as a personal part", count("inventory") === n0 + 1 && part.fundingSource === "PERSONAL" && part.status === "PERSONAL" && part.purchasePrice === 7000);
-  t("War Chest pays once and the rig budget is untouched", near(c0 - cash(), 7000) && near(F.model().availableRsd, fund));
+  t("the 5500 is registered once, paid by ROAD TO", count("inventory") === n0 + 1 && part.fundingSource === "ROAD_TO" && part.status === "PERSONAL" && part.purchasePrice === 7000);
+  t("War Chest and the rig budget are untouched", near(c0, cash()) && near(F.model().availableRsd, fund));
   const twice = O.load(file, {});
-  t("loading again changes nothing", twice.ok && twice.added === 0 && O.all().length === 3 && count("inventory") === n0 + 1 && near(c0 - cash(), 7000));
+  t("loading again changes nothing", twice.ok && twice.added === 0 && O.all().length === 3 && count("inventory") === n0 + 1 && near(c0, cash()));
   t("existing goals are unchanged", JSON.stringify(Store.all("roadTo").filter(g => g.status !== "OPERATION")) === goals && RoadTo.primary().id === goal.id && RoadTo.activeList().length === 1 && RoadTo.closedList().length === 0);
   t("statuses: awaiting, hunting, planned", O.get(A).op.stage === "AWAITING_INSTALLATION" && O.get(B).op.stage === "HUNTING" && O.get(C).op.stage === "PLANNED");
   let T = O.totals(O.groups()[0].quests), page = ROUTES.find(r => r.key === "roadto").render();
@@ -63,9 +63,9 @@ const results = vm.runInContext(`(function(){
   t("the new part cannot go into a build or be sold", !Actions.partAvailability(part, "rig", "x").ok && !Actions.partAvailability(part, "project", "x").ok && !Actions.markInventorySold(part.id, {salePrice:9000}).ok);
 
   /* ---- postage and price ---- */
-  t("postage can be zero, which is known", O.edit(A, {postage:"0"}).ok && O.costOf(O.get(A)).postageRsd === 0 && near(c0 - cash(), 7000));
-  t("confirmed postage is paid once", O.edit(A, {postage:"450"}).ok && O.edit(A, {postage:"450"}).ok && near(c0 - cash(), 7450) && O.totals(O.all()).spentRsd === 7450 && O.totals(O.all()).pendingPostage === 0);
-  t("a corrected price follows everywhere", O.edit(A, {price:"7200", postage:"450"}).ok && near(c0 - cash(), 7650) && O.edit(A, {price:"7000", postage:"450"}).ok && near(c0 - cash(), 7450));
+  t("postage can be zero, which is known", O.edit(A, {postage:"0"}).ok && O.costOf(O.get(A)).postageRsd === 0 && near(c0, cash()));
+  t("confirmed postage counts once, outside War Chest", O.edit(A, {postage:"450"}).ok && O.edit(A, {postage:"450"}).ok && near(c0, cash()) && O.totals(O.all()).spentRsd === 7450 && O.totals(O.all()).pendingPostage === 0);
+  t("a corrected price follows everywhere", O.edit(A, {price:"7200", postage:"450"}).ok && O.totals(O.all()).spentRsd === 7650 && O.edit(A, {price:"7000", postage:"450"}).ok && near(c0, cash()));
   t("the rig budget is still untouched", near(F.model().availableRsd, fund));
   t("bad numbers are refused", !O.edit(A, {price:"-1"}).ok && !O.edit(A, {postage:"abc"}).ok);
   t("completing by status is refused", !O.edit(A, {stage:"COMPLETED"}).ok && !O.edit(C, {stage:"ACQUIRED"}).ok);
@@ -110,7 +110,23 @@ const results = vm.runInContext(`(function(){
   t("goal and type change", O.edit(C, {objective:"Better card", type:"MONITOR"}).ok && O.get(C).category === "OTHER" && O.edit(C, {objective:"Graphics card upgrade", type:"GPU"}).ok && O.get(C).category === "GPU" && !O.edit(A, {type:"RAM"}).ok);
   const c9 = cash();
   t("a bought part keeps a price", !O.edit(A, {price:""}).ok && O.costOf(O.get(A)).priceRsd === 7000 && near(cash(), c9));
-  t("who paid can be changed", O.edit(A, {payer:"OUTSIDE"}).ok && near(cash() - c9, 7450) && O.edit(A, {payer:"PERSONAL"}).ok && near(cash(), c9));
+
+  /* ---- the ROAD TO budget is its own (hard rule) ---- */
+  t("a quest can never be put on flip money", ["PERSONAL", "WAR_CHEST", "RIG_BUDGET"].every(v => !O.edit(A, {payer:v}).ok) && (Actions.updateInventory(A + "-part", {fundingSource:"RIG_BUDGET"}), Store.get("inventory", A + "-part").fundingSource === "ROAD_TO") && near(cash(), c9) && near(F.model().availableRsd, fund));
+  const early = buy({model:"Test shop RAM", category:"RAM", purchasePrice:4000}), g3 = O.addQuest(O.groups()[0], {name:"Shop part", category:"RAM", target:5000}), c8 = cash(), f8 = F.model().availableRsd;
+  t("a shop part taken by ROAD TO gives the flip money back once", O.acquire(g3.id, {itemId:early.id}).ok && near(cash() - c8, 4000) && near(F.model().availableRsd - f8, 4000) && O.edit(g3.id, {payer:"ROAD_TO"}).ok && near(cash() - c8, 4000));
+  Store.remove("roadTo", g3.id); Actions.removeInventory(early.id);
+  t("deleting a ROAD TO part gives nothing to War Chest", near(cash() - c8, 4000));
+  const old5 = buy({model:"Test old RAM", category:"RAM", purchasePrice:3000, fundingSource:"PERSONAL"}), g4 = O.addQuest(O.groups()[0], {name:"Earlier part", category:"RAM", target:5000});
+  Store.update("roadTo", g4.id, {op:Object.assign({}, g4.op, {partId:old5.id, stage:"AWAITING_INSTALLATION"})});
+  const c7 = cash();
+  t("a part recorded earlier stays as it was until the owner moves it", O.edit(g4.id, {price:"3000", payer:"WAR_CHEST"}).ok && near(cash(), c7) && O.edit(g4.id, {payer:"ROAD_TO"}).ok && near(cash() - c7, 3000));
+  Store.remove("roadTo", g4.id); Actions.removeInventory(old5.id);
+  const g5 = RoadTo.create({name:"Brand Thing", category:"RAM", target:9000}), c6 = cash(), f6 = F.model().availableRsd, bought5 = RoadTo.completePurchase(g5.id, {price:9000, currency:"RSD", createVault:true});
+  t("buying a normal quest's part charges no flip money", bought5.ok && Store.get("inventory", bought5.inventoryId).fundingSource === "ROAD_TO" && near(cash(), c6) && near(F.model().availableRsd, f6));
+  Actions.removeInventory(bought5.inventoryId); Store.remove("roadTo", g5.id);
+  const pot = PN_ROAD_TO_PREMIUM.budgetRsd(), sum = [...RoadTo.activeList(), ...O.all()].reduce((x, g) => x + (g.saved || 0), 0);
+  t("the ROAD TO budget is what the quests hold, whatever War Chest holds", pot === sum && rt.render().includes('data-roadto-budget="' + pot + '"') && !/fortress|war chest/i.test(open(goal.id)) && !/fortress/i.test(open(B)));
   t("the bought model can be corrected", O.edit(A, {target:"AMD Ryzen 5 5600"}).ok && Store.get("inventory", O.get(A).op.partId).model === "Ryzen 5 5600" && O.edit(A, {target:"AMD Ryzen 5 5500"}).ok && Store.get("inventory", O.get(A).op.partId).manufacturer === "AMD");
   t("a normal quest can be renamed", O.rename(goal.id, "New name").ok && Store.get("roadTo", goal.id).name === "New name" && O.rename(goal.id, goal.name).ok && !O.rename(goal.id, " ").ok);
 
@@ -118,7 +134,7 @@ const results = vm.runInContext(`(function(){
   t("specs, budget and status can be edited", O.edit(B, {target:"Test Monitor 27Q", specs:{s2:"2560x1440"}, budget:"25000", stage:"PLANNED"}).ok && O.get(B).op.specs[1].value === "2560x1440" && O.get(B).target === 25000 && O.edit(B, {budget:""}).ok && O.get(B).target === 0);
   t("a purchase needs its price", !O.acquire(B, {model:"Test Monitor 27Q", price:""}).ok && !O.get(B).op.partId);
   const c1 = cash();
-  t("a part someone else paid for leaves War Chest alone", O.acquire(B, {model:"Test Monitor 27Q", price:"100", currency:"EUR", postage:"5", payer:"OUTSIDE", arrived:false}).ok && near(cash(), c1) && O.get(B).op.stage === "ACQUIRED" && near(O.costOf(O.get(B)).priceRsd, convert(100, "EUR", "RSD")));
+  t("a purchase in euro leaves War Chest alone too", O.acquire(B, {model:"Test Monitor 27Q", price:"100", currency:"EUR", postage:"5", arrived:false}).ok && near(cash(), c1) && O.get(B).op.stage === "ACQUIRED" && near(O.costOf(O.get(B)).priceRsd, convert(100, "EUR", "RSD")));
   t("a second purchase for the same quest is refused", !O.acquire(B, {model:"Other", price:"1"}).ok);
   t("it must arrive before it is installed", !O.confirmInstall(B).ok && O.edit(B, {stage:"AWAITING_INSTALLATION"}).ok && O.confirmInstall(B).ok && O.get(B).op.stage === "COMPLETED");
 

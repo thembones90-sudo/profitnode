@@ -30,7 +30,7 @@ function pnTreasuryNativeMoney(e,t){const a=Math.max(0,Number(e)||0);return"USD"
 function pnTreasuryConfidence(e){return String(e||"MEDIUM").toUpperCase()}
 function pnTreasuryZero(e){return Math.abs(Number(e)||0)<.005}
 const PN_WC_SAFETY_FLOOR=500,PN_WC_GREEN_TARGET=800;
-const PN_WC_BAND_RANK={BLOOD:0,YELLOW:1,GREEN:2},PN_WC_SURPLUS_PROTOCOL={roadTo:.5,hardware:.3,freeCash:.2};
+const PN_WC_BAND_RANK={BLOOD:0,YELLOW:1,GREEN:2},PN_WC_SURPLUS_PROTOCOL={hardware:.6,freeCash:.4}/* ROAD TO has its own budget and takes nothing from here */;
 function pnTreasuryFloor(e){const t=Number(e)||0;return t>=PN_WC_GREEN_TARGET?{tone:"good",label:"FORTRESS SECURED",band:"GREEN"}:t>=PN_WC_SAFETY_FLOOR?{tone:"near",label:"FORTRESS BUILDING",band:"YELLOW"}:{tone:"danger",label:"FORTRESS BREACHED",band:"BLOOD"}}
 function pnTreasuryNextGate(e){const t=Number(e)||0;return t<PN_WC_SAFETY_FLOOR?pnTreasuryMoney(PN_WC_SAFETY_FLOOR-t)+" TO SAFETY":t<PN_WC_GREEN_TARGET?pnTreasuryMoney(PN_WC_GREEN_TARGET-t)+" TO GREEN":"GREEN SECURED"}
 function pnTreasuryRecurringDues(e){return(e.obligations||[]).reduce((t,a)=>t+(a.recurring&&"PAID"!==a.status?pnTreasuryEur(a.amount,a.currency,e.settings):0),0)}
@@ -113,17 +113,15 @@ function pnTreasuryCrossingAlert(e){const t=pnTreasuryLatestCrossing(e);if(!t)re
 function pnTreasurySurplusProtocol(t){
   const e=Math.max(0,t.fortress-PN_WC_GREEN_TARGET);
   if(!e)return"";
-  const road=e*PN_WC_SURPLUS_PROTOCOL.roadTo,
-    hardware=e*PN_WC_SURPLUS_PROTOCOL.hardware,
+  const hardware=e*PN_WC_SURPLUS_PROTOCOL.hardware,
     free=e*PN_WC_SURPLUS_PROTOCOL.freeCash;
   return'<div class="panel pn-wc-surplus-protocol pn-wc-surplus-v21">'+
-    '<div class="pn-wc-surplus-total"><span>SURPLUS</span><strong>'+pnTreasuryMoney(e)+'</strong><small>Allocation doctrine · 50 / 30 / 20</small></div>'+
+    '<div class="pn-wc-surplus-total"><span>SURPLUS</span><strong>'+pnTreasuryMoney(e)+'</strong><small>Allocation doctrine · 60 / 40</small></div>'+
     '<div class="pn-wc-allocation">'+
-      '<div class="pn-wc-allocation-bar"><i class="road"></i><i class="hardware"></i><i class="free"></i></div>'+
-      '<div class="pn-wc-allocation-cards">'+
-        '<div class="pn-wc-allocation-card road"><span>ROAD TO · 50%</span><strong>'+pnTreasuryMoney(road)+'</strong><small>Strategic reserve</small></div>'+
-        '<div class="pn-wc-allocation-card hardware"><span>HARDWARE · 30%</span><strong>'+pnTreasuryMoney(hardware)+'</strong><small>Parts / flips / acquisitions</small></div>'+
-        '<div class="pn-wc-allocation-card free"><span>FREE · 20%</span><strong>'+pnTreasuryMoney(free)+'</strong><small>Flexible pool</small></div>'+
+      '<div class="pn-wc-allocation-bar"><i class="hardware" style="width:60%!important"></i><i class="free" style="width:40%!important"></i></div>'+
+      '<div class="pn-wc-allocation-cards" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))!important">'+
+        '<div class="pn-wc-allocation-card hardware"><span>HARDWARE · 60%</span><strong>'+pnTreasuryMoney(hardware)+'</strong><small>Parts / flips / acquisitions</small></div>'+
+        '<div class="pn-wc-allocation-card free"><span>FREE · 40%</span><strong>'+pnTreasuryMoney(free)+'</strong><small>Flexible pool</small></div>'+
       '</div>'+
     '</div>'+
   '</div>'
