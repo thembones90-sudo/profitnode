@@ -1,0 +1,128 @@
+"use strict";
+/* ROAD TO operations: personal upgrades as side quests. Synthetic data only. */
+const env = require("./pn_test_env.js");
+const vm = require("vm");
+const sandbox = env.createSandbox();
+env.loadAll(sandbox, __dirname);
+env.fireDOMContentLoaded(sandbox);
+
+const results = vm.runInContext(`(function(){
+  Store.load();
+  const out = [], t = (name, ok) => out.push([name, !!ok]);
+  const J = v => JSON.parse(JSON.stringify(v)), near = (a, b) => Math.abs(Number(a) - Number(b)) < 0.011;
+  const O = PN_OPERATION, F = PN_RIG_FUND;
+  const cash = () => (Store.load().treasury.balances || []).filter(b => /^CASH_/.test(b.sourceKey || "")).reduce((n, b) => n + convert(Number(b.amount) || 0, b.currency, "RSD"), 0);
+  const count = c => Store.all(c).length;
+  const buy = o => Actions.addInventory(Object.assign({category:"CPU", manufacturer:"AMD", model:"Test CPU", purchasePrice:5000, currency:"RSD", estimatedMarketValue:5000, purchaseDate:"2026-12-20", status:"IN_STORAGE", condition:"WORKING", source:"OTHER"}, o));
+  const file = {format:"profitnode-operation", version:1, id:"testbed", name:"OPERATION TESTBED", subtitle:"Synthetic PC", quests:[
+    {name:"First", category:"CPU", objective:"Processor upgrade", current:"Ryzen 5 3600X", target:"Ryzen 5 5500", acquired:{match:"5500", manufacturer:"AMD", model:"Ryzen 5 5500", price:7000, currency:"RSD", postage:null, arrived:true}, retired:{manufacturer:"AMD", model:"Ryzen 5 3600X", to:"BLOODWORKS"}},
+    {name:"Second", category:"OTHER", icon:"MONITOR", peripheralType:"MONITOR", objective:"New monitor", specs:[{label:"Size", value:"27 inches"}, {label:"Resolution", value:""}], stage:"HUNTING"},
+    {name:"Third", category:"GPU", current:"Radeon RX 580 4GB", stage:"PLANNED", retired:{manufacturer:"Sapphire", model:"Radeon RX 580 4GB", to:"GOODWILL"}}]};
+  const [A, B, C] = ["op-testbed-1", "op-testbed-2", "op-testbed-3"];
+
+  /* ---- before ---- */
+  const goal = RoadTo.create({name:"Savings goal", category:"GPU", target:50000});
+  RoadTo.addFunds(goal.id, 1000, "start", "RSD");
+  F.start(73685);
+  const goals = JSON.stringify(Store.all("roadTo")), html0 = ROUTES.find(r => r.key === "roadto").render();
+  t("without an operation nothing is added to the page or ledger", !html0.includes("op-card") && !O.all().length);
+  t("a wrong file is refused", !O.load({format:"x"}).ok && !O.load({...file, quests:[{name:"x", category:"NOPE"}]}).ok && JSON.stringify(Store.all("roadTo")) === goals);
+
+  /* ---- finding the part ---- */
+  const near1 = buy({model:"Ryzen 5 5500GT"}), near2 = buy({model:"Ryzen 5 5500 GT"}), near3 = buy({model:"Ryzen 7 5500X3D"});
+  let q = O.plan(file).fresh[0];
+  t("a longer variant is not taken for a 5500", q.found.free.length === 0 && q.found.busy.length === 0);
+  const own = buy({model:"Ryzen 5 5500", purchasePrice:6500});
+  t("an owned 5500 is found", O.plan(file).fresh[0].found.free.map(i => i.id).join() === own.id);
+  const saved = J(Store.load()), rigMoney = F.model().availableRsd;
+
+  /* ---- path one: the part is already in the Vault, bought from the rig budget ---- */
+  let c0 = cash(), n0 = count("inventory");
+  t("an owned part can be linked", O.load(file, {[A]:{itemId:own.id}}).ok);
+  t("linking adds no second record and charges nothing", count("inventory") === n0 && near(cash(), c0) && O.get(A).op.partId === own.id);
+  t("the rig budget gets the money back for a personal part", near(F.model().availableRsd, rigMoney + 6500));
+  Store.replaceAll(saved);
+
+  /* ---- path two: not in the Vault ---- */
+  Actions.removeInventory(own.id);
+  c0 = cash(); n0 = count("inventory");
+  const fund = F.model().availableRsd, sales0 = JSON.stringify(Store.all("sales")), gw0 = JSON.stringify(["goodwillDonations", "goodwillRigs", "goodwillDonors", "goodwillCampaigns"].map(k => Store.all(k)));
+  t("three quests load", O.load(file, {}).added === 3 && O.all().length === 3);
+  const part = Store.get("inventory", A + "-part");
+  t("the 5500 is registered once, as a personal part", count("inventory") === n0 + 1 && part.fundingSource === "PERSONAL" && part.status === "PERSONAL" && part.purchasePrice === 7000);
+  t("War Chest pays once and the rig budget is untouched", near(c0 - cash(), 7000) && near(F.model().availableRsd, fund));
+  const twice = O.load(file, {});
+  t("loading again changes nothing", twice.ok && twice.added === 0 && O.all().length === 3 && count("inventory") === n0 + 1 && near(c0 - cash(), 7000));
+  t("existing goals are unchanged", JSON.stringify(Store.all("roadTo").filter(g => g.status !== "OPERATION")) === goals && RoadTo.primary().id === goal.id && RoadTo.activeList().length === 1 && RoadTo.closedList().length === 0);
+  t("statuses: awaiting, hunting, planned", O.get(A).op.stage === "AWAITING_INSTALLATION" && O.get(B).op.stage === "HUNTING" && O.get(C).op.stage === "PLANNED");
+  let T = O.totals(O.groups()[0].quests), page = ROUTES.find(r => r.key === "roadto").render();
+  t("unknown postage stays unknown, not zero", O.costOf(O.get(A)).postageRsd === null && T.pendingPostage === 1 && T.spentRsd === 7000 && page.includes("postage pending") && page.includes("totals will change"));
+  t("acquired is not completed", T.done === 0 && page.includes("0 of 3") && page.includes("awaiting installation"));
+  t("undecided values say so", (page.match(/Undecided/g) || []).length >= 4 && page.includes("27 inches"));
+  t("no old part has moved", !Store.get("inventory", A + "-old") && !Store.all("inventory").some(i => /3600X|580/.test(i.model)) && page.includes("BLOODWORKS, after the swap") && page.includes("GOODWILL, after the swap"));
+  t("the new part cannot go into a build or be sold", !Actions.partAvailability(part, "rig", "x").ok && !Actions.partAvailability(part, "project", "x").ok && !Actions.markInventorySold(part.id, {salePrice:9000}).ok);
+
+  /* ---- postage and price ---- */
+  t("postage can be zero, which is known", O.edit(A, {postage:"0"}).ok && O.costOf(O.get(A)).postageRsd === 0 && near(c0 - cash(), 7000));
+  t("confirmed postage is paid once", O.edit(A, {postage:"450"}).ok && O.edit(A, {postage:"450"}).ok && near(c0 - cash(), 7450) && O.totals(O.all()).spentRsd === 7450 && O.totals(O.all()).pendingPostage === 0);
+  t("a corrected price follows everywhere", O.edit(A, {price:"7200", postage:"450"}).ok && near(c0 - cash(), 7650) && O.edit(A, {price:"7000", postage:"450"}).ok && near(c0 - cash(), 7450));
+  t("the rig budget is still untouched", near(F.model().availableRsd, fund));
+  t("bad numbers are refused", !O.edit(A, {price:"-1"}).ok && !O.edit(A, {postage:"abc"}).ok);
+  t("completing by status is refused", !O.edit(A, {stage:"COMPLETED"}).ok && !O.edit(C, {stage:"ACQUIRED"}).ok);
+  t("an install without a part is refused", !O.confirmInstall(C).ok && !O.confirmTransfer(C).ok);
+
+  /* ---- the monitor hunt ---- */
+  t("specs, budget and status can be edited", O.edit(B, {target:"Test Monitor 27Q", specs:{s2:"2560x1440"}, budget:"25000", stage:"PLANNED"}).ok && O.get(B).op.specs[1].value === "2560x1440" && O.get(B).op.budgetRsd === 25000 && O.edit(B, {budget:""}).ok && O.get(B).op.budgetRsd === null);
+  t("a purchase needs its price", !O.acquire(B, {model:"Test Monitor 27Q", price:""}).ok && !O.get(B).op.partId);
+  const c1 = cash();
+  t("a part someone else paid for leaves War Chest alone", O.acquire(B, {model:"Test Monitor 27Q", price:"100", currency:"EUR", postage:"5", payer:"OUTSIDE", arrived:false}).ok && near(cash(), c1) && O.get(B).op.stage === "ACQUIRED" && near(O.costOf(O.get(B)).priceRsd, convert(100, "EUR", "RSD")));
+  t("a second purchase for the same quest is refused", !O.acquire(B, {model:"Other", price:"1"}).ok);
+  t("it must arrive before it is installed", !O.confirmInstall(B).ok && O.edit(B, {stage:"AWAITING_INSTALLATION"}).ok && O.confirmInstall(B).ok && O.get(B).op.stage === "COMPLETED");
+
+  /* ---- the swap ---- */
+  const c2 = cash(), n2 = count("inventory");
+  t("the swap is confirmed once", O.confirmInstall(A, {condition:"WORKING"}).ok && O.confirmInstall(A).already && count("inventory") === n2 + 1);
+  const old = Store.get("inventory", A + "-old");
+  t("the old CPU is in the Vault with an unknown cost", old.model === "Ryzen 5 3600X" && old.costUnknown === true && old.purchasePrice == null && old.status === "IN_STORAGE" && near(cash(), c2));
+  t("an unsold old part is not money back", O.totals(O.all()).recoveredRsd === 0);
+  t("with an unknown cost it cannot enter a build as free", !Actions.partAvailability(old, "rig", "x").ok);
+  t("a mistaken swap can be undone", O.undoInstall(A).ok && !Store.get("inventory", old.id) && O.get(A).op.stage === "AWAITING_INSTALLATION" && near(cash(), c2));
+  O.confirmInstall(A, {oldCost:"3000"});
+  t("with a known cost it is free for a rig", Actions.partAvailability(Store.get("inventory", old.id), "rig", "x").ok);
+  const spent = O.totals(O.all()).spentRsd, f2 = F.model().availableRsd;
+  t("the old part sells", Actions.markInventorySold(old.id, {salePrice:6000, saleCurrency:"RSD"}).ok);
+  T = O.totals(O.all());
+  t("money back is counted apart, and the net follows", T.recoveredRsd === 6000 && T.spentRsd === spent && near(T.netRsd, spent - 6000));
+  t("the sale does not feed the rig budget", near(F.model().availableRsd, f2));
+  t("a sold part blocks the undo", !O.undoInstall(A).ok);
+  const sale = Store.all("sales").find(s => s.inventoryItemId === old.id);
+  Actions.updateSale(sale.id, {saleState:"PENDING"});
+  t("a pending sale is not money back", O.totals(O.all()).recoveredRsd === 0);
+  Actions.updateSale(sale.id, {saleState:"COMPLETED"});
+
+  /* ---- GOODWILL ---- */
+  O.acquire(C, {model:"Test GPU", price:"20000", postage:"500"});
+  t("the old GPU waits until the swap", !O.confirmTransfer(C).ok);
+  O.confirmInstall(C);
+  t("after the swap it still waits for its own confirmation", !O.get(C).op.retired.transferredAt && !Store.get("inventory", C + "-old") && O.groupHtml(O.groups()[0]).includes("Waiting to go to GOODWILL"));
+  t("the transfer is confirmed separately", O.confirmTransfer(C).ok && !!O.get(C).op.retired.transferredAt && !O.undoInstall(C).ok);
+  t("GOODWILL records are never written", JSON.stringify(["goodwillDonations", "goodwillRigs", "goodwillDonors", "goodwillCampaigns"].map(k => Store.all(k))) === gw0);
+  t("all three are complete", O.totals(O.all()).done === 3 && near(F.model().availableRsd, fund));
+
+  /* ---- storage ---- */
+  const now = J(Store.load()), ops = JSON.stringify(O.all());
+  t("sync finds no conflict in these records", (() => { const m = window.PN_LEDGER_MERGE.merge(saved, now, saved); return !m.blocked && !m.conflicts.length && m.ledger.roadTo.filter(g => g.status === "OPERATION").length === 3; })());
+  const l = J(now), r = J(now);
+  l.roadTo.find(g => g.id === B).op.budgetRsd = 111; r.roadTo.find(g => g.id === C).op.budgetRsd = 222;
+  const mm = window.PN_LEDGER_MERGE.merge(now, l, r);
+  t("edits on two devices are both kept", !mm.blocked && mm.ledger.roadTo.find(g => g.id === B).op.budgetRsd === 111 && mm.ledger.roadTo.find(g => g.id === C).op.budgetRsd === 222);
+  Store.replaceAll(now);
+  t("a backup restores the operation exactly", JSON.stringify(O.all()) === ops);
+  t("the page has no stray values", !/undefined|NaN|null|\\[object/.test(O.groupHtml(O.groups()[0])));
+  return out;
+})()`, sandbox);
+
+let failed = 0;
+for (const [name, ok] of results){ console.log((ok ? "PASS" : "FAIL") + " - " + name); if (!ok) failed++; }
+if (failed){ console.error("\n" + failed + " operation assertion(s) failed."); process.exitCode = 1; }
+else console.log("\nALL PASSED (" + results.length + " operation assertions)");

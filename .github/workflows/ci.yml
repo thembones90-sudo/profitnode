@@ -21,6 +21,7 @@ jobs:
       - run: node budgetcommandtest.js
       - run: node bundleprotocoltest.js
       - run: node rigbudgettest.js
+      - run: node operationtest.js
       - run: node ledgermergetest.js
       - run: node syncreviewtest.js
       - run: node cloudsingleauthoritytest.js
