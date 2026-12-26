@@ -76,7 +76,8 @@ const results = vm.runInContext(`(function(){
   let h = open(C), n9 = open(goal.id);
   t("an operation quest opens with every option a goal has", ["data-roadto-add", "data-roadto-preset", "data-roadto-remove-premium", "data-roadto-save-strategy", "data-roadto-pause", "data-roadto-archive", "data-roadto-make-primary", "pn-roadto-hist"].every(k => h.includes(k) && (k === "data-roadto-make-primary" || n9.includes(k))) && h.includes('data-op-act="buy"'));
   t("no target price reads Undecided, not 0", !/(REMAINING|TARGET PRICE)<\\/span><b>0 RSD/i.test(h) && (h.match(/Undecided/g) || []).length >= 4);
-  t("a bought quest opens as paid, with nothing written", /100%<\\/strong><span>Paid/.test(open(A)) && O.get(A).saved === 0 && O.get(A).target === 0);
+  t("a bought quest claims no savings the owner did not enter", !/Paid<|100%<\\/strong>/i.test(open(A)) && />0%<\\/strong>/.test(open(A)) && O.get(A).saved === 0);
+  t("funds can be removed as well as added, on every quest", [A, B, C, goal.id].every(id => /data-roadto-add/.test(open(id)) && /data-roadto-remove>/.test(open(id))));
   const war = cash();
   t("saving toward it works and moves no cash", RoadTo.setStrategy(C, 40000, "2027-06-01").ok && RoadTo.addFunds(C, 10000, "x", "RSD").ok && RoadTo.addFunds(C, 10, "y", "EUR").ok && RoadTo.removeFunds(C, 1000, "", "RSD").ok && O.get(C).saved === 9000 + Math.round(convert(10, "EUR", "RSD")) && O.get(C).history.length === 3 && near(cash(), war) && near(F.model().availableRsd, fund));
   RoadTo.togglePause(C);
@@ -100,6 +101,18 @@ const results = vm.runInContext(`(function(){
   t("a new quest can join the operation with everything", O.get(extra.id).op.order === 4 && O.totals(O.all()).count === 4 && ["data-roadto-add", 'data-op-act="finish"', 'data-op-act="buy"', "Side quest IV"].every(k => open(extra.id).includes(k)));
   t("what it replaces can be set later", O.edit(extra.id, {name:"More memory", current:"16GB DDR4", oldTo:"BLOODWORKS"}).ok && O.get(extra.id).op.retired.model === "16GB DDR4" && O.get(extra.id).name === "More memory" && !O.edit(extra.id, {current:"", oldTo:"GOODWILL"}).ok && !O.edit(extra.id, {name:""}).ok);
   Store.remove("roadTo", extra.id);
+
+  /* ---- every value can be changed ---- */
+  h = open(B);
+  t("each value on the monitor opens for change", ["objective", "current", "target", "spec:s1", "spec:s2", "budget", "new"].every(k => h.includes('data-op-key="' + k + '"')));
+  t("size and resolution change, and rename", O.edit(B, {specs:{s1:"32 inches", s2:"3840x2160"}, labels:{s1:"Screen size"}}).ok && O.get(B).op.specs[0].value === "32 inches" && O.get(B).op.specs[0].label === "Screen size" && O.edit(B, {specs:{s1:"27 inches", s2:""}, labels:{s1:"Size"}}).ok);
+  t("a detail can be added and removed", O.edit(B, {newLabel:"Panel", newValue:"IPS"}).ok && O.get(B).op.specs[2].value === "IPS" && !O.edit(B, {newLabel:""}).ok && O.edit(B, {dropSpec:"s3"}).ok && O.get(B).op.specs.length === 2);
+  t("goal and type change", O.edit(C, {objective:"Better card", type:"MONITOR"}).ok && O.get(C).category === "OTHER" && O.edit(C, {objective:"Graphics card upgrade", type:"GPU"}).ok && O.get(C).category === "GPU" && !O.edit(A, {type:"RAM"}).ok);
+  const c9 = cash();
+  t("a bought part keeps a price", !O.edit(A, {price:""}).ok && O.costOf(O.get(A)).priceRsd === 7000 && near(cash(), c9));
+  t("who paid can be changed", O.edit(A, {payer:"OUTSIDE"}).ok && near(cash() - c9, 7450) && O.edit(A, {payer:"PERSONAL"}).ok && near(cash(), c9));
+  t("the bought model can be corrected", O.edit(A, {target:"AMD Ryzen 5 5600"}).ok && Store.get("inventory", O.get(A).op.partId).model === "Ryzen 5 5600" && O.edit(A, {target:"AMD Ryzen 5 5500"}).ok && Store.get("inventory", O.get(A).op.partId).manufacturer === "AMD");
+  t("a normal quest can be renamed", O.rename(goal.id, "New name").ok && Store.get("roadTo", goal.id).name === "New name" && O.rename(goal.id, goal.name).ok && !O.rename(goal.id, " ").ok);
 
   /* ---- the monitor hunt ---- */
   t("specs, budget and status can be edited", O.edit(B, {target:"Test Monitor 27Q", specs:{s2:"2560x1440"}, budget:"25000", stage:"PLANNED"}).ok && O.get(B).op.specs[1].value === "2560x1440" && O.get(B).target === 25000 && O.edit(B, {budget:""}).ok && O.get(B).target === 0);

@@ -75,7 +75,7 @@ async function main(){
     const all=Array(10).fill(true).join(),normal=await ev("Store.load().roadTo.find(g=>g.name==='Synthetic GPU goal').id");
     const pages=[];for(const id of [normal,"op-testbed-1","op-testbed-2","op-testbed-3"]){const x=await opt(id);await delay(900);x.text=await ev("document.querySelector('.pn-rt-dossier').textContent");pages.push(x)}
     check("clicking any quest opens the same page with the same options",pages.every(x=>x.has===all),JSON.stringify(pages.map(x=>x.has)));
-    check("a bought quest shows as paid, an open one as undecided",/100%Paid/.test(pages[1].text)&&/RemainingUndecided/.test(pages[3].text)&&/Target priceUndecided/.test(pages[3].text),pages[1].text.slice(0,200)+pages[3].text.slice(0,300));
+    check("a bought quest claims no savings, an open one is undecided",/0%Secured/.test(pages[1].text)&&!/Paid/.test(pages[1].text)&&/RemainingUndecided/.test(pages[3].text)&&/Target priceUndecided/.test(pages[3].text),pages[1].text.slice(0,200)+pages[3].text.slice(0,300));
     const fund2=await ev(`(async()=>{${H}$('.pn-rt-settings').open=true;$('[data-roadto-target-editor]').value='40000';click('[data-roadto-save-strategy]');click('[data-roadto-preset="10000"]');$('[data-roadto-reason]').value='First';click('[data-roadto-add]');await new Promise(r=>setTimeout(r,900));return $('.pn-rt-dossier').textContent})()`);
     check("setting a price and adding money moves its bar",/25%Secured/.test(fund2)&&/30\.000 RSD/.test(fund2)&&/First/.test(fund2),fund2.slice(0,400));
     await delay(900);await ev("scrollTo(0,0);1");shots.push(await shot("operation-detail"));
@@ -85,6 +85,14 @@ async function main(){
     const edited=await ev(`(()=>{${H}click('[data-roadto-back]');click('[data-roadto-open="op-testbed-2"]');click('[data-op-panel] [data-op-act="edit"]');let f=$('[data-op-form="edit"]');f.elements['spec:s2'].value='2560x1440';f.elements.budget.value='30000';f.requestSubmit();const a=$('.pn-rt-dossier').textContent;
       click('[data-roadto-back]');click('[data-roadto-open="op-testbed-1"]');click('[data-op-panel] [data-op-act="edit"]');f=$('[data-op-form="edit"]');f.elements.postage.value='450';f.requestSubmit();return{a,b:$('.pn-rt-dossier').textContent}})()`);
     check("specs, price and postage are edited on the quest",/2560x1440/.test(edited.a)&&/30\.000 RSD/.test(edited.a)&&/7\.450 RSD with postage/.test(edited.b),JSON.stringify(edited));
+    const inline=await ev(`(()=>{${H}click('[data-roadto-back]');const Q='[data-op-quest="op-testbed-2"] ';click(Q+'[data-op-key="spec:s1"]');const picks=$$(Q+'.op-picks .btn').length;click(Q+'[data-op-form] input');const stay=!$('.pn-rt-dossier')&&!!$(Q+'[data-op-form]');
+      $$(Q+'.op-picks .btn').find(b=>b.textContent==='32 inches').click();const a=$(Q).textContent;click(Q+'[data-op-key="spec:s2"]');let f=$(Q+'[data-op-form]');f.elements['spec:s2'].value='5120x1440';f.requestSubmit();const b=$(Q).textContent;
+      click('[data-roadto-open="op-testbed-2"]');click('[data-op-key="new"]');f=$('[data-op-form]');f.elements.newLabel.value='Refresh rate';f.elements.newValue.value='144 Hz';f.requestSubmit();const c=$('[data-op-panel]').textContent;
+      $('[data-roadto-amt]').value='3000';click('[data-roadto-add]');$('[data-roadto-amt]').value='1000';click('[data-roadto-remove]');const saved=PN_OPERATION.get('op-testbed-2').saved;$('[data-roadto-amt]').value='2000';click('[data-roadto-remove]');
+      return{picks,stay,a:/32 inches/.test(a),b:/5120x1440/.test(b),c:/Refresh rate144 Hz/.test(c),saved,none:PN_OPERATION.get('op-testbed-2').saved}})()`);
+    check("values are chosen on the card and on the page, and funds go in and out",inline.picks===4&&inline.stay&&inline.a&&inline.b&&inline.c&&inline.saved===2000&&inline.none===0,JSON.stringify(inline));
+    await ev("document.querySelector('[data-op-key=\"spec:s1\"]').click();1");await delay(900);shots.push(await shot("operation-choose"));check("choosing: nothing overflows",await ev(fits));
+    await size(390,844,true);await delay(200);check("choosing on a phone: nothing overflows",await ev(fits));await size(2560,1440);
     const typed=await ev(`(()=>{${H}click('[data-roadto-back]');click('[data-op-quest="op-testbed-2"] [data-op-act="buy"]');const i=$('[data-op-form] [name=price]');i.value='28000';i.dispatchEvent(new Event('input',{bubbles:true}));render();const v=$('[data-op-form] [name=price]').value;click('[data-roadto-back]');return v+!!$('[data-op-form]')})()`);
     check("typing is kept when the page redraws, and dropped on leaving",typed==="28000false",typed);
     await ev("scrollTo(0,0);1");await delay(900);shots.push(await shot("operation-list"));
