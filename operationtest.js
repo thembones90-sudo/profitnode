@@ -122,7 +122,42 @@ const results = vm.runInContext(`(function(){
   return out;
 })()`, sandbox);
 
-let failed = 0;
-for (const [name, ok] of results){ console.log((ok ? "PASS" : "FAIL") + " - " + name); if (!ok) failed++; }
-if (failed){ console.error("\n" + failed + " operation assertion(s) failed."); process.exitCode = 1; }
-else console.log("\nALL PASSED (" + results.length + " operation assertions)");
+/* OPERATION FAYE adds itself, once, and only when that is safe. */
+const more = vm.runInContext(`(async function(){
+  const out = [], t = (name, ok) => out.push([name, !!ok]), R = PN_OPERATION_FAYE.run, O = PN_OPERATION;
+  const blank = JSON.parse(JSON.stringify(Store.load()));
+  blank.roadTo = blank.roadTo.filter(g => g.status !== "OPERATION"); blank.inventory = blank.inventory.filter(i => !/5500$|3600X/.test(i.model)); blank.sales = [];
+  const fresh = extra => { Store.replaceAll(JSON.parse(JSON.stringify(blank))); (extra || []).forEach(d => Actions.addInventory(Object.assign({category:"CPU", manufacturer:"AMD", model:"Ryzen 5 5500", purchasePrice:6800, currency:"RSD", purchaseDate:"2026-12-20", status:"IN_STORAGE", condition:"WORKING", source:"OTHER"}, d))); };
+  const cloud = o => { const c = Object.assign({user:{id:"u"}, phase:"SYNCED", revision:5, rows:[], error:null, pending:() => false, fingerprint:x => JSON.stringify(x), hook:null}, o);
+    c.client = {from:n => ({insert:async r => { c.rows.push([n, r]); if (c.hook) c.hook(); return {error:c.error}; }})}; return c; };
+  const mine = () => O.all().filter(q => q.op.id === "faye"), money = () => JSON.stringify(Store.load().treasury.balances) + PN_RIG_FUND.model().availableRsd;
+  fresh();
+  t("FAYE waits until the cloud ledger is synced", await R(cloud({phase:"SAVING"})) === "wait" && await R(cloud({user:null})) === "wait" && await R(cloud({pending:() => true})) === "wait" && !mine().length);
+  let c = cloud({error:{code:"500"}});
+  t("without a safety copy nothing is written", await R(c) === "wait" && !mine().length);
+  c = cloud(); c.hook = () => Store.load().roadTo.push({id:"late", name:"late", status:"ACTIVE", target:1, saved:0, history:[]});
+  t("a change during the copy postpones it", await R(c) === "wait" && !mine().length);
+  fresh(); c = cloud(); let m = money(), n = Store.all("inventory").length;
+  t("FAYE adds its three quests", await R(c) === "done" && mine().map(q => q.name + ":" + q.op.stage).join() === "New Blood:AWAITING_INSTALLATION,Horizon:HUNTING,Evolution:PLANNED");
+  t("the safety copy is the ledger from before", c.rows.length === 1 && c.rows[0][0] === "profitnode_recovery" && c.rows[0][1].reason === "PRE_OPERATION_FAYE" && !c.rows[0][1].ledger.roadTo.some(g => g.op));
+  t("one 5500, no money moved, nothing retired", Store.all("inventory").length === n + 1 && money() === m && !Store.all("inventory").some(i => /3600X|580/.test(i.model)));
+  t("a second run or device adds nothing", await R(cloud()) === "done" && mine().length === 3 && Store.all("inventory").length === n + 1);
+  fresh([{fundingSource:"PERSONAL"}]); n = Store.all("inventory").length; m = money();
+  t("an owned 5500 is used instead of a new one", await R(cloud()) === "done" && Store.all("inventory").length === n && O.costOf(mine()[0]).priceRsd === 6800 && money() === m);
+  fresh([{}, {}]); n = Store.all("inventory").length;
+  t("with two 5500s the owner chooses", await R(cloud()) === "ask" && !mine().length && Store.all("inventory").length === n);
+  fresh([{status:"IN_RIG"}]); n = Store.all("inventory").length;
+  t("a 5500 in use is never doubled silently", await R(cloud()) === "ask" && !mine().length && Store.all("inventory").length === n);
+  const small = JSON.parse(JSON.stringify(blank)); delete small.rigBudget; small.inventory = [];
+  Store.replaceAll(small);
+  t("someone else's new ledger never gets it", await R(cloud()) === "wait" && !mine().length);
+  return out;
+})()`, sandbox);
+
+more.then(extra => {
+  results.push(...extra);
+  let failed = 0;
+  for (const [name, ok] of results){ console.log((ok ? "PASS" : "FAIL") + " - " + name); if (!ok) failed++; }
+  if (failed){ console.error("\n" + failed + " operation assertion(s) failed."); process.exitCode = 1; }
+  else console.log("\nALL PASSED (" + results.length + " operation assertions)");
+}).catch(e => { console.error("operationtest.js: " + (e && e.stack || e)); process.exitCode = 1; });

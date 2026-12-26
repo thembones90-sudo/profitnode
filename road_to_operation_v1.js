@@ -517,5 +517,6 @@
     render();
   });
 
-  globalThis.PN_OPERATION = Object.freeze({STAGES, all, get, groups, totals, costOf, plan, load, acquire, edit, confirmInstall, undoInstall, confirmTransfer, groupHtml});
+  const offer = (raw, error) => { close(); ui.preview = {raw, error:error || ""}; if (state.route === "roadto") render(); };
+  globalThis.PN_OPERATION = Object.freeze({offer, STAGES, all, get, groups, totals, costOf, plan, load, acquire, edit, confirmInstall, undoInstall, confirmTransfer, groupHtml});
 })();

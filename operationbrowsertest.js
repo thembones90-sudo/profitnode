@@ -86,6 +86,10 @@ async function main(){
     check("confirming completes one quest and moves the old part",/1 of 3/.test(swap.t)&&/In Parts Vault/.test(swap.t)&&swap.v==="Ryzen 5 5500,Ryzen 5 3600X?",JSON.stringify(swap));
     const undo=await ev(`(()=>{${H}click('[data-op-quest="op-testbed-1"] [data-op-act="edit"]');click('[data-op-act="undo"]');return{t:$('.op-card').textContent,n:Store.all('inventory').length}})()`);
     check("a mistaken swap can be undone",/0 of 3/.test(undo.t)&&undo.n===1,JSON.stringify(undo));
+    const faye=await ev(`(async()=>{const L=Store.load();L.roadTo=L.roadTo.filter(g=>!g.op);L.inventory=[];Store.persist();render();window.PN_CLOUD={user:{id:"u"},phase:"SYNCED",revision:1,pending:()=>false,fingerprint:x=>JSON.stringify(x),on(){},emit(){},client:{from:()=>({insert:async()=>({error:null})})}};document.activeElement?.blur();
+      for(let i=0;i<40&&!document.querySelector('[data-operation="faye"]');i++)await new Promise(r=>setTimeout(r,200));return document.querySelector('[data-operation="faye"]')?.textContent||''})()`);
+    check("OPERATION FAYE appears by itself once the ledger is synced",/New Blood/.test(faye)&&/Horizon/.test(faye)&&/Evolution/.test(faye)&&/0 of 3/.test(faye)&&/7\.000 RSD \+ postage pending/.test(faye),faye);
+    await ev("document.querySelector('[data-operation=\"faye\"]').scrollIntoView({block:'center'});1");await delay(300);shots.push(await shot("operation-faye"));
     check("no console errors or warnings",errors.length===0,errors.join(" | "));
     console.log("Screenshots: "+shots.join(", "));
   }finally{
