@@ -9489,7 +9489,7 @@ function renderBackup() {
       Sales: e.sales.length,
       Plans: e.plans.length,
       Rigs: e.rigs.length,
-      "Road To Goals": (e.roadTo || []).length,
+      "Road To Goals": (e.roadTo || []).filter(g => g.status !== "BUDGET").length,
       "My Rig": e.myRig ? 1 : 0,
       "Treasury Balances": e.treasury.balances.length,
       "Treasury Snapshots": e.treasury.snapshots.length,

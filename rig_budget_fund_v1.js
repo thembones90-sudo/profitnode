@@ -72,6 +72,8 @@
   function rigSource(r){ return source(r && r.fundingSource) || FUND; }
   function saleSource(s){
     if (!s) return null;
+    /* A single part ROAD TO paid for, or an old part whose sale the owner gave to ROAD TO. */
+    if (saleTypeResolved(s) === "COMPONENT" && (itemSource(s.inventoryItemId) || source(s.fund)) === ROAD) return ROAD;
     if (source(s.fundingSource)) return s.fundingSource;
     if (saleDispositionResolved(s) === "GIFT") return null;
     const type = saleTypeResolved(s);
@@ -103,6 +105,8 @@
     let src = null;
     if (refType === "inventory") src = itemSource(refId);
     else if (refType === "mail" && kind === "SHIPPING_IN"){ const m = Store.get("mail", refId); src = m && m.linkedType === "inventory" ? itemSource(m.linkedId) : null; }
+    else if (refType === "sale" && kind === "SALE") return saleSource(Store.get("sales", refId)) === ROAD ? ROAD : null;
+    else if (refType === "mail" && kind === "SHIPPING_OUT"){ const m = Store.get("mail", refId); return m && m.linkedType === "sale" && saleSource(Store.get("sales", m.linkedId)) === ROAD ? ROAD : null; }
     else if (refType === "sale" && kind === "RIG_PARTS"){ const s = Store.get("sales", refId); src = s && s.rigId ? rigSource(Store.get("rigs", s.rigId) || s.rigSnapshot) : null; }
     return OTHERS.includes(src) ? src : null;
   }
@@ -112,7 +116,9 @@
     let changed = false;
     ((t && t.flows) || []).slice().forEach(f => {
       const mail = f && f.refType === "mail" && f.kind === "SHIPPING_IN" && Store.get("mail", f.refId);
-      if (!f || !(f.refType === "inventory" && f.refId === itemId && f.kind !== "SALE" || mail && mail.linkedType === "inventory" && mail.linkedId === itemId)) return;
+      const parcel = f && f.refType === "mail" && f.kind === "SHIPPING_OUT" && Store.get("mail", f.refId);
+      const saleId = f && f.refType === "sale" && f.kind === "SALE" ? f.refId : parcel && parcel.linkedType === "sale" ? parcel.linkedId : null, sale = saleId && Store.get("sales", saleId);
+      if (!f || !(f.refType === "inventory" && f.refId === itemId && f.kind !== "SALE" || mail && mail.linkedType === "inventory" && mail.linkedId === itemId || sale && sale.inventoryItemId === itemId)) return;
       if ((f.paidBy || null) === paidByOthers(f.refType, f.refId, f.kind)) return;
       applyTreasuryChange(t, f.refType, f.refId, f.kind, f.amount, f.currency);
       changed = true;
@@ -365,8 +371,8 @@
   function tidy(data, before){
     ["fundingSource", "budgetRigId"].forEach(k => {
       if (!Object.prototype.hasOwnProperty.call(data, k)) return;
-      /* Once ROAD TO paid, the part never goes back to flip money. */
-      if (k === "fundingSource" && before && before[k] === ROAD){ delete data[k]; return; }
+      /* Once ROAD TO paid, the part never goes back to flip money. An old part was never bought here: only its sale is routed. */
+      if (k === "fundingSource" && before && before[k] === ROAD && before.acquisitionKind !== "OWNED"){ delete data[k]; return; }
       const v = k === "fundingSource" ? source(data[k]) : data[k] || null;
       if (v || (before && before[k])) data[k] = v; else delete data[k];
     });
@@ -486,6 +492,7 @@
   renderFieldHtml = function(f, rec){
     if (!f || !f.pnFund) return baseField.apply(this, arguments);
     if (f.pnFund === "sale"){
+      if (rec && rec.id && saleSource(rec) === ROAD) return field(f.key, f.label, option(ROAD, LABEL[ROAD], ROAD));
       const now = !rec || !rec.id || saleSource(rec) === FUND ? FUND : "PERSONAL";
       return field(f.key, f.label, option(FUND, "Rig budget", now) + option("PERSONAL", "Not the rig budget", now));
     }

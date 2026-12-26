@@ -26,6 +26,7 @@
   const GONE = ["SOLD", "SOLD_IN_TRANSIT", "GIFTED", "RETIRED"];
   const DEST = {BLOODWORKS:"BLOODWORKS", GOODWILL:"GOODWILL"};
   const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+  const POT = globalThis.PN_ROAD_BUDGET;
   const ui = {into:"", form:null, draft:{}, error:"", preview:null};
 
   const esc = v => escHtml(String(v == null ? "" : v)), attr = v => escAttr(String(v == null ? "" : v));
@@ -53,10 +54,7 @@
   /* ---------- money, always read from the records ---------- */
   function costOf(q){
     const it = partOf(q);
-    if (!it) return null;
-    const p = globalThis.PN_POSTAGE ? PN_POSTAGE.of(it) : it.postage || null;
-    const known = !it.costUnknown && it.purchasePrice != null;
-    return {priceRsd:known ? rsd(it.purchasePrice, it.currency) : null, postageRsd:p ? rsd(p.amount, p.currency) : null, estimated:!!(p && p.status !== "CONFIRMED" && p.amount > 0)};
+    return it ? POT.itemCost(it) : null;
   }
   function saleOf(q){
     const id = q.op.retired && q.op.retired.itemId;
@@ -82,7 +80,8 @@
   /* ---------- the same goal page as every other goal ---------- */
   const targetOf = q => Number(q.target) || Number(q.op.budgetRsd) || 0;
   const statusOf = q => q.op.stage === "COMPLETED" ? "PURCHASED" : q.op.archived ? "ARCHIVED" : q.op.paused ? "PAUSED" : "ACTIVE";
-  const view = q => Object.assign({}, q, {status:statusOf(q), target:targetOf(q)});
+  /* A quest paid from the pot shows what the pot paid; otherwise only what the owner put on it. */
+  const view = q => Object.assign({}, q, {status:statusOf(q), target:q.paid ? POT.cost(q) : targetOf(q), initialTarget:q.paid ? POT.cost(q) : q.initialTarget, saved:q.paid ? POT.drawn(q) : q.saved});
   const isOp = g => !!g && !!g.op && g.refType === "operation";
   const baseGoal = roadToGoal, baseChip = roadToStatusChip;
   roadToGoal = function(id){ const g = baseGoal(id); return isOp(g) ? view(g) : g; };
@@ -102,7 +101,7 @@
     const held = all().find(x => x.primary), g = baseCreate.apply(this, arguments);
     return held && g && g.primary ? Store.update("roadTo", g.id, {primary:false}) : g;
   };
-  [["togglePause", q => saveOp(q, {paused:!q.op.paused})], ["archive", q => saveOp(q, {archived:true, paused:false}, {primary:false})],
+  [["togglePause", q => saveOp(q, {paused:!q.op.paused})], ["archive", q => { saveOp(q, {archived:true, paused:false}, {primary:false}); POT.release(q.id); }],
    ["markPurchased", () => fail("Record the purchase on the quest.")], ["completePurchase", () => fail("Record the purchase on the quest.")]].forEach(([k, own]) => {
     const base = RoadTo[k];
     RoadTo[k] = function(id){ const q = get(id); return q ? own(q) : base.apply(this, arguments); };
@@ -127,11 +126,13 @@
     if (!q){
       if (!["ACTIVE", "PAUSED"].includes(g.status)) return {ok:true, already:true};
       Store.update("roadTo", id, {status:"PURCHASED", finishedAt:nowISO(), primary:false});
+      POT.release(id);
       return {ok:true};
     }
     if (q.op.stage === "COMPLETED") return {ok:true, already:true};
     if (partOf(q)) return Object.assign(fail("Confirm the installation to finish this quest."), {needs:"install"});
     saveOp(q, {stage:"COMPLETED", finishedAt:nowISO(), before:q.op.stage, paused:false, archived:false}, {primary:false});
+    POT.release(id);
     return {ok:true};
   }
   function reopen(id){
@@ -140,9 +141,10 @@
     if (get(id)) return undoInstall(id);
     if (!g || !g.finishedAt || g.status !== "PURCHASED") return fail("This quest was not finished.");
     Store.update("roadTo", id, {status:"ACTIVE", finishedAt:null});
+    POT.takeBack(id);
     return {ok:true};
   }
-  function restore(id){ const q = get(id); if (!q || !q.op.archived) return fail("This quest is not archived."); saveOp(q, {archived:false}); return {ok:true}; }
+  function restore(id){ const q = get(id); if (!q || !q.op.archived) return fail("This quest is not archived."); saveOp(q, {archived:false}); if (q.op.stage !== "COMPLETED" && !q.paid) POT.takeBack(id); return {ok:true}; }
 
   /* ---------- a part set aside for an operation is not shop stock ---------- */
   const holder = id => all().find(q => q.op.partId === id) || null;
@@ -210,11 +212,13 @@
     if (!res.ok) return res;
     const it = Store.get("inventory", res.itemId);
     saveOp(q, {partId:res.itemId, target:partName(it), stage:data.arrived === false ? "ACQUIRED" : "AWAITING_INSTALLATION"});
+    if (data.pay !== "OUTSIDE") POT.pay(id);
     return {ok:true, itemId:res.itemId};
   }
 
   /* Parts from before the rule may still be charged to War Chest; the owner can move them over, never back. */
-  const payerOf = it => ["ROAD_TO", "CLIENT", "GOODWILL"].includes(it.fundingSource) ? "ROAD_TO" : "WAR_CHEST";
+  const payerOf = (q, it) => !["ROAD_TO", "CLIENT", "GOODWILL"].includes(it.fundingSource) ? "WAR_CHEST" : q.paid ? "BUDGET" : "OUTSIDE";
+  const SALE_TO = [["", "Undecided"], ["ROAD_TO", "ROAD TO budget"], ["FLIPS", "Flips (War Chest)"]];
   const typeOf = q => q.op.peripheralType === "MONITOR" ? "MONITOR" : q.category;
   function rename(id, name){
     if (locked()) return fail(locked());
@@ -228,6 +232,7 @@
     if (!q) return fail("Quest not found.");
     if (locked()) return fail(locked());
     const it = partOf(q), patch = {}, item = {}, top = {};
+    let settle = "";
     if ("budget" in data){
       const b = amount(data.budget);
       if (Number.isNaN(b)) return fail("Enter the budget as a number, or leave it empty.");
@@ -286,9 +291,11 @@
         if (!(p > 0) && !(p == null && it.costUnknown)) return fail("A bought part needs its price.");
         if (p != null && (it.costUnknown || p !== Number(it.purchasePrice))) Object.assign(item, {purchasePrice:p, costUnknown:false});
       }
-      if ("payer" in data && data.payer !== payerOf(it)){
-        if (data.payer !== "ROAD_TO") return fail("ROAD TO quests are paid from the ROAD TO budget only.");
-        item.fundingSource = "ROAD_TO";
+      if ("payer" in data){
+        const now = payerOf(q, it);
+        if (!["BUDGET", "OUTSIDE"].includes(data.payer) && data.payer !== now) return fail("ROAD TO quests are never paid with flip money.");
+        if (now === "WAR_CHEST" && data.payer !== now) item.fundingSource = "ROAD_TO";
+        settle = data.payer;
       }
       if ("postage" in data){
         const p = amount(data.postage), was = c.postageRsd == null ? null : Number(now.amount);
@@ -303,7 +310,17 @@
         if (!res || res.ok === false) return res || fail("The part could not be saved.");
       }
     }
+    if ("saleTo" in data){
+      if (!SALE_TO.some(x => x[0] === data.saleTo)) return fail("Choose where the money goes.");
+      const old = oldPartOf(q);
+      if (old){
+        const res = Actions.updateInventory(old.id, {fundingSource:data.saleTo === "ROAD_TO" ? "ROAD_TO" : "PERSONAL"});
+        if (!res || res.ok === false) return res || fail("The old part could not be saved.");
+      }
+      patch.saleTo = data.saleTo || null;
+    }
     saveOp(q, patch, top);
+    if (settle === "BUDGET") POT.pay(id); else if (settle === "OUTSIDE") POT.unpay(id);
     return {ok:true};
   }
 
@@ -324,7 +341,7 @@
       if (!Store.get("inventory", oldId)){
         const made = Actions.addInventory({
           id:oldId, category:q.category, manufacturer:old.manufacturer || "", model:old.model || "", acquisitionKind:"OWNED",
-          purchasePrice:cost, costUnknown:cost == null, currency:"RSD", fundingSource:"PERSONAL", estimatedMarketValue:0, purchaseDate:todayISO(),
+          purchasePrice:cost, costUnknown:cost == null, currency:"RSD", fundingSource:q.op.saleTo === "ROAD_TO" ? "ROAD_TO" : "PERSONAL", estimatedMarketValue:0, purchaseDate:todayISO(),
           status:"IN_STORAGE", condition:data.condition === "WORKING" ? "WORKING" : "UNTESTED", source:"OTHER", sourceDetail:q.op.name, notes:"Taken out during " + q.op.name
         });
         if (!made || made.id !== oldId) return fail("The old part could not be saved.");
@@ -332,6 +349,7 @@
       retired.itemId = oldId;
     }
     saveOp(q, {stage:"COMPLETED", installedAt:nowISO(), retired:retired || null, paused:false, archived:false}, {primary:false});
+    if (!q.paid) POT.release(id);
     Timeline.log("INVENTORY_STATUS", partName(it) + " installed", q.op.name + " · " + q.name, todayISO(), "inventory", it.id);
     return {ok:true};
   }
@@ -339,7 +357,7 @@
     const q = get(id);
     if (!q || q.op.stage !== "COMPLETED") return fail("This quest is not completed.");
     if (locked()) return fail(locked());
-    if (!q.op.installedAt){ saveOp(q, {stage:OPEN.includes(q.op.before) ? q.op.before : "PLANNED", finishedAt:null, before:null}); return {ok:true}; }
+    if (!q.op.installedAt){ saveOp(q, {stage:OPEN.includes(q.op.before) ? q.op.before : "PLANNED", finishedAt:null, before:null}); POT.takeBack(id); return {ok:true}; }
     const old = q.op.retired;
     if (old && old.transferredAt) return fail(oldName(q) + " was already handed to GOODWILL.");
     const item = oldPartOf(q);
@@ -350,6 +368,7 @@
       if (res && res.ok === false) return res;
     }
     saveOp(q, {stage:"AWAITING_INSTALLATION", installedAt:null, retired:old ? Object.assign({}, old, {itemId:null}) : null});
+    if (!q.paid) POT.takeBack(id);
     return {ok:true};
   }
   function confirmTransfer(id){
@@ -433,8 +452,10 @@
   const num = (name, d, ph) => input(name, d, 'type="number" min="0" step="any" inputmode="decimal" placeholder="' + (ph || "") + '"');
   const select = (name, d, opts) => '<select name="' + name + '">' + opts.map(o => '<option value="' + attr(o[0]) + '"' + (String(val(name, d)) === String(o[0]) ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select>";
   const DESTS = [["", "Nowhere"], ["BLOODWORKS", "BLOODWORKS"], ["GOODWILL", "GOODWILL"]];
-  const PAYERS = [["WAR_CHEST", "War Chest (recorded earlier)"], ["ROAD_TO", "ROAD TO budget"]];
-  const payerField = it => payerOf(it) === "ROAD_TO" ? "" : field("Paid from", select("payer", "WAR_CHEST", PAYERS), true);
+  const payerField = (q, it) => {
+    const now = payerOf(q, it), part = q.paid && q.paid.limit != null ? " · covers " + rsdText(POT.drawn(q)) : "";
+    return field("Paid from", select("payer", now, [...(now === "WAR_CHEST" ? [["WAR_CHEST", "War Chest (recorded earlier)"]] : []), ["BUDGET", "ROAD TO budget" + part], POT.PAY[1]]), true);
+  };
   const buttons = main => '<div class="op-acts"><button type="submit" class="btn btn-primary">' + main + '</button><button type="button" class="btn" data-op-act="cancel">Cancel</button></div>';
 
   const TYPES = [...ROAD_TO_CATEGORIES.filter(c => c !== "OTHER").map(c => [c, ROAD_TO_CAT_LABEL[c] || c]), ["MONITOR", "Monitor"], ["OTHER", "Other"]];
@@ -457,8 +478,9 @@
         (choices(q, s).length ? '<div class="op-picks">' + choices(q, s).map(c => '<button type="button" class="btn' + (c === s.value ? " on" : "") + '" data-op-act="pick" data-op-id="' + attr(q.id) + '" data-op-key="' + attr(key) + '" data-op-value="' + attr(c) + '">' + esc(c) + "</button>").join("") + "</div>" : "");
       more = '<button type="button" class="btn" data-op-act="drop" data-op-id="' + attr(q.id) + '" data-op-key="' + attr(s.id) + '">Remove</button>';
     } else if (key === "new") body = field("Detail", input("newLabel", "", 'maxlength="30" placeholder="For example refresh rate"')) + field("Your choice", input("newValue", "", 'maxlength="60" placeholder="Undecided"'));
-    else if (key === "cost") body = field("Price paid (" + cur(it.currency) + ")", num("price", it.costUnknown ? "" : it.purchasePrice, "Not known")) + field("Postage (" + (p ? p.currency : cur(it.currency)) + ")", num("postage", p ? p.amount : "", "Not known yet")) + payerField(it);
+    else if (key === "cost") body = field("Price paid (" + cur(it.currency) + ")", num("price", it.costUnknown ? "" : it.purchasePrice, "Not known")) + field("Postage (" + (p ? p.currency : cur(it.currency)) + ")", num("postage", p ? p.amount : "", "Not known yet")) + payerField(q, it);
     else if (key === "budget") body = field("Target price (RSD)", num("budget", targetOf(q) || "", "Undecided"), true);
+    else if (key === "saleTo") body = field("When " + esc(oldName(q)) + " sells, the money goes to", select("saleTo", q.op.saleTo || "", SALE_TO), true);
     else if (key === "oldTo") body = field("Old part goes to", select("oldTo", q.op.retired ? q.op.retired.to : "", DESTS), true);
     else body = field({objective:"Goal", current:"In use now", target:"Exact model"}[key], input(key, key === "target" ? it ? partName(it) : q.op.target : q.op[key], 'maxlength="' + (key === "objective" ? 80 : 120) + '" placeholder="' + (key === "current" ? "Nothing" : "Undecided") + '"'), true);
     return '<form class="op-form op-field" data-op-form="field" data-op-id="' + attr(q.id) + '">' + body + (ui.error ? '<p class="op-error" role="alert">' + esc(ui.error) + "</p>" : "") + buttons("Save").replace("</div>", more + "</div>") + "</form>";
@@ -471,12 +493,12 @@
       const own = candidates(q.category), fromVault = !!val("itemId", "");
       body = (own.length ? field("Part", select("itemId", "", [["", "New purchase"], ...own.map(i => [i.id, partName(i)])]), true) : "") +
         (fromVault ? "" : field("Exact model", input("model", q.op.target, 'maxlength="120"'), true) + field("Price paid", num("price")) + field("Currency", select("currency", "RSD", [["RSD", "RSD"], ["EUR", "EUR"]])) +
-          field("Postage", num("postage", "", "Not known yet"), true)) +
-        "<p>" + (fromVault ? "ROAD TO takes this part over. Its cost goes back to War Chest or the rig budget, if they paid for it." : "Paid from the ROAD TO budget. War Chest and the rig budget stay as they are.") + "</p>" +
+          field("Postage", num("postage", "", "Not known yet"), true)) + field("Paid with", select("pay", "BUDGET", POT.PAY), true) +
+        "<p>" + (fromVault ? "ROAD TO takes this part over. Its cost goes back to War Chest or the rig budget, if they paid for it." : "War Chest and the rig budget stay as they are.") + " The ROAD TO budget has " + rsdText(Math.max(0, POT.free()) + (POT.isOpen(q) ? Number(q.saved) || 0 : 0)) + " for this. Anything above that counts as paid outside it." + "</p>" +
         field("Where is it?", select("arrived", "yes", [["yes", "I have it"], ["no", "On its way"]]), true) + buttons("Save");
     } else if (kind === "edit"){
       const p = it && globalThis.PN_POSTAGE ? PN_POSTAGE.of(it) : null, done = q.op.stage === "COMPLETED";
-      body = field("Quest name", input("name", q.name, 'maxlength="60"'), true) + (it ? field("Price paid (" + cur(it.currency) + ")", num("price", it.purchasePrice)) + field("Postage (" + (p ? p.currency : cur(it.currency)) + ")", num("postage", p ? p.amount : "", "Not known yet")) + payerField(it)
+      body = field("Quest name", input("name", q.name, 'maxlength="60"'), true) + (it ? field("Price paid (" + cur(it.currency) + ")", num("price", it.purchasePrice)) + field("Postage (" + (p ? p.currency : cur(it.currency)) + ")", num("postage", p ? p.amount : "", "Not known yet")) + payerField(q, it)
                  : field("Type", select("type", typeOf(q), TYPES))) +
         field("Goal", input("objective", q.op.objective, 'maxlength="80"'), !!it) + field("Exact model", input("target", it ? partName(it) : q.op.target, 'maxlength="120" placeholder="Undecided"'), true) +
         (q.op.specs || []).map(s => field(esc(s.label), input("spec:" + s.id, s.value, 'maxlength="60" placeholder="Undecided"'))).join("") +
@@ -534,14 +556,15 @@
     return "<dl>" + (o.objective || full ? line("objective", "Goal", esc(o.objective)) : "") + (done ? o.current ? row("Now", esc(o.current)) : "" : o.current || full ? line("current", "Now", o.current ? esc(o.current) : "Nothing") : "") +
       line("target", it ? "New" : "Target", esc(it ? partName(it) : o.target)) + (o.specs || []).map(s => line("spec:" + s.id, s.label, esc(s.value))).join("") +
       (it ? line("cost", "Cost", cost) : cost ? row("Cost", cost) : "") + (!it || full ? line("budget", full ? "Target price" : "Price", target ? rsdText(target) : "") : "") +
-      (done ? o.retired ? row("Old part", oldHtml(q)) : "" : o.retired || full && o.current ? line("oldTo", "Old part", o.retired ? oldHtml(q) : "Goes nowhere") : "") + "</dl>" +
+      (done ? o.retired ? row("Old part", oldHtml(q)) : "" : o.retired || full && o.current ? line("oldTo", "Old part", o.retired ? oldHtml(q) : "Goes nowhere") : "") +
+      (o.retired && o.retired.to === "BLOODWORKS" && (!done || o.installedAt) && (full || saleOf(q) && !o.saleTo) ? line("saleTo", "Sale money", o.saleTo ? esc(SALE_TO.find(x => x[0] === o.saleTo)[1]) : "") : "") + "</dl>" +
       (!full || (o.specs || []).length >= 8 ? "" : ui.form && ui.form.kind === "field" && ui.form.id === q.id && ui.form.key === "new" ? fieldForm(q, "new") : '<button type="button" class="op-undo op-add" data-op-act="field" data-op-id="' + attr(q.id) + '" data-op-key="new">+ Add a detail</button>');
   }
   /* The closed card: the same bar and Open button as every other goal. */
   function questHtml(q){
     const o = q.op, v = view(q), main = mainAct(q);
     return '<article class="op-quest ' + cls(q) + '" data-op-quest="' + attr(q.id) + '" data-roadto-open-card="' + attr(q.id) + '"><header><i class="op-icon">' + icon(q) + "</i><div><span>" + roman(o) + "</span><h3>" + esc(q.name) + '</h3></div><b class="op-stage">' + (o.archived ? "Archived" : o.paused ? "Paused" : STAGE_LABEL[o.stage]) + "</b></header>" +
-      factsHtml(q) + barHtml(v) + '<div class="pn-roadto-end"><b>' + roadToPct(v) + "%</b><span>" + (v.target ? money(roadToRemaining(v), "RSD") + " to go" : "No target price yet") + "</span>" +
+      factsHtml(q) + barHtml(v) + '<div class="pn-roadto-end"><b>' + roadToPct(v) + "%</b><span>" + (q.paid ? "Paid from the budget" : v.target ? money(roadToRemaining(v), "RSD") + " to go" : "No target price yet") + "</span>" +
       (main ? act(q, main) : "") + '<button type="button" class="btn" data-roadto-open="' + attr(q.id) + '" aria-label="Open ' + attr(q.name) + '">Open →</button></div></article>';
   }
   /* Inside the goal page: what is being replaced, and the steps only an operation has. */
@@ -566,7 +589,9 @@
     const o = q.op, main = mainAct(q), arrow = o.current || o.target ? '<p class="op-swap">' + [o.current, o.target || "undecided"].filter(Boolean).map(esc).join(" → ") + "</p>" : "";
     html = html.replace(/(<span class="pn-rt-kicker">)[^<]*/, (_, m) => m + esc(o.name) + "  /  " + roman(o)).replace(/<\/h2>/, m => m + arrow)
       .replace(LAST_BUTTON, () => '<div class="op-ends">' + finishHtml(q.id) + (main && main[0] !== "install" ? act(q, main, "btn-primary is-purchase") : "") + "</div>");
-    if (!targetOf(q)) html = html.replace(/(<span>remaining<\/span><b>)0 RSD/gi, "$1Undecided").replace(/(<span>target price<\/span><b>)0 RSD/gi, (_, m) => m + 'Undecided <button type="button" class="op-choose" data-op-act="field" data-op-id="' + attr(q.id) + '" data-op-key="budget">Choose</button>').replace(/(<span>est\. completion<\/span><b>)ready now/gi, "$1Undecided")
+    if (q.paid) html = html.replace(/(<\/strong><span>)secured/i, "$1Paid from the budget").replace(/(<div class="saved"><span>)secured/i, "$1From the budget").replace(/(<span>)remaining(<\/span><b>)/i, "$1Paid outside it$2").replace(/(<span>)target price(<\/span><b>)/i, "$1Total cost$2")
+      .replace(/<section class="pn-rt-funding"[\s\S]*?<\/section>/, '<section class="pn-rt-funding op-paid"><p>This quest is paid for. To change who paid, click its Cost.</p></section>');
+    else if (!targetOf(q)) html = html.replace(/(<span>remaining<\/span><b>)0 RSD/gi, "$1Undecided").replace(/(<span>target price<\/span><b>)0 RSD/gi, (_, m) => m + 'Undecided <button type="button" class="op-choose" data-op-act="field" data-op-id="' + attr(q.id) + '" data-op-key="budget">Choose</button>').replace(/(<span>est\. completion<\/span><b>)ready now/gi, "$1Undecided")
       .replace(/(data-roadto-target-editor(?:="")? value=")0"/, '$1"');
     const at = ['<div class="rt-controls">', '<section class="pn-rt-funding"', '<div class="pn-roadto-closednote"', '<section class="pn-roadto-hist"'].map(k => [html.indexOf(k), k]).find(x => x[0] >= 0);
     if (!at) return html;
@@ -607,10 +632,10 @@
   };
   function page(html){
     const focus = RoadToUI.focusId;
-    if (focus && baseGoal(focus)) return get(focus) ? detailHtml(html, get(focus)) : goalHtml(html, baseGoal(focus));
+    if (focus && baseGoal(focus)) return POT.questPage(get(focus) ? detailHtml(html, get(focus)) : goalHtml(html, baseGoal(focus)));
     html = html.replace("<h2>New hardware goal</h2>", m => m + '<button type="button" class="btn op-load" data-op-act="load">Load an operation file</button>' +
       (groups().length ? '<label class="field op-into"><span>Part of</span><select data-op-into><option value="">On its own</option>' + groups().map(g => '<option value="' + attr(g.id) + '"' + (ui.into === g.id ? " selected" : "") + ">" + esc(g.quests[0].op.name) + "</option>").join("") + "</select></label>" : ""));
-    if (all().length || RoadTo.activeList().length) html = html.replace(/<div class="content pn-rt-page"[^>]*>/, m => m + '<section class="rt-own-budget" data-roadto-budget="' + PN_ROAD_TO_PREMIUM.budgetRsd() + '"><span>ROAD TO budget</span><b>' + rsdText(PN_ROAD_TO_PREMIUM.budgetRsd()) + "</b><small>Only for ROAD TO quests. Separate from your flip money.</small></section>");
+    html = html.replace(/<div class="content pn-rt-page"[^>]*>/, m => m + POT.cardHtml());
     const cards = (ui.preview ? previewHtml() : "") + groups().map(groupHtml).join("");
     if (!cards) return html;
     const at = ANCHORS.map(a => html.indexOf(a)).filter(i => i >= 0).sort((a, b) => a - b)[0];
@@ -680,9 +705,7 @@
     ${C} .op-picks .btn:is(.on,:hover){border-color:#ffac69!important;background:rgba(255,172,105,.16)!important}
     ${C} .op-add{margin-top:8px;color:#ffac69;font-size:14px;text-decoration:none}
     .content.pn-rt-page .pn-rt-funding .pn-rt-fund-form{grid-template-columns:minmax(100px,1fr) 84px minmax(110px,1.3fr) auto auto}
-    .content.pn-rt-page .rt-own-budget{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;padding:16px clamp(18px,1.6vw,30px);border:1px solid #49303a;border-radius:14px;background:#181320;color:#b5a9bd;font-size:14px}
-    .content.pn-rt-page .rt-own-budget b{font-size:22px!important;font-weight:600;color:#ffb16e;font-variant-numeric:tabular-nums}
-    .content.pn-rt-page .rt-own-budget small{margin-left:auto;font-size:14px}
+    .content.pn-rt-page .op-paid p{margin:0;font-size:14.5px;color:#b5a9bd}
     .content.pn-rt-page .op-into{display:block;margin:12px 20px 4px;max-width:420px}
     .content.pn-rt-page .op-ends{display:flex;flex-wrap:wrap;gap:10px;margin-left:auto}
     .content.pn-rt-page .pn-roadto-closednote .btn{margin-left:12px}

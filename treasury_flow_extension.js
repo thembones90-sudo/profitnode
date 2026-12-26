@@ -98,8 +98,9 @@ function applyTreasuryChange(treasury, refType, refId, kind, amount, currency, n
   if (!Number.isFinite(amt)) return 0;
   const cur = currency || "RSD";
   /* A part paid with client or GOODWILL money keeps its record, but takes nothing from this cash. */
-  const paidBy = kind !== "SALE" && globalThis.PN_RIG_FUND ? PN_RIG_FUND.paidByOthers(refType, refId, kind) : null;
-  const signed = kind === "SALE" ? amt : paidBy ? 0 : -amt;
+  /* The same for a sale whose money belongs to ROAD TO: recorded, but none of it lands here. */
+  const paidBy = globalThis.PN_RIG_FUND ? PN_RIG_FUND.paidByOthers(refType, refId, kind) : null;
+  const signed = paidBy ? 0 : kind === "SALE" ? amt : -amt;
   const existing = findTreasuryFlow(t, refType, refId, kind);
   const currentFortress = typeof pnTreasuryCalculate === "function" ? pnTreasuryCalculate(t).fortress : 0;
   const baselineFortress = currentFortress - (existing ? treasurySignedEur(existing.signedDelta, existing.currency, t.settings || {}) : 0);

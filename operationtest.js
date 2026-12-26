@@ -112,21 +112,51 @@ const results = vm.runInContext(`(function(){
   t("a bought part keeps a price", !O.edit(A, {price:""}).ok && O.costOf(O.get(A)).priceRsd === 7000 && near(cash(), c9));
 
   /* ---- the ROAD TO budget is its own (hard rule) ---- */
-  t("a quest can never be put on flip money", ["PERSONAL", "WAR_CHEST", "RIG_BUDGET"].every(v => !O.edit(A, {payer:v}).ok) && (Actions.updateInventory(A + "-part", {fundingSource:"RIG_BUDGET"}), Store.get("inventory", A + "-part").fundingSource === "ROAD_TO") && near(cash(), c9) && near(F.model().availableRsd, fund));
+  t("a quest can never be put on flip money", ["PERSONAL", "WAR_CHEST", "RIG_BUDGET", "ROAD_TO"].every(v => !O.edit(A, {payer:v}).ok) && (Actions.updateInventory(A + "-part", {fundingSource:"RIG_BUDGET"}), Store.get("inventory", A + "-part").fundingSource === "ROAD_TO") && near(cash(), c9) && near(F.model().availableRsd, fund));
   const early = buy({model:"Test shop RAM", category:"RAM", purchasePrice:4000}), g3 = O.addQuest(O.groups()[0], {name:"Shop part", category:"RAM", target:5000}), c8 = cash(), f8 = F.model().availableRsd;
-  t("a shop part taken by ROAD TO gives the flip money back once", O.acquire(g3.id, {itemId:early.id}).ok && near(cash() - c8, 4000) && near(F.model().availableRsd - f8, 4000) && O.edit(g3.id, {payer:"ROAD_TO"}).ok && near(cash() - c8, 4000));
+  t("a shop part taken by ROAD TO gives the flip money back once", O.acquire(g3.id, {itemId:early.id}).ok && near(cash() - c8, 4000) && near(F.model().availableRsd - f8, 4000) && O.edit(g3.id, {payer:"OUTSIDE"}).ok && near(cash() - c8, 4000));
   Store.remove("roadTo", g3.id); Actions.removeInventory(early.id);
   t("deleting a ROAD TO part gives nothing to War Chest", near(cash() - c8, 4000));
   const old5 = buy({model:"Test old RAM", category:"RAM", purchasePrice:3000, fundingSource:"PERSONAL"}), g4 = O.addQuest(O.groups()[0], {name:"Earlier part", category:"RAM", target:5000});
   Store.update("roadTo", g4.id, {op:Object.assign({}, g4.op, {partId:old5.id, stage:"AWAITING_INSTALLATION"})});
   const c7 = cash();
-  t("a part recorded earlier stays as it was until the owner moves it", O.edit(g4.id, {price:"3000", payer:"WAR_CHEST"}).ok && near(cash(), c7) && O.edit(g4.id, {payer:"ROAD_TO"}).ok && near(cash() - c7, 3000));
+  t("a part recorded earlier stays as it was until the owner moves it", O.edit(g4.id, {price:"3000", payer:"WAR_CHEST"}).ok && near(cash(), c7) && O.edit(g4.id, {payer:"BUDGET"}).ok && near(cash() - c7, 3000));
   Store.remove("roadTo", g4.id); Actions.removeInventory(old5.id);
   const g5 = RoadTo.create({name:"Brand Thing", category:"RAM", target:9000}), c6 = cash(), f6 = F.model().availableRsd, bought5 = RoadTo.completePurchase(g5.id, {price:9000, currency:"RSD", createVault:true});
   t("buying a normal quest's part charges no flip money", bought5.ok && Store.get("inventory", bought5.inventoryId).fundingSource === "ROAD_TO" && near(cash(), c6) && near(F.model().availableRsd, f6));
   Actions.removeInventory(bought5.inventoryId); Store.remove("roadTo", g5.id);
-  const pot = PN_ROAD_TO_PREMIUM.budgetRsd(), sum = [...RoadTo.activeList(), ...O.all()].reduce((x, g) => x + (g.saved || 0), 0);
-  t("the ROAD TO budget is what the quests hold, whatever War Chest holds", pot === sum && rt.render().includes('data-roadto-budget="' + pot + '"') && !/fortress|war chest/i.test(open(goal.id)) && !/fortress/i.test(open(B)));
+  /* ---- one shared pot ---- */
+  const P = PN_ROAD_BUDGET, M = () => P.model(), w0 = cash(), r0 = F.model().availableRsd;
+  const base = M();
+  t("before it is used the pot is what the quests hold", base.freeRsd === 0 && base.totalRsd === [goal.id, A, B, C].reduce((x, id) => x + (Store.get("roadTo", id).saved || 0), 0));
+  t("money goes in and out by hand", P.cash(20000, "RSD", "Pay").ok && P.cash(5000, "RSD", "", true).ok && M().freeRsd === 15000 && !P.cash(99999, "RSD", "", true).ok && !P.cash("", "RSD").ok);
+  t("the pot is no quest", RoadTo.activeList().every(g => g.id !== P.ID) && RoadTo.closedList().every(g => g.id !== P.ID) && O.all().every(g => g.id !== P.ID));
+  const cs = O.get(C).saved, tot = M().totalRsd;
+  t("moving money changes no total", P.move("FREE", C, 6000).ok && O.get(C).saved === cs + 6000 && P.move(C, goal.id, 1000).ok && P.move(goal.id, "FREE", 1000).ok && M().totalRsd === tot && M().freeRsd === 10000 && !P.move("FREE", C, 10001).ok && !P.move(C, C, 5).ok);
+  t("adding from the pocket raises the total, from free money it does not", RoadTo.addFunds(C, 500, "", "RSD").ok && M().totalRsd === tot + 500 && RoadTo.removeFunds(C, 500, "", "RSD").ok && RoadTo.addFunds(C, 500, "", "RSD", "FREE").ok && M().totalRsd === tot && RoadTo.removeFunds(C, 500, "", "RSD", "FREE").ok && M().freeRsd === 10000);
+  const q1 = O.addQuest(O.groups()[0], {name:"Pot RAM", category:"RAM", target:9000});
+  P.move("FREE", q1.id, 9000);
+  t("a purchase takes the real cost and frees the rest", O.acquire(q1.id, {model:"Test 16GB", price:"7000", postage:"400"}).ok && M().freeRsd === 10000 - 7400 && M().totalRsd === tot - 7400 && P.drawn(O.get(q1.id)) === 7400);
+  t("a corrected price follows", O.edit(q1.id, {price:"6000", postage:"400", payer:"BUDGET"}).ok && M().freeRsd === 10000 - 6400);
+  t("it can be paid outside the budget instead, and back", O.edit(q1.id, {payer:"OUTSIDE"}).ok && M().totalRsd === tot && O.get(q1.id).saved === 9000 && O.edit(q1.id, {payer:"BUDGET"}).ok && M().totalRsd === tot - 6400);
+  t("a paid quest shows the pot's money", roadToGoal(q1.id).saved === 6400 && roadToGoal(q1.id).target === 6400 && open(q1.id).includes("Paid from the budget") && !RoadTo.addFunds(q1.id, 5, "", "RSD").ok);
+  t("a price above the pot counts as paid outside, never below zero", O.edit(q1.id, {price:"50000", postage:"0", payer:"BUDGET"}).ok && M().freeRsd === 0 && P.drawn(O.get(q1.id)) === 10000 && O.edit(q1.id, {price:"6000", postage:"400", payer:"BUDGET"}).ok && M().freeRsd === 3600);
+  Store.remove("roadTo", q1.id); Actions.removeInventory(q1.id + "-part");
+  t("a deleted quest leaves nothing behind", M().totalRsd === tot);
+  const qa = RoadTo.create({name:"Brand Board", category:"MOTHERBOARD", target:8000});
+  P.move("FREE", qa.id, 5000); RoadTo.archive(qa.id);
+  t("archiving gives the money back once", M().freeRsd === 10000 && (RoadTo.archive(qa.id), M().freeRsd === 10000) && M().totalRsd === tot);
+  const qb = RoadTo.create({name:"Brand Case", category:"CASE", target:8000});
+  P.move("FREE", qb.id, 5000);
+  t("finishing gives it back, reopening takes it again", O.finish(qb.id).ok && M().freeRsd === 10000 && O.reopen(qb.id).ok && Store.get("roadTo", qb.id).saved === 5000 && M().freeRsd === 5000);
+  t("a normal quest's purchase comes out of the pot", RoadTo.completePurchase(qb.id, {price:4500, currency:"RSD", createVault:true}).ok && M().freeRsd === 5500 && M().totalRsd === tot - 4500);
+  const qc = RoadTo.create({name:"Brand Fan", category:"COOLING", target:1000});
+  P.move("FREE", qc.id, 1000);
+  t("or stays outside it", RoadTo.completePurchase(qc.id, {price:900, currency:"RSD", createVault:true, pay:"OUTSIDE"}).ok && M().totalRsd === tot - 4500);
+  t("a ROAD TO part sold on its own pays the pot, not War Chest", Actions.markInventorySold(Store.get("roadTo", qb.id).purchase.inventoryId, {salePrice:4000, saleCurrency:"RSD"}).ok && M().totalRsd === tot - 500 && near(cash(), w0));
+  t("flip money never moved", near(cash(), w0) && near(F.model().availableRsd, r0));
+  t("the page shows the pot, and no flip money", rt.render().includes('data-roadto-budget="' + M().totalRsd + '"') && !/fortress|war chest/i.test(open(goal.id)) && !/fortress/i.test(open(B)));
+  P.cash(M().freeRsd, "RSD", "", true);
   t("the bought model can be corrected", O.edit(A, {target:"AMD Ryzen 5 5600"}).ok && Store.get("inventory", O.get(A).op.partId).model === "Ryzen 5 5600" && O.edit(A, {target:"AMD Ryzen 5 5500"}).ok && Store.get("inventory", O.get(A).op.partId).manufacturer === "AMD");
   t("a normal quest can be renamed", O.rename(goal.id, "New name").ok && Store.get("roadTo", goal.id).name === "New name" && O.rename(goal.id, goal.name).ok && !O.rename(goal.id, " ").ok);
 
@@ -150,6 +180,11 @@ const results = vm.runInContext(`(function(){
   t("with a known cost it is free for a rig", Actions.partAvailability(Store.get("inventory", old.id), "rig", "x").ok);
   const spent = O.totals(O.all()).spentRsd, f2 = F.model().availableRsd;
   t("the old part sells", Actions.markInventorySold(old.id, {salePrice:6000, saleCurrency:"RSD"}).ok);
+  { const before0 = J(Store.load()), P = PN_ROAD_BUDGET, w = cash(), f = P.model().freeRsd, g = F.model().availableRsd;
+    t("the owner sends the sale money to ROAD TO, and War Chest gives it back once", O.edit(A, {saleTo:"ROAD_TO"}).ok && near(w - cash(), 6000) && P.model().freeRsd === f + 6000 && O.edit(A, {saleTo:"ROAD_TO"}).ok && near(w - cash(), 6000) && near(F.model().availableRsd, g));
+    const mine = J(Store.load()), theirs = J(before0); theirs.meta.x = 1;
+    t("two devices can merge it", !window.PN_LEDGER_MERGE.merge(before0, mine, theirs).blocked);
+    t("or back to flips", O.edit(A, {saleTo:"FLIPS"}).ok && near(cash(), w) && P.model().freeRsd === f && !O.edit(A, {saleTo:"X"}).ok); }
   T = O.totals(O.all());
   t("money back is counted apart, and the net follows", T.recoveredRsd === 6000 && T.spentRsd === spent && near(T.netRsd, spent - 6000));
   t("the sale does not feed the rig budget", near(F.model().availableRsd, f2));

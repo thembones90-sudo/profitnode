@@ -97,7 +97,19 @@ async function main(){
     check("typing is kept when the page redraws, and dropped on leaving",typed==="28000false",typed);
     const pot=await ev("(()=>{const el=document.querySelector('.rt-own-budget');return{text:el&&el.textContent,n:Number(el&&el.dataset.roadtoBudget),sum:Store.all('roadTo').reduce((a,g)=>a+(g.saved||0),0),feat:!!document.querySelector('.pn-rt-feature')}})()");
     check("ROAD TO shows its own budget, the sum of its quests",pot.n===pot.sum&&pot.n===34000&&/34\.000 RSD/.test(pot.text)&&pot.feat,JSON.stringify(pot));
-    await ev("document.querySelector('.rt-own-budget').scrollIntoView();1");await delay(900);shots.push(await shot("operation-budget"));
+    const use=await ev(`(()=>{${H}const B=()=>{const d=$('.rt-own-budget').dataset;return d.roadtoBudget+'/'+d.roadtoFree};const send=(v,o)=>{const f=$('[data-road-budget-form]');Object.keys(o).forEach(k=>{f.elements[k].value=o[k];f.elements[k].dispatchEvent(new Event('input',{bubbles:true}))});$$('[data-road-budget-form] button').find(b=>b.value===v).click()};
+      const out=[B()];click('[data-road-budget="cash"]');send('add',{amount:'20000',note:'Salary'});out.push(B());click('[data-road-budget="cash"]');send('out',{amount:'99999'});const err=$('.rb-form p')?.textContent;send('out',{amount:'2000'});out.push(B());
+      click('[data-road-budget="move"]');send('move',{from:'FREE',to:'op-testbed-2',amount:'8000'});out.push(B(),PN_OPERATION.get('op-testbed-2').saved);
+      click('[data-roadto-open="op-testbed-2"]');const side=$('[data-roadto-fund-from]').value;$('[data-roadto-amt]').value='1000';click('[data-roadto-remove]');click('[data-roadto-back]');out.push(B());click('[data-road-budget="move"]');click('[data-road-budget="log"]');
+      return{out,err,side,log:$('.rb-log').textContent}})()`);
+    check("money is added, taken out, moved and put back in the pot",use.out.join()==="34000/0,54000/20000,52000/18000,52000/10000,8000,52000/11000"&&/Only 20/.test(use.err)&&use.side==="FREE"&&/Salary/.test(use.log)&&/Skyline/.test(use.log),JSON.stringify(use));
+    const potFits=fits+"&&document.querySelector('.rt-own-budget').scrollWidth<=document.querySelector('.rt-own-budget').clientWidth+1";
+    await ev("document.querySelector('.rt-own-budget').scrollIntoView({block:'center'});1");await delay(900);shots.push(await shot("operation-budget"));check("the open pot fits",await ev(potFits));
+    await size(390,844,true);await delay(200);check("the open pot fits a phone",await ev(potFits));shots.push(await shot("operation-budget-phone"));await size(2560,1440);
+    const buy=await ev(`(()=>{${H}click('[data-road-budget="close"]');click('[data-road-budget="log"]');window.__keep=JSON.stringify(Store.load());click('[data-op-quest="op-testbed-3"] [data-op-act="buy"]');const f=$('[data-op-form="buy"]');f.elements.model.value='Test RX 6600';f.elements.price.value='15000';const hint=f.textContent;f.requestSubmit();const page=$('.pn-rt-dossier').textContent;click('[data-roadto-back]');const d=$('.rt-own-budget').dataset,b=d.roadtoBudget+'/'+d.roadtoFree;click('[data-roadto-open="op-testbed-3"]');return{hint,page,b}})()`);
+    check("buying takes the cost from the pot",buy.b==="37000/6000"&&/Paid from the budget/.test(buy.page)&&/15\.000 RSD/.test(buy.page)&&/has 21\.000 RSD/.test(buy.hint),JSON.stringify(buy));
+    await delay(900);shots.push(await shot("operation-paid"));
+    await ev("Store.replaceAll(JSON.parse(window.__keep));RoadToUI.focusId=null;render();1");
     await ev("scrollTo(0,0);1");await delay(900);shots.push(await shot("operation-list"));
     for(const [w,h,m] of [[1920,1080],[1366,900],[1024,900],[390,844,true]]){await size(w,h,m);await delay(200);check("list "+w+" px: nothing overflows",await ev(fits));if(m)shots.push(await shot("operation-phone"))}
     await size(2560,1440);
