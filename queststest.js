@@ -75,7 +75,7 @@ const results=vm.runInContext(`(()=>{
   check("completing a tracked quest stops tracking it",!t2.tracked&&Q.tracked()===null&&!String(ROUTES.find(r=>r.key==="dashboard").render()).includes("q-cmd-tracker"));
   const m1=Q.active("MAIN"),tail=m1[m1.length-1];isolated("drag reorder",()=>Q.moveTo(tail.id,m1[0].id));
   check("drag reorder moves a quest before another and renumbers positions",Q.active("MAIN")[0].id===tail.id&&Q.active("MAIN").every((q,i)=>q.position===i+1));
-  const day=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+  const day=n=>{const d=new Date();d.setDate(d.getDate()+n);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
   check("deadline countdown reads overdue, today, tomorrow and days",Q.dueInfo({deadline:day(-2),status:"ACTIVE"}).text==="Overdue 2d"&&Q.dueInfo({deadline:day(0),status:"ACTIVE"}).text==="Due today"&&Q.dueInfo({deadline:day(1),status:"ACTIVE"}).text==="Due tomorrow"&&Q.dueInfo({deadline:day(9),status:"ACTIVE"}).text==="In 9d"&&Q.dueInfo({deadline:day(1),status:"COMPLETED"})===null);
   const ab=isolated("create to abandon",()=>Q.create({title:"Abandon me",category:"SIDE"}));isolated("track before abandon",()=>Q.track(ab.id));
   isolated("abandon",()=>Q.abandon(ab.id));

@@ -497,7 +497,7 @@
       body = (own.length ? field("Part", select("itemId", "", [["", "New purchase"], ...own.map(i => [i.id, partName(i)])]), true) : "") +
         (fromVault ? "" : field("Exact model", input("model", q.op.target, 'maxlength="120"'), true) + field("Price paid", num("price")) + field("Currency", select("currency", "RSD", [["RSD", "RSD"], ["EUR", "EUR"]])) +
           field("Postage", num("postage", "", "Not known yet"), true)) + field("Paid with", select("pay", "", POT.PAY), true) +
-        "<p>" + (fromVault ? "ROAD TO takes this part over. Its cost goes back to War Chest or the rig budget, if they paid for it." : "War Chest and the rig budget stay as they are.") + " The ROAD TO budget has " + rsdText(Math.max(0, POT.free()) + (POT.isOpen(q) ? Number(q.saved) || 0 : 0)) + " for this. Anything above that counts as paid outside it." + "</p>" +
+        "<p>" + (fromVault ? "ROAD TO takes this part over. Its cost goes back to War Chest or the rig budget, if they paid for it." : "War Chest and the rig budget stay as they are.") + " The ROAD TO budget has " + POT.available(q) + " for this. Anything above that counts as paid outside it." + "</p>" +
         field("Where is it?", select("arrived", "yes", [["yes", "I have it"], ["no", "On its way"]]), true) + buttons("Save");
     } else if (kind === "edit"){
       const p = it && globalThis.PN_POSTAGE ? PN_POSTAGE.of(it) : null, done = q.op.stage === "COMPLETED";
@@ -628,9 +628,9 @@
     if (q) return say("<b>" + esc(oldName(q)) + "</b> can go to GOODWILL.", act(q, mainAct(q)));
     const main = RoadTo.primary(), want = [...RoadTo.activeList().filter(g => g.status === "ACTIVE"), ...live.filter(x => !partOf(x)).map(view)].map(g => ({g, left:roadToRemaining(g)}));
     const first = want.filter(x => x.g.target > 0).sort((a, b) => (main && b.g.id === main.id) - (main && a.g.id === main.id) || a.left - b.left);
-    const full = first.find(x => x.left === 0), free = POT.free(), reach = first.find(x => x.left > 0 && x.left <= free);
+    const full = first.find(x => x.left === 0), reach = first.find(x => x.left > 0 && POT.covers(x.left)), way = reach && POT.covers(reach.left);
     if (full) return say("<b>" + esc(full.g.name) + "</b> is fully funded. You can buy it.", full.g.op ? act(full.g, ["buy", "I bought it"]) : openBtn(full.g));
-    if (reach) return say("Your free money can finish <b>" + esc(reach.g.name) + "</b>: " + rsdText(reach.left) + ".", '<button type="button" class="btn" data-road-budget="move" data-to="' + attr(reach.g.id) + '" data-amount="' + reach.left + '">Move it</button>');
+    if (reach) return say("Your free money can finish <b>" + esc(reach.g.name) + "</b>: " + money(way.amount, way.currency) + ".", '<button type="button" class="btn" data-road-budget="move" data-to="' + attr(reach.g.id) + '" data-amount="' + way.amount + '" data-currency="' + way.currency + '">Move it</button>');
     if (first.length) return say("<b>" + esc(first[0].g.name) + "</b>: " + rsdText(first[0].left) + " to go.", openBtn(first[0].g));
     if (want.length) return say("<b>" + esc(want[0].g.name) + "</b> needs a target price.", act(want[0].g, ["goal", "Set it"]));
     q = live.find(x => x.op.stage === "ACQUIRED");

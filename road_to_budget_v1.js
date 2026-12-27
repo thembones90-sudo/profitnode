@@ -12,7 +12,14 @@
      total = free + money on open quests
    A quest's `paid` {limit, at} = its part comes out of the pot; `limit` caps it when the pot held less than the price
    (the rest was paid outside). `released` = the quest closed and its money went back to free. Quests closed before
-   the pot have neither and count nowhere. */
+   the pot have neither and count nowhere.
+
+   Two currencies (owner, 2026-12-28): RSD and EUR are kept apart, in the pot and on every quest, and are only added
+   up for the total, at PN_FX. An entry counts in the currency it was typed in (`nativeAmount`, `currency`); `amount`
+   is its worth in RSD. Entries marked `cur` were made with two balances in view. Older ones could mix them (euro put
+   in, dinars moved out), so those are evened out once, among themselves, and later entries never touch that.
+   `paid.eur` = euro used for a purchase: null when each currency paid its own part, a number when one had to help
+   the other, absent on purchases older than the two balances. */
 (function installRoadToBudgetV1(){
   if (typeof RoadTo === "undefined" || typeof Store === "undefined" || globalThis.PN_ROAD_BUDGET) return;
   const ID = "road-budget", STATUS = "BUDGET", FREE = "FREE";
@@ -26,6 +33,28 @@
   const raw = id => id === ID ? null : Store.get("roadTo", id);
   const quests = () => (Store.all("roadTo") || []).filter(g => g && g.id !== ID);
   const pot = () => Store.get("roadTo", ID);
+  const CUR = ["RSD", "EUR"], code = c => String(c || "RSD").toUpperCase() === "EUR" ? "EUR" : "RSD";
+  const cents = v => Math.round(num(v) * 100) / 100 || 0;
+  const none = () => ({RSD:0, EUR:0}), plus = (a, b, k) => ({RSD:a.RSD + (k || 1) * b.RSD, EUR:cents(a.EUR + (k || 1) * b.EUR)});
+  const worth = p => p.RSD + Math.round(rsd(p.EUR, "EUR")), tidy = p => ({RSD:Math.round(p.RSD) || 0, EUR:cents(p.EUR)});
+  const above = p => ({RSD:Math.max(0, p.RSD), EUR:Math.max(0, p.EUR)});
+  const say = (v, c) => money(c === "EUR" ? cents(v) : Math.round(v), c);
+  const both = p => p.EUR ? (p.RSD ? say(p.RSD, "RSD") + " + " : "") + say(p.EUR, "EUR") : say(p.RSD, "RSD");
+  /* One currency below zero is covered by the other, as far as that reaches. */
+  function even(p){
+    const one = rsd(1, "EUR");
+    if (p.RSD < 0 && p.EUR > 0){ const x = Math.min(-p.RSD, p.EUR * one); return tidy({RSD:p.RSD + x, EUR:p.EUR - x / one}); }
+    if (p.EUR < 0 && p.RSD > 0){ const x = Math.min(-p.EUR * one, p.RSD); return tidy({RSD:p.RSD - x, EUR:p.EUR + x / one}); }
+    return tidy(p);
+  }
+  const partOf = h => code(h.currency) === "EUR" && Number.isFinite(Number(h.nativeAmount)) ? {RSD:0, EUR:num(h.nativeAmount)} : {RSD:num(h.cur ? h.nativeAmount : h.amount), EUR:0};
+  const sum = list => list.reduce((n, h) => plus(n, partOf(h)), none());
+  /* What an open quest holds in each currency; anything `saved` has beyond its entries is dinars. */
+  function held(g){
+    const h = g.history || [], old = sum(h.filter(x => !x.cur));
+    old.RSD += num(g.saved) - h.reduce((n, x) => n + num(x.amount), 0);
+    return plus(even(old), sum(h.filter(x => x.cur)));
+  }
   /* Summed from the entries, so entries made on two devices both count after a merge. */
   const put = () => ((pot() || {}).history || []).reduce((n, h) => n + num(h.amount), 0);
 
@@ -39,6 +68,21 @@
     if (it){ const c = itemCost(it); return Math.round(num(c.priceRsd) + num(c.postageRsd)); }
     return g.op ? 0 : Math.round(g.purchase ? rsd(g.purchase.actualPrice, g.purchase.currency) : num(g.target));
   }
+  /* The same cost in the currencies it was paid in. */
+  function costParts(g){
+    const id = g.op ? g.op.partId : g.purchase && g.purchase.inventoryId, it = id && Store.get("inventory", id), p = none();
+    const put1 = (v, c) => { p[code(c)] += num(v); };
+    if (it){ const post = globalThis.PN_POSTAGE ? PN_POSTAGE.of(it) : it.postage; if (!it.costUnknown && it.purchasePrice != null) put1(it.purchasePrice, it.currency); if (post) put1(post.amount, post.currency); }
+    else if (!g.op){ if (g.purchase) put1(g.purchase.actualPrice, g.purchase.currency); else put1(g.target); }
+    return tidy(p);
+  }
+  function drawnParts(g){
+    const all = drawn(g), e = g && g.paid && g.paid.eur;
+    if (!all) return none();
+    if (e == null) return g.paid.limit == null ? costParts(g) : {RSD:Math.round(all), EUR:0};
+    const eur = Math.min(num(e), cents(all / rsd(1, "EUR")));
+    return tidy({RSD:all - rsd(eur, "EUR"), EUR:eur});
+  }
   const drawn = g => !g || !g.paid ? 0 : g.paid.limit == null ? cost(g) : Math.min(cost(g), num(g.paid.limit));
   const isOpen = g => g.released == null && !g.paid && (g.op ? g.op.stage !== "COMPLETED" && !g.op.archived : ["ACTIVE", "PAUSED"].includes(g.status));
   /* A single part sold for ROAD TO: the price, less the postage of its parcel. */
@@ -47,37 +91,66 @@
     const flows = (Store.load().treasury || {}).flows || [];
     return Store.all("sales").filter(s => s && saleStateResolved(s) === "COMPLETED" && PN_RIG_FUND.paidByOthers("sale", s.id, "SALE") === "ROAD_TO").map(s => {
       const sent = flows.reduce((n, f) => { const m = f && f.refType === "mail" && f.kind === "SHIPPING_OUT" && Store.get("mail", f.refId); return n + (m && m.linkedType === "sale" && m.linkedId === s.id ? rsd(f.amount, f.currency) : 0); }, 0);
-      return {id:s.id, name:s.itemName || "Part", at:s.saleDate || "", amountRsd:Math.round(rsd(s.buyerPrice, s.currency) - sent)};
+      const parts = none(), c = code(s.currency);
+      parts[c] = c === "EUR" ? cents(num(s.buyerPrice) - sent / rsd(1, "EUR")) : Math.round(num(s.buyerPrice) - sent);
+      return {id:s.id, name:s.itemName || "Part", at:s.saleDate || "", amountRsd:Math.round(rsd(s.buyerPrice, s.currency) - sent), parts};
     });
   }
   const answered = () => new Map(((pot() || {}).history || []).filter(h => h.saleId).map(h => [h.saleId, h.kind]));
   const waiting = () => { const a = answered(); return sales().filter(s => !a.has(s.id)); };
-  function model(){
-    const said = answered(), list = quests(), sold = sales().filter(s => said.get(s.id) === "SALE"), assigned = list.filter(isOpen).reduce((n, g) => n + num(g.saved), 0);
-    const spent = list.reduce((n, g) => n + drawn(g), 0), income = sold.reduce((n, s) => n + s.amountRsd, 0);
-    const free = put() - spent + income;
-    return {freeRsd:free, assignedRsd:assigned, totalRsd:free + assigned, spentRsd:spent, soldRsd:income, sold};
+  /* Free money in each currency, optionally as if quest `except` had not drawn anything. */
+  function freeParts(except){
+    const h = (pot() || {}).history || [], said = new Map(h.filter(x => x.saleId).map(x => [x.saleId, x]));
+    let old = sum(h.filter(x => !x.cur)), now = sum(h.filter(x => x.cur));
+    quests().forEach(g => { if (!g.paid || g.id === except) return; if (g.paid.eur === undefined) old = plus(old, drawnParts(g), -1); else now = plus(now, drawnParts(g), -1); });
+    sales().forEach(s => { const x = said.get(s.id); if (x && x.kind === "SALE"){ if (x.cur) now = plus(now, s.parts); else old = plus(old, s.parts); } });
+    return tidy(plus(even(old), now));
   }
-  const free = () => model().freeRsd;
+  function model(){
+    const said = answered(), list = quests(), sold = sales().filter(s => said.get(s.id) === "SALE"), inQuests = tidy(list.filter(isOpen).reduce((n, g) => plus(n, held(g)), none()));
+    const spent = list.reduce((n, g) => n + drawn(g), 0), income = sold.reduce((n, s) => n + s.amountRsd, 0);
+    const free = freeParts(), total = plus(free, inQuests);
+    return {free, inQuests, total, freeRsd:worth(free), assignedRsd:worth(inQuests), totalRsd:worth(total), totalEur:cents(total.EUR + total.RSD / rsd(1, "EUR")), spentRsd:spent, soldRsd:income, sold};
+  }
+  const free = () => worth(freeParts());
+  /* The amount and currency that would finish a quest from free money, or null. */
+  function covers(leftRsd){
+    const f = freeParts(), eur = Math.ceil(leftRsd / rsd(1, "EUR") * 100 - 1e-6) / 100;
+    return f.RSD >= leftRsd ? {amount:leftRsd, currency:"RSD"} : f.EUR >= eur ? {amount:eur, currency:"EUR"} : null;
+  }
+  /* What a purchase for this quest could use, in words. */
+  const available = g => both(above(plus(freeParts(), g && isOpen(g) ? held(g) : none())));
 
   /* ---------- writing ---------- */
-  function post(amount, kind, note, native){
-    if (!amount && !(native && native.saleId)) return;
+  const entry = (native, currency, more) => Object.assign({id:uid(), amount:currency === "EUR" ? Math.round(rsd(native, "EUR")) : native, nativeAmount:native, currency, cur:true, at:todayISO()}, more);
+  function post(native, currency, kind, note, more){
+    if (!native && !(more && more.saleId)) return;
     const now = pot() || Store.insert("roadTo", {id:ID, name:"ROAD TO budget", category:"OTHER", target:0, saved:0, status:STATUS, refType:"budget", targetSlot:null, history:[]});
-    Store.update("roadTo", ID, {saved:put() + amount, history:(now.history || []).concat(Object.assign({id:uid(), amount, nativeAmount:amount, currency:"RSD", at:todayISO(), kind, reason:String(note || "").trim().slice(0, 120)}, native || {}))});
+    const x = entry(native, currency, Object.assign({kind, reason:String(note || "").trim().slice(0, 120)}, more));
+    Store.update("roadTo", ID, {saved:put() + x.amount, history:(now.history || []).concat(x)});
+  }
+  const postBoth = (p, k, kind, note) => CUR.forEach(c => post(k * p[c] || 0, c, kind, note));
+  /* Changes what a quest holds: one entry for each currency that changes. */
+  function hold(id, next, reason){
+    const g = raw(id), was = held(g), rows = CUR.filter(c => Math.abs(next[c] - was[c]) > 0.004).map(c => entry(c === "EUR" ? cents(next[c] - was[c]) : next[c] - was[c], c, {reason:String(reason || "").trim()}));
+    if (!rows.length) return;
+    const saved = worth(next);
+    /* Cents are rounded on the whole, so what is left never drifts from its entries. */
+    rows[rows.length - 1].amount += saved - num(g.saved) - rows.reduce((n, x) => n + x.amount, 0);
+    Store.update("roadTo", id, {saved, history:(g.history || []).concat(rows)});
   }
   function read(amount, currency){
-    const n = Number(amount), v = n > 0 && Number.isFinite(n) ? roadToRsdAmount(n, currency) : 0;
+    const n = Number(amount), v = n > 0 && Number.isFinite(n) ? code(currency) === "EUR" ? cents(n) : Math.round(n) : 0;
     return v > 0 ? v : null;
   }
-  const short = () => "Only " + show(Math.max(0, free())) + " is free.";
+  const short = c => "Only " + say(Math.max(0, freeParts()[c]), c) + " is free.";
+  const lacks = (p, v, c) => v > p[c] + 0.004;
   function cash(amount, currency, note, out){
     if (locked()) return fail(locked());
-    const v = read(amount, currency);
+    const v = read(amount, currency), c = code(currency);
     if (v == null) return fail("Enter a positive amount.");
-    if (out && v > free()) return fail(short());
-    const s = out ? -1 : 1;
-    post(s * v, out ? "OUT" : "ADD", note, {nativeAmount:s * Number(amount), currency:String(currency || "RSD").toUpperCase()});
+    if (out && lacks(freeParts(), v, c)) return fail(short(c));
+    post(out ? -v : v, c, out ? "OUT" : "ADD", note);
     return {ok:true};
   }
   /* The owner's answer about a sale: into the budget, or left out of it. The amount follows the sale record. */
@@ -85,66 +158,80 @@
     if (locked()) return fail(locked());
     const s = sales().find(x => x.id === saleId), was = answered().get(saleId), kind = leave ? "LEFT" : "SALE";
     if (!s) return fail("This sale does not belong to ROAD TO.");
-    if (was !== kind) post(0, kind, s.name, {saleId, nativeAmount:0});
+    if (was !== kind) post(0, "RSD", kind, s.name, {saleId});
     return {ok:true};
   }
   /* Closing a quest gives its money back to the pot, once. The quest keeps the figure as its record. */
   function release(id){
     const g = raw(id);
     if (!g || g.released != null) return;
-    const v = num(g.saved);
-    Store.update("roadTo", id, {released:v});
-    post(v, "BACK", g.name);
+    const p = held(g);
+    Store.update("roadTo", id, {released:num(g.saved), releasedBoth:true});
+    postBoth(p, 1, "BACK", g.name);
   }
-  /* Opening it again takes back what is still free. */
+  /* Opening it again takes back what is still free, in the same currency it gave. */
   function takeBack(id){
     const g = raw(id);
     if (!g || g.released == null) return;
-    const had = num(g.released), v = Math.min(had, Math.max(0, free()));
-    const patch = {released:null, saved:v};
-    if (v < had) patch.history = (g.history || []).concat({id:uid(), amount:v - had, nativeAmount:v - had, currency:"RSD", at:todayISO(), reason:"Used elsewhere in ROAD TO"});
-    Store.update("roadTo", id, patch);
-    post(-v, "MOVE", g.name);
+    const had = g.releasedBoth ? held(g) : {RSD:num(g.released), EUR:0}, f = above(freeParts());
+    const next = {RSD:Math.min(had.RSD, f.RSD), EUR:Math.min(had.EUR, f.EUR)};
+    postBoth(next, -1, "MOVE", g.name);
+    hold(id, next, "Used elsewhere in ROAD TO");
+    Store.update("roadTo", id, {released:null, releasedBoth:null});
   }
-  /* The part comes out of the pot, as far as the pot reaches. Safe to repeat: it settles again. */
+  /* The part comes out of the pot, as far as the pot reaches: each currency pays its own part first, then helps
+     the other. Safe to repeat: it settles again. */
   function pay(id){
     let g = raw(id);
     if (!g) return;
     if (g.released == null) release(id);
     g = raw(id);
-    const has = Math.max(0, free() + drawn(g)), c = cost(g);
-    Store.update("roadTo", id, {paid:{limit:c <= has ? null : has, at:g.paid && g.paid.at || todayISO()}});
+    const has = above(freeParts(id)), c = costParts(g), one = rsd(1, "EUR"), enough = cost(g) <= worth(has);
+    let eur = null;
+    if (!enough) eur = has.EUR;
+    else if (c.RSD > has.RSD || c.EUR > has.EUR) eur = cents(Math.min(has.EUR, Math.min(c.EUR, has.EUR) + Math.max(0, c.RSD - has.RSD) / one));
+    Store.update("roadTo", id, {paid:{limit:enough ? null : worth(has), eur, at:g.paid && g.paid.at || todayISO()}});
   }
   function unpay(id){ const g = raw(id); if (g && g.paid){ Store.update("roadTo", id, {paid:null}); takeBack(id); } }
 
-  const add = RoadTo.addFunds, remove = RoadTo.removeFunds;
   /* `side` = where the money comes from or goes to: FREE (the pot) or the owner's pocket. */
   const sideOf = side => side || roadToDomVal("[data-roadto-fund-from]") || "POCKET";
   const shut = id => { const g = raw(id); return !g ? "Goal not found." : g.paid ? "This quest is already paid for." : isOpen(g) ? locked() : "Open this quest again first."; };
   RoadTo.addFunds = function(id, amount, reason, currency, side){
-    const no = shut(id), v = read(amount, currency), fromPot = sideOf(side) === FREE;
+    const no = shut(id), v = read(amount, currency), c = code(currency), fromPot = sideOf(side) === FREE;
     if (no) return fail(no);
-    if (fromPot && v != null && v > free()) return fail(short() + " Add money, or choose My pocket.");
-    const res = add.call(RoadTo, id, amount, reason || (fromPot ? "From free money" : ""), currency);
-    if (res.ok && fromPot) post(-v, "MOVE", raw(id).name);
-    return res;
+    if (v == null) return fail("Enter a positive amount.");
+    if (fromPot && lacks(freeParts(), v, c)) return fail(short(c) + " Add money, or choose My pocket.");
+    const p = none(); p[c] = v;
+    hold(id, plus(held(raw(id)), p), reason || (fromPot ? "From free money" : ""));
+    if (fromPot) post(-v, c, "MOVE", raw(id).name);
+    return {ok:true};
   };
   RoadTo.removeFunds = function(id, amount, reason, currency, side){
-    const no = shut(id), v = read(amount, currency), toPot = sideOf(side) === FREE;
+    const no = shut(id), v = read(amount, currency), c = code(currency), toPot = sideOf(side) === FREE;
     if (no) return fail(no);
-    const res = remove.call(RoadTo, id, amount, reason || (toPot ? "Back to free money" : ""), currency);
-    if (res.ok && toPot) post(v, "BACK", raw(id).name);
-    return res;
+    if (v == null) return fail("Enter a positive amount.");
+    const has = held(raw(id)), p = none(); p[c] = v;
+    if (lacks(has, v, c)) return fail("Only " + say(Math.max(0, has[c]), c) + " is on this quest.");
+    hold(id, plus(has, p, -1), reason || (toPot ? "Back to free money" : ""));
+    if (toPot) post(v, c, "BACK", raw(id).name);
+    return {ok:true};
   };
-  function move(from, to, amount){
+  function move(from, to, amount, currency){
+    const c = code(currency);
     if (from === to) return fail("Choose two different places.");
-    if (from === FREE) return RoadTo.addFunds(to, amount, "", "RSD", FREE);
-    if (to === FREE) return RoadTo.removeFunds(from, amount, "", "RSD", FREE);
+    if (from === FREE) return RoadTo.addFunds(to, amount, "", c, FREE);
+    if (to === FREE) return RoadTo.removeFunds(from, amount, "", c, FREE);
     const a = raw(from), b = raw(to), no = shut(from) || shut(to);
     if (no) return fail(no);
-    const res = RoadTo.removeFunds(from, amount, "Moved to " + b.name, "RSD", "POCKET");
-    return res.ok ? RoadTo.addFunds(to, amount, "Moved from " + a.name, "RSD", "POCKET") : res;
+    const res = RoadTo.removeFunds(from, amount, "Moved to " + b.name, c, "POCKET");
+    return res.ok ? RoadTo.addFunds(to, amount, "Moved from " + a.name, c, "POCKET") : res;
   }
+  /* Under Secured: what the figure is made of, when euro is part of it. */
+  roadToBalanceBreakdown = function(goal){
+    const g = raw(goal.id) || goal, p = g.paid ? drawnParts(g) : held(g);
+    return p.EUR ? '<small class="pn-roadto-breakdown">' + both(p) + "</small>" : "";
+  };
   /* Normal quests; operation quests call release / takeBack / pay themselves. */
   const archive = RoadTo.archive, bought = RoadTo.markPurchased, complete = RoadTo.completePurchase;
   RoadTo.archive = function(id){ const res = archive.apply(RoadTo, arguments); release(id); return res; };
@@ -165,36 +252,38 @@
   const label = (t, body) => "<label><span>" + t + "</span>" + body + "</label>";
   function formHtml(m){
     const amount = label("Amount", '<input name="amount" type="number" min="0" step="any" inputmode="decimal" value="' + attr(val("amount", "")) + '">');
+    const currency = label("Currency", '<select name="currency">' + CUR.map(c => option(c, c, val("currency", "RSD"))).join("") + "</select>");
     let body;
-    if (ui.form === "cash") body = amount + label("Currency", '<select name="currency">' + ["RSD", "EUR"].map(c => option(c, c, val("currency", "RSD"))).join("") + "</select>") + label("Note", '<input name="note" maxlength="120" value="' + attr(val("note", "")) + '">') +
+    if (ui.form === "cash") body = amount + currency + label("Note", '<input name="note" maxlength="120" value="' + attr(val("note", "")) + '">') +
       '<div class="rb-acts"><button type="submit" class="btn btn-primary" value="add">Add money</button><button type="submit" class="btn" value="out">Take money out</button>';
     else {
-      const open = quests().filter(isOpen), places = [[FREE, "Free money · " + show(m.freeRsd)], ...open.map(g => [g.id, g.name + " · " + show(num(g.saved))])];
+      const open = quests().filter(isOpen), places = [[FREE, "Free money · " + both(m.free)], ...open.map(g => [g.id, g.name + " · " + both(held(g))])];
       const first = m.freeRsd > 0 ? FREE : (open.find(g => num(g.saved) > 0) || {id:FREE}).id, from = val("from", first), to = val("to", from === FREE ? (open[0] || {}).id : FREE);
-      body = label("From", '<select name="from">' + places.map(p => option(p[0], p[1], from)).join("") + "</select>") + label("To", '<select name="to">' + places.map(p => option(p[0], p[1], to)).join("") + "</select>") + label("Amount (RSD)", amount.replace(/^<label><span>Amount<\/span>|<\/label>$/g, "")) +
+      body = label("From", '<select name="from">' + places.map(p => option(p[0], p[1], from)).join("") + "</select>") + label("To", '<select name="to">' + places.map(p => option(p[0], p[1], to)).join("") + "</select>") + amount + currency +
         '<div class="rb-acts"><button type="submit" class="btn btn-primary" value="move">Move</button>';
     }
     return '<form class="rb-form" data-road-budget-form>' + body + '<button type="button" class="btn" data-road-budget="close">Cancel</button></div>' + (ui.error ? '<p role="alert">' + esc(ui.error) + "</p>" : "") + "</form>";
   }
   const KIND = {ADD:"Money added", OUT:"Money taken out", MOVE:"Put on", BACK:"Back from"};
   function logHtml(m){
-    const rows = ((pot() || {}).history || []).map((h, i) => ({at:h.at, i, hide:!!h.saleId, what:KIND[h.kind] || "Change", name:h.reason, v:h.amount}));
-    quests().forEach(g => { const d = drawn(g); if (d) rows.push({at:g.paid.at, i:1e6, what:"Bought for", name:g.name, v:-d}); });
-    m.sold.forEach(s => rows.push({at:s.at, i:1e6, what:"Sold", name:s.name, v:s.amountRsd}));
+    const rows = ((pot() || {}).history || []).map((h, i) => ({at:h.at, i, hide:!!h.saleId, what:KIND[h.kind] || "Change", name:h.reason, p:partOf(h)}));
+    quests().forEach(g => { if (drawn(g)) rows.push({at:g.paid.at, i:1e6, what:"Bought for", name:g.name, p:plus(none(), drawnParts(g), -1)}); });
+    m.sold.forEach(s => rows.push({at:s.at, i:1e6, what:"Sold", name:s.name, p:s.parts}));
     rows.splice(0, rows.length, ...rows.filter(r => !r.hide));
     rows.sort((a, b) => String(b.at).localeCompare(String(a.at)) || b.i - a.i);
-    return '<ul class="rb-log">' + (rows.slice(0, 30).map(r => "<li><span>" + esc(r.what) + (r.name ? " <b>" + esc(r.name) + "</b>" : "") + "</span><time>" + esc(r.at ? fmtDate(String(r.at).slice(0, 10)) : "") + '</time><em class="' + (r.v < 0 ? "out" : "in") + '">' + (r.v > 0 ? "+" : "−") + show(Math.abs(r.v)) + "</em></li>").join("") || "<li>Nothing yet.</li>") + "</ul>";
+    return '<ul class="rb-log">' + (rows.slice(0, 30).map(r => "<li><span>" + esc(r.what) + (r.name ? " <b>" + esc(r.name) + "</b>" : "") + "</span><time>" + esc(r.at ? fmtDate(String(r.at).slice(0, 10)) : "") + '</time><em class="' + (worth(r.p) < 0 ? "out" : "in") + '">' + (worth(r.p) < 0 ? "−" : "+") + both({RSD:Math.abs(r.p.RSD), EUR:Math.abs(r.p.EUR)}) + "</em></li>").join("") || "<li>Nothing yet.</li>") + "</ul>";
   }
   function cardHtml(){
-    const m = model(), fig = (k, v, c) => '<div class="' + (c || "") + '"><span>' + k + "</span><b>" + show(v) + "</b></div>";
+    const m = model(), sayFree = c => m.free[c] < 0 ? '<i class="short">' + say(-m.free[c], c) + " short</i>" : '<i class="free">' + say(m.free[c], c) + " free</i>";
+    const fig = c => '<div data-road-cur="' + c + '"><span>' + (c === "EUR" ? "Euro" : "Dinars") + "</span><b>" + say(m.total[c], c) + "</b><small>" + (m.inQuests[c] ? say(m.inQuests[c], c) + " in quests · " : "") + sayFree(c) + "</small></div>";
     const btn = (k, t, on) => '<button type="button" class="btn" data-road-budget="' + k + '" aria-expanded="' + !!on + '">' + t + "</button>";
-    return '<section class="rt-own-budget" data-roadto-budget="' + m.totalRsd + '" data-roadto-free="' + m.freeRsd + '"><div class="rb-top">' + fig("ROAD TO budget", m.totalRsd, "total") + fig("In quests", m.assignedRsd) + fig(m.freeRsd < 0 ? "Short" : "Free", Math.abs(m.freeRsd), m.freeRsd < 0 ? "short" : "free") +
+    return '<section class="rt-own-budget" data-roadto-budget="' + m.totalRsd + '" data-roadto-free="' + m.freeRsd + '"><div class="rb-top">' + '<div class="total" data-road-cur="BOTH"><span>ROAD TO budget, both together</span><b>' + say(m.totalRsd, "RSD") + "</b><b>" + say(m.totalEur, "EUR") + "</b><small>1 EUR = " + rsd(1, "EUR") + " RSD</small></div>" + fig("RSD") + fig("EUR") +
       '<div class="rb-btns">' + btn("cash", "Add or take out", ui.form === "cash") + btn("move", "Move money", ui.form === "move") + btn("log", "History", ui.log) + "</div></div>" + (ui.form ? formHtml(m) : "") + (ui.log ? logHtml(m) : "") + "</section>";
   }
   /* The quest page: which side the money is on, and who pays for the purchase. */
   function questPage(html){
     const f = free(), now = RoadToUI.fundFrom || (f > 0 ? FREE : "POCKET");
-    return html.replace(/<div class="pn-rt-presets"/, m => '<label class="rt-from"><span>From or back to</span><select data-roadto-fund-from>' + option(FREE, "Free money · " + show(f), now) + option("POCKET", "My pocket", now) + "</select></label>" + m)
+    return html.replace(/<div class="pn-rt-presets"/, m => '<label class="rt-from"><span>From or back to</span><select data-roadto-fund-from>' + option(FREE, "Free money · " + both(freeParts()), now) + option("POCKET", "My pocket", now) + "</select></label>" + m)
       .replace(/<button[^>]*data-roadto-purchase-save/, m => '<label class="rt-from"><span>Paid with</span><select data-roadto-purchase-pay>' + PAY.map(p => option(p[0], p[1], RoadToUI.purchasePay || "")).join("") + "</select></label>" + m);
   }
   const R = ".content.pn-rt-page";
@@ -205,7 +294,8 @@
     ${R} .rb-top{display:flex;flex-wrap:wrap;align-items:center;gap:14px 44px}
     ${R} .rb-top>div>span{display:block;font-size:13.5px;color:#b5a9bd}
     ${R} .rb-top>div>b{display:block;margin-top:3px;font-size:22px!important;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-    ${R} .rb-top .total b{color:#ffb16e}${R} .rb-top .free b{color:#79e4b1}${R} .rb-top .short :is(span,b){color:#ff7d7d}
+    ${R} .rb-top .total b{display:inline-block;margin-right:22px;color:#ffb16e}
+    ${R} .rb-top small{display:block;margin-top:4px;font-size:13px;color:#9b92a6}${R} .rb-top i{font-style:normal}${R} .rb-top i.free{color:#79e4b1}${R} .rb-top i.short{color:#ff7d7d}
     ${R} .rb-btns{display:flex;flex-wrap:wrap;gap:10px;margin-left:auto}
     ${R} .rt-own-budget .btn{min-height:38px;padding:0 16px!important;border:1px solid rgba(255,255,255,.14)!important;border-radius:9px!important;background:rgba(255,255,255,.04)!important;color:#f4f0f8!important;font-size:14px!important;font-weight:600!important;box-shadow:none!important;clip-path:none!important}
     ${R} .rt-own-budget .btn-primary{border-color:#ffc08d!important;background:#ffac69!important;color:#241612!important}${R} .rt-own-budget .btn:hover{border-color:#ffca96!important}
@@ -230,7 +320,7 @@
     if (b.dataset.sale){ take(b.dataset.sale, k === "leave"); return void render(); }
     if (k === "log") ui.log = !ui.log;
     else { close(); if (k !== "close" && (k !== was || b.dataset.to)) ui.form = k; }
-    if (b.dataset.to) Object.assign(ui.draft, {from:FREE, to:b.dataset.to, amount:b.dataset.amount});
+    if (b.dataset.to) Object.assign(ui.draft, {from:FREE, to:b.dataset.to, amount:b.dataset.amount, currency:b.dataset.currency || "RSD"});
     render();
     const first = ui.form && k !== "log" && document.querySelector(FORM + ' [name="amount"]');
     if (first) first.focus({preventScroll:true});
@@ -249,10 +339,10 @@
     e.preventDefault();
     Array.from(f.elements).forEach(x => { if (x.name) ui.draft[x.name] = x.value; });
     const d = ui.draft, what = e.submitter ? e.submitter.value : ui.form === "move" ? "move" : "add";
-    const r = what === "move" ? move(d.from, d.to, d.amount) : cash(d.amount, d.currency, d.note, what === "out");
+    const r = what === "move" ? move(d.from, d.to, d.amount, d.currency) : cash(d.amount, d.currency, d.note, what === "out");
     if (r.ok) close(); else ui.error = r.error;
     render();
   });
 
-  globalThis.PN_ROAD_BUDGET = Object.freeze({ID, PAY, model, free, sales, waiting, take, itemCost, cost, drawn, isOpen, cash, move, release, takeBack, pay, unpay, cardHtml, questPage});
+  globalThis.PN_ROAD_BUDGET = Object.freeze({ID, PAY, model, free, freeParts, held, drawnParts, covers, available, sales, waiting, take, itemCost, cost, drawn, isOpen, cash, move, release, takeBack, pay, unpay, cardHtml, questPage});
 })();

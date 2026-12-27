@@ -189,6 +189,46 @@ const results = vm.runInContext(`(function(){
   t("a funded quest can be bought", /fully funded/.test(step()));
   Store.replaceAll(keepAll);
 
+  /* ---- dinars and euro are two balances (owner, 2026-12-28) ---- */
+  { const keep2 = J(Store.load()), P = PN_ROAD_BUDGET, F2 = () => { const f = P.freeParts(); return f.RSD + "/" + f.EUR; }, H = id => { const h = P.held(Store.get("roadTo", id)); return h.RSD + "/" + h.EUR; };
+    Store.load().roadTo = []; Store.persist();
+    P.cash(10000, "RSD"); P.cash(100, "EUR");
+    let m = P.model();
+    t("RSD and EUR are kept apart, with the sum in both", F2() === "10000/100" && m.totalRsd === 21750 && m.totalEur === 185.11);
+    t("taking out one never touches the other", !P.cash(11000, "RSD", "", true).ok && !P.cash(100.01, "EUR", "", true).ok && P.cash(20, "EUR", "", true).ok && F2() === "10000/80" && P.cash(20, "EUR").ok);
+    const a = RoadTo.create({name:"Two A", category:"RAM", target:50000}).id, b = RoadTo.create({name:"Two B", category:"RAM", target:50000}).id;
+    t("a quest keeps the currency it was given", P.move("FREE", a, 60, "EUR").ok && P.move("FREE", a, 4000, "RSD").ok && H(a) === "4000/60" && F2() === "6000/40" && Store.get("roadTo", a).saved === 11050 && P.model().totalRsd === 21750);
+    t("and it moves on as the same currency", P.move(a, b, 10, "EUR").ok && H(b) === "0/10" && P.move(b, "FREE", 10, "EUR").ok && F2() === "6000/50" && !P.move(a, "FREE", 51, "EUR").ok && !P.move(b, "FREE", 1, "RSD").ok);
+    t("the quest page names both", open(a).includes("4.000 RSD + €50.00"));
+    RoadTo.archive(a);
+    t("closing a quest returns each currency", F2() === "10000/100" && P.model().totalRsd === 21750);
+    P.cash(70, "EUR", "", true); PN_ROAD_BUDGET.takeBack(a);
+    t("opening it again takes back what is still free of each", H(a) === "4000/30" && F2() === "6000/0" && Store.get("roadTo", a).saved === 7525);
+    Store.update("roadTo", a, {status:"ACTIVE"}); P.move(a, "FREE", 30, "EUR"); P.move(a, "FREE", 4000, "RSD"); P.cash(70, "EUR");
+    t("an empty quest is exactly zero", H(a) === "0/0" && Store.get("roadTo", a).saved === 0 && F2() === "10000/100");
+    [0.1, 0.1, 0.1, 33.33].forEach(x => P.move("FREE", a, x, "EUR")); P.move(a, "FREE", 33.63, "EUR");
+    t("cents never leave a stray dinar", Store.get("roadTo", a).saved === 0 && H(a) === "0/0" && F2() === "10000/100");
+    const mk = (price, currency) => { const g = RoadTo.create({name:"Two part " + price, category:"RAM", target:1000}); RoadTo.completePurchase(g.id, {price, currency, createVault:true, pay:"BUDGET"}); return g.id; };
+    const e1 = mk(40, "EUR");
+    t("a price in euro is paid in euro", F2() === "10000/60");
+    Store.update("inventory", Store.get("roadTo", e1).purchase.inventoryId, {purchasePrice:50});
+    t("a corrected price follows in its own currency", F2() === "10000/50");
+    const e2 = mk(12350, "RSD");
+    t("when dinars run out, euro covers the rest", F2() === "0/30" && P.model().freeRsd === 3525);
+    P.cash(5000, "RSD");
+    t("new dinars stay dinars after that", F2() === "5000/30");
+    const e3 = mk(99999, "RSD");
+    t("a price above both empties both and no more", F2() === "0/0" && P.drawn(Store.get("roadTo", e3)) === 8525);
+    t("a budget with only euro can finish a quest", (P.cash(500, "EUR"), J(P.covers(50000)).currency === "EUR" && J(P.covers(50000)).amount === 425.54 && P.covers(60000) === null));
+    const old = (amount, nativeAmount, currency, kind) => ({id:"x" + amount + currency, amount, nativeAmount, currency, at:todayISO(), kind, reason:""});
+    Store.load().roadTo = [{id:"road-budget", status:"BUDGET", name:"x", saved:0, history:[old(11750, 100, "EUR", "ADD"), old(-4700, -4700, "RSD", "MOVE")]}, {id:"legacy", status:"ACTIVE", name:"Old", category:"RAM", target:9000, saved:5875, history:[old(4700, 4700, "RSD"), old(1175, 10, "EUR")]}]; Store.persist();
+    const raw0 = JSON.stringify(Store.all("roadTo"));
+    t("entries from before are split by what was typed, never below zero", F2() === "0/60" && H("legacy") === "4700/10" && P.model().totalRsd === 12925 && JSON.stringify(Store.all("roadTo")) === raw0);
+    P.cash(3000, "RSD");
+    t("and new money is not eaten by them", F2() === "3000/60");
+    t("the page shows both balances and the sum", /data-road-cur="RSD"[\\s\\S]*7\\.700 RSD/.test(rt.render()) && /data-road-cur="EUR"[\\s\\S]*€70\\.00/.test(rt.render()) && /15\\.925 RSD<\\/b><b>€135\\.53/.test(rt.render()));
+    Store.replaceAll(keep2); }
+
   /* ---- the monitor hunt ---- */
   t("specs, budget and status can be edited", O.edit(B, {target:"Test Monitor 27Q", specs:{s2:"2560x1440"}, budget:"25000", stage:"PLANNED"}).ok && O.get(B).op.specs[1].value === "2560x1440" && O.get(B).target === 25000 && O.edit(B, {budget:""}).ok && O.get(B).target === 0);
   t("a purchase needs its price", !O.acquire(B, {model:"Test Monitor 27Q", price:""}).ok && !O.get(B).op.partId);
