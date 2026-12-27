@@ -227,6 +227,15 @@ const results = vm.runInContext(`(function(){
     P.cash(3000, "RSD");
     t("and new money is not eaten by them", F2() === "3000/60");
     t("the page shows both balances and the sum", /data-road-cur="RSD"[\\s\\S]*7\\.700 RSD/.test(rt.render()) && /data-road-cur="EUR"[\\s\\S]*€70\\.00/.test(rt.render()) && /15\\.925 RSD<\\/b><b>€135\\.53/.test(rt.render()));
+    { const oldName = "Old"; P.cash(500, "RSD", "Lunch money"); P.move("FREE", "legacy", 200, "RSD", "Black Friday"); RoadTo.addFunds("legacy", 5, "Birthday gift", "EUR", "POCKET"); RoadTo.removeFunds("legacy", 100, "Needed cash", "RSD", "POCKET"); RoadTo.removeFunds("legacy", 50, "Too much", "RSD", "FREE"); P.move("legacy", a2(), 10, "RSD", "Cheaper one");
+      function a2(){ return RoadTo.create({name:"Other", category:"RAM", target:100}).id; }
+      const L = P.logHtml().replace(/<[^>]*>/g, "|").replace(/[|]+/g, "|"), n = x => L.split(x).length - 1;
+      t("the history lists every reason once, wherever it was typed", ["Lunch money", "Black Friday", "Birthday gift", "Needed cash", "Too much", "Cheaper one"].every(x => n(x) === 1) && L.includes("Put on |" + oldName + "|Black Friday") && L.includes("Added to |Old|Birthday gift") && L.includes("Taken from |Old|Needed cash") && L.includes("Back from |Old|Too much") && L.includes("Moved from |Old|to Other · Cheaper one"));
+      t("the newest comes first", L.indexOf("Cheaper one") < L.indexOf("Too much") && L.indexOf("Too much") < L.indexOf("Lunch money"));
+      t("a move with a reason is still no new saving", PN_ROAD_TO_PREMIUM.pace(Store.all("roadTo").find(g => g.name === "Other")).monthly === 0); }
+    const e = (amount, reason, kind) => ({id:"y" + amount + (kind || ""), amount, nativeAmount:amount, currency:"RSD", at:"2026-12-27", reason, kind});
+    Store.load().roadTo = [{id:"road-budget", status:"BUDGET", name:"x", saved:0, history:[e(1000, "Salary", "ADD"), e(-300, "Old", "MOVE")]}, {id:"legacy", status:"ACTIVE", name:"Old", category:"RAM", target:9000, saved:700, history:[e(400, "From a friend"), e(300, "Sale week")]}]; Store.persist();
+    { const L = P.logHtml().replace(/<[^>]*>/g, "|").replace(/[|]+/g, "|"); t("reasons typed before this are back too, and nothing is listed twice", L.includes("Put on |Old|Sale week") && L.includes("Added to |Old|From a friend") && L.includes("Money added|Salary") && (P.logHtml().match(/<li>/g) || []).length === 3); }
     Store.replaceAll(keep2); }
 
   /* ---- the monitor hunt ---- */
