@@ -100,6 +100,7 @@ window.__PN_SCRIPTS = [
   "rig_budget_fund_v1.js?v=road-pot-v1-20261226",
   "road_to_budget_v1.js?v=owner-only-20261227",
   "road_to_operation_v1.js?v=owner-only-20261227",
+  "road_to_pictures_v1.js?v=goal-pictures-20261227",
   "ledger_merge_v1.js?v=road-pot-v1-20261226",
   "cloud_sync_extension.js?v=sync-integrity-20261218b",
   "sync_review_v1.js?v=sync-integrity-20261218b",

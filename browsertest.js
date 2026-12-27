@@ -747,7 +747,7 @@ async function main() {
           const header=probe.querySelector('.topbar');
           const clear=rect(header).bottom<=rect(r).top+1&&[...header.children].every(el=>rect(el).bottom<=rect(header).bottom+1);
           const separated=[...r.querySelectorAll('.pn-rt-marker')].every(el=>rect(el).bottom<rect(el.parentElement.querySelector('small')).top);
-          return {clear,separated,inside:r.scrollWidth<=r.clientWidth+1,spill,detail:!!r.querySelector('.rt-body [data-roadto-add]'),art:getComputedStyle(r.querySelector('.rt-scenery')).backgroundImage.includes("road-to-leviathan.webp")};
+          return {clear,separated,inside:r.scrollWidth<=r.clientWidth+1,spill,detail:!!r.querySelector('.rt-body [data-roadto-add]'),art:!!r.querySelector('.rt-scenery.has-photo>.rt-photo')||getComputedStyle(r.querySelector('.rt-scenery')).backgroundImage.includes("road-to-leviathan.webp")};
         })()`);
         check("ROAD TO "+view+" fits at "+width+"px",bounds.clear&&bounds.separated&&bounds.inside&&bounds.art&&!bounds.spill.length&&bounds.detail===(view==="detail"),JSON.stringify(bounds));
       }
