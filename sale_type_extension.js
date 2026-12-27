@@ -25,6 +25,15 @@ function saleIsCompleted(sale){
   return saleStateResolved(sale) === "COMPLETED";
 }
 
+/* A finished sale that counts for flips. Sales that belong to ROAD TO stay in the Ledger but in no flip figure
+   (owner's hard rule, 2026-12-26). */
+function saleIsRoadTo(sale){
+  return !!(sale && globalThis.PN_RIG_FUND && PN_RIG_FUND.paidByOthers("sale", sale.id, "SALE") === "ROAD_TO");
+}
+function saleIsFlip(sale){
+  return saleIsCompleted(sale) && !saleIsRoadTo(sale);
+}
+
 function saleTypeResolved(sale){
   const explicit = String((sale && sale.saleType) || "").toUpperCase();
   if (PN_SALE_TYPES.includes(explicit)) return explicit;
@@ -89,7 +98,7 @@ function saleDaysHeldResolved(sale){
 }
 
 function saleSummary(currency){
-  const sales = Store.all("sales").filter(saleIsCompleted);
+  const sales = Store.all("sales").filter(saleIsFlip);
   let revenue = 0;
   let profit = 0;
   let cost = 0;
@@ -165,6 +174,7 @@ function renderSales(){
           '<div class="sale-item-with-type">'+
             '<b>'+escHtml(sale.itemName)+'</b>'+
             '<span class="chip '+saleTypeChipClass(type)+'">'+escHtml(type)+'</span>'+
+            (saleIsRoadTo(sale)?'<span class="chip chip-muted">ROAD TO</span>':'')+
             (disposition==='GIFT'?giftBadgeImageHtml():'')+
           '</div>'+
           '<div class="pn-sale-origin">'+escHtml(source)+'</div>'+
@@ -252,7 +262,7 @@ if (typeof ROUTES !== "undefined"){
 const PNCoreDashboardStatsSaleTypes = dashboardStats;
 dashboardStats = function(currency){
   const out = PNCoreDashboardStatsSaleTypes(currency);
-  const sales = Store.all("sales").filter(saleIsCompleted);
+  const sales = Store.all("sales").filter(saleIsFlip);
   out.pcsSold = sales.filter(s=>saleTypeResolved(s)==="RIG" && saleDispositionResolved(s)!=="GIFT").length;
   out.giftedRigs = sales.filter(s=>saleTypeResolved(s)==="RIG" && saleDispositionResolved(s)==="GIFT").length;
   out.componentsSold = sales.filter(s=>saleTypeResolved(s)==="COMPONENT").length;

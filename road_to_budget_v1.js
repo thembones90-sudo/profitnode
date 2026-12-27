@@ -6,7 +6,9 @@
    goal list ignores it. Its `history` is the money put in or moved by hand; it is absent until first used.
    Money on an open quest stays on the quest (`saved`). What a bought part cost and what an old part sold for are
    DERIVED from the Vault item and the sale, never posted, so a corrected price or a deleted record follows by itself.
-     free  = pot entries - drawn by bought quests + sales that belong to ROAD TO
+     free  = pot entries - drawn by bought quests + sales the owner added
+   Owner's rule (2026-12-27): only the owner puts money in or takes it out. A sale that belongs to ROAD TO waits
+   until they add it (an entry with its `saleId`), and a purchase draws only when they picked the budget for it.
      total = free + money on open quests
    A quest's `paid` {limit, at} = its part comes out of the pot; `limit` caps it when the pot held less than the price
    (the rest was paid outside). `released` = the quest closed and its money went back to free. Quests closed before
@@ -48,8 +50,10 @@
       return {id:s.id, name:s.itemName || "Part", at:s.saleDate || "", amountRsd:Math.round(rsd(s.buyerPrice, s.currency) - sent)};
     });
   }
+  const answered = () => new Map(((pot() || {}).history || []).filter(h => h.saleId).map(h => [h.saleId, h.kind]));
+  const waiting = () => { const a = answered(); return sales().filter(s => !a.has(s.id)); };
   function model(){
-    const list = quests(), sold = sales(), assigned = list.filter(isOpen).reduce((n, g) => n + num(g.saved), 0);
+    const said = answered(), list = quests(), sold = sales().filter(s => said.get(s.id) === "SALE"), assigned = list.filter(isOpen).reduce((n, g) => n + num(g.saved), 0);
     const spent = list.reduce((n, g) => n + drawn(g), 0), income = sold.reduce((n, s) => n + s.amountRsd, 0);
     const free = put() - spent + income;
     return {freeRsd:free, assignedRsd:assigned, totalRsd:free + assigned, spentRsd:spent, soldRsd:income, sold};
@@ -58,7 +62,7 @@
 
   /* ---------- writing ---------- */
   function post(amount, kind, note, native){
-    if (!amount) return;
+    if (!amount && !(native && native.saleId)) return;
     const now = pot() || Store.insert("roadTo", {id:ID, name:"ROAD TO budget", category:"OTHER", target:0, saved:0, status:STATUS, refType:"budget", targetSlot:null, history:[]});
     Store.update("roadTo", ID, {saved:put() + amount, history:(now.history || []).concat(Object.assign({id:uid(), amount, nativeAmount:amount, currency:"RSD", at:todayISO(), kind, reason:String(note || "").trim().slice(0, 120)}, native || {}))});
   }
@@ -74,6 +78,14 @@
     if (out && v > free()) return fail(short());
     const s = out ? -1 : 1;
     post(s * v, out ? "OUT" : "ADD", note, {nativeAmount:s * Number(amount), currency:String(currency || "RSD").toUpperCase()});
+    return {ok:true};
+  }
+  /* The owner's answer about a sale: into the budget, or left out of it. The amount follows the sale record. */
+  function take(saleId, leave){
+    if (locked()) return fail(locked());
+    const s = sales().find(x => x.id === saleId), was = answered().get(saleId), kind = leave ? "LEFT" : "SALE";
+    if (!s) return fail("This sale does not belong to ROAD TO.");
+    if (was !== kind) post(0, kind, s.name, {saleId, nativeAmount:0});
     return {ok:true};
   }
   /* Closing a quest gives its money back to the pot, once. The quest keeps the figure as its record. */
@@ -136,16 +148,18 @@
   /* Normal quests; operation quests call release / takeBack / pay themselves. */
   const archive = RoadTo.archive, bought = RoadTo.markPurchased, complete = RoadTo.completePurchase;
   RoadTo.archive = function(id){ const res = archive.apply(RoadTo, arguments); release(id); return res; };
-  RoadTo.markPurchased = function(id){ const res = bought.apply(RoadTo, arguments); pay(id); return res; };
+  RoadTo.markPurchased = function(id){ const res = bought.apply(RoadTo, arguments); release(id); return res; };
   RoadTo.completePurchase = function(id, input){
-    const how = input && input.pay || roadToDomVal("[data-roadto-purchase-pay]") || "BUDGET", res = complete.apply(RoadTo, arguments);
-    if (res && res.ok){ if (how === "OUTSIDE") release(id); else pay(id); RoadToUI.purchasePay = ""; }
+    const asked = document.querySelector("[data-roadto-purchase-pay]"), how = input && input.pay || asked && asked.value || "";
+    if (asked && !how) return fail("Choose who paid.");
+    const res = complete.apply(RoadTo, arguments);
+    if (res && res.ok){ if (how === "BUDGET") pay(id); else release(id); RoadToUI.purchasePay = ""; }
     return res;
   };
 
   /* ---------- page ---------- */
   const ui = {form:null, draft:{}, error:"", log:false};
-  const PAY = [["BUDGET", "ROAD TO budget"], ["OUTSIDE", "Not from the budget"]];
+  const PAY = [["", "Choose"], ["BUDGET", "ROAD TO budget"], ["OUTSIDE", "Not from the budget"]];
   const option = (v, t, now) => '<option value="' + attr(v) + '"' + (String(now) === String(v) ? " selected" : "") + ">" + esc(t) + "</option>";
   const val = (k, d) => k in ui.draft ? ui.draft[k] : d;
   const label = (t, body) => "<label><span>" + t + "</span>" + body + "</label>";
@@ -164,9 +178,10 @@
   }
   const KIND = {ADD:"Money added", OUT:"Money taken out", MOVE:"Put on", BACK:"Back from"};
   function logHtml(m){
-    const rows = ((pot() || {}).history || []).map((h, i) => ({at:h.at, i, what:KIND[h.kind] || "Change", name:h.reason, v:h.amount}));
+    const rows = ((pot() || {}).history || []).map((h, i) => ({at:h.at, i, hide:!!h.saleId, what:KIND[h.kind] || "Change", name:h.reason, v:h.amount}));
     quests().forEach(g => { const d = drawn(g); if (d) rows.push({at:g.paid.at, i:1e6, what:"Bought for", name:g.name, v:-d}); });
     m.sold.forEach(s => rows.push({at:s.at, i:1e6, what:"Sold", name:s.name, v:s.amountRsd}));
+    rows.splice(0, rows.length, ...rows.filter(r => !r.hide));
     rows.sort((a, b) => String(b.at).localeCompare(String(a.at)) || b.i - a.i);
     return '<ul class="rb-log">' + (rows.slice(0, 30).map(r => "<li><span>" + esc(r.what) + (r.name ? " <b>" + esc(r.name) + "</b>" : "") + "</span><time>" + esc(r.at ? fmtDate(String(r.at).slice(0, 10)) : "") + '</time><em class="' + (r.v < 0 ? "out" : "in") + '">' + (r.v > 0 ? "+" : "−") + show(Math.abs(r.v)) + "</em></li>").join("") || "<li>Nothing yet.</li>") + "</ul>";
   }
@@ -180,7 +195,7 @@
   function questPage(html){
     const f = free(), now = RoadToUI.fundFrom || (f > 0 ? FREE : "POCKET");
     return html.replace(/<div class="pn-rt-presets"/, m => '<label class="rt-from"><span>From or back to</span><select data-roadto-fund-from>' + option(FREE, "Free money · " + show(f), now) + option("POCKET", "My pocket", now) + "</select></label>" + m)
-      .replace(/<button[^>]*data-roadto-purchase-save/, m => '<label class="rt-from"><span>Paid with</span><select data-roadto-purchase-pay>' + PAY.map(p => option(p[0], p[1], RoadToUI.purchasePay || "BUDGET")).join("") + "</select></label>" + m);
+      .replace(/<button[^>]*data-roadto-purchase-save/, m => '<label class="rt-from"><span>Paid with</span><select data-roadto-purchase-pay>' + PAY.map(p => option(p[0], p[1], RoadToUI.purchasePay || "")).join("") + "</select></label>" + m);
   }
   const R = ".content.pn-rt-page";
   const style = document.createElement("style");
@@ -212,6 +227,7 @@
     if (!b) return;
     e.preventDefault();
     const k = b.getAttribute("data-road-budget"), was = ui.form;
+    if (b.dataset.sale){ take(b.dataset.sale, k === "leave"); return void render(); }
     if (k === "log") ui.log = !ui.log;
     else { close(); if (k !== "close" && (k !== was || b.dataset.to)) ui.form = k; }
     if (b.dataset.to) Object.assign(ui.draft, {from:FREE, to:b.dataset.to, amount:b.dataset.amount});
@@ -238,5 +254,5 @@
     render();
   });
 
-  globalThis.PN_ROAD_BUDGET = Object.freeze({ID, PAY, model, free, itemCost, cost, drawn, isOpen, cash, move, release, takeBack, pay, unpay, cardHtml, questPage});
+  globalThis.PN_ROAD_BUDGET = Object.freeze({ID, PAY, model, free, sales, waiting, take, itemCost, cost, drawn, isOpen, cash, move, release, takeBack, pay, unpay, cardHtml, questPage});
 })();

@@ -37,6 +37,7 @@ function pnHallFacts(data,rate){
   const evidence=[],unverified=[],seen=new Set(),events={sales:[],builds:[],gifts:[],repairs:[],inventoryActive:[],inventoryLifetime:[],fleaMarket:[]};
   for(const sale of sales){
     if(!sale||String(sale.saleState||"COMPLETED").toUpperCase()!=="COMPLETED"||String(sale.disposition||"SALE").toUpperCase()==="GIFT")continue;
+    if(typeof saleIsRoadTo==="function"&&saleIsRoadTo(sale))continue;
     if(sale.id!=null){if(seen.has(String(sale.id)))continue;seen.add(String(sale.id))}
     const kind=String(sale.saleType|| (sale.inventoryItemId?"COMPONENT":"RIG")).toUpperCase();
     const bucket=kind==="COMPONENT"?"part":kind==="RIG"?"rig":null;

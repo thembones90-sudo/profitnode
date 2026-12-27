@@ -349,7 +349,7 @@ function pnPartTierExplanationHtml(item){
 (function installProfitnodeOperatingIntelligence(){
 
   function pnIsShopInventoryItem(item){
-    return !!item && item.status !== "SOLD" && item.status !== "PERSONAL";
+    return !!item && item.status !== "SOLD" && item.status !== "PERSONAL" && item.fundingSource !== "ROAD_TO";
   }
 
   function pnItemExtraCosts(item,currency){
@@ -391,7 +391,7 @@ function pnPartTierExplanationHtml(item){
 
   function pnSoldCostBasis(currency){
     return Store.all("sales")
-      .filter(sale=>typeof saleIsCompleted!=="function" || saleIsCompleted(sale))
+      .filter(sale=>typeof saleIsFlip!=="function" || saleIsFlip(sale))
       .reduce((sum,sale)=>sum+convert(saleDerived(sale).totalCost || 0,sale.currency,currency),0);
   }
 
@@ -463,7 +463,7 @@ function pnPartTierExplanationHtml(item){
   }
 
   function pnCapitalVelocity(currency){
-    const sales = Store.all("sales").filter(sale=>typeof saleIsCompleted!=="function" || saleIsCompleted(sale));
+    const sales = Store.all("sales").filter(sale=>typeof saleIsFlip!=="function" || saleIsFlip(sale));
     const tracked = sales
       .map(sale=>{
         const days = pnDaysHeldForSale(sale);

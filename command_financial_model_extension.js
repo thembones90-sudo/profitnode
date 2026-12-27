@@ -66,12 +66,12 @@
     const inventory = Store.all("inventory");
     const liveIds = new Set(
       inventory
-        .filter(item=>item.status!=="SOLD")
+        .filter(item=>item.status!=="SOLD"&&item.fundingSource!=="ROAD_TO")
         .map(item=>item.id)
     );
 
     const parts = inventory
-      .filter(item=>item.status!=="SOLD")
+      .filter(item=>item.status!=="SOLD"&&item.fundingSource!=="ROAD_TO")
       .reduce((sum,item)=>sum+convert(item.purchasePrice||0,item.currency,currency)+(typeof pnPostageCost==="function"?pnPostageCost(item,currency):0),0);
 
     const repairs = Store.all("repairs")
@@ -83,7 +83,7 @@
 
   function pnCmdSoldCostBasis(currency){
     return Store.all("sales")
-      .filter(sale=>typeof saleIsCompleted!=="function" || saleIsCompleted(sale))
+      .filter(sale=>typeof saleIsFlip!=="function" || saleIsFlip(sale))
       .reduce((sum,sale)=>sum+convert(saleDerived(sale).totalCost||0,sale.currency,currency),0);
   }
 
@@ -95,7 +95,7 @@
     const month = new Date().toISOString().slice(0,7);
 
     return Store.all("sales")
-      .filter(sale=>typeof saleIsCompleted!=="function" || saleIsCompleted(sale))
+      .filter(sale=>typeof saleIsFlip!=="function" || saleIsFlip(sale))
       .filter(sale=>String(sale.saleDate||"").slice(0,7)===month)
       .reduce((sum,sale)=>sum+convert(saleDerived(sale).profit||0,sale.currency,currency),0);
   }

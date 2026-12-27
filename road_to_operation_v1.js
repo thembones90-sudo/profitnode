@@ -208,11 +208,12 @@
     if (locked()) return fail(locked());
     if (q.op.stage === "COMPLETED") return fail("Reopen this quest first.");
     if (partOf(q)) return fail("The new part is already recorded.");
+    if (data.pay === "") return fail("Choose who paid.");
     const res = securePart(q.id, q.op.name, q.category, Object.assign({peripheralType:q.op.peripheralType}, data));
     if (!res.ok) return res;
     const it = Store.get("inventory", res.itemId);
     saveOp(q, {partId:res.itemId, target:partName(it), stage:data.arrived === false ? "ACQUIRED" : "AWAITING_INSTALLATION"});
-    if (data.pay !== "OUTSIDE") POT.pay(id);
+    if (data.pay === "BUDGET") POT.pay(id);
     return {ok:true, itemId:res.itemId};
   }
 
@@ -320,6 +321,8 @@
       patch.saleTo = data.saleTo || null;
     }
     saveOp(q, patch, top);
+    /* Choosing ROAD TO after the sale is the owner adding that money. Before the sale it only marks where it belongs. */
+    if (data.saleTo === "ROAD_TO"){ const s = saleOf(get(id)); if (s) POT.take(s.id); }
     if (settle === "BUDGET") POT.pay(id); else if (settle === "OUTSIDE") POT.unpay(id);
     return {ok:true};
   }
@@ -480,7 +483,7 @@
     } else if (key === "new") body = field("Detail", input("newLabel", "", 'maxlength="30" placeholder="For example refresh rate"')) + field("Your choice", input("newValue", "", 'maxlength="60" placeholder="Undecided"'));
     else if (key === "cost") body = field("Price paid (" + cur(it.currency) + ")", num("price", it.costUnknown ? "" : it.purchasePrice, "Not known")) + field("Postage (" + (p ? p.currency : cur(it.currency)) + ")", num("postage", p ? p.amount : "", "Not known yet")) + payerField(q, it);
     else if (key === "budget") body = field("Target price (RSD)", num("budget", targetOf(q) || "", "Undecided"), true);
-    else if (key === "saleTo") body = field("When " + esc(oldName(q)) + " sells, the money goes to", select("saleTo", q.op.saleTo || "", SALE_TO), true);
+    else if (key === "saleTo") body = field("When " + esc(oldName(q)) + " sells, the money goes to", select("saleTo", q.op.saleTo || "", SALE_TO), true) + (saleOf(q) ? "" : "<p>Nothing is added by itself. Once it sells, ROAD TO asks you first.</p>");
     else if (key === "oldTo") body = field("Old part goes to", select("oldTo", q.op.retired ? q.op.retired.to : "", DESTS), true);
     else body = field({objective:"Goal", current:"In use now", target:"Exact model"}[key], input(key, key === "target" ? it ? partName(it) : q.op.target : q.op[key], 'maxlength="' + (key === "objective" ? 80 : 120) + '" placeholder="' + (key === "current" ? "Nothing" : "Undecided") + '"'), true);
     return '<form class="op-form op-field" data-op-form="field" data-op-id="' + attr(q.id) + '">' + body + (ui.error ? '<p class="op-error" role="alert">' + esc(ui.error) + "</p>" : "") + buttons("Save").replace("</div>", more + "</div>") + "</form>";
@@ -493,7 +496,7 @@
       const own = candidates(q.category), fromVault = !!val("itemId", "");
       body = (own.length ? field("Part", select("itemId", "", [["", "New purchase"], ...own.map(i => [i.id, partName(i)])]), true) : "") +
         (fromVault ? "" : field("Exact model", input("model", q.op.target, 'maxlength="120"'), true) + field("Price paid", num("price")) + field("Currency", select("currency", "RSD", [["RSD", "RSD"], ["EUR", "EUR"]])) +
-          field("Postage", num("postage", "", "Not known yet"), true)) + field("Paid with", select("pay", "BUDGET", POT.PAY), true) +
+          field("Postage", num("postage", "", "Not known yet"), true)) + field("Paid with", select("pay", "", POT.PAY), true) +
         "<p>" + (fromVault ? "ROAD TO takes this part over. Its cost goes back to War Chest or the rig budget, if they paid for it." : "War Chest and the rig budget stay as they are.") + " The ROAD TO budget has " + rsdText(Math.max(0, POT.free()) + (POT.isOpen(q) ? Number(q.saved) || 0 : 0)) + " for this. Anything above that counts as paid outside it." + "</p>" +
         field("Where is it?", select("arrived", "yes", [["yes", "I have it"], ["no", "On its way"]]), true) + buttons("Save");
     } else if (kind === "edit"){
@@ -615,6 +618,8 @@
   function nextStep(){
     const live = all().filter(q => statusOf(q) === "ACTIVE"), say = (text, button) => ({text, button});
     const openBtn = (g, t) => '<button type="button" class="btn" data-roadto-open="' + attr(g.id) + '">' + (t || "Open") + "</button>";
+    const sold = POT.waiting()[0], ans = (k, t) => '<button type="button" class="btn" data-road-budget="' + k + '" data-sale="' + attr(sold.id) + '">' + t + "</button>";
+    if (sold) return say("<b>" + esc(sold.name) + "</b> is sold: " + rsdText(sold.amountRsd) + ". Add it to the ROAD TO budget?", ans("take", "Add it") + ans("leave", "Leave it out"));
     let q = live.find(x => x.op.stage === "AWAITING_INSTALLATION" && partOf(x));
     if (q) return say("<b>" + esc(q.name) + "</b>: " + esc(partName(partOf(q))) + " is here, waiting " + (q.op.retired ? "for the swap." : "to be installed."), act(q, mainAct(q)));
     q = all().find(x => saleOf(x) && !x.op.saleTo && x.op.retired.to === "BLOODWORKS");

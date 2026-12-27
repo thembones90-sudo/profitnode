@@ -136,7 +136,7 @@ const results = vm.runInContext(`(function(){
   t("adding from the pocket raises the total, from free money it does not", RoadTo.addFunds(C, 500, "", "RSD").ok && M().totalRsd === tot + 500 && RoadTo.removeFunds(C, 500, "", "RSD").ok && RoadTo.addFunds(C, 500, "", "RSD", "FREE").ok && M().totalRsd === tot && RoadTo.removeFunds(C, 500, "", "RSD", "FREE").ok && M().freeRsd === 10000);
   const q1 = O.addQuest(O.groups()[0], {name:"Pot RAM", category:"RAM", target:9000});
   P.move("FREE", q1.id, 9000);
-  t("a purchase takes the real cost and frees the rest", O.acquire(q1.id, {model:"Test 16GB", price:"7000", postage:"400"}).ok && M().freeRsd === 10000 - 7400 && M().totalRsd === tot - 7400 && P.drawn(O.get(q1.id)) === 7400);
+  t("a purchase takes the real cost and frees the rest", O.acquire(q1.id, {model:"Test 16GB", price:"7000", postage:"400", pay:"BUDGET"}).ok && M().freeRsd === 10000 - 7400 && M().totalRsd === tot - 7400 && P.drawn(O.get(q1.id)) === 7400);
   t("a corrected price follows", O.edit(q1.id, {price:"6000", postage:"400", payer:"BUDGET"}).ok && M().freeRsd === 10000 - 6400);
   t("it can be paid outside the budget instead, and back", O.edit(q1.id, {payer:"OUTSIDE"}).ok && M().totalRsd === tot && O.get(q1.id).saved === 9000 && O.edit(q1.id, {payer:"BUDGET"}).ok && M().totalRsd === tot - 6400);
   t("a paid quest shows the pot's money", roadToGoal(q1.id).saved === 6400 && roadToGoal(q1.id).target === 6400 && open(q1.id).includes("Paid from the budget") && !RoadTo.addFunds(q1.id, 5, "", "RSD").ok);
@@ -149,11 +149,23 @@ const results = vm.runInContext(`(function(){
   const qb = RoadTo.create({name:"Brand Case", category:"CASE", target:8000});
   P.move("FREE", qb.id, 5000);
   t("finishing gives it back, reopening takes it again", O.finish(qb.id).ok && M().freeRsd === 10000 && O.reopen(qb.id).ok && Store.get("roadTo", qb.id).saved === 5000 && M().freeRsd === 5000);
-  t("a normal quest's purchase comes out of the pot", RoadTo.completePurchase(qb.id, {price:4500, currency:"RSD", createVault:true}).ok && M().freeRsd === 5500 && M().totalRsd === tot - 4500);
+  t("a normal quest's purchase comes out of the pot", RoadTo.completePurchase(qb.id, {price:4500, currency:"RSD", createVault:true, pay:"BUDGET"}).ok && M().freeRsd === 5500 && M().totalRsd === tot - 4500);
   const qc = RoadTo.create({name:"Brand Fan", category:"COOLING", target:1000});
   P.move("FREE", qc.id, 1000);
-  t("or stays outside it", RoadTo.completePurchase(qc.id, {price:900, currency:"RSD", createVault:true, pay:"OUTSIDE"}).ok && M().totalRsd === tot - 4500);
-  t("a ROAD TO part sold on its own pays the pot, not War Chest", Actions.markInventorySold(Store.get("roadTo", qb.id).purchase.inventoryId, {salePrice:4000, saleCurrency:"RSD"}).ok && M().totalRsd === tot - 500 && near(cash(), w0));
+  t("or stays outside it", RoadTo.completePurchase(qc.id, {price:900, currency:"RSD", createVault:true}).ok && M().totalRsd === tot - 4500);
+  t("a ROAD TO part sold on its own pays the pot, not War Chest", Actions.markInventorySold(Store.get("roadTo", qb.id).purchase.inventoryId, {salePrice:4000, saleCurrency:"RSD"}).ok && P.waiting().length === 1 && M().totalRsd === tot - 4500 && near(cash(), w0));
+  { const w = P.waiting()[0], n = O.nextStep();
+    t("the sale waits for the owner's click", /is sold/.test(n.text) && n.button.includes('data-road-budget="take"') && n.button.includes('data-road-budget="leave"'));
+    t("leaving it out adds nothing", P.take(w.id, true).ok && !P.waiting().length && M().totalRsd === tot - 4500);
+    t("adding it adds it once", P.take(w.id).ok && P.take(w.id).ok && M().totalRsd === tot - 500);
+    const S = Store.get("sales", w.id), st = () => { const a = dashboardStats("RSD"), b = saleSummary("RSD"); return [a.totalRevenue, a.realizedProfit, b.revenue, b.profit, b.components, PNFinance.activeCapital("RSD")].map(Math.round).join(); };
+    const without = st(); Store.update("sales", w.id, {saleState:"PENDING"});
+    t("a ROAD TO sale is in no flip figure", saleIsRoadTo(S) && !saleIsFlip(S) && st() === without);
+    Store.update("sales", w.id, {saleState:S.saleState || "COMPLETED"});
+    t("the Ledger still lists it, marked", renderSales().includes("ROAD TO</span>") && P.model().totalRsd === tot - 500); }
+  { const p = PN_ROAD_TO_PREMIUM.pace, at = todayISO(), h = (...x) => ({target:90000, saved:0, history:x.map(([amount, reason]) => ({amount, reason:reason || "", at}))});
+    t("pace counts money that stayed", p(h([10000], [-10000], [10000])).monthly === 10000 && p(h([10000], [5000, "Moved from X"], [-3000, "Moved to Y"])).monthly === 10000 && p(h([5000, "Moved from X"])).monthly === 0); }
+  t("a purchase with no answer about who paid is refused", !O.acquire(B, {model:"Zed", price:"5", pay:""}).ok && !O.get(B).op.partId);
   t("flip money never moved", near(cash(), w0) && near(F.model().availableRsd, r0));
   t("the page shows the pot, and no flip money", rt.render().includes('data-roadto-budget="' + M().totalRsd + '"') && !/fortress|war chest/i.test(open(goal.id)) && !/fortress/i.test(open(B)));
   P.cash(M().freeRsd, "RSD", "", true);

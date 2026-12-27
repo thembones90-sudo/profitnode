@@ -4044,9 +4044,9 @@ function saveRigDraft() {
   return e.id;
 }
 function dashboardStats(e) {
-  const t = Store.all("inventory"),
+  const t = Store.all("inventory").filter((e) => "ROAD_TO" !== e.fundingSource),
     a = Store.all("sales").filter(
-      (e) => "function" != typeof saleIsCompleted || saleIsCompleted(e),
+      (e) => "function" != typeof saleIsFlip || saleIsFlip(e),
     ),
     n = (Store.all("projects"), e),
     s = Store.all("repairs").reduce(
@@ -4146,7 +4146,7 @@ function profitByDimension(e, t) {
     };
   return (
     Store.all("sales")
-      .filter((e) => "function" != typeof saleIsCompleted || saleIsCompleted(e))
+      .filter((e) => "function" != typeof saleIsFlip || saleIsFlip(e))
       .forEach((a) => {
         const n = convert(saleDerived(a).profit, a.currency, t);
         let matched = !1;
@@ -4206,7 +4206,7 @@ function profitByMonth(e) {
   const t = {};
   return (
     Store.all("sales")
-      .filter((e) => "function" != typeof saleIsCompleted || saleIsCompleted(e))
+      .filter((e) => "function" != typeof saleIsFlip || saleIsFlip(e))
       .forEach((a) => {
         const r = saleDerived(a),
           n = a.saleDate.slice(0, 7);
@@ -4219,7 +4219,7 @@ function profitByMonth(e) {
 }
 function analyticsStats(e) {
   const t = Store.all("sales").filter(
-      (e) => "function" != typeof saleIsCompleted || saleIsCompleted(e),
+      (e) => "function" != typeof saleIsFlip || saleIsFlip(e),
     ),
     a = t.map((e) => saleDerived(e).roi).filter((e) => null != e && !isNaN(e)),
     r = t
@@ -6150,7 +6150,7 @@ function buildProfitSeries() {
   const sales = Store.all("sales")
     .filter(
       (s) =>
-        ("function" != typeof saleIsCompleted || saleIsCompleted(s)) &&
+        ("function" != typeof saleIsFlip || saleIsFlip(s)) &&
         pnChartDateTs(s && s.saleDate) !== null,
     )
     .slice()
@@ -6640,7 +6640,7 @@ function renderDashboard() {
     a = Store.all("inventory"),
     r = Store.all("projects"),
     n = Store.all("sales").filter(
-      (e) => "function" != typeof saleIsCompleted || saleIsCompleted(e),
+      (e) => "function" != typeof saleIsFlip || saleIsFlip(e),
     ),
     l = Store.all("timeline"),
     o = a.slice().sort((e, t) => e.purchaseDate.localeCompare(t.purchaseDate));
@@ -6842,7 +6842,7 @@ function renderAnalytics() {
   const e = displayCurrency(),
     t = analyticsStats(e),
     a = Store.all("sales").filter(
-      (e) => "function" != typeof saleIsCompleted || saleIsCompleted(e),
+      (e) => "function" != typeof saleIsFlip || saleIsFlip(e),
     ),
     r = [
       {
