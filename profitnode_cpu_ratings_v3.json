@@ -2140,6 +2140,24 @@
       40,
       35,
       "HIGH"
+    ],
+    "Pentium G3220": [
+      29,
+      37,
+      19,
+      "HIGH (PassMark 2026-12)"
+    ],
+    "Celeron G1620": [
+      27,
+      32,
+      18,
+      "HIGH (PassMark 2026-12)"
+    ],
+    "Core i3-3210": [
+      29,
+      37,
+      21,
+      "HIGH (PassMark 2026-12)"
     ]
   },
   "unrated": {

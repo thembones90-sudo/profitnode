@@ -4101,6 +4101,33 @@
       "igpu_model": null,
       "market_segment": "commercial",
       "rating_notes": "Documented but not commercially released. Specs incomplete, no rating assigned per policy."
+    },
+    {
+      "brand": "Intel",
+      "model": "Pentium G3220",
+      "platform": "LGA1150",
+      "generation": "4th Gen",
+      "overall": 29,
+      "gaming": 37,
+      "workstation": 19
+    },
+    {
+      "brand": "Intel",
+      "model": "Celeron G1620",
+      "platform": "LGA1155",
+      "generation": "3rd Gen",
+      "overall": 27,
+      "gaming": 32,
+      "workstation": 18
+    },
+    {
+      "brand": "Intel",
+      "model": "Core i3-3210",
+      "platform": "LGA1155",
+      "generation": "3rd Gen",
+      "overall": 29,
+      "gaming": 37,
+      "workstation": 21
     }
   ],
   "gpus": [
