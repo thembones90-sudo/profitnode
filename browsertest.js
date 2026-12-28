@@ -431,7 +431,7 @@ async function main() {
           rows:root.querySelectorAll('tr.clickable').length,bands:[...root.querySelectorAll('.pv-meter i')].map(s=>s.style.flexGrow),
           ages:['ssd','video2','board','video'].map(held),counts:[...root.querySelectorAll('[data-inventory-count] b')].map(b=>b.textContent),
           safe:root.textContent.includes("Seller <A>"),health:root.textContent.includes('87%'),negative:root.textContent.includes('-2.700 RSD'),
-          name:!!get('.pv-edit [data-pn-part-tier]'),repair:!!get('[data-open-form="repair"][data-prefill-item="chip1"]'),
+          name:!!get('.pv-edit [data-pn-part-tier]'),repair:!get('[data-open-form="repair"][data-prefill-item="chip1"]'),
           unchanged:original===JSON.stringify(Store.all("inventory")),result:get(".pv-results .sub")?.textContent
         };
         state.filters.inventory.q="xx-no-match";
@@ -440,7 +440,7 @@ async function main() {
         return data;
       } finally {Store._data=before;state.filters.inventory=filters}
     })()`);
-    check("Vault uses the original components, counts, health, tier, repair actions and signed amounts",vaultData?.ready&&vaultData.groups===8&&vaultData.rows===6&&vaultData.counts.join()==='6,1,7'&&vaultData.safe&&vaultData.negative&&vaultData.health&&vaultData.name&&vaultData.repair&&vaultData.unchanged&&vaultData.result==="6 of 7 parts"&&vaultData.empty,JSON.stringify(vaultData));
+    check("Vault uses the original components, counts, health, tier, compact columns and signed amounts",vaultData?.ready&&vaultData.groups===8&&vaultData.rows===6&&vaultData.counts.join()==='6,1,7'&&vaultData.safe&&vaultData.negative&&vaultData.health&&vaultData.name&&vaultData.repair&&vaultData.unchanged&&vaultData.result==="6 of 7 parts"&&vaultData.empty,JSON.stringify(vaultData));
     check("Vault aging summary remains intact and component ratings replace Held",vaultData?.bands.join()==="2,2,1,1"&&vaultData.ages.every(x=>x!==undefined),JSON.stringify(vaultData));
     for(const width of [1920,1440,1366,1280,1024,760,390,320]){
       await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:width<=760});

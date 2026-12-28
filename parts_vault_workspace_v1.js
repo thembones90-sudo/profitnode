@@ -132,8 +132,8 @@
 
   function rows(root) {
     const headers = Array.from(root.querySelectorAll("thead th"));
-    const labels = ["Category","Item","Purchased","Price","Est. value","Est. profit","Rating","Condition","Status","Source","Project","Repairs"];
-    headers.forEach((th,i) => { th.textContent = labels[i]; th.scope = "col"; });
+    const labels = ["Category","Item","Purchased","Price","Est. value","Est. profit","Rating","Condition","Status","Source"];
+    headers.forEach((th,i) => { if(i>=labels.length) th.remove(); else { th.textContent = labels[i]; th.scope = "col"; } });
     root.querySelectorAll("tbody.pn-inv-group").forEach(group => {
       const toggle = group.querySelector("[data-inv-group-toggle]");
       const key = toggle.dataset.invGroupToggle;
@@ -149,7 +149,7 @@
       toggle.setAttribute("aria-label",toggle.title + " " + key + " · " + count.textContent);
       group.querySelectorAll("tr.clickable").forEach(tr => {
         const cells = Array.from(tr.cells);
-        cells.forEach((td,i) => td.setAttribute("data-pv-label",labels[i]));
+        cells.forEach((td,i) => { if(i>=labels.length) td.remove(); else td.setAttribute("data-pv-label",labels[i]); });
         const source = cells[9].firstChild;
         if (source?.nodeType === 3 && source.nodeValue.trim() !== "KP") retitleText(cells[9]);
         const item = Store.get("inventory",tr.dataset.id);
@@ -172,10 +172,10 @@
           name.before(edit);
           edit.append(name);
         }
-        const repair = cells[11].querySelector("[data-prefill-item]");
-        if (repair) repair.textContent = "+ Repair";
+
       });
     });
+    root.querySelectorAll("td[colspan]").forEach(td => { if(td.colSpan===12) td.colSpan=10; });
     const empty = root.querySelector(".empty-row td");
     if (empty) {
       const clear = empty.querySelector("[data-clear-inventory-filters]");
