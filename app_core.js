@@ -7160,20 +7160,16 @@ function inventoryItemTierKey(x) {
         : null;
   return { tier: tier, score: score };
 }
+function inventoryDisplayRating(item) {
+  const visual = typeof pnPartNameTier === "function" ? pnPartNameTier(item) : null;
+  const raw = visual ? visual.rating : inventoryItemTierKey(item).score;
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+}
 function inventoryQualitySort(a, b) {
-  const aT = inventoryItemTierKey(a),
-    bT = inventoryItemTierKey(b);
-  if (aT.tier === null && bT.tier === null) return 0;
-  if (aT.tier === null) return 1;
-  if (bT.tier === null) return -1;
-  if (aT.tier !== bT.tier) return bT.tier - aT.tier;
-  const aS = Number.isFinite(aT.score) ? aT.score : -1;
-  const bS = Number.isFinite(bT.score) ? bT.score : -1;
-  if (aS !== bS) return bS - aS;
-  return (
-    String(a.manufacturer || "").localeCompare(b.manufacturer || "") ||
-    String(a.model || "").localeCompare(b.model || "")
-  );
+  const as = inventoryDisplayRating(a), bs = inventoryDisplayRating(b);
+  if (as !== bs) return (bs ?? -1) - (as ?? -1);
+  return String(a.manufacturer || "").localeCompare(b.manufacturer || "") ||
+    String(a.model || "").localeCompare(b.model || "");
 }
 function invGroupsState() {
   try {

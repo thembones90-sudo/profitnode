@@ -68,7 +68,7 @@ async function main() {
     (baseHardware.gpus || []).filter(item => (overlay.moveFromGpu || []).includes(String(item.platform || "").toUpperCase()))
   );
 
-  results.push(["V3 contains exactly 355 benchmark-backed CPU ratings", ratingRows.length === 355]);
+  results.push(["V3 contains exactly 358 benchmark-backed CPU ratings", ratingRows.length === 358]);
   results.push(["V3 contains exactly three explicit unrated/hold decisions", Object.keys(unrated).length === 3]);
   results.push(["every rating row preserves overall, gaming, workstation, and confidence", ratingRows.every(([, row]) => Array.isArray(row) && row.length >= 4 && row.slice(0, 3).every(value => Number.isInteger(value) && value >= 0 && value <= 100) && String(row[3] || "").trim())]);
   results.push(["rounded dimensions remain coherent with overall, allowing only one-point source-rounding drift or the documented low-end cap", ratingRows.every(([, row]) => Math.abs(row[0] - Math.round(0.65 * row[1] + 0.35 * row[2])) <= 1 || row[0] === 29)]);
@@ -94,7 +94,7 @@ async function main() {
   const byModel = new Map(runtime.cpus.map(cpu => [cpu.model, cpu]));
   const ratedRuntime = runtime.cpus.filter(cpu => cpu.state === "RATED");
 
-  results.push(["runtime applies all 355 authoritative ratings", ratedRuntime.length === 355 && runtime.metadata.ratedApplied === 355]);
+  results.push(["runtime applies all 358 authoritative ratings", ratedRuntime.length === 358 && runtime.metadata.ratedApplied === 358]);
   results.push(["runtime score dimensions exactly match every V3 row", ratingRows.every(([model, row]) => { const cpu = byModel.get(model); return cpu && cpu.overall === row[0] && cpu.pn_score === row[0] && cpu.gaming === row[1] && cpu.workstation === row[2] && cpu.confidence === row[3]; })]);
   results.push(["runtime tiers exactly match the canonical 29/44/59/74/87/96/100 boundaries", ratedRuntime.every(cpu => cpu.tier_name === tierForScore(cpu.overall))]);
   results.push(["runtime exposes PassMark provenance and finance exclusions", runtime.formula.source === "PassMark CPU Mark + Thread Mark" && runtime.formula.excludes.includes("purchase price") && runtime.formula.excludes.includes("manual quality overrides")]);

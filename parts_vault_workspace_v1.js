@@ -132,7 +132,7 @@
 
   function rows(root) {
     const headers = Array.from(root.querySelectorAll("thead th"));
-    const labels = ["Category","Item","Purchased","Price","Est. value","Est. profit","Held","Condition","Status","Source","Project","Repairs"];
+    const labels = ["Category","Item","Purchased","Price","Est. value","Est. profit","Rating","Condition","Status","Source","Project","Repairs"];
     headers.forEach((th,i) => { th.textContent = labels[i]; th.scope = "col"; });
     root.querySelectorAll("tbody.pn-inv-group").forEach(group => {
       const toggle = group.querySelector("[data-inv-group-toggle]");
@@ -152,8 +152,17 @@
         cells.forEach((td,i) => td.setAttribute("data-pv-label",labels[i]));
         const source = cells[9].firstChild;
         if (source?.nodeType === 3 && source.nodeValue.trim() !== "KP") retitleText(cells[9]);
-        const held = parseInt(cells[6].textContent,10);
-        if (Number.isFinite(held)) cells[6].dataset.bwAge = held>90?"dead":held>60?"stale":held>30?"watch":"fresh";
+        const item = Store.get("inventory",tr.dataset.id);
+        const rating = item ? inventoryDisplayRating(item) : null;
+        const cell = cells[6];
+        cell.removeAttribute("style");
+        cell.removeAttribute("data-bw-age");
+        cell.textContent = rating === null ? "Unrated" : rating + "/100";
+        cell.dataset.pvRating = rating === null ? "" : String(rating);
+        if (item && typeof pnPartNameTier === "function") {
+          const visual = pnPartNameTier(item);
+          if (visual.className) cell.classList.add(visual.className);
+        }
         const name = cells[1].querySelector(".pn-part-name");
         if (name) {
           const edit = document.createElement("button");

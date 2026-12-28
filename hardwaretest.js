@@ -45,7 +45,7 @@ const results = env.run(sandbox, `(() => {
   HardwareCatalog.status = 'ready';
   HardwareCatalog.gpuPsuRequirements = canonicalGpuPsu.gpus;
   const out=[];
-  out.push(['canonical CPU count is 279', HardwareCatalog.cpus.length===279]);
+  out.push(['canonical CPU count is 282', HardwareCatalog.cpus.length===282]);
   out.push(['canonical GPU MASTER V4 count is 193', HardwareCatalog.gpus.length===193]);
   out.push(['canonical motherboard count is 1364 (936 legacy + ASUS + MSI + Gigabyte + ASRock + NZXT + Biostar + Colorful AM5 registries + B550 EAGLE WIFI6 + H110M-R)', HardwareCatalog.boards.length===1364]);
   const tb250=catalogFind('MOBO','Biostar TB250-BTC');

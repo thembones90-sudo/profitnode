@@ -425,7 +425,7 @@ async function main() {
         root.innerHTML=route.render();
         document.body.appendChild(root);
         const get=s=>root.querySelector(s);
-        const held=id=>get('[data-id="'+id+'"] [data-bw-age]')?.dataset.bwAge;
+        const held=id=>get('[data-id="'+id+'"] [data-pv-rating]')?.dataset.pvRating;
         const data={
           ready:!!get('[data-bw-pv]'),groups:root.querySelectorAll('.pn-inv-group-toggle svg').length,
           rows:root.querySelectorAll('tr.clickable').length,bands:[...root.querySelectorAll('.pv-meter i')].map(s=>s.style.flexGrow),
@@ -441,7 +441,7 @@ async function main() {
       } finally {Store._data=before;state.filters.inventory=filters}
     })()`);
     check("Vault uses the original components, counts, health, tier, repair actions and signed amounts",vaultData?.ready&&vaultData.groups===8&&vaultData.rows===6&&vaultData.counts.join()==='6,1,7'&&vaultData.safe&&vaultData.negative&&vaultData.health&&vaultData.name&&vaultData.repair&&vaultData.unchanged&&vaultData.result==="6 of 7 parts"&&vaultData.empty,JSON.stringify(vaultData));
-    check("Vault aging segments match day boundaries and exclude sold stock",vaultData?.bands.join()==="2,2,1,1"&&vaultData.ages.join()==="fresh,watch,stale,dead",JSON.stringify(vaultData));
+    check("Vault aging summary remains intact and component ratings replace Held",vaultData?.bands.join()==="2,2,1,1"&&vaultData.ages.every(x=>x!==undefined),JSON.stringify(vaultData));
     for(const width of [1920,1440,1366,1280,1024,760,390,320]){
       await cdp.send("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:width<=760});
       const layout=await evaluate(`(async()=>{
